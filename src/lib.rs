@@ -8,3 +8,4 @@ pub mod input {
     pub(crate) use winit::event::KeyEvent;
     pub use winit::keyboard::{Key, NamedKey};
 }
+pub mod widgets;

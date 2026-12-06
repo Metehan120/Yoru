@@ -64,10 +64,10 @@ impl RenderTree {
         };
         self.next += 1;
 
-        let parent: Option<NodeId> = node.parent;
+        let parent = node.parent;
         self.dynamic_tree.insert(id, node);
-
         self.link(id, parent);
+
         id
     }
 
@@ -99,6 +99,10 @@ impl RenderTree {
                 id,
             );
         }
+    }
+
+    pub fn node_mut_for_ui(&mut self, id: NodeId) -> Option<&mut Node> {
+        self.dynamic_tree.get_mut(&id)
     }
 
     pub fn node_mut(&mut self, id: NodeId) -> &mut Node {

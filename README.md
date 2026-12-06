@@ -6,7 +6,8 @@ A small GPU-accelerated GUI framework in Rust, retained from the ground up with 
 
 - Retained element tree with parent/child nesting, and adding or removing elements at runtime
 - Frames with rounded corners and borders, drawn with SDF instancing
-- `Fill`, `Px` and `Auto` (as big as the content) sizing, plus vertical and horizontal layouts with gaps
+- `Fill`, `Px` and `Auto` (as big as the content) sizing
+- Vertical, horizontal and grid layouts with gaps; grids wrap to fit by minimum cell width or use a fixed column count
 - Text labels (shaped with glyphon, Turkish and CJK glyphs work)
 - Images, batched through a texture atlas
 - Scroll areas with clipping, draggable scrollbars, and culling of anything off screen
@@ -17,7 +18,7 @@ A small GPU-accelerated GUI framework in Rust, retained from the ground up with 
 - Click, hover and leave callbacks that can edit any other element by `NodeId`
 - `on_draw` hooks for animations and per-frame updates
 - Waking the UI from other threads
-- Builder-style setup API
+- Builder-style setup API; every builder returns the new `NodeId`, which callbacks use to edit it later
 - Redraws only when needed
 
 ## Example
@@ -78,13 +79,26 @@ fn main() {
 }
 ```
 
-More in `examples/`: a sidebar with pages, a scroll area, and a text field with a caret.
+A grid that fits as many 150px cells as the width allows, and wraps on resize:
+
+```rust
+ui.grid(
+    GridLayout::new(Size::Fill, Size::Auto).min_cell(150.0).gap(16.0),
+    |ui| {
+        for _ in 0..12 {
+            ui.frame(Frame::new(Size::Px(150.0), Size::Px(200.0), IDLE).radius(10));
+        }
+    },
+);
+```
 
 ## Running
 
 ```sh
-cargo run --release --example scroll
+cargo run --release --example anime
 ```
+
+A sidebar, a wrapping grid of cards with hover and click, inside a scroll area.
 
 Built on [winit](https://github.com/rust-windowing/winit), [wgpu](https://github.com/gfx-rs/wgpu) and [glyphon](https://github.com/grovesNL/glyphon). Developed on Linux (Wayland).
 
@@ -99,9 +113,10 @@ Built on [winit](https://github.com/rust-windowing/winit), [wgpu](https://github
 - [x] Keyboard input and focus
 - [x] Scrollbars
 - [x] Focus ring and caret
+- [x] Grid layout
 - [ ] Gradients
 - [ ] A proper text input widget (selection, IME)
 
 ## AI use
 
-AI was used for learning, examples and review.
+AI was used for learning, examples, math and review. The UI math is AI-assisted.

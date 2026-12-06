@@ -2,7 +2,7 @@ use crate::{
     elements::{
         Element, Node, NodeId,
         frame::Frame,
-        layout::{HorizontalLayout, VerticalLayout},
+        layout::{GridLayout, HorizontalLayout, VerticalLayout},
         on_draw::OnDraw,
         text::Label,
     },
@@ -69,30 +69,43 @@ impl Ui<'_> {
         id
     }
 
+    pub fn grid(&mut self, layout: GridLayout, f: impl FnOnce(&mut Ui)) -> NodeId {
+        let id = self.add(Element::Grid(layout));
+        self.child_of(id, f);
+        id
+    }
+
     pub fn frame_mut(&mut self, id: NodeId) -> Option<&mut Frame> {
-        match &mut self.tree.node_mut(id).element {
+        match &mut self.tree.node_mut_for_ui(id)?.element {
             Element::Frame(f) => Some(f),
             _ => None,
         }
     }
 
     pub fn text_mut(&mut self, id: NodeId) -> Option<&mut Label> {
-        match &mut self.tree.node_mut(id).element {
+        match &mut self.tree.node_mut_for_ui(id)?.element {
             Element::Label(f) => Some(f),
             _ => None,
         }
     }
 
     pub fn vertical_mut(&mut self, id: NodeId) -> Option<&mut VerticalLayout> {
-        match &mut self.tree.node_mut(id).element {
+        match &mut self.tree.node_mut_for_ui(id)?.element {
             Element::Vertical(f) => Some(f),
             _ => None,
         }
     }
 
     pub fn horizontal_mut(&mut self, id: NodeId) -> Option<&mut HorizontalLayout> {
-        match &mut self.tree.node_mut(id).element {
+        match &mut self.tree.node_mut_for_ui(id)?.element {
             Element::Horizontal(f) => Some(f),
+            _ => None,
+        }
+    }
+
+    pub fn grid_mut(&mut self, id: NodeId) -> Option<&mut GridLayout> {
+        match &mut self.tree.node_mut_for_ui(id)?.element {
+            Element::Grid(f) => Some(f),
             _ => None,
         }
     }

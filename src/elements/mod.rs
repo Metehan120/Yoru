@@ -1,7 +1,7 @@
 use crate::{
     elements::{
         frame::Frame,
-        layout::{HorizontalLayout, VerticalLayout},
+        layout::{GridLayout, HorizontalLayout, VerticalLayout},
         on_draw::OnDraw,
         text::Label,
     },
@@ -115,6 +115,7 @@ pub(crate) enum Element {
     Horizontal(HorizontalLayout),
     Label(Label),
     OnDraw(OnDraw),
+    Grid(GridLayout),
 }
 
 impl Element {
@@ -125,6 +126,7 @@ impl Element {
             Self::Vertical(e) => &e.geometry,
             Self::Horizontal(e) => &e.geometry,
             Self::OnDraw(e) => &e.geometry,
+            Self::Grid(e) => &e.geometry,
         }
     }
 
@@ -135,6 +137,7 @@ impl Element {
             Self::Vertical(e) => &mut e.geometry,
             Self::Horizontal(e) => &mut e.geometry,
             Self::OnDraw(e) => &mut e.geometry,
+            Self::Grid(e) => &mut e.geometry,
         }
     }
 
@@ -144,6 +147,7 @@ impl Element {
             Self::Label(lab) => lab.visible,
             Self::Vertical(e) => e.visible,
             Self::Horizontal(e) => e.visible,
+            Self::Grid(e) => e.visible,
             Self::OnDraw(_) => false,
         }
     }

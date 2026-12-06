@@ -1,5 +1,5 @@
 use crate::{
-    elements::{Element, NodeId},
+    elements::{Element, NodeId, layout::GridLayout},
     gpu::{Gpu, ImageItem, Layer, RectElementProperties},
     renderer::render_tree::RenderTree,
     utils::{Color, Size, Vec2},
@@ -52,7 +52,32 @@ impl RenderTree {
             Element::Vertical(l) => (l.geometry.width, l.geometry.height, Vec2::new(0.0, 0.0)),
             Element::Horizontal(l) => (l.geometry.width, l.geometry.height, Vec2::new(0.0, 0.0)),
             Element::OnDraw(l) => (l.geometry.width, l.geometry.height, Vec2::new(0.0, 0.0)),
+            Element::Grid(l) => (l.geometry.width, l.geometry.height, Vec2::new(0.0, 0.0)),
         }
+    }
+
+    fn grid_size(&self, l: &GridLayout, children: &[NodeId]) -> Vec2 {
+        let width = match l.geometry.width {
+            Size::Px(v) => v,
+            _ => l.geometry.size.x(),
+        };
+        let cols = l.columns_for(width);
+
+        let (mut w, mut h, mut rows) = (0.0f32, 0.0f32, 0usize);
+        for row in children.chunks(cols) {
+            let (mut rw, mut rh) = (0.0f32, 0.0f32);
+            for &c in row {
+                let (cw, ch) = self.want(c);
+                rw += cw;
+                rh = rh.max(ch);
+            }
+            rw += l.gap * row.len().saturating_sub(1) as f32;
+            w = w.max(rw);
+            h += rh;
+            rows += 1;
+        }
+        h += l.gap * rows.saturating_sub(1) as f32;
+        Vec2::new(w, h)
     }
 
     /// What an element asks for: Px as is, Auto from its content, Fill counts as 0.
@@ -73,6 +98,11 @@ impl RenderTree {
 
     fn content_size(&self, id: NodeId) -> Vec2 {
         let node = self.node(id);
+
+        if let Element::Grid(l) = &node.element {
+            return self.grid_size(l, &node.children);
+        }
+
         let layout = match &node.element {
             Element::Vertical(l) => Some((true, l.gap)),
             Element::Horizontal(l) => Some((false, l.gap)),
@@ -179,6 +209,11 @@ impl RenderTree {
                 l.geometry.size = size;
                 Some((false, l.gap))
             }
+            Element::Grid(l) => {
+                l.geometry.pos = pos;
+                l.geometry.size = size;
+                None
+            }
             _ => None,
         };
 
@@ -217,32 +252,57 @@ impl RenderTree {
         };
 
         let mut cursor = 0.0;
-        for &c in &children {
-            let (w, h, off) = self.sizes(c);
-            let (cw, ch) = self.want(c);
-            let (p, s) = match layout {
-                None => (
-                    Vec2::new(pos.x() + off.x(), pos.y() + off.y() - scroll),
-                    Vec2::new(w.resolve(size.x(), cw), h.resolve(size.y(), ch)),
-                ),
-                Some((true, gap)) => {
-                    let s = Vec2::new(w.resolve(size.x(), cw), h.resolve(share, ch));
-                    let p = Vec2::new(pos.x(), pos.y() + cursor);
-                    cursor += s.y() + gap;
-                    (p, s)
+
+        let grid = match &self.node(id).element {
+            Element::Grid(l) => Some((l.columns_for(size.x()), l.gap)),
+            _ => None,
+        };
+
+        if let Some((cols, gap)) = grid {
+            let cell_w = ((size.x() - gap * (cols - 1) as f32) / cols as f32).max(0.0);
+            let mut y = 0.0;
+            for row in children.chunks(cols) {
+                let row_h = row.iter().map(|&c| self.want(c).1).fold(0.0, f32::max);
+                for (i, &c) in row.iter().enumerate() {
+                    let (w, h, _) = self.sizes(c);
+                    let (cw, ch) = self.want(c);
+                    let s = Vec2::new(w.resolve(cell_w, cw), h.resolve(row_h, ch));
+                    let p = Vec2::new(pos.x() + i as f32 * (cell_w + gap), pos.y() + y);
+                    self.collect(c, p, s, child_clip, layer, layers, gpu);
                 }
-                Some((false, gap)) => {
-                    let s = Vec2::new(w.resolve(share, cw), h.resolve(size.y(), ch));
-                    let p = Vec2::new(pos.x() + cursor, pos.y());
-                    cursor += s.x() + gap;
-                    (p, s)
-                }
-            };
-            bottom = bottom.max(p.y() + s.y());
-            if scrollable {
-                self.node_mut(id).element.geometry_mut().content = bottom - pos.y() + scroll;
+                y += row_h + gap;
             }
-            self.collect(c, p, s, child_clip, layer, layers, gpu);
+        } else {
+            for &c in &children {
+                let (w, h, off) = self.sizes(c);
+                let (cw, ch) = self.want(c);
+                let (p, s) = match layout {
+                    None => (
+                        Vec2::new(pos.x() + off.x(), pos.y() + off.y() - scroll),
+                        Vec2::new(
+                            w.resolve((size.x() - off.x()).max(0.0), cw),
+                            h.resolve((size.y() - off.y()).max(0.0), ch),
+                        ),
+                    ),
+                    Some((true, gap)) => {
+                        let s = Vec2::new(w.resolve(size.x(), cw), h.resolve(share, ch));
+                        let p = Vec2::new(pos.x(), pos.y() + cursor);
+                        cursor += s.y() + gap;
+                        (p, s)
+                    }
+                    Some((false, gap)) => {
+                        let s = Vec2::new(w.resolve(share, cw), h.resolve(size.y(), ch));
+                        let p = Vec2::new(pos.x() + cursor, pos.y());
+                        cursor += s.x() + gap;
+                        (p, s)
+                    }
+                };
+                bottom = bottom.max(p.y() + s.y());
+                if scrollable {
+                    self.node_mut(id).element.geometry_mut().content = bottom - pos.y() + scroll;
+                }
+                self.collect(c, p, s, child_clip, layer, layers, gpu);
+            }
         }
 
         if scrollable {
