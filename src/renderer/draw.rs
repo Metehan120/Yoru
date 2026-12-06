@@ -185,7 +185,7 @@ impl RenderTree {
                     rect.clip = clip;
                     out.rects.push(rect);
 
-                    let radius = f.style.radius;
+                    let radius = f.effective_radius();
                     if let Some(t) = &mut f.texture {
                         if t.id.is_none() {
                             t.id = gpu.load_image(&t.texture, t.size.x() as u32, t.size.y() as u32);

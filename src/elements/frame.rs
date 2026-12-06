@@ -41,6 +41,7 @@ pub struct Style {
     pub color: Color,
     pub gradient: Option<Gradient>,
     pub radius: f32,
+    pub circle: bool,
     pub border: f32,
     pub border_color: Color,
 }
@@ -76,6 +77,7 @@ impl Frame {
                 color,
                 gradient: None,
                 radius: 0.0,
+                circle: false,
                 border: 0.0,
                 border_color: color,
             },
@@ -100,6 +102,11 @@ impl Frame {
 
     pub fn radius(mut self, radius: u32) -> Self {
         self.style.radius = radius as f32;
+        self
+    }
+
+    pub fn circle(mut self) -> Self {
+        self.style.circle = true;
         self
     }
 
@@ -159,6 +166,14 @@ impl Frame {
         self.geometry.layer
     }
 
+    pub(crate) fn effective_radius(&self) -> f32 {
+        if self.style.circle {
+            self.geometry.size.x().min(self.geometry.size.y()) / 2.0
+        } else {
+            self.style.radius
+        }
+    }
+
     pub(crate) fn to_rect(&self) -> RectElementProperties {
         let (color2, grad_dir) = match self.style.gradient {
             Some(g) => {
@@ -173,7 +188,7 @@ impl Frame {
             pos: self.geometry.pos,
             size: self.geometry.size,
             color: self.style.color,
-            radius: self.style.radius,
+            radius: self.effective_radius(),
             clip: [0.0; 4],
             border: self.style.border,
             border_color: self.style.border_color,

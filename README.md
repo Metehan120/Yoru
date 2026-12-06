@@ -104,6 +104,14 @@ Frame::new(Size::Px(200.0), Size::Px(48.0), Color::hex(0x7C5CFF))
     .radius(12)
 ```
 
+## Circles
+
+`Frame::circle()` rounds a frame to half its shorter side, so a square frame is a circle (a non-square one becomes a pill). It resolves after layout, so it works with `Fill` and `Auto` sizes, and it clips textures too, which makes round avatars easy.
+
+```rust
+Frame::new(Size::Px(48.0), Size::Px(48.0), Color::hex(0x7C5CFF)).circle()
+```
+
 ## Presentation
 
 `App` defaults to `WgpuConfig::LOW_LATENCY`. Swap it with `with_wgpu_config`:
