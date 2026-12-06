@@ -1,0 +1,17 @@
+[package]
+name = "yoru"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+wgpu = "=30"
+winit = { version = "0.30", features = ["wayland", "x11"] }
+bytemuck = "1"
+pollster = "1.0.3"
+hashlink = "0.12.2"
+glyphon = "0.12"
+etagere = "0.3"
+
+[dev-dependencies]
+rand = "0.10.4"
+image = "0.25"
