@@ -35,7 +35,6 @@ pub struct Style {
 
 pub struct Frame {
     pub visible: bool,
-    pub dirty: bool,
     pub geometry: Geometry,
     pub style: Style,
     pub texture: Option<Texture>,
@@ -47,7 +46,6 @@ impl Frame {
         Self {
             visible: true,
             on_click: None,
-            dirty: false,
             texture: None,
             geometry: Geometry::new(width, height),
             style: Style { color, radius: 0.0 },
