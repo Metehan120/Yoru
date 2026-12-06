@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use crate::{
-    elements::{Geometry, GlobalElement, Handler},
+    elements::{Geometry, Handler},
     gpu::TextItem,
     ui::Ui,
     utils::{Color, Size, Vec2},
@@ -60,23 +60,5 @@ impl Label {
 
     pub fn set_on_click<F: FnMut(&mut Ui, (&mut Style, &mut Geometry)) + 'static>(&mut self, f: F) {
         self.on_click = Some(Box::new(f));
-    }
-}
-
-impl GlobalElement for Label {
-    type Output = TextItem;
-
-    fn paint(&self, out: &mut Vec<Self::Output>) {
-        if self.visible {
-            out.push(self.to_item());
-        }
-    }
-
-    fn visible(&self) -> bool {
-        self.visible
-    }
-
-    fn get_size_pos(&self) -> (Vec2, Vec2) {
-        (self.geometry.size, self.geometry.pos)
     }
 }

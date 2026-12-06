@@ -20,19 +20,6 @@ pub struct NodeId {
     pub dynamic: bool,
 }
 
-pub trait GlobalElement {
-    type Output;
-
-    fn paint(&self, out: &mut Vec<Self::Output>);
-    fn visible(&self) -> bool {
-        true
-    }
-    fn dirty(&self) -> bool {
-        false
-    }
-    fn get_size_pos(&self) -> (Vec2, Vec2);
-}
-
 #[derive(Clone, Copy)]
 pub struct Geometry {
     pub width: Size,

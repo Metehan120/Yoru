@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use crate::{
-    elements::{Geometry, GlobalElement, Handler},
+    elements::{Geometry, Handler},
     gpu::{ImageId, RectElementProperties},
     ui::Ui,
     utils::{Color, Size, Vec2},
@@ -91,27 +91,5 @@ impl Frame {
             radius: self.style.radius,
             clip: [0.0; 4],
         }
-    }
-}
-
-impl GlobalElement for Frame {
-    type Output = RectElementProperties;
-
-    fn paint(&self, out: &mut Vec<Self::Output>) {
-        if self.visible {
-            out.push(self.to_rect());
-        }
-    }
-
-    fn visible(&self) -> bool {
-        self.visible
-    }
-
-    fn dirty(&self) -> bool {
-        self.dirty
-    }
-
-    fn get_size_pos(&self) -> (Vec2, Vec2) {
-        (self.geometry.size, self.geometry.pos)
     }
 }
