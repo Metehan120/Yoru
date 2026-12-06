@@ -27,9 +27,19 @@ impl Texture {
     }
 }
 
+/// A linear gradient from `Style::color` to `to`.
+/// `angle` is in degrees like CSS: 0 runs bottom to top, 90 left to right,
+/// 180 top to bottom.
+#[derive(Clone, Copy)]
+pub struct Gradient {
+    pub to: Color,
+    pub angle: f32,
+}
+
 #[derive(Clone, Copy)]
 pub struct Style {
     pub color: Color,
+    pub gradient: Option<Gradient>,
     pub radius: f32,
     pub border: f32,
     pub border_color: Color,
@@ -56,14 +66,15 @@ impl Frame {
             on_leave: None,
             on_click: None,
             on_focus: None,
-            on_blur: None,
             on_hover: None,
+            on_blur: None,
             on_key: None,
             texture: None,
             geometry: Geometry::new(width, height),
             escape: true,
             style: Style {
                 color,
+                gradient: None,
                 radius: 0.0,
                 border: 0.0,
                 border_color: color,
@@ -74,6 +85,11 @@ impl Frame {
     pub fn border(mut self, width: f32, color: Color) -> Self {
         self.style.border = width;
         self.style.border_color = color;
+        self
+    }
+
+    pub fn gradient(mut self, to: Color, angle: f32) -> Self {
+        self.style.gradient = Some(Gradient { to, angle });
         self
     }
 
@@ -144,7 +160,16 @@ impl Frame {
     }
 
     pub(crate) fn to_rect(&self) -> RectElementProperties {
+        let (color2, grad_dir) = match self.style.gradient {
+            Some(g) => {
+                let a = g.angle.to_radians();
+                (g.to, Vec2::new(a.sin(), -a.cos()))
+            }
+            None => (self.style.color, Vec2::ZERO),
+        };
         RectElementProperties {
+            color2,
+            grad_dir,
             pos: self.geometry.pos,
             size: self.geometry.size,
             color: self.style.color,

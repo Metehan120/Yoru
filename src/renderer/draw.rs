@@ -345,6 +345,8 @@ impl RenderTree {
                     clip,
                     border: 0.0,
                     border_color: Color::rgba(0, 0, 0, 0),
+                    color2: Color::rgba(255, 255, 255, 90),
+                    grad_dir: Vec2::ZERO,
                 });
             }
         }

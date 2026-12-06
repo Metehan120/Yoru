@@ -39,6 +39,22 @@ pub struct Geometry {
 }
 
 impl Geometry {
+    pub const fn new(width: Size, height: Size) -> Self {
+        Self {
+            width,
+            height,
+            offset: Vec2::ZERO,
+            pos: Vec2::ZERO,
+            size: Vec2::ZERO,
+            layer: 0,
+
+            scrollable: false,
+            scroll_bar: true,
+            scroll: 0.0,
+            content: 0.0,
+        }
+    }
+
     pub fn thumb(&self) -> Option<[f32; 4]> {
         let track = self.size.y() - 2.0 * BAR_MARGIN;
         if !self.scrollable
@@ -56,24 +72,6 @@ impl Geometry {
             BAR_W,
             h,
         ])
-    }
-}
-
-impl Geometry {
-    pub fn new(width: Size, height: Size) -> Self {
-        Self {
-            width,
-            height,
-            offset: Vec2::ZERO,
-            pos: Vec2::ZERO,
-            size: Vec2::ZERO,
-            layer: 0,
-
-            scrollable: false,
-            scroll_bar: true,
-            scroll: 0.0,
-            content: 0.0,
-        }
     }
 }
 

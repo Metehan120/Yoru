@@ -5,7 +5,7 @@ A small GPU-accelerated GUI framework in Rust, retained from the ground up with 
 ## Features
 
 - Retained element tree with parent/child nesting, and adding or removing elements at runtime
-- Frames with rounded corners and borders, drawn with SDF instancing
+- Frames with rounded corners, borders and linear gradients, drawn with SDF instancing
 - `Fill`, `Px` and `Auto` (as big as the content) sizing
 - Vertical, horizontal and grid layouts with gaps; grids wrap to fit by minimum cell width or use a fixed column count
 - Text labels (shaped with glyphon, Turkish and CJK glyphs work); shaped text is cached, so scrolling and hover color changes never reshape it
@@ -94,6 +94,16 @@ ui.grid(
 );
 ```
 
+## Gradients
+
+`Frame::gradient(to, angle)` blends from the frame's color to `to`. The angle is in degrees like CSS: 0 runs bottom to top, 90 left to right, 180 top to bottom. It follows rounded corners, and `style.gradient` can be changed from hover and click callbacks.
+
+```rust
+Frame::new(Size::Px(200.0), Size::Px(48.0), Color::hex(0x7C5CFF))
+    .gradient(Color::hex(0x3FA9FF), 90.0)
+    .radius(12)
+```
+
 ## Presentation
 
 `App` defaults to `WgpuConfig::LOW_LATENCY`. Swap it with `with_wgpu_config`:
@@ -134,7 +144,7 @@ Built on [winit](https://github.com/rust-windowing/winit), [wgpu](https://github
 - [x] Grid layout
 - [x] Text shaping cache
 - [x] Configurable present mode
-- [ ] Gradients
+- [x] Linear gradients
 - [ ] A proper text input widget (selection, IME)
 
 ## AI use

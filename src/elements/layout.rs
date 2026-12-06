@@ -10,7 +10,7 @@ macro_rules! layout {
         }
 
         impl $name {
-            pub fn new(width: Size, height: Size) -> Self {
+            pub const fn new(width: Size, height: Size) -> Self {
                 Self {
                     geometry: Geometry::new(width, height),
                     gap: 0.0,
@@ -47,7 +47,7 @@ pub struct GridLayout {
 }
 
 impl GridLayout {
-    pub fn new(width: Size, height: Size) -> Self {
+    pub const fn new(width: Size, height: Size) -> Self {
         Self {
             geometry: Geometry::new(width, height),
             gap: 0.0,

@@ -13,6 +13,10 @@ pub struct RectElementProperties {
     pub clip: [f32; 4],
     pub border: f32,
     pub border_color: Color,
+    /// End color of a linear gradient (the start is `color`).
+    pub color2: Color,
+    /// Unit gradient direction in screen space; zero means no gradient.
+    pub grad_dir: Vec2,
 }
 
 pub struct RectPipeline {
@@ -48,7 +52,8 @@ impl RectPipeline {
                     step_mode: wgpu::VertexStepMode::Instance,
                     attributes: &wgpu::vertex_attr_array![
                         0 => Float32x2, 1 => Float32x2, 2 => Float32x4, 3 => Float32,
-                        4 => Float32x4, 5 => Float32, 6 => Float32x4],
+                        4 => Float32x4, 5 => Float32, 6 => Float32x4, 7 => Float32x4,
+                        8 => Float32x2],
                 })],
             },
             primitive: Default::default(),
