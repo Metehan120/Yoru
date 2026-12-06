@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use crate::{
-    elements::{Geometry, Handler},
+    elements::{Geometry, Handler, KeyHandler, NodeId},
     gpu::TextItem,
     ui::Ui,
     utils::{Color, Size, Vec2},
@@ -21,6 +21,10 @@ pub struct Label {
     pub(crate) on_click: Option<Handler<Style>>,
     pub(crate) on_hover: Option<Handler<Style>>,
     pub(crate) on_leave: Option<Handler<Style>>,
+    pub(crate) on_focus: Option<Handler<Style>>,
+    pub(crate) on_blur: Option<Handler<Style>>,
+    pub(crate) on_key: Option<KeyHandler>,
+    pub(crate) escape: bool,
 }
 
 impl Label {
@@ -32,7 +36,11 @@ impl Label {
             visible: true,
             on_leave: None,
             on_click: None,
+            on_focus: None,
+            on_blur: None,
             on_hover: None,
+            on_key: None,
+            escape: true,
         }
     }
 
@@ -65,6 +73,26 @@ impl Label {
 
     pub fn set_on_click<F: FnMut(&mut Ui, (&mut Style, &mut Geometry)) + 'static>(&mut self, f: F) {
         self.on_click = Some(Box::new(f));
+    }
+
+    pub fn stay_focused_on_escape(mut self, focus: bool) -> Self {
+        self.escape = !focus;
+        self
+    }
+
+    pub fn set_on_key<F: FnMut(&mut Ui, NodeId, &crate::input::KeyEvent) + 'static>(
+        &mut self,
+        f: F,
+    ) {
+        self.on_key = Some(Box::new(f));
+    }
+
+    pub fn set_on_focus<F: FnMut(&mut Ui, (&mut Style, &mut Geometry)) + 'static>(&mut self, f: F) {
+        self.on_focus = Some(Box::new(f));
+    }
+
+    pub fn set_on_blur<F: FnMut(&mut Ui, (&mut Style, &mut Geometry)) + 'static>(&mut self, f: F) {
+        self.on_blur = Some(Box::new(f));
     }
 
     pub fn to_item(&self) -> TextItem {

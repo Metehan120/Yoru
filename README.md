@@ -9,7 +9,10 @@ A small GPU-accelerated GUI framework in Rust, retained from the ground up with 
 - `Fill`, `Px` and `Auto` (as big as the content) sizing, plus vertical and horizontal layouts with gaps
 - Text labels (shaped with glyphon, Turkish and CJK glyphs work)
 - Images, batched through a texture atlas
-- Scroll areas with clipping, and culling of anything off screen
+- Scroll areas with clipping, draggable scrollbars, and culling of anything off screen
+- Keyboard input with click-to-focus (and Escape to unfocus), enough to build text fields
+- Focus and blur callbacks, plus text measuring for placing carets
+- Visibility toggles on every element, layouts included
 - Automatic layering: children draw above their parents
 - Click, hover and leave callbacks that can edit any other element by `NodeId`
 - `on_draw` hooks for animations and per-frame updates
@@ -75,7 +78,7 @@ fn main() {
 }
 ```
 
-More in `examples/`: a sidebar with pages, and a scroll area.
+More in `examples/`: a sidebar with pages, a scroll area, and a text field with a caret.
 
 ## Running
 
@@ -93,10 +96,11 @@ Built on [winit](https://github.com/rust-windowing/winit), [wgpu](https://github
 - [x] Clipping and scrolling
 - [x] Hover support
 - [x] Borders
-- [ ] Keyboard input
+- [x] Keyboard input and focus
+- [x] Scrollbars
+- [x] Focus ring and caret
 - [ ] Gradients
-- [ ] Scrollbars
-- [ ] Text input and focus
+- [ ] A proper text input widget (selection, IME)
 
 ## AI use
 

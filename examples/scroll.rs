@@ -28,7 +28,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 Frame::new(Size::Px(360.0), Size::Px(400.0), PANEL)
                     .radius(12)
                     .at(Vec2::new(20.0, 20.0))
-                    .scrollable(),
+                    .scrollable(true),
             );
 
             ui.child_of(area, |ui| {

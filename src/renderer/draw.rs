@@ -1,8 +1,8 @@
 use crate::{
     elements::{Element, NodeId},
-    gpu::{Gpu, ImageItem, Layer},
+    gpu::{Gpu, ImageItem, Layer, RectElementProperties},
     renderer::render_tree::RenderTree,
-    utils::{Size, Vec2},
+    utils::{Color, Size, Vec2},
 };
 
 fn intersect(a: [f32; 4], b: [f32; 4]) -> [f32; 4] {
@@ -243,6 +243,21 @@ impl RenderTree {
                 self.node_mut(id).element.geometry_mut().content = bottom - pos.y() + scroll;
             }
             self.collect(c, p, s, child_clip, layer, layers, gpu);
+        }
+
+        if scrollable {
+            if let Some([x, y, w, h]) = self.node(id).element.geometry().thumb() {
+                let top = layers.len() - 1;
+                layers[top].rects.push(RectElementProperties {
+                    pos: Vec2::new(x, y),
+                    size: Vec2::new(w, h),
+                    color: Color::rgba(255, 255, 255, 90),
+                    radius: w / 2.0,
+                    clip,
+                    border: 0.0,
+                    border_color: Color::rgba(0, 0, 0, 0),
+                });
+            }
         }
 
         self.node_mut(id).children = children;

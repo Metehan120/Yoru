@@ -146,4 +146,8 @@ impl Gpu {
         self.queue.present(frame);
         true
     }
+
+    pub fn measure_text(&mut self, text: &str, font_size: f32) -> f32 {
+        self.text.measure(text, font_size)
+    }
 }

@@ -53,6 +53,10 @@ impl Ui<'_> {
         })
     }
 
+    pub fn text_width(&mut self, text: &str, font_size: f32) -> Option<f32> {
+        Some(self.tree.gpu.as_mut()?.measure_text(text, font_size))
+    }
+
     pub fn vertical(&mut self, layout: VerticalLayout, f: impl FnOnce(&mut Ui)) -> NodeId {
         let id = self.add(Element::Vertical(layout));
         self.child_of(id, f);

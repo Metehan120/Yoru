@@ -125,4 +125,20 @@ impl TextPipeline {
             .render(&self.atlas, &self.viewport, pass)
             .unwrap();
     }
+
+    pub fn measure(&mut self, text: &str, font_size: f32) -> f32 {
+        let mut buffer = Buffer::new(&mut self.fonts, Metrics::new(font_size, font_size * 1.25));
+        buffer.set_size(None, None);
+        buffer.set_text(
+            text,
+            &Attrs::new().family(Family::SansSerif),
+            Shaping::Advanced,
+            None,
+        );
+        buffer.shape_until_scroll(&mut self.fonts, false);
+        buffer
+            .layout_runs()
+            .map(|run| run.line_w)
+            .fold(0.0, f32::max)
+    }
 }

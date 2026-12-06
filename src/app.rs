@@ -108,12 +108,14 @@ impl ApplicationHandler for App {
                     window.request_redraw();
                 }
             }
-            WindowEvent::KeyboardInput { .. } => {
-                window.request_redraw();
+            WindowEvent::KeyboardInput { event, .. } => {
+                if event.state == ElementState::Pressed && screen.key(&event) {
+                    window.request_redraw();
+                }
             }
             WindowEvent::CursorMoved { position, .. } => {
                 self.cursor = [position.x as f32, position.y as f32];
-                if screen.hover(self.cursor) {
+                if screen.drag(self.cursor) || screen.hover(self.cursor) {
                     window.request_redraw();
                 }
             }
@@ -127,10 +129,17 @@ impl ApplicationHandler for App {
                 button: MouseButton::Left,
                 ..
             } => {
-                if screen.click(self.cursor) {
+                if screen.press(self.cursor) {
+                    window.request_redraw();
+                } else if screen.click(self.cursor) {
                     window.request_redraw();
                 }
             }
+            WindowEvent::MouseInput {
+                state: ElementState::Released,
+                button: MouseButton::Left,
+                ..
+            } => screen.release(),
             WindowEvent::MouseWheel { delta, .. } => {
                 let dy = match delta {
                     MouseScrollDelta::LineDelta(_, y) => -y * 40.0,
@@ -141,6 +150,7 @@ impl ApplicationHandler for App {
                     window.request_redraw();
                 }
             }
+
             _ => {}
         }
     }

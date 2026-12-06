@@ -175,7 +175,7 @@ fn page(ui: &mut Ui, cx: &Cx, content: impl FnOnce(&mut Ui)) {
     let first = cx.pages.borrow().is_empty();
     let id = ui.frame(
         Frame::new(Size::Fill, Size::Fill, BG)
-            .scrollable()
+            .scrollable(true)
             .visible(first),
     );
     cx.pages.borrow_mut().push(id);

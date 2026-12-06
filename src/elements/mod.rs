@@ -20,6 +20,9 @@ pub struct NodeId {
     pub dynamic: bool,
 }
 
+pub const BAR_W: f32 = 6.0;
+pub const BAR_MARGIN: f32 = 2.0;
+
 #[derive(Clone, Copy)]
 pub struct Geometry {
     pub width: Size,
@@ -29,9 +32,31 @@ pub struct Geometry {
     pub size: Vec2,
     pub layer: u16,
 
-    pub scrollable: bool,
-    pub scroll: f32,
-    pub content: f32,
+    pub(crate) scrollable: bool,
+    pub(crate) scroll_bar: bool,
+    pub(crate) scroll: f32,
+    pub(crate) content: f32,
+}
+
+impl Geometry {
+    pub fn thumb(&self) -> Option<[f32; 4]> {
+        let track = self.size.y() - 2.0 * BAR_MARGIN;
+        if !self.scrollable
+            || !self.scroll_bar
+            || track <= 0.0
+            || self.content <= self.size.y() + 0.5
+        {
+            return None;
+        }
+        let h = (track * self.size.y() / self.content).clamp(24.0_f32.min(track), track);
+        let t = (self.scroll / (self.content - self.size.y())).clamp(0.0, 1.0);
+        Some([
+            self.pos.x() + self.size.x() - BAR_W - BAR_MARGIN,
+            self.pos.y() + BAR_MARGIN + t * (track - h),
+            BAR_W,
+            h,
+        ])
+    }
 }
 
 impl Geometry {
@@ -45,6 +70,7 @@ impl Geometry {
             layer: 0,
 
             scrollable: false,
+            scroll_bar: true,
             scroll: 0.0,
             content: 0.0,
         }
@@ -74,6 +100,14 @@ impl Node {
 }
 
 pub type Handler<S> = Box<dyn FnMut(&mut Ui, (&mut S, &mut Geometry))>;
+pub type KeyHandler = Box<dyn FnMut(&mut Ui, NodeId, &crate::input::KeyEvent)>;
+
+#[derive(Clone, Copy)]
+pub(crate) enum Hit {
+    Click,
+    Hover,
+    Focus,
+}
 
 pub(crate) enum Element {
     Frame(Frame),
@@ -130,16 +164,23 @@ impl Element {
         }
     }
 
-    /// `hover` picks which kind of element can be hit: hoverable or clickable.
-    pub(crate) fn contains(&self, [x, y]: [f32; 2], hover: bool) -> bool {
-        if !(if hover {
-            self.hoverable()
-        } else {
-            self.clickable()
-        }) {
+    pub(crate) fn focusable(&self) -> bool {
+        match self {
+            Element::Frame(f) => f.on_key.is_some(),
+            Element::Label(l) => l.on_key.is_some(),
+            _ => false,
+        }
+    }
+
+    pub(crate) fn contains(&self, [x, y]: [f32; 2], kind: Hit) -> bool {
+        let wanted = match kind {
+            Hit::Click => self.clickable(),
+            Hit::Hover => self.hoverable(),
+            Hit::Focus => self.focusable(),
+        };
+        if !wanted {
             return false;
         }
-
         let g = self.geometry();
         x >= g.pos.x() && x < g.pos.x() + g.size.x() && y >= g.pos.y() && y < g.pos.y() + g.size.y()
     }
