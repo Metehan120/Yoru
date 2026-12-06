@@ -73,13 +73,17 @@ pub struct SizePos {
 pub enum Size {
     Px(f32),
     Fill,
+    /// As big as the content.
+    Auto,
 }
 
 impl Size {
-    pub fn resolve(self, parent: f32) -> f32 {
+    /// `auto` is the content size, only used for `Auto`.
+    pub fn resolve(self, parent: f32, auto: f32) -> f32 {
         match self {
             Size::Px(v) => v,
             Size::Fill => parent,
+            Size::Auto => auto,
         }
     }
 }

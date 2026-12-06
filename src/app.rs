@@ -104,6 +104,7 @@ impl ApplicationHandler for App {
                 window.request_redraw();
             }
             WindowEvent::RedrawRequested => {
+                eprintln!("redraw");
                 if !screen.draw() {
                     window.request_redraw();
                 }

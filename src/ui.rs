@@ -100,4 +100,8 @@ impl Ui<'_> {
     pub fn remove_on_draw(&mut self, id: NodeId) {
         self.tree.remove_on_draw(id);
     }
+
+    pub fn remove_element(&mut self, id: NodeId) -> bool {
+        self.tree.remove_element(id)
+    }
 }

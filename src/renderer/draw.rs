@@ -14,6 +14,13 @@ fn intersect(a: [f32; 4], b: [f32; 4]) -> [f32; 4] {
     ]
 }
 
+fn overlaps(clip: [f32; 4], pos: Vec2, size: Vec2) -> bool {
+    pos.x() < clip[2]
+        && pos.x() + size.x() > clip[0]
+        && pos.y() < clip[3]
+        && pos.y() + size.y() > clip[1]
+}
+
 impl RenderTree {
     pub fn draw(&mut self) -> bool {
         let window = Vec2::new(self.window[0] as f32, self.window[1] as f32);
@@ -26,7 +33,8 @@ impl RenderTree {
         let roots = std::mem::take(&mut self.roots);
         for &root in &roots {
             let (w, h, off) = self.sizes(root);
-            let size = Vec2::new(w.resolve(window.x()), h.resolve(window.y()));
+            let (cw, ch) = self.want(root);
+            let size = Vec2::new(w.resolve(window.x(), cw), h.resolve(window.y(), ch));
             let clip = [0.0, 0.0, window.x(), window.y()];
             self.collect(root, off, size, clip, 0, &mut layers, &mut gpu);
         }
@@ -47,6 +55,60 @@ impl RenderTree {
         }
     }
 
+    /// What an element asks for: Px as is, Auto from its content, Fill counts as 0.
+    fn want(&self, id: NodeId) -> (f32, f32) {
+        let (w, h, _) = self.sizes(id);
+        let auto = if w == Size::Auto || h == Size::Auto {
+            self.content_size(id)
+        } else {
+            Vec2::ZERO
+        };
+        let pick = |s: Size, a: f32| match s {
+            Size::Px(v) => v,
+            Size::Fill => 0.0,
+            Size::Auto => a,
+        };
+        (pick(w, auto.x()), pick(h, auto.y()))
+    }
+
+    fn content_size(&self, id: NodeId) -> Vec2 {
+        let node = self.node(id);
+        let layout = match &node.element {
+            Element::Vertical(l) => Some((true, l.gap)),
+            Element::Horizontal(l) => Some((false, l.gap)),
+            _ => None,
+        };
+
+        let (mut w, mut h) = (0.0f32, 0.0f32);
+        for &c in &node.children {
+            let (cw, ch) = self.want(c);
+            match layout {
+                Some((true, _)) => {
+                    h += ch;
+                    w = w.max(cw);
+                }
+                Some((false, _)) => {
+                    w += cw;
+                    h = h.max(ch);
+                }
+                None => {
+                    let off = self.sizes(c).2;
+                    w = w.max(off.x() + cw);
+                    h = h.max(off.y() + ch);
+                }
+            }
+        }
+        if let Some((vertical, gap)) = layout {
+            let gaps = gap * node.children.len().saturating_sub(1) as f32;
+            if vertical {
+                h += gaps;
+            } else {
+                w += gaps;
+            }
+        }
+        Vec2::new(w, h)
+    }
+
     fn collect(
         &mut self,
         id: NodeId,
@@ -63,6 +125,7 @@ impl RenderTree {
 
         // children are never below their parent
         let layer = parent_layer.max(self.node(id).element.geometry().layer);
+        let on_screen = overlaps(clip, pos, size);
         if layers.len() <= layer as usize {
             layers.resize_with(layer as usize + 1, Layer::default);
         }
@@ -72,23 +135,26 @@ impl RenderTree {
             Element::Frame(f) => {
                 f.geometry.pos = pos;
                 f.geometry.size = size;
-                let mut rect = f.to_rect();
-                rect.clip = clip;
-                out.rects.push(rect);
 
-                let radius = f.style.radius;
-                if let Some(t) = &mut f.texture {
-                    if t.id.is_none() {
-                        t.id = gpu.load_image(&t.texture, t.size.x() as u32, t.size.y() as u32);
-                    }
-                    if let Some(image) = t.id {
-                        out.images.push(ImageItem {
-                            id: image.0,
-                            pos: pos.get(),
-                            size: size.get(),
-                            radius,
-                            clip,
-                        });
+                if on_screen {
+                    let mut rect = f.to_rect();
+                    rect.clip = clip;
+                    out.rects.push(rect);
+
+                    let radius = f.style.radius;
+                    if let Some(t) = &mut f.texture {
+                        if t.id.is_none() {
+                            t.id = gpu.load_image(&t.texture, t.size.x() as u32, t.size.y() as u32);
+                        }
+                        if let Some(image) = t.id {
+                            out.images.push(ImageItem {
+                                id: image.0,
+                                pos: pos.get(),
+                                size: size.get(),
+                                radius,
+                                clip,
+                            });
+                        }
                     }
                 }
                 None
@@ -96,9 +162,11 @@ impl RenderTree {
             Element::Label(f) => {
                 f.geometry.pos = pos;
                 f.geometry.size = size;
-                let mut item = f.to_item();
-                item.clip = clip;
-                out.texts.push(item);
+                if on_screen {
+                    let mut item = f.to_item();
+                    item.clip = clip;
+                    out.texts.push(item);
+                }
                 None
             }
             Element::Vertical(l) => {
@@ -123,8 +191,10 @@ impl RenderTree {
             let mut fills = 0;
             for &c in &children {
                 let (w, h, _) = self.sizes(c);
+                let (cw, ch) = self.want(c);
                 match if vertical { h } else { w } {
                     Size::Px(v) => left -= v,
+                    Size::Auto => left -= if vertical { ch } else { cw },
                     Size::Fill => fills += 1,
                 }
             }
@@ -149,19 +219,20 @@ impl RenderTree {
         let mut cursor = 0.0;
         for &c in &children {
             let (w, h, off) = self.sizes(c);
+            let (cw, ch) = self.want(c);
             let (p, s) = match layout {
                 None => (
                     Vec2::new(pos.x() + off.x(), pos.y() + off.y() - scroll),
-                    Vec2::new(w.resolve(size.x()), h.resolve(size.y())),
+                    Vec2::new(w.resolve(size.x(), cw), h.resolve(size.y(), ch)),
                 ),
                 Some((true, gap)) => {
-                    let s = Vec2::new(w.resolve(size.x()), h.resolve(share));
+                    let s = Vec2::new(w.resolve(size.x(), cw), h.resolve(share, ch));
                     let p = Vec2::new(pos.x(), pos.y() + cursor);
                     cursor += s.y() + gap;
                     (p, s)
                 }
                 Some((false, gap)) => {
-                    let s = Vec2::new(w.resolve(share), h.resolve(size.y()));
+                    let s = Vec2::new(w.resolve(share, cw), h.resolve(size.y(), ch));
                     let p = Vec2::new(pos.x() + cursor, pos.y());
                     cursor += s.x() + gap;
                     (p, s)

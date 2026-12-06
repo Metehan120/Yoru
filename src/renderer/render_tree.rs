@@ -84,6 +84,29 @@ impl RenderTree {
         }
     }
 
+    pub fn remove_element(&mut self, id: NodeId) -> bool {
+        let Some(node) = self.dynamic_tree.remove(&id) else {
+            return false;
+        };
+
+        match node.parent {
+            Some(p) => {
+                if let Some(parent) = self.dynamic_tree.get_mut(&p) {
+                    parent.children.retain(|&c| c != id);
+                }
+            }
+            None => self.roots.retain(|&r| r != id),
+        }
+
+        let mut stack = node.children;
+        while let Some(c) = stack.pop() {
+            if let Some(child) = self.dynamic_tree.remove(&c) {
+                stack.extend(child.children);
+            }
+        }
+        true
+    }
+
     pub fn node_mut(&mut self, id: NodeId) -> &mut Node {
         self.dynamic_tree.get_mut(&id).expect("unknown NodeId")
     }

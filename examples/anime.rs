@@ -1,7 +1,7 @@
-use std::{cell::RefCell, error::Error, rc::Rc};
+use std::{cell::RefCell, error::Error, rc::Rc, sync::Arc};
 
 use yoru::{
-    app::App,
+    app::{App, Waker},
     elements::{
         NodeId,
         frame::Frame,
@@ -19,6 +19,10 @@ const IDLE: Color = Color::hex(0x22242C);
 const ACTIVE: Color = Color::hex(0x7C5CFF);
 const WHITE: Color = Color::hex(0xFFFFFF);
 const MUTED: Color = Color::hex(0x9A9DAA);
+
+const CARD_W: f32 = 120.0;
+const CARD_H: f32 = 214.0;
+const GAP: f32 = 14.0;
 
 const PAGES: [&str; 5] = ["Home", "Browse", "My List", "History", "Settings"];
 
@@ -42,6 +46,15 @@ const POPULAR: &[Show] = &[
     ("Hollow Tide", "11 episodes", 0x2F7A74),
 ];
 
+/// Shared state for the whole UI.
+struct Cx {
+    pages: Ids,
+    nav: Ids,
+    waker: Waker,
+}
+
+// ---------- small helpers ----------
+
 fn text(ui: &mut Ui, s: &str, size: f32, color: Color, x: f32, y: f32) -> NodeId {
     ui.text_label(
         Label::new(s.to_string(), Size::Fill, Size::Px(size * 1.5), size, color)
@@ -59,35 +72,72 @@ fn title(ui: &mut Ui, s: &str) {
     ));
 }
 
-const CARD_W: f32 = 120.0;
-const CARD_H: f32 = 214.0;
-const GAP: f32 = 14.0;
+fn spacer(ui: &mut Ui, w: f32) {
+    ui.frame(Frame::new(Size::Px(w), Size::Fill, BG));
+}
 
-fn row(ui: &mut Ui, name: &str, shows: &[Show]) {
+/// A frame with a white label inside.
+fn with_label(ui: &mut Ui, frame: Frame, name: &str, size: f32, x: f32, y: f32) -> NodeId {
+    let id = ui.frame(frame);
+    ui.child_of(id, |ui| {
+        text(ui, name, size, WHITE, x, y);
+    });
+    id
+}
+
+fn show_page(ui: &mut Ui, pages: &Ids, active: usize) {
+    for (n, &id) in pages.borrow().iter().enumerate() {
+        if let Some(f) = ui.frame_mut(id) {
+            f.visible = n == active;
+        }
+    }
+}
+
+fn highlight(ui: &mut Ui, nav: &Ids, active: usize) {
+    for (n, &id) in nav.borrow().iter().enumerate() {
+        if let Some(f) = ui.frame_mut(id) {
+            f.style.color = if n == active { ACTIVE } else { IDLE };
+        }
+    }
+}
+
+// ---------- widgets ----------
+
+fn toggle(ui: &mut Ui, name: &str) {
+    let mut on = false;
+    let mut frame = Frame::new(Size::Fill, Size::Px(44.0), IDLE).radius(8);
+    frame.set_on_click(move |_, (style, _)| {
+        on = !on;
+        style.color = if on { ACTIVE } else { IDLE };
+    });
+    with_label(ui, frame, name, 14.0, 14.0, 12.0);
+}
+
+fn card(ui: &mut Ui, (name, info, cover): Show, x: f32) -> NodeId {
+    let card = ui.frame(Frame::new(Size::Px(CARD_W), Size::Px(CARD_H), BG).at(Vec2::new(x, 0.0)));
+    ui.child_of(card, |ui| {
+        ui.frame(Frame::new(Size::Px(CARD_W), Size::Px(170.0), Color::hex(cover)).radius(10));
+        text(ui, name, 13.0, WHITE, 0.0, 176.0);
+        text(ui, info, 11.0, MUTED, 0.0, 196.0);
+    });
+    card
+}
+
+/// A titled grid of cards that wraps onto new lines as the window narrows.
+fn shelf(ui: &mut Ui, cx: &Cx, name: &str, shows: &[Show]) {
     title(ui, name);
 
-    // plain frame, not a HorizontalLayout, so cards can be placed by offset
+    // a plain frame, so the cards can be placed by offset
     let grid = ui.frame(Frame::new(Size::Fill, Size::Px(CARD_H), BG));
     let mut cards = Vec::new();
-
     ui.child_of(grid, |ui| {
-        for (i, &(name, info, cover)) in shows.iter().enumerate() {
-            let card = ui.frame(
-                Frame::new(Size::Px(CARD_W), Size::Px(CARD_H), BG)
-                    .at(Vec2::new(i as f32 * (CARD_W + GAP), 0.0)),
-            );
-            cards.push(card);
-
-            ui.child_of(card, |ui| {
-                ui.frame(
-                    Frame::new(Size::Px(CARD_W), Size::Px(170.0), Color::hex(cover)).radius(10),
-                );
-                text(ui, name, 13.0, WHITE, 0.0, 176.0);
-                text(ui, info, 11.0, MUTED, 0.0, 196.0);
-            });
+        for (i, &show) in shows.iter().enumerate() {
+            cards.push(card(ui, show, i as f32 * (CARD_W + GAP)));
         }
     });
 
+    let waker = cx.waker.clone();
+    let mut last_columns = 0;
     ui.add_on_draw(OnDraw::new(move |ui, _| {
         let Some(frame) = ui.frame_mut(grid) else {
             return;
@@ -98,6 +148,11 @@ fn row(ui: &mut Ui, name: &str, shows: &[Show]) {
         }
 
         let columns = (((width + GAP) / (CARD_W + GAP)) as usize).max(1);
+        if columns == last_columns {
+            return;
+        }
+        last_columns = columns;
+
         let rows = cards.len().div_ceil(columns);
         frame.geometry.height = Size::Px(rows as f32 * (CARD_H + GAP) - GAP);
 
@@ -109,27 +164,33 @@ fn row(ui: &mut Ui, name: &str, shows: &[Show]) {
                 );
             }
         }
+        waker.request_redraw(); // draw again with the new layout
     }));
 }
 
-// All pages sit on top of each other, only one is visible.
-fn page(ui: &mut Ui, pages: &Ids, content: impl FnOnce(&mut Ui)) {
-    let first = pages.borrow().is_empty();
-    let id = ui.frame(Frame::new(Size::Fill, Size::Fill, BG).visible(first));
-    pages.borrow_mut().push(id);
+// ---------- pages ----------
+
+/// Pages sit on top of each other, only one is visible. Each one scrolls.
+fn page(ui: &mut Ui, cx: &Cx, content: impl FnOnce(&mut Ui)) {
+    let first = cx.pages.borrow().is_empty();
+    let id = ui.frame(
+        Frame::new(Size::Fill, Size::Fill, BG)
+            .scrollable()
+            .visible(first),
+    );
+    cx.pages.borrow_mut().push(id);
 
     ui.child_of(id, |ui| {
-        ui.vertical(
-            VerticalLayout::new(Size::Fill, Size::Fill).gap(12.0),
-            |ui| {
-                ui.frame(Frame::new(Size::Fill, Size::Px(8.0), BG));
-                content(ui);
-            },
-        );
+        // Auto: as tall as the content, so there is no height to maintain
+        let column = VerticalLayout::new(Size::Fill, Size::Auto).gap(12.0);
+        ui.vertical(column, |ui| {
+            ui.frame(Frame::new(Size::Fill, Size::Px(8.0), BG));
+            content(ui);
+        });
     });
 }
 
-fn home(ui: &mut Ui) {
+fn home(ui: &mut Ui, cx: &Cx) {
     let banner = ui.frame(Frame::new(Size::Fill, Size::Px(180.0), Color::hex(0x2B2350)).radius(14));
     ui.child_of(banner, |ui| {
         text(ui, "TRENDING NOW", 12.0, MUTED, 24.0, 28.0);
@@ -141,17 +202,14 @@ fn home(ui: &mut Ui) {
             .at(Vec2::new(24.0, 128.0));
         play.set_on_click(move |ui, _| {
             if let Some(label) = ui.text_mut(status) {
-                let rand_num = rand::random::<u8>();
-                label.text = std::sync::Arc::new(format!("Now playing episode {}", rand_num));
+                let episode = rand::random::<u8>();
+                label.text = Arc::new(format!("Now playing episode {episode}"));
             }
         });
-        let play = ui.frame(play);
-        ui.child_of(play, |ui| {
-            text(ui, "▶  Watch", 14.0, WHITE, 28.0, 8.0);
-        });
+        with_label(ui, play, "▶  Watch", 14.0, 28.0, 8.0);
     });
 
-    row(ui, "Continue Watching", WATCHING);
+    shelf(ui, cx, "Continue Watching", WATCHING);
 }
 
 fn settings(ui: &mut Ui) {
@@ -161,21 +219,13 @@ fn settings(ui: &mut Ui) {
         "Show adult content",
         "Notifications",
     ] {
-        let mut on = false;
-        let mut toggle = Frame::new(Size::Fill, Size::Px(44.0), IDLE).radius(8);
-        toggle.set_on_click(move |_, (style, _)| {
-            on = !on;
-            style.color = if on { ACTIVE } else { IDLE };
-        });
-        let toggle = ui.frame(toggle);
-        ui.child_of(toggle, |ui| {
-            text(ui, name, 14.0, WHITE, 14.0, 12.0);
-        });
+        toggle(ui, name);
     }
 }
 
-fn sidebar(ui: &mut Ui, pages: &Ids) {
-    let nav: Ids = Default::default();
+// ---------- layout ----------
+
+fn sidebar(ui: &mut Ui, cx: &Cx) {
     let sidebar = ui.frame(Frame::new(Size::Px(220.0), Size::Fill, SIDEBAR));
 
     ui.child_of(sidebar, |ui| {
@@ -189,27 +239,15 @@ fn sidebar(ui: &mut Ui, pages: &Ids) {
                     let color = if i == 0 { ACTIVE } else { IDLE };
                     let mut item = Frame::new(Size::Fill, Size::Px(40.0), color).radius(8);
 
-                    let (buttons, pages) = (nav.clone(), pages.clone());
+                    let (nav, pages) = (cx.nav.clone(), cx.pages.clone());
                     item.set_on_click(move |ui, (style, _)| {
-                        for &id in buttons.borrow().iter() {
-                            if let Some(f) = ui.frame_mut(id) {
-                                f.style.color = IDLE;
-                            }
-                        }
-                        style.color = ACTIVE;
-
-                        for (n, &id) in pages.borrow().iter().enumerate() {
-                            if let Some(f) = ui.frame_mut(id) {
-                                f.visible = n == i;
-                            }
-                        }
+                        highlight(ui, &nav, i);
+                        show_page(ui, &pages, i);
+                        style.color = ACTIVE; // our own copy is written back after the callback
                     });
 
-                    let item = ui.frame(item);
-                    nav.borrow_mut().push(item);
-                    ui.child_of(item, |ui| {
-                        text(ui, name, 15.0, WHITE, 14.0, 10.0);
-                    });
+                    let id = with_label(ui, item, name, 15.0, 14.0, 10.0);
+                    cx.nav.borrow_mut().push(id);
                 }
             });
         });
@@ -217,37 +255,41 @@ fn sidebar(ui: &mut Ui, pages: &Ids) {
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
-    let mut app = App::new();
-    let waker = app.waker();
+    let mut app = App::new().set_app_title("Yoru Anime".to_string());
+    let cx = Cx {
+        pages: Default::default(),
+        nav: Default::default(),
+        waker: app.waker(),
+    };
 
     app.setup(|ui| {
-        let pages: Ids = Default::default();
         let root = ui.frame(Frame::new(Size::Fill, Size::Fill, BG));
 
         ui.child_of(root, |ui| {
             ui.horizontal(HorizontalLayout::new(Size::Fill, Size::Fill), |ui| {
-                sidebar(ui, &pages);
-                ui.frame(Frame::new(Size::Px(24.0), Size::Fill, BG)); // left margin
+                sidebar(ui, &cx);
+                spacer(ui, 24.0);
 
                 let content = ui.frame(Frame::new(Size::Fill, Size::Fill, BG));
                 ui.child_of(content, |ui| {
                     // same order as PAGES
-                    page(ui, &pages, home);
-                    page(ui, &pages, |ui| {
-                        row(ui, "Popular", POPULAR);
-                        row(ui, "Recently Added", WATCHING);
+                    page(ui, &cx, |ui| home(ui, &cx));
+                    page(ui, &cx, |ui| {
+                        shelf(ui, &cx, "Popular", POPULAR);
+                        shelf(ui, &cx, "Recently Added", WATCHING);
                     });
-                    page(ui, &pages, |ui| row(ui, "My List", &WATCHING[..3]));
-                    page(ui, &pages, |ui| row(ui, "History", &WATCHING[2..]));
-                    page(ui, &pages, settings);
+                    page(ui, &cx, |ui| shelf(ui, &cx, "My List", &WATCHING[..3]));
+                    page(ui, &cx, |ui| shelf(ui, &cx, "History", &WATCHING[2..]));
+                    page(ui, &cx, settings);
                 });
 
-                waker.request_redraw();
-
-                ui.frame(Frame::new(Size::Px(24.0), Size::Fill, BG)); // right margin
+                spacer(ui, 24.0);
             });
         });
     });
+
+    // the grid hooks need one finished layout before they can measure anything
+    cx.waker.request_redraw();
 
     app.run()?;
     Ok(())
