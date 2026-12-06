@@ -4,14 +4,14 @@ A small GPU-accelerated GUI framework in Rust, retained from the ground up with 
 
 ## Features
 
-- Retained element tree with parent/child nesting
-- Frames with rounded corners, drawn with SDF instancing
-- `Fill` and fixed (`Px`) sizing, plus vertical and horizontal layouts with gaps
+- Retained element tree with parent/child nesting, and adding or removing elements at runtime
+- Frames with rounded corners and borders, drawn with SDF instancing
+- `Fill`, `Px` and `Auto` (as big as the content) sizing, plus vertical and horizontal layouts with gaps
 - Text labels (shaped with glyphon, Turkish and CJK glyphs work)
 - Images, batched through a texture atlas
-- Scroll areas with clipping
+- Scroll areas with clipping, and culling of anything off screen
 - Automatic layering: children draw above their parents
-- Click callbacks that can edit any other element by `NodeId`
+- Click, hover and leave callbacks that can edit any other element by `NodeId`
 - `on_draw` hooks for animations and per-frame updates
 - Waking the UI from other threads
 - Builder-style setup API
@@ -92,6 +92,7 @@ Built on [winit](https://github.com/rust-windowing/winit), [wgpu](https://github
 - [x] Images
 - [x] Clipping and scrolling
 - [x] Hover support
+- [x] Borders
 - [ ] Keyboard input
 - [ ] Gradients
 - [ ] Scrollbars
