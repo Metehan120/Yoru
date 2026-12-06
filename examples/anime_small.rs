@@ -1,5 +1,5 @@
 use yoru::{
-    app::App,
+    App,
     elements::{
         frame::Frame,
         layout::{GridLayout, VerticalLayout},

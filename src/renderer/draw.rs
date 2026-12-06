@@ -29,14 +29,28 @@ impl RenderTree {
         };
         self.run_on_draw();
 
-        let mut layers = Vec::new();
         let roots = std::mem::take(&mut self.roots);
-        for &root in &roots {
-            let (w, h, off) = self.sizes(root);
-            let (cw, ch) = self.want(root);
-            let size = Vec2::new(w.resolve(window.x(), cw), h.resolve(window.y(), ch));
-            let clip = [0.0, 0.0, window.x(), window.y()];
-            self.collect(root, off, size, clip, 0, &mut layers, &mut gpu);
+        let mut layers = Vec::new();
+        for _ in 0..3 {
+            layers.clear();
+            self.thumbs.clear();
+            self.again = false;
+            for &root in &roots {
+                let (w, h, off) = self.sizes(root);
+                let (cw, ch) = self.want(root);
+                let size = Vec2::new(w.resolve(window.x(), cw), h.resolve(window.y(), ch));
+                let clip = [0.0, 0.0, window.x(), window.y()];
+                self.collect(root, off, size, clip, 0, &mut layers, &mut gpu);
+            }
+            if !self.again {
+                break;
+            }
+        }
+        if !self.thumbs.is_empty() {
+            layers.push(Layer {
+                rects: std::mem::take(&mut self.thumbs),
+                ..Default::default()
+            });
         }
         self.roots = roots;
 
@@ -275,6 +289,10 @@ impl RenderTree {
                 }
                 y += row_h + gap;
             }
+            let needed = (y - gap).max(0.0);
+            if self.sizes(id).1 == Size::Auto && (needed - size.y()).abs() > 0.5 {
+                self.again = true;
+            }
         } else {
             for &c in &children {
                 let (w, h, off) = self.sizes(c);
@@ -310,13 +328,16 @@ impl RenderTree {
 
         if scrollable {
             let g = self.node_mut(id).element.geometry_mut();
-            g.scroll = g.scroll.min((g.content - g.size.y()).max(0.0));
+            let max = (g.content - g.size.y()).max(0.0);
+            if g.scroll > max {
+                g.scroll = max;
+                self.again = true;
+            }
         }
 
         if scrollable {
             if let Some([x, y, w, h]) = self.node(id).element.geometry().thumb() {
-                let top = layers.len() - 1;
-                layers[top].rects.push(RectElementProperties {
+                self.thumbs.push(RectElementProperties {
                     pos: Vec2::new(x, y),
                     size: Vec2::new(w, h),
                     color: Color::rgba(255, 255, 255, 90),

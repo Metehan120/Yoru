@@ -119,4 +119,4 @@ Built on [winit](https://github.com/rust-windowing/winit), [wgpu](https://github
 
 ## AI use
 
-AI was used for learning, examples, math and review. The UI math is AI-assisted.
+AI was used for learning, examples, math and review. The UI math and WGPU render path is AI-assisted.

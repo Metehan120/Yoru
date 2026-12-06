@@ -1,9 +1,11 @@
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc};
 
 use glyphon::{
     Attrs, Buffer, Cache, Color, Family, FontSystem, Metrics, Resolution, Shaping, SwashCache,
     TextArea, TextAtlas, TextBounds, TextRenderer, Viewport,
 };
+
+use crate::gpu::Layer;
 
 #[derive(PartialEq)]
 pub struct TextItem {
@@ -15,13 +17,40 @@ pub struct TextItem {
     pub clip: [f32; 4],
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct Key {
+    text: usize,
+    font_size: u32,
+    width: u32,
+    height: u32,
+}
+
+impl Key {
+    fn of(item: &TextItem) -> Self {
+        Self {
+            text: Arc::as_ptr(&item.text) as usize,
+            font_size: item.font_size.to_bits(),
+            width: item.size[0].to_bits(),
+            height: item.size[1].to_bits(),
+        }
+    }
+}
+
+struct Shaped {
+    _text: Arc<String>,
+    buffer: Buffer,
+    frame: u64,
+}
+
 pub struct TextPipeline {
     fonts: FontSystem,
     swash: SwashCache,
     viewport: Viewport,
     atlas: TextAtlas,
-    renderers: Vec<TextRenderer>,        // one per layer
-    cache: Vec<Vec<(TextItem, Buffer)>>, // one per layer
+    renderers: Vec<TextRenderer>, // one per layer
+    active: Vec<bool>,            // whether a layer has text this frame
+    cache: HashMap<Key, Shaped>,
+    frame: u64,
 }
 
 impl TextPipeline {
@@ -36,7 +65,9 @@ impl TextPipeline {
             viewport,
             atlas,
             renderers: Vec::new(),
-            cache: Vec::new(),
+            active: Vec::new(),
+            cache: HashMap::new(),
+            frame: 0,
         }
     }
 
@@ -46,52 +77,48 @@ impl TextPipeline {
         queue: &wgpu::Queue,
         width: u32,
         height: u32,
-        layers: Vec<Vec<TextItem>>,
+        layers: &[Layer],
     ) {
+        self.frame += 1;
+        let frame = self.frame;
         self.viewport.update(queue, Resolution { width, height });
         self.atlas.trim();
 
-        while self.renderers.len() < layers.len() {
-            let renderer = TextRenderer::new(&mut self.atlas, device, Default::default(), None);
-            self.renderers.push(renderer);
+        // shape only texts we haven't seen with the same text/font size/box
+        for item in layers.iter().flat_map(|l| &l.texts) {
+            let fonts = &mut self.fonts;
+            self.cache
+                .entry(Key::of(item))
+                .and_modify(|s| s.frame = frame)
+                .or_insert_with(|| Shaped {
+                    _text: item.text.clone(),
+                    buffer: shape(fonts, item),
+                    frame,
+                });
         }
-        self.cache.resize_with(layers.len(), Vec::new);
+        self.cache.retain(|_, s| s.frame == frame);
 
-        for (layer, items) in layers.into_iter().enumerate() {
-            let cache = &mut self.cache[layer];
-            cache.truncate(items.len());
+        self.active.clear();
+        self.active
+            .extend(layers.iter().map(|l| !l.texts.is_empty()));
 
-            // reshape only the texts that changed
-            for (i, item) in items.into_iter().enumerate() {
-                if cache.get(i).is_some_and(|(old, _)| *old == item) {
-                    continue;
-                }
-
-                let metrics = Metrics::new(item.font_size, item.font_size * 1.25);
-                let mut buffer = Buffer::new(&mut self.fonts, metrics);
-                buffer.set_size(Some(item.size[0]), Some(item.size[1]));
-                buffer.set_text(
-                    &item.text,
-                    &Attrs::new().family(Family::SansSerif),
-                    Shaping::Advanced,
-                    None,
-                );
-                buffer.shape_until_scroll(&mut self.fonts, false);
-
-                if i < cache.len() {
-                    cache[i] = (item, buffer);
-                } else {
-                    cache.push((item, buffer));
-                }
+        for (layer, l) in layers.iter().enumerate() {
+            if l.texts.is_empty() {
+                continue;
+            }
+            while self.renderers.len() <= layer {
+                let renderer = TextRenderer::new(&mut self.atlas, device, Default::default(), None);
+                self.renderers.push(renderer);
             }
 
-            let areas = cache.iter().map(|(item, buffer)| {
+            let cache = &self.cache;
+            let areas = l.texts.iter().map(|item| {
                 let [x, y] = item.pos;
                 let [w, h] = item.size;
                 let [r, g, b, a] = item.color.map(|c| (c * 255.0).round() as u8);
 
                 TextArea {
-                    buffer,
+                    buffer: &cache[&Key::of(item)].buffer,
                     left: x,
                     top: y,
                     scale: 1.0,
@@ -120,10 +147,15 @@ impl TextPipeline {
         }
     }
 
-    pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>, layer: usize) {
+    /// Returns true if anything was drawn (and the pass pipeline was changed).
+    pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>, layer: usize) -> bool {
+        if !self.active.get(layer).copied().unwrap_or(false) {
+            return false;
+        }
         self.renderers[layer]
             .render(&self.atlas, &self.viewport, pass)
             .unwrap();
+        true
     }
 
     pub fn measure(&mut self, text: &str, font_size: f32) -> f32 {
@@ -141,4 +173,18 @@ impl TextPipeline {
             .map(|run| run.line_w)
             .fold(0.0, f32::max)
     }
+}
+
+fn shape(fonts: &mut FontSystem, item: &TextItem) -> Buffer {
+    let metrics = Metrics::new(item.font_size, item.font_size * 1.25);
+    let mut buffer = Buffer::new(fonts, metrics);
+    buffer.set_size(Some(item.size[0]), Some(item.size[1]));
+    buffer.set_text(
+        &item.text,
+        &Attrs::new().family(Family::SansSerif),
+        Shaping::Advanced,
+        None,
+    );
+    buffer.shape_until_scroll(fonts, false);
+    buffer
 }

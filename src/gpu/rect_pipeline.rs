@@ -1,5 +1,5 @@
 use crate::{
-    gpu::Layer,
+    gpu::{Bound, Layer},
     utils::{Color, Vec2},
 };
 
@@ -17,11 +17,11 @@ pub struct RectElementProperties {
 
 pub struct RectPipeline {
     pipeline: wgpu::RenderPipeline,
-    screen: wgpu::Buffer,
     bind_group: wgpu::BindGroup,
     instances: wgpu::Buffer,
     capacity: usize,
     ends: Vec<u32>,
+    scratch: Vec<RectElementProperties>,
 }
 
 fn instance_buffer(device: &wgpu::Device, capacity: usize) -> wgpu::Buffer {
@@ -34,7 +34,7 @@ fn instance_buffer(device: &wgpu::Device, capacity: usize) -> wgpu::Buffer {
 }
 
 impl RectPipeline {
-    pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat) -> Self {
+    pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat, screen: &wgpu::Buffer) -> Self {
         let shader = device.create_shader_module(wgpu::include_wgsl!("wgsl/rectangle.wgsl"));
         let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("rect pipeline"),
@@ -68,12 +68,6 @@ impl RectPipeline {
             cache: None,
         });
 
-        let screen = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("screen size"),
-            size: 16,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
         let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: None,
             layout: &pipeline.get_bind_group_layout(0),
@@ -87,51 +81,46 @@ impl RectPipeline {
         let instances = instance_buffer(device, capacity);
         Self {
             pipeline,
-            screen,
             bind_group,
             instances,
             capacity,
             ends: Vec::new(),
+            scratch: Vec::new(),
         }
     }
 
-    pub fn upload(
-        &mut self,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-        screen: [f32; 2],
-        layers: &[Layer],
-    ) {
-        let mut rects = Vec::new();
+    pub fn upload(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, layers: &[Layer]) {
+        let rects = &mut self.scratch;
+        rects.clear();
         self.ends.clear();
         for layer in layers {
             rects.extend_from_slice(&layer.rects);
             self.ends.push(rects.len() as u32);
         }
-
-        queue.write_buffer(
-            &self.screen,
-            0,
-            bytemuck::cast_slice(&[screen[0], screen[1], 0.0, 0.0]),
-        );
+        if rects.is_empty() {
+            return;
+        }
 
         if rects.len() > self.capacity {
             self.capacity = rects.len().next_power_of_two();
             self.instances = instance_buffer(device, self.capacity);
         }
 
-        queue.write_buffer(&self.instances, 0, bytemuck::cast_slice(&rects));
+        queue.write_buffer(&self.instances, 0, bytemuck::cast_slice(rects));
     }
 
-    pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>, layer: usize) {
+    pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>, layer: usize, bound: &mut Bound) {
         let start = if layer == 0 { 0 } else { self.ends[layer - 1] };
         let end = self.ends[layer];
         if start == end {
             return;
         }
-        pass.set_pipeline(&self.pipeline);
-        pass.set_bind_group(0, &self.bind_group, &[]);
-        pass.set_vertex_buffer(0, self.instances.slice(..));
+        if *bound != Bound::Rects {
+            pass.set_pipeline(&self.pipeline);
+            pass.set_bind_group(0, &self.bind_group, &[]);
+            pass.set_vertex_buffer(0, self.instances.slice(..));
+            *bound = Bound::Rects;
+        }
         pass.draw(0..6, start..end);
     }
 }

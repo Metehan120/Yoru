@@ -1,11 +1,16 @@
-pub mod app;
+mod app;
+pub use app::*;
 pub mod elements;
 mod gpu;
 mod renderer;
-pub mod ui;
+mod ui;
+pub use ui::*;
 pub mod utils;
 pub mod input {
     pub(crate) use winit::event::KeyEvent;
     pub use winit::keyboard::{Key, NamedKey};
 }
+mod gpu_config;
+pub use gpu_config::*;
+
 pub mod widgets;

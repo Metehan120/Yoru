@@ -6,10 +6,11 @@ pub use {
     image_pipeline::ImageItem, rect_pipeline::RectElementProperties, text_pipeline::TextItem,
 };
 
-use winit::window::Window;
 use {crate::gpu::image_pipeline::ImagePipeline, std::sync::Arc};
+use {crate::gpu_config::WgpuConfig, winit::window::Window};
 
 use rect_pipeline::RectPipeline;
+use wgpu::PresentMode;
 
 use crate::gpu::text_pipeline::TextPipeline;
 
@@ -20,6 +21,15 @@ pub struct Layer {
     pub texts: Vec<TextItem>,
 }
 
+/// Which of our pipelines is currently bound on the render pass, so
+/// consecutive draws of the same kind skip redundant state changes.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Bound {
+    Nothing,
+    Rects,
+    Images,
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ImageId(pub(crate) u64);
 
@@ -28,6 +38,7 @@ pub struct Gpu {
     device: wgpu::Device,
     queue: wgpu::Queue,
     config: wgpu::SurfaceConfiguration,
+    screen: wgpu::Buffer,
     rects: RectPipeline,
     text: TextPipeline,
     images: ImagePipeline,
@@ -35,7 +46,7 @@ pub struct Gpu {
 }
 
 impl Gpu {
-    pub fn new(window: Arc<Window>) -> Self {
+    pub fn new(window: Arc<Window>, desired: &WgpuConfig) -> Self {
         let size = window.inner_size();
         let instance = wgpu::Instance::default();
         let surface = instance.create_surface(window).unwrap();
@@ -44,23 +55,42 @@ impl Gpu {
             ..Default::default()
         }))
         .unwrap();
+
         let (device, queue) =
             pollster::block_on(adapter.request_device(&Default::default())).unwrap();
         let mut config = surface
             .get_default_config(&adapter, size.width.max(1), size.height.max(1))
             .unwrap();
-        config.present_mode = wgpu::PresentMode::Fifo;
-        config.desired_maximum_frame_latency = 1;
+
+        let modes = surface.get_capabilities(&adapter).present_modes;
+        config.present_mode = match desired.preffered_preset_mode {
+            m @ (PresentMode::AutoVsync | PresentMode::AutoNoVsync) => m,
+            m if modes.contains(&m) => m,
+            PresentMode::Mailbox | PresentMode::Immediate => PresentMode::AutoNoVsync,
+            _ => PresentMode::AutoVsync,
+        };
+        config.desired_maximum_frame_latency =
+            desired.desired_maximum_lattency.unwrap_or_else(|| 1);
+
         surface.configure(&device, &config);
-        let rects = RectPipeline::new(&device, config.format);
+        let screen = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("screen size"),
+            size: 16,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+
+        write_screen(&queue, &screen, &config);
+        let rects = RectPipeline::new(&device, config.format, &screen);
         let text = TextPipeline::new(&device, &queue, config.format);
-        let images = ImagePipeline::new(&device, config.format);
+        let images = ImagePipeline::new(&device, config.format, &screen);
 
         Self {
             surface,
             device,
             queue,
             config,
+            screen,
             rects,
             text,
             images,
@@ -75,6 +105,7 @@ impl Gpu {
         self.config.width = width;
         self.config.height = height;
         self.surface.configure(&self.device, &self.config);
+        write_screen(&self.queue, &self.screen, &self.config);
     }
 
     pub fn load_image(&mut self, rgba: &[u8], w: u32, h: u32) -> Option<ImageId> {
@@ -87,7 +118,7 @@ impl Gpu {
     }
 
     /// Returns false if the frame was skipped and should be retried.
-    pub fn draw(&mut self, mut layers: Vec<Layer>) -> bool {
+    pub fn draw(&mut self, layers: Vec<Layer>) -> bool {
         use wgpu::CurrentSurfaceTexture as Frame;
         let frame = match self.surface.get_current_texture() {
             Frame::Success(f) | Frame::Suboptimal(f) => f,
@@ -98,21 +129,14 @@ impl Gpu {
             _ => return false,
         };
 
-        let screen = [self.config.width as f32, self.config.height as f32];
-        self.rects
-            .upload(&self.device, &self.queue, screen, &layers);
-        self.images
-            .prepare(&self.device, &self.queue, screen, &layers);
-        let texts = layers
-            .iter_mut()
-            .map(|l| std::mem::take(&mut l.texts))
-            .collect();
+        self.rects.upload(&self.device, &self.queue, &layers);
+        self.images.prepare(&self.device, &self.queue, &layers);
         self.text.prepare(
             &self.device,
             &self.queue,
             self.config.width,
             self.config.height,
-            texts,
+            &layers,
         );
 
         let view = frame.texture.create_view(&Default::default());
@@ -135,10 +159,13 @@ impl Gpu {
                 })],
                 ..Default::default()
             });
+            let mut bound = Bound::Nothing;
             for i in 0..layers.len() {
-                self.rects.draw(&mut pass, i);
-                self.images.draw(&mut pass, i);
-                self.text.draw(&mut pass, i);
+                self.rects.draw(&mut pass, i, &mut bound);
+                self.images.draw(&mut pass, i, &mut bound);
+                if self.text.draw(&mut pass, i) {
+                    bound = Bound::Nothing;
+                }
             }
         }
 
@@ -150,4 +177,9 @@ impl Gpu {
     pub fn measure_text(&mut self, text: &str, font_size: f32) -> f32 {
         self.text.measure(text, font_size)
     }
+}
+
+fn write_screen(queue: &wgpu::Queue, screen: &wgpu::Buffer, config: &wgpu::SurfaceConfiguration) {
+    let size = [config.width as f32, config.height as f32, 0.0, 0.0];
+    queue.write_buffer(screen, 0, bytemuck::cast_slice(&size));
 }

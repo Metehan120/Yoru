@@ -1,4 +1,4 @@
-use crate::{renderer::render_tree::RenderTree, ui::Ui};
+use crate::{gpu_config::WgpuConfig, renderer::render_tree::RenderTree, ui::Ui};
 use std::{error::Error, sync::Arc};
 use winit::{
     application::ApplicationHandler,
@@ -23,6 +23,7 @@ pub struct App {
     title: String,
     el: Option<EventLoop<()>>,
     proxy: EventLoopProxy<()>,
+    wgpu: WgpuConfig,
 }
 
 impl App {
@@ -37,7 +38,13 @@ impl App {
             title: "".to_string(),
             el: Some(el),
             proxy,
+            wgpu: WgpuConfig::LOW_LATENCY,
         }
+    }
+
+    pub fn with_wgpu_config(mut self, wgpu: WgpuConfig) -> Self {
+        self.wgpu = wgpu;
+        self
     }
 
     pub fn set_app_title(mut self, title: String) -> Self {
@@ -84,7 +91,7 @@ impl ApplicationHandler for App {
         );
         window.request_redraw();
 
-        self.renderer.run(window.clone());
+        self.renderer.run(window.clone(), &self.wgpu);
         self.window = Some(window);
     }
 

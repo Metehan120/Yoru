@@ -9,6 +9,7 @@ use winit::{
 use crate::{
     elements::{BAR_MARGIN, Element, Geometry, Hit, Node, NodeId, on_draw::OnDraw},
     gpu::Gpu,
+    gpu_config::WgpuConfig,
     ui::Ui,
 };
 
@@ -34,6 +35,9 @@ pub struct RenderTree {
     pub gpu: Option<Gpu>,
     pub focused: Option<NodeId>,
     pub dragging: Option<(NodeId, f32)>,
+    pub again: bool,
+    /// scrollbar thumbs, drawn in a layer above everything else
+    pub thumbs: Vec<crate::gpu::RectElementProperties>,
 }
 
 impl RenderTree {
@@ -48,11 +52,13 @@ impl RenderTree {
             gpu: None,
             focused: None,
             dragging: None,
+            again: false,
+            thumbs: Vec::new(),
         }
     }
 
-    pub fn run(&mut self, window: Arc<Window>) {
-        self.gpu = Some(Gpu::new(window.clone()));
+    pub fn run(&mut self, window: Arc<Window>, wgpu_config: &WgpuConfig) {
+        self.gpu = Some(Gpu::new(window.clone(), wgpu_config));
         let size = window.inner_size();
         self.window = [size.width, size.height];
     }

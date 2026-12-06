@@ -14,7 +14,7 @@ use std::{
 use serde_json::{Value, json};
 
 use yoru::{
-    app::{App, Waker},
+    Ui,
     elements::{
         NodeId,
         frame::{Frame, Texture},
@@ -23,8 +23,8 @@ use yoru::{
         text::Label,
     },
     input::{Key, NamedKey},
-    ui::Ui,
     utils::{Color, Size, Vec2},
+    {App, Waker},
 };
 
 const BG: Color = Color::hex(0x0F1014);

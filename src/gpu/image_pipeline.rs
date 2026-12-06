@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use etagere::{AtlasAllocator, size2};
 
-use crate::gpu::Layer;
+use crate::gpu::{Bound, Layer};
 
 const ATLAS: u32 = 4096;
 
@@ -28,7 +28,6 @@ pub struct ImageItem {
 
 pub struct ImagePipeline {
     pipeline: wgpu::RenderPipeline,
-    screen: wgpu::Buffer,
     bind: wgpu::BindGroup,
     atlas: wgpu::Texture,
     allocator: AtlasAllocator,
@@ -36,6 +35,7 @@ pub struct ImagePipeline {
     instances: wgpu::Buffer,
     capacity: usize,
     ends: Vec<u32>,
+    scratch: Vec<Instance>,
 }
 
 fn instance_buffer(device: &wgpu::Device, capacity: usize) -> wgpu::Buffer {
@@ -48,7 +48,7 @@ fn instance_buffer(device: &wgpu::Device, capacity: usize) -> wgpu::Buffer {
 }
 
 impl ImagePipeline {
-    pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat) -> Self {
+    pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat, screen: &wgpu::Buffer) -> Self {
         let shader = device.create_shader_module(wgpu::include_wgsl!("wgsl/image.wgsl"));
         let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("image pipeline"),
@@ -82,12 +82,6 @@ impl ImagePipeline {
             cache: None,
         });
 
-        let screen = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("image screen size"),
-            size: 16,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
         let atlas = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("image atlas"),
             size: wgpu::Extent3d {
@@ -130,7 +124,6 @@ impl ImagePipeline {
         let capacity = 64;
         Self {
             pipeline,
-            screen,
             bind,
             atlas,
             allocator: AtlasAllocator::new(size2(ATLAS as i32, ATLAS as i32)),
@@ -138,6 +131,7 @@ impl ImagePipeline {
             instances: instance_buffer(device, capacity),
             capacity,
             ends: Vec::new(),
+            scratch: Vec::new(),
         }
     }
 
@@ -195,20 +189,9 @@ impl ImagePipeline {
         true
     }
 
-    pub fn prepare(
-        &mut self,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-        screen: [f32; 2],
-        layers: &[Layer],
-    ) {
-        queue.write_buffer(
-            &self.screen,
-            0,
-            bytemuck::cast_slice(&[screen[0], screen[1], 0.0, 0.0]),
-        );
-
-        let mut data = Vec::new();
+    pub fn prepare(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, layers: &[Layer]) {
+        let data = &mut self.scratch;
+        data.clear();
         self.ends.clear();
         for layer in layers {
             data.extend(layer.images.iter().filter_map(|i| {
@@ -224,23 +207,29 @@ impl ImagePipeline {
             }));
             self.ends.push(data.len() as u32);
         }
+        if data.is_empty() {
+            return;
+        }
 
         if data.len() > self.capacity {
             self.capacity = data.len().next_power_of_two();
             self.instances = instance_buffer(device, self.capacity);
         }
-        queue.write_buffer(&self.instances, 0, bytemuck::cast_slice(&data));
+        queue.write_buffer(&self.instances, 0, bytemuck::cast_slice(data));
     }
 
-    pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>, layer: usize) {
+    pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>, layer: usize, bound: &mut Bound) {
         let start = if layer == 0 { 0 } else { self.ends[layer - 1] };
         let end = self.ends[layer];
         if start == end {
             return;
         }
-        pass.set_pipeline(&self.pipeline);
-        pass.set_bind_group(0, &self.bind, &[]);
-        pass.set_vertex_buffer(0, self.instances.slice(..));
+        if *bound != Bound::Images {
+            pass.set_pipeline(&self.pipeline);
+            pass.set_bind_group(0, &self.bind, &[]);
+            pass.set_vertex_buffer(0, self.instances.slice(..));
+            *bound = Bound::Images;
+        }
         pass.draw(0..6, start..end);
     }
 }

@@ -13,22 +13,11 @@ struct Rect {
 struct Out {
     @builtin(position) clip: vec4f,
     @location(0) local: vec2f,
-    @location(1) size: vec2f,
-    @location(2) color: vec4f,
-    @location(3) radius: f32,
-    @location(4) @interpolate(flat) bounds: vec4f,
-    @location(5) border: f32,
-    @location(6) border_color: vec4f,
-}
-
-@vertex
-fn vs(@builtin(vertex_index) i: u32, r: Rect) -> Out {
-    var corners = array<vec2f, 6>(
-        vec2f(0.0, 0.0), vec2f(0.0, 1.0), vec2f(1.0, 0.0),
-        vec2f(1.0, 0.0), vec2f(0.0, 1.0), vec2f(1.0, 1.0));
-    let local = corners[i] * r.size;
-    let ndc = (r.pos + local) / screen.xy * vec2f(2.0, -2.0) + vec2f(-1.0, 1.0);
-    return Out(vec4f(ndc, 0.0, 1.0), local, r.size, r.color, r.radius, r.bounds, r.border, r.border_color);
+    @location(1) @interpolate(flat) size: vec2f,
+    @location(2) @interpolate(flat) color: vec4f,
+    @location(3) @interpolate(flat) radius: f32,
+    @location(4) @interpolate(flat) border: f32,
+    @location(5) @interpolate(flat) border_color: vec4f,
 }
 
 fn srgb_to_linear(c: vec3f) -> vec3f {
@@ -39,13 +28,32 @@ fn srgb_to_linear(c: vec3f) -> vec3f {
     );
 }
 
+@vertex
+fn vs(@builtin(vertex_index) i: u32, r: Rect) -> Out {
+    var corners = array<vec2f, 6>(
+        vec2f(0.0, 0.0), vec2f(0.0, 1.0), vec2f(1.0, 0.0),
+        vec2f(1.0, 0.0), vec2f(0.0, 1.0), vec2f(1.0, 1.0));
+
+    // shrink the quad to the clip rect instead of discarding fragments;
+    // a fully clipped rect collapses to zero area and rasterizes nothing
+    let lo = max(r.pos, r.bounds.xy);
+    let hi = max(min(r.pos + r.size, r.bounds.zw), lo);
+    let world = mix(lo, hi, corners[i]);
+
+    let ndc = world / screen.xy * vec2f(2.0, -2.0) + vec2f(-1.0, 1.0);
+    return Out(
+        vec4f(ndc, 0.0, 1.0),
+        world - r.pos,
+        r.size,
+        vec4f(srgb_to_linear(r.color.rgb), r.color.a),
+        r.radius,
+        r.border,
+        vec4f(srgb_to_linear(r.border_color.rgb), r.border_color.a),
+    );
+}
+
 @fragment
 fn fs(in: Out) -> @location(0) vec4f {
-    let p = in.clip.xy;
-    if p.x < in.bounds.x || p.y < in.bounds.y || p.x > in.bounds.z || p.y > in.bounds.w {
-        discard;
-    }
-
     let half = in.size * 0.5;
     let q = abs(in.local - half) - half + in.radius;
     let d = length(max(q, vec2f(0.0))) + min(max(q.x, q.y), 0.0) - in.radius;
@@ -55,7 +63,6 @@ fn fs(in: Out) -> @location(0) vec4f {
         t = clamp(0.5 + d + in.border, 0.0, 1.0);
     }
 
-    let rgb = mix(srgb_to_linear(in.color.rgb), srgb_to_linear(in.border_color.rgb), t);
-    let a = mix(in.color.a, in.border_color.a, t);
-    return vec4f(rgb, a * clamp(0.5 - d, 0.0, 1.0));
+    let c = mix(in.color, in.border_color, t);
+    return vec4f(c.rgb, c.a * clamp(0.5 - d, 0.0, 1.0));
 }

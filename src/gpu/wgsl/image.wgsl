@@ -5,10 +5,9 @@
 struct Out {
     @builtin(position) clip: vec4f,
     @location(0) local: vec2f,
-    @location(1) size: vec2f,
-    @location(2) radius: f32,
+    @location(1) @interpolate(flat) size: vec2f,
+    @location(2) @interpolate(flat) radius: f32,
     @location(3) uv: vec2f,
-    @location(4) @interpolate(flat) bounds: vec4f,
 }
 
 @vertex
@@ -24,18 +23,20 @@ fn vs(
     var corners = array<vec2f, 6>(
         vec2f(0.0, 0.0), vec2f(0.0, 1.0), vec2f(1.0, 0.0),
         vec2f(1.0, 0.0), vec2f(0.0, 1.0), vec2f(1.0, 1.0));
-    let c = corners[i];
-    let ndc = (pos + c * size) / screen.xy * vec2f(2.0, -2.0) + vec2f(-1.0, 1.0);
-    return Out(vec4f(ndc, 0.0, 1.0), c * size, size, radius, uv_pos + c * uv_size, bounds);
+
+    // shrink the quad to the clip rect instead of discarding fragments
+    let lo = max(pos, bounds.xy);
+    let hi = max(min(pos + size, bounds.zw), lo);
+    let world = mix(lo, hi, corners[i]);
+    let local = world - pos;
+    let t = local / max(size, vec2f(1e-6));
+
+    let ndc = world / screen.xy * vec2f(2.0, -2.0) + vec2f(-1.0, 1.0);
+    return Out(vec4f(ndc, 0.0, 1.0), local, size, radius, uv_pos + t * uv_size);
 }
 
 @fragment
 fn fs(in: Out) -> @location(0) vec4f {
-    let p = in.clip.xy;
-    if p.x < in.bounds.x || p.y < in.bounds.y || p.x > in.bounds.z || p.y > in.bounds.w {
-        discard;
-    }
-
     let half = in.size * 0.5;
     let q = abs(in.local - half) - half + in.radius;
     let d = length(max(q, vec2f(0.0))) + min(max(q.x, q.y), 0.0) - in.radius;

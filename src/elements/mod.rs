@@ -20,8 +20,8 @@ pub struct NodeId {
     pub dynamic: bool,
 }
 
-pub const BAR_W: f32 = 6.0;
-pub const BAR_MARGIN: f32 = 2.0;
+pub(crate) const BAR_W: f32 = 6.0;
+pub(crate) const BAR_MARGIN: f32 = 2.0;
 
 #[derive(Clone, Copy)]
 pub struct Geometry {
