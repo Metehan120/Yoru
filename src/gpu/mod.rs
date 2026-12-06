@@ -1,22 +1,22 @@
+mod frame_pipeline;
 mod image_pipeline;
-mod rect_pipeline;
 mod text_pipeline;
 
 pub use {
-    image_pipeline::ImageItem, rect_pipeline::RectElementProperties, text_pipeline::TextItem,
+    frame_pipeline::FrameElementProperties, image_pipeline::ImageItem, text_pipeline::TextItem,
 };
 
 use {crate::gpu::image_pipeline::ImagePipeline, std::sync::Arc};
 use {crate::gpu_config::WgpuConfig, winit::window::Window};
 
-use rect_pipeline::RectPipeline;
+use frame_pipeline::RectPipeline;
 use wgpu::PresentMode;
 
 use crate::gpu::text_pipeline::TextPipeline;
 
 #[derive(Default)]
 pub struct Layer {
-    pub rects: Vec<RectElementProperties>,
+    pub rects: Vec<FrameElementProperties>,
     pub images: Vec<ImageItem>,
     pub texts: Vec<TextItem>,
 }

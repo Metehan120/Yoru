@@ -37,7 +37,7 @@ pub struct RenderTree {
     pub dragging: Option<(NodeId, f32)>,
     pub again: bool,
     /// scrollbar thumbs, drawn in a layer above everything else
-    pub thumbs: Vec<crate::gpu::RectElementProperties>,
+    pub thumbs: Vec<crate::gpu::FrameElementProperties>,
 }
 
 impl RenderTree {

@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use crate::{
     elements::{Geometry, Handler, KeyHandler, NodeId},
-    gpu::{ImageId, RectElementProperties},
+    gpu::{FrameElementProperties, ImageId},
     ui::Ui,
     utils::{Color, Size, Vec2},
 };
@@ -27,9 +27,14 @@ impl Texture {
     }
 }
 
-/// A linear gradient from `Style::color` to `to`.
-/// `angle` is in degrees like CSS: 0 runs bottom to top, 90 left to right,
-/// 180 top to bottom.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Direction {
+    Up,
+    Right,
+    Down,
+    Left,
+}
+
 #[derive(Clone, Copy)]
 pub struct Gradient {
     pub to: Color,
@@ -42,6 +47,7 @@ pub struct Style {
     pub gradient: Option<Gradient>,
     pub radius: f32,
     pub circle: bool,
+    pub triangle: Option<Direction>,
     pub border: f32,
     pub border_color: Color,
 }
@@ -78,6 +84,7 @@ impl Frame {
                 gradient: None,
                 radius: 0.0,
                 circle: false,
+                triangle: None,
                 border: 0.0,
                 border_color: color,
             },
@@ -107,6 +114,11 @@ impl Frame {
 
     pub fn circle(mut self) -> Self {
         self.style.circle = true;
+        self
+    }
+
+    pub fn triangle(mut self, direction: Direction) -> Self {
+        self.style.triangle = Some(direction);
         self
     }
 
@@ -174,7 +186,7 @@ impl Frame {
         }
     }
 
-    pub(crate) fn to_rect(&self) -> RectElementProperties {
+    pub(crate) fn to_rect(&self) -> FrameElementProperties {
         let (color2, grad_dir) = match self.style.gradient {
             Some(g) => {
                 let a = g.angle.to_radians();
@@ -182,7 +194,15 @@ impl Frame {
             }
             None => (self.style.color, Vec2::ZERO),
         };
-        RectElementProperties {
+        let shape = match self.style.triangle {
+            None => 0.0,
+            Some(Direction::Up) => 1.0,
+            Some(Direction::Right) => 2.0,
+            Some(Direction::Down) => 3.0,
+            Some(Direction::Left) => 4.0,
+        };
+        FrameElementProperties {
+            shape,
             color2,
             grad_dir,
             pos: self.geometry.pos,

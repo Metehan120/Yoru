@@ -5,7 +5,7 @@ use crate::{
 
 #[repr(C)]
 #[derive(Debug, Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
-pub struct RectElementProperties {
+pub struct FrameElementProperties {
     pub pos: Vec2,
     pub size: Vec2,
     pub color: Color,
@@ -17,6 +17,8 @@ pub struct RectElementProperties {
     pub color2: Color,
     /// Unit gradient direction in screen space; zero means no gradient.
     pub grad_dir: Vec2,
+    /// 0 is a rounded rect; 1..=4 is a triangle pointing up, right, down, left.
+    pub shape: f32,
 }
 
 pub struct RectPipeline {
@@ -25,13 +27,13 @@ pub struct RectPipeline {
     instances: wgpu::Buffer,
     capacity: usize,
     ends: Vec<u32>,
-    scratch: Vec<RectElementProperties>,
+    scratch: Vec<FrameElementProperties>,
 }
 
 fn instance_buffer(device: &wgpu::Device, capacity: usize) -> wgpu::Buffer {
     device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("rect instances"),
-        size: (capacity * size_of::<RectElementProperties>()) as u64,
+        size: (capacity * size_of::<FrameElementProperties>()) as u64,
         usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
         mapped_at_creation: false,
     })
@@ -39,7 +41,7 @@ fn instance_buffer(device: &wgpu::Device, capacity: usize) -> wgpu::Buffer {
 
 impl RectPipeline {
     pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat, screen: &wgpu::Buffer) -> Self {
-        let shader = device.create_shader_module(wgpu::include_wgsl!("wgsl/rectangle.wgsl"));
+        let shader = device.create_shader_module(wgpu::include_wgsl!("wgsl/frame.wgsl"));
         let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("rect pipeline"),
             layout: None,
@@ -48,12 +50,12 @@ impl RectPipeline {
                 entry_point: Some("vs"),
                 compilation_options: Default::default(),
                 buffers: &[Some(wgpu::VertexBufferLayout {
-                    array_stride: size_of::<RectElementProperties>() as u64,
+                    array_stride: size_of::<FrameElementProperties>() as u64,
                     step_mode: wgpu::VertexStepMode::Instance,
                     attributes: &wgpu::vertex_attr_array![
                         0 => Float32x2, 1 => Float32x2, 2 => Float32x4, 3 => Float32,
                         4 => Float32x4, 5 => Float32, 6 => Float32x4, 7 => Float32x4,
-                        8 => Float32x2],
+                        8 => Float32x2, 9 => Float32],
                 })],
             },
             primitive: Default::default(),

@@ -1,6 +1,6 @@
 use crate::{
     elements::{Element, NodeId, layout::GridLayout},
-    gpu::{Gpu, ImageItem, Layer, RectElementProperties},
+    gpu::{FrameElementProperties, Gpu, ImageItem, Layer},
     renderer::render_tree::RenderTree,
     utils::{Color, Size, Vec2},
 };
@@ -337,7 +337,7 @@ impl RenderTree {
 
         if scrollable {
             if let Some([x, y, w, h]) = self.node(id).element.geometry().thumb() {
-                self.thumbs.push(RectElementProperties {
+                self.thumbs.push(FrameElementProperties {
                     pos: Vec2::new(x, y),
                     size: Vec2::new(w, h),
                     color: Color::rgba(255, 255, 255, 90),
@@ -347,6 +347,7 @@ impl RenderTree {
                     border_color: Color::rgba(0, 0, 0, 0),
                     color2: Color::rgba(255, 255, 255, 90),
                     grad_dir: Vec2::ZERO,
+                    shape: 0.0,
                 });
             }
         }
