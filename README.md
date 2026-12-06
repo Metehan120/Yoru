@@ -5,23 +5,22 @@ A small GPU-accelerated GUI framework in Rust, retained from the ground up with 
 ## Features
 
 - Retained element tree with parent/child nesting, and adding or removing elements at runtime
-- Frames with rounded corners, circles, triangles, borders and linear gradients, drawn with SDF instancing
+- Frames with rounded corners, borders, linear gradients, circles and triangles, drawn with SDF instancing
 - `Fill`, `Px` and `Auto` (as big as the content) sizing
 - Vertical, horizontal and grid layouts with gaps; grids wrap to fit by minimum cell width or use a fixed column count
-- Text labels (shaped with glyphon, Turkish and CJK glyphs work); shaped text is cached, so scrolling and hover color changes never reshape it
+- Text labels (shaped with glyphon, Turkish and CJK glyphs work)
 - Images, batched through a texture atlas
-- Scroll areas with clipping, draggable scrollbars (always drawn above content), and culling of anything off screen
+- Scroll areas with clipping, draggable scrollbars, and culling of anything off screen
 - Keyboard input with click-to-focus (and Escape to unfocus), enough to build text fields
 - Focus and blur callbacks, plus text measuring for placing carets
 - Visibility toggles on every element, layouts included
-- Automatic layering: children draw above their parents. Within a layer, rects draw first, then images, then text
-- Click, hover and leave callbacks that can edit any other element by `NodeId`
+- Automatic layering: children draw above their parents
+- Click, hover, leave and drag callbacks that can edit any other element by `NodeId`
 - `on_draw` hooks for animations and per-frame updates
 - Waking the UI from other threads
 - Builder-style setup API; every builder returns the new `NodeId`, which callbacks use to edit it later
 - Redraws only when needed
-- Configurable presentation: pick the present mode and frame latency (`WgpuConfig`)
-- Batched GPU path: one shared screen uniform, reused instance buffers, no redundant state changes, and clipping done in the vertex shader instead of per pixel
+- Configurable present mode and frame latency (`WgpuConfig`)
 
 ## Example
 
@@ -94,48 +93,6 @@ ui.grid(
 );
 ```
 
-## Gradients
-
-`Frame::gradient(to, angle)` blends from the frame's color to `to`. The angle is in degrees like CSS: 0 runs bottom to top, 90 left to right, 180 top to bottom. It follows rounded corners, and `style.gradient` can be changed from hover and click callbacks.
-
-```rust
-Frame::new(Size::Px(200.0), Size::Px(48.0), Color::hex(0x7C5CFF))
-    .gradient(Color::hex(0x3FA9FF), 90.0)
-    .radius(12)
-```
-
-## Circles
-
-`Frame::circle()` rounds a frame to half its shorter side, so a square frame is a circle (a non-square one becomes a pill). It resolves after layout, so it works with `Fill` and `Auto` sizes, and it clips textures too, which makes round avatars easy.
-
-```rust
-Frame::new(Size::Px(48.0), Size::Px(48.0), Color::hex(0x7C5CFF)).circle()
-```
-
-## Triangles
-
-`Frame::triangle(Direction)` draws the frame as a triangle filling its box, pointing `Up`, `Right`, `Down` or `Left`. It keeps borders, gradients and clipping, which makes play buttons and dropdown arrows cheap. `radius` and `circle` don't apply, and hover and click still use the frame's whole box.
-
-```rust
-Frame::new(Size::Px(16.0), Size::Px(16.0), Color::rgb(255, 255, 255)).triangle(Direction::Down)
-```
-
-## Presentation
-
-`App` defaults to `WgpuConfig::LOW_LATENCY`. Swap it with `with_wgpu_config`:
-
-```rust
-let mut app = App::new().with_wgpu_config(WgpuConfig::NO_BLOCKING);
-```
-
-| Preset | Present mode | Max frame latency | Notes |
-| --- | --- | --- | --- |
-| `LOW_LATENCY` | `AutoVsync` | 1 | Waits for vsync, fewest queued frames |
-| `HIGH_THROUGHPUT` | `AutoVsync` | 2 | Waits for vsync, smoother under uneven load |
-| `NO_BLOCKING` | `Mailbox` | 1 | Doesn't block the event loop on vsync, no tearing; falls back if unsupported |
-
-With a vsynced mode, `present()` blocks until the display is ready, so timing a frame includes that wait. Use `NO_BLOCKING` (or time only the prepare stages) to see the real render cost.
-
 ## Running
 
 ```sh
@@ -158,9 +115,7 @@ Built on [winit](https://github.com/rust-windowing/winit), [wgpu](https://github
 - [x] Scrollbars
 - [x] Focus ring and caret
 - [x] Grid layout
-- [x] Text shaping cache
-- [x] Configurable present mode
-- [x] Linear gradients
+- [x] Gradients
 - [ ] A proper text input widget (selection, IME)
 
 ## AI use

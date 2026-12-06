@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use crate::{
-    elements::{Geometry, Handler, KeyHandler, NodeId},
+    elements::{Drag, DragHandler, Geometry, Handler, KeyHandler, NodeId},
     gpu::{FrameElementProperties, ImageId},
     ui::Ui,
     utils::{Color, Size, Vec2},
@@ -59,6 +59,7 @@ pub struct Frame {
     pub texture: Option<Texture>,
     pub(crate) on_click: Option<Handler<Style>>,
     pub(crate) on_hover: Option<Handler<Style>>,
+    pub(crate) on_drag: Option<DragHandler<Style>>,
     pub(crate) on_leave: Option<Handler<Style>>,
     pub(crate) on_focus: Option<Handler<Style>>,
     pub(crate) on_blur: Option<Handler<Style>>,
@@ -77,6 +78,7 @@ impl Frame {
             on_blur: None,
             on_key: None,
             texture: None,
+            on_drag: None,
             geometry: Geometry::new(width, height),
             escape: true,
             style: Style {
@@ -134,6 +136,13 @@ impl Frame {
 
     pub fn set_on_hover<F: FnMut(&mut Ui, (&mut Style, &mut Geometry)) + 'static>(&mut self, f: F) {
         self.on_hover = Some(Box::new(f));
+    }
+
+    pub fn set_on_drag<F: FnMut(&mut Ui, (&mut Style, &mut Geometry), &Drag) + 'static>(
+        &mut self,
+        f: F,
+    ) {
+        self.on_drag = Some(Box::new(f));
     }
 
     pub fn set_on_leave<F: FnMut(&mut Ui, (&mut Style, &mut Geometry)) + 'static>(&mut self, f: F) {

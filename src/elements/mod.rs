@@ -98,10 +98,27 @@ impl Node {
 }
 
 pub type Handler<S> = Box<dyn FnMut(&mut Ui, (&mut S, &mut Geometry))>;
+pub type DragHandler<S> = Box<dyn FnMut(&mut Ui, (&mut S, &mut Geometry), &Drag)>;
 pub type KeyHandler = Box<dyn FnMut(&mut Ui, NodeId, &crate::input::KeyEvent)>;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum DragPhase {
+    Start,
+    Move,
+    End,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Drag {
+    pub phase: DragPhase,
+    pub cursor: Vec2,
+    pub delta: Vec2,
+    pub total: Vec2,
+}
 
 #[derive(Clone, Copy)]
 pub(crate) enum Hit {
+    Drag,
     Click,
     Hover,
     Focus,
@@ -158,6 +175,13 @@ impl Element {
         }
     }
 
+    pub(crate) fn draggable(&self) -> bool {
+        match self {
+            Element::Frame(f) => f.on_drag.is_some(),
+            _ => false,
+        }
+    }
+
     pub(crate) fn hoverable(&self) -> bool {
         match self {
             Element::Frame(f) => f.on_hover.is_some() || f.on_leave.is_some(),
@@ -176,6 +200,7 @@ impl Element {
 
     pub(crate) fn contains(&self, [x, y]: [f32; 2], kind: Hit) -> bool {
         let wanted = match kind {
+            Hit::Drag => self.draggable(),
             Hit::Click => self.clickable(),
             Hit::Hover => self.hoverable(),
             Hit::Focus => self.focusable(),

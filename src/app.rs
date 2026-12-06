@@ -138,15 +138,17 @@ impl ApplicationHandler for App {
             } => {
                 if screen.press(self.cursor) {
                     window.request_redraw();
-                } else if screen.click(self.cursor) {
-                    window.request_redraw();
                 }
             }
             WindowEvent::MouseInput {
                 state: ElementState::Released,
                 button: MouseButton::Left,
                 ..
-            } => screen.release(),
+            } => {
+                if screen.release() {
+                    window.request_redraw();
+                }
+            }
             WindowEvent::MouseWheel { delta, .. } => {
                 let dy = match delta {
                     MouseScrollDelta::LineDelta(_, y) => -y * 40.0,

@@ -7,10 +7,13 @@ use winit::{
 };
 
 use crate::{
-    elements::{BAR_MARGIN, Element, Geometry, Hit, Node, NodeId, on_draw::OnDraw},
+    elements::{
+        BAR_MARGIN, Drag, DragPhase, Element, Geometry, Hit, Node, NodeId, on_draw::OnDraw,
+    },
     gpu::Gpu,
     gpu_config::WgpuConfig,
     ui::Ui,
+    utils::Vec2,
 };
 
 fn inside(g: &Geometry, [x, y]: [f32; 2]) -> bool {
@@ -23,6 +26,19 @@ enum Event {
     Leave,
     Focus,
     Blur,
+    Drag(Drag),
+}
+
+pub enum Dragging {
+    Thumb {
+        id: NodeId,
+        grab: f32,
+    },
+    Frame {
+        id: NodeId,
+        start: [f32; 2],
+        last: [f32; 2],
+    },
 }
 
 pub struct RenderTree {
@@ -34,7 +50,7 @@ pub struct RenderTree {
     pub next: u64,
     pub gpu: Option<Gpu>,
     pub focused: Option<NodeId>,
-    pub dragging: Option<(NodeId, f32)>,
+    pub dragging: Option<Dragging>,
     pub again: bool,
     /// scrollbar thumbs, drawn in a layer above everything else
     pub thumbs: Vec<crate::gpu::FrameElementProperties>,
@@ -257,42 +273,98 @@ impl RenderTree {
             .iter()
             .rev()
             .find_map(|&r| self.find_thumb(r, cursor));
-        let Some(id) = found else {
-            return false;
-        };
-        let thumb_y = self
-            .node(id)
-            .element
-            .geometry()
-            .thumb()
-            .map_or(0.0, |t| t[1]);
-        self.dragging = Some((id, cursor[1] - thumb_y));
-        true
-    }
+        if let Some(id) = found {
+            let thumb_y = self
+                .node(id)
+                .element
+                .geometry()
+                .thumb()
+                .map_or(0.0, |t| t[1]);
+            self.dragging = Some(Dragging::Thumb {
+                id,
+                grab: cursor[1] - thumb_y,
+            });
+            return true;
+        }
 
-    pub fn drag(&mut self, cursor: [f32; 2]) -> bool {
-        let Some((id, grab)) = self.dragging else {
-            return false;
-        };
-        let Some(node) = self.dynamic_tree.get_mut(&id) else {
-            self.dragging = None; // removed since
-            return false;
-        };
-        let g = node.element.geometry_mut();
-        let Some([_, _, _, h]) = g.thumb() else {
-            return false;
-        };
-
-        let free = (g.size.y() - 2.0 * BAR_MARGIN - h).max(1.0);
-        let t = ((cursor[1] - grab - g.pos.y() - BAR_MARGIN) / free).clamp(0.0, 1.0);
-        let new = t * (g.content - g.size.y()).max(0.0);
-        let changed = new != g.scroll;
-        g.scroll = new;
+        let mut changed = false;
+        if let Some(id) = self.top(cursor, Hit::Drag) {
+            self.dragging = Some(Dragging::Frame {
+                id,
+                start: cursor,
+                last: cursor,
+            });
+            changed |= self.drag_frame(id, DragPhase::Start, cursor, [0.0; 2], [0.0; 2]);
+        }
+        changed |= self.click(cursor);
         changed
     }
 
-    pub fn release(&mut self) {
-        self.dragging = None;
+    fn drag_frame(
+        &mut self,
+        id: NodeId,
+        phase: DragPhase,
+        cursor: [f32; 2],
+        delta: [f32; 2],
+        total: [f32; 2],
+    ) -> bool {
+        let drag = Drag {
+            phase,
+            cursor: Vec2::new(cursor[0], cursor[1]),
+            delta: Vec2::new(delta[0], delta[1]),
+            total: Vec2::new(total[0], total[1]),
+        };
+        self.fire(id, Event::Drag(drag))
+    }
+
+    pub fn drag(&mut self, cursor: [f32; 2]) -> bool {
+        match self.dragging {
+            None => false,
+            Some(Dragging::Thumb { id, grab }) => {
+                let Some(node) = self.dynamic_tree.get_mut(&id) else {
+                    self.dragging = None; // removed since
+                    return false;
+                };
+                let g = node.element.geometry_mut();
+                let Some([_, _, _, h]) = g.thumb() else {
+                    return false;
+                };
+
+                let free = (g.size.y() - 2.0 * BAR_MARGIN - h).max(1.0);
+                let t = ((cursor[1] - grab - g.pos.y() - BAR_MARGIN) / free).clamp(0.0, 1.0);
+                let new = t * (g.content - g.size.y()).max(0.0);
+                let changed = new != g.scroll;
+                g.scroll = new;
+                changed
+            }
+            Some(Dragging::Frame { id, start, last }) => {
+                if !self.dynamic_tree.contains_key(&id) {
+                    self.dragging = None;
+                    return false;
+                }
+                let delta = [cursor[0] - last[0], cursor[1] - last[1]];
+                if delta == [0.0, 0.0] {
+                    return false;
+                }
+                self.dragging = Some(Dragging::Frame {
+                    id,
+                    start,
+                    last: cursor,
+                });
+                let total = [cursor[0] - start[0], cursor[1] - start[1]];
+                self.drag_frame(id, DragPhase::Move, cursor, delta, total)
+            }
+        }
+    }
+
+    pub fn release(&mut self) -> bool {
+        match self.dragging.take() {
+            Some(Dragging::Frame { id, start, last }) => {
+                let total = [last[0] - start[0], last[1] - start[1]];
+                self.drag_frame(id, DragPhase::End, last, [0.0; 2], total)
+            }
+            _ => false,
+        }
     }
 
     pub fn hover(&mut self, cursor: [f32; 2]) -> bool {
@@ -318,7 +390,7 @@ impl RenderTree {
         }
 
         macro_rules! fire {
-            ($variant:ident, $field:ident) => {{
+            ($variant:ident, $field:ident $(, $arg:expr)?) => {{
                 let Element::$variant(e) = &mut self.node_mut(id).element else {
                     return false;
                 };
@@ -332,7 +404,8 @@ impl RenderTree {
                         tree: &mut *self,
                         parent: None,
                     },
-                    (&mut style, &mut geometry),
+                    (&mut style, &mut geometry)
+                    $(, $arg)?
                 );
 
                 if let Some(node) = self.dynamic_tree.get_mut(&id) {
@@ -357,6 +430,8 @@ impl RenderTree {
             (0, Event::Leave) => fire!(Frame, on_leave),
             (0, Event::Focus) => fire!(Frame, on_focus),
             (0, Event::Blur) => fire!(Frame, on_blur),
+            (0, Event::Drag(d)) => fire!(Frame, on_drag, &d),
+            (_, Event::Drag(_)) => false,
             (_, Event::Click) => fire!(Label, on_click),
             (_, Event::Hover) => fire!(Label, on_hover),
             (_, Event::Leave) => fire!(Label, on_leave),
