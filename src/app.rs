@@ -2,6 +2,7 @@ use crate::{gpu_config::WgpuConfig, renderer::render_tree::RenderTree, ui::Ui};
 use std::{error::Error, sync::Arc};
 use winit::{
     application::ApplicationHandler,
+    dpi::LogicalSize,
     event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent},
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy},
     window::{Window, WindowId},
@@ -21,6 +22,9 @@ pub struct App {
     renderer: RenderTree,
     cursor: [f32; 2],
     title: String,
+    size: Option<LogicalSize<f32>>,
+    min_size: Option<LogicalSize<f32>>,
+    resizable: bool,
     el: Option<EventLoop<()>>,
     proxy: EventLoopProxy<()>,
     wgpu: WgpuConfig,
@@ -36,6 +40,9 @@ impl App {
             renderer: RenderTree::new(),
             cursor: [0.0, 0.0],
             title: "".to_string(),
+            size: None,
+            min_size: None,
+            resizable: true,
             el: Some(el),
             proxy,
             wgpu: WgpuConfig::LOW_LATENCY,
@@ -49,6 +56,21 @@ impl App {
 
     pub fn set_app_title(mut self, title: String) -> Self {
         self.title = title;
+        self
+    }
+
+    pub fn set_window_size(mut self, width: f32, height: f32) -> Self {
+        self.size = Some(LogicalSize::new(width, height));
+        self
+    }
+
+    pub fn set_min_window_size(mut self, width: f32, height: f32) -> Self {
+        self.min_size = Some(LogicalSize::new(width, height));
+        self
+    }
+
+    pub fn set_resizable(mut self, resizable: bool) -> Self {
+        self.resizable = resizable;
         self
     }
 
@@ -84,7 +106,15 @@ impl ApplicationHandler for App {
             return;
         }
 
-        let attributes = Window::default_attributes().with_title(self.title.clone());
+        let mut attributes = Window::default_attributes()
+            .with_title(self.title.clone())
+            .with_resizable(self.resizable);
+        if let Some(size) = self.size {
+            attributes = attributes.with_inner_size(size);
+        }
+        if let Some(size) = self.min_size {
+            attributes = attributes.with_min_inner_size(size);
+        }
         let window = Arc::new(
             el.create_window(attributes)
                 .unwrap_or_else(|e| panic!("{e}")),
@@ -115,6 +145,7 @@ impl ApplicationHandler for App {
                     window.request_redraw();
                 }
             }
+            WindowEvent::ModifiersChanged(modifiers) => screen.modifiers = modifiers.state(),
             WindowEvent::KeyboardInput { event, .. } => {
                 if event.state == ElementState::Pressed && screen.key(&event) {
                     window.request_redraw();

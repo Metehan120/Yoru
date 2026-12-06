@@ -12,3 +12,5 @@ pub mod input {
 }
 mod gpu_config;
 pub use gpu_config::*;
+
+pub mod widgets;

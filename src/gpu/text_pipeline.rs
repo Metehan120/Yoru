@@ -2,7 +2,7 @@ use std::{collections::HashMap, sync::Arc};
 
 use glyphon::{
     Attrs, Buffer, Cache, Color, Family, FontSystem, Metrics, Resolution, Shaping, SwashCache,
-    TextArea, TextAtlas, TextBounds, TextRenderer, Viewport,
+    TextArea, TextAtlas, TextBounds, TextRenderer, Viewport, cosmic_text::Align,
 };
 
 use crate::gpu::Layer;
@@ -15,6 +15,7 @@ pub struct TextItem {
     pub font_size: f32,
     pub color: [f32; 4],
     pub clip: [f32; 4],
+    pub center: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -23,6 +24,7 @@ struct Key {
     font_size: u32,
     width: u32,
     height: u32,
+    center: bool,
 }
 
 impl Key {
@@ -32,6 +34,7 @@ impl Key {
             font_size: item.font_size.to_bits(),
             width: item.size[0].to_bits(),
             height: item.size[1].to_bits(),
+            center: item.center,
         }
     }
 }
@@ -158,7 +161,7 @@ impl TextPipeline {
         true
     }
 
-    pub fn measure(&mut self, text: &str, font_size: f32) -> f32 {
+    fn line(&mut self, text: &str, font_size: f32) -> Buffer {
         let mut buffer = Buffer::new(&mut self.fonts, Metrics::new(font_size, font_size * 1.25));
         buffer.set_size(None, None);
         buffer.set_text(
@@ -169,6 +172,19 @@ impl TextPipeline {
         );
         buffer.shape_until_scroll(&mut self.fonts, false);
         buffer
+    }
+
+    pub fn index_at(&mut self, text: &str, font_size: f32, x: f32) -> usize {
+        let buffer = self.line(text, font_size);
+        match buffer.hit(x, font_size * 0.6) {
+            Some(cursor) => cursor.index.min(text.len()),
+            None if x <= 0.0 => 0,
+            None => text.len(),
+        }
+    }
+
+    pub fn measure(&mut self, text: &str, font_size: f32) -> f32 {
+        self.line(text, font_size)
             .layout_runs()
             .map(|run| run.line_w)
             .fold(0.0, f32::max)
@@ -183,7 +199,7 @@ fn shape(fonts: &mut FontSystem, item: &TextItem) -> Buffer {
         &item.text,
         &Attrs::new().family(Family::SansSerif),
         Shaping::Advanced,
-        None,
+        item.center.then_some(Align::Center),
     );
     buffer.shape_until_scroll(fonts, false);
     buffer

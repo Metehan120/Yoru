@@ -1,3 +1,5 @@
+use std::cell::Cell;
+
 use crate::{
     elements::{
         frame::Frame,
@@ -32,6 +34,7 @@ pub struct Geometry {
     pub size: Vec2,
     pub layer: u16,
 
+    pub(crate) clip: bool,
     pub(crate) scrollable: bool,
     pub(crate) scroll_bar: bool,
     pub(crate) scroll: f32,
@@ -48,11 +51,19 @@ impl Geometry {
             size: Vec2::ZERO,
             layer: 0,
 
+            clip: false,
             scrollable: false,
             scroll_bar: true,
             scroll: 0.0,
             content: 0.0,
         }
+    }
+
+    pub fn contains(&self, [x, y]: [f32; 2]) -> bool {
+        x >= self.pos.x()
+            && x < self.pos.x() + self.size.x()
+            && y >= self.pos.y()
+            && y < self.pos.y() + self.size.y()
     }
 
     pub fn thumb(&self) -> Option<[f32; 4]> {
@@ -79,6 +90,20 @@ pub(crate) struct Node {
     pub element: Element,
     pub parent: Option<NodeId>,
     pub children: Vec<NodeId>,
+    pub want: Cell<Option<(f32, f32)>>,
+    pub dirty: Cell<bool>,
+    pub child_dirty: Cell<bool>,
+}
+
+impl Node {
+    pub fn is_dirty(&self) -> bool {
+        self.dirty.get() || self.child_dirty.get()
+    }
+
+    pub fn clean(&self) {
+        self.dirty.set(false);
+        self.child_dirty.set(false);
+    }
 }
 
 impl Node {
@@ -93,13 +118,42 @@ impl Node {
             element,
             parent,
             children,
+            want: Cell::new(None),
+            dirty: Cell::new(true),
+            child_dirty: Cell::new(false),
         }
     }
 }
 
 pub type Handler<S> = Box<dyn FnMut(&mut Ui, (&mut S, &mut Geometry))>;
+pub type MoveHandler<S> = Box<dyn FnMut(&mut Ui, (&mut S, &mut Geometry), &Pointer)>;
 pub type DragHandler<S> = Box<dyn FnMut(&mut Ui, (&mut S, &mut Geometry), &Drag)>;
+pub type UpdateHandler = Box<dyn FnMut(&mut Ui, NodeId)>;
 pub type KeyHandler = Box<dyn FnMut(&mut Ui, NodeId, &crate::input::KeyEvent)>;
+
+#[derive(Clone, Copy, Debug)]
+pub struct Pointer {
+    pub cursor: Vec2,
+    pub local: Vec2,
+    pub size: Vec2,
+}
+
+impl Pointer {
+    pub fn normalized(&self) -> Vec2 {
+        Vec2::new(
+            if self.size.x() > 0.0 {
+                self.local.x() / self.size.x()
+            } else {
+                0.0
+            },
+            if self.size.y() > 0.0 {
+                self.local.y() / self.size.y()
+            } else {
+                0.0
+            },
+        )
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum DragPhase {
@@ -184,8 +238,12 @@ impl Element {
 
     pub(crate) fn hoverable(&self) -> bool {
         match self {
-            Element::Frame(f) => f.on_hover.is_some() || f.on_leave.is_some(),
-            Element::Label(l) => l.on_hover.is_some() || l.on_leave.is_some(),
+            Element::Frame(f) => {
+                f.on_hover.is_some() || f.on_leave.is_some() || f.on_move.is_some()
+            }
+            Element::Label(l) => {
+                l.on_hover.is_some() || l.on_leave.is_some() || l.on_move.is_some()
+            }
             _ => false,
         }
     }
@@ -198,17 +256,39 @@ impl Element {
         }
     }
 
-    pub(crate) fn contains(&self, [x, y]: [f32; 2], kind: Hit) -> bool {
-        let wanted = match kind {
+    pub(crate) fn on_update_mut(&mut self) -> Option<&mut Option<UpdateHandler>> {
+        match self {
+            Element::Frame(f) => Some(&mut f.on_update),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn escape(&self) -> Option<bool> {
+        match self {
+            Element::Frame(f) => Some(f.escape),
+            Element::Label(l) => Some(l.escape),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn on_key_mut(&mut self) -> Option<&mut Option<KeyHandler>> {
+        match self {
+            Element::Frame(f) => Some(&mut f.on_key),
+            Element::Label(l) => Some(&mut l.on_key),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn interactive(&self) -> bool {
+        self.clickable() || self.draggable() || self.hoverable() || self.focusable()
+    }
+
+    pub(crate) fn wants(&self, kind: Hit) -> bool {
+        match kind {
             Hit::Drag => self.draggable(),
             Hit::Click => self.clickable(),
             Hit::Hover => self.hoverable(),
             Hit::Focus => self.focusable(),
-        };
-        if !wanted {
-            return false;
         }
-        let g = self.geometry();
-        x >= g.pos.x() && x < g.pos.x() + g.size.x() && y >= g.pos.y() && y < g.pos.y() + g.size.y()
     }
 }

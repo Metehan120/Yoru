@@ -7,7 +7,7 @@ use crate::{
         text::Label,
     },
     renderer::render_tree::RenderTree,
-    utils::SizePos,
+    utils::{SizePos, Vec2},
 };
 
 pub struct Ui<'a> {
@@ -42,6 +42,7 @@ impl Ui<'_> {
             tree: &mut *self.tree,
             parent: Some(id),
         });
+        self.tree.mark(id);
     }
 
     pub fn parent_size_pos(&self) -> Option<SizePos> {
@@ -55,6 +56,18 @@ impl Ui<'_> {
 
     pub fn text_width(&mut self, text: &str, font_size: f32) -> Option<f32> {
         Some(self.tree.gpu.as_mut()?.measure_text(text, font_size))
+    }
+
+    pub fn text_index_at(&mut self, text: &str, font_size: f32, x: f32) -> Option<usize> {
+        Some(self.tree.gpu.as_mut()?.text_index_at(text, font_size, x))
+    }
+
+    pub fn ctrl(&self) -> bool {
+        self.tree.modifiers.control_key()
+    }
+
+    pub fn shift(&self) -> bool {
+        self.tree.modifiers.shift_key()
     }
 
     pub fn vertical(&mut self, layout: VerticalLayout, f: impl FnOnce(&mut Ui)) -> NodeId {
@@ -80,6 +93,15 @@ impl Ui<'_> {
             Element::Frame(f) => Some(f),
             _ => None,
         }
+    }
+
+    pub fn replace_frame(&mut self, id: NodeId, mut frame: Frame) -> bool {
+        let Some(old) = self.frame_mut(id) else {
+            return false;
+        };
+        frame.geometry.layer = old.geometry.layer;
+        *old = frame;
+        true
     }
 
     pub fn text_mut(&mut self, id: NodeId) -> Option<&mut Label> {
@@ -120,5 +142,55 @@ impl Ui<'_> {
 
     pub fn remove_element(&mut self, id: NodeId) -> bool {
         self.tree.remove_element(id)
+    }
+
+    pub fn on_update<F: FnMut(&mut Ui, NodeId) + 'static>(&mut self, id: NodeId, f: F) -> bool {
+        let Some(frame) = self.frame_mut(id) else {
+            return false;
+        };
+        frame.on_update = Some(Box::new(f));
+        if !self.tree.updates.contains(&id) {
+            self.tree.updates.push(id);
+        }
+        true
+    }
+
+    pub fn window_size(&self) -> Vec2 {
+        Vec2::new(self.tree.window[0] as f32, self.tree.window[1] as f32)
+    }
+
+    pub fn on_resize<F: FnMut(&mut Ui, Vec2) + 'static>(&mut self, mut f: F) -> NodeId {
+        let mut last = None;
+        self.add_on_draw(OnDraw::new(move |ui, _| {
+            let window = ui.window_size();
+            if last == Some(window.get()) {
+                return;
+            }
+            last = Some(window.get());
+            f(ui, window);
+        }))
+    }
+
+    pub fn scroll_of(&self, id: NodeId) -> Option<f32> {
+        Some(self.tree.dynamic_tree.get(&id)?.element.geometry().scroll)
+    }
+
+    pub fn wanted_size(&self, id: NodeId) -> Option<Vec2> {
+        self.tree.dynamic_tree.contains_key(&id).then(|| {
+            let (w, h) = self.tree.want(id);
+            Vec2::new(w, h)
+        })
+    }
+
+    pub fn set_scroll(&mut self, id: NodeId, scroll: f32) {
+        let Some(node) = self.tree.dynamic_tree.get_mut(&id) else {
+            return;
+        };
+        node.element.geometry_mut().scroll = scroll.max(0.0);
+        self.tree.touch(id);
+    }
+
+    pub fn clear_children(&mut self, id: NodeId) -> bool {
+        self.tree.clear_children(id)
     }
 }

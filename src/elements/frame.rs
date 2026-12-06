@@ -1,7 +1,10 @@
 use std::sync::Arc;
 
 use crate::{
-    elements::{Drag, DragHandler, Geometry, Handler, KeyHandler, NodeId},
+    elements::{
+        Drag, DragHandler, Geometry, Handler, KeyHandler, MoveHandler, NodeId, Pointer,
+        UpdateHandler,
+    },
     gpu::{FrameElementProperties, ImageId},
     ui::Ui,
     utils::{Color, Size, Vec2},
@@ -60,10 +63,12 @@ pub struct Frame {
     pub(crate) on_click: Option<Handler<Style>>,
     pub(crate) on_hover: Option<Handler<Style>>,
     pub(crate) on_drag: Option<DragHandler<Style>>,
+    pub(crate) on_move: Option<MoveHandler<Style>>,
     pub(crate) on_leave: Option<Handler<Style>>,
     pub(crate) on_focus: Option<Handler<Style>>,
     pub(crate) on_blur: Option<Handler<Style>>,
     pub(crate) on_key: Option<KeyHandler>,
+    pub(crate) on_update: Option<UpdateHandler>,
     pub(crate) escape: bool,
 }
 
@@ -77,8 +82,10 @@ impl Frame {
             on_hover: None,
             on_blur: None,
             on_key: None,
+            on_update: None,
             texture: None,
             on_drag: None,
+            on_move: None,
             geometry: Geometry::new(width, height),
             escape: true,
             style: Style {
@@ -145,6 +152,13 @@ impl Frame {
         self.on_drag = Some(Box::new(f));
     }
 
+    pub fn set_on_move<F: FnMut(&mut Ui, (&mut Style, &mut Geometry), &Pointer) + 'static>(
+        &mut self,
+        f: F,
+    ) {
+        self.on_move = Some(Box::new(f));
+    }
+
     pub fn set_on_leave<F: FnMut(&mut Ui, (&mut Style, &mut Geometry)) + 'static>(&mut self, f: F) {
         self.on_leave = Some(Box::new(f));
     }
@@ -171,6 +185,11 @@ impl Frame {
 
     pub fn set_on_blur<F: FnMut(&mut Ui, (&mut Style, &mut Geometry)) + 'static>(&mut self, f: F) {
         self.on_blur = Some(Box::new(f));
+    }
+
+    pub fn clip(mut self, clip: bool) -> Self {
+        self.geometry.clip = clip;
+        self
     }
 
     pub fn scrollable(mut self, scrollable: bool) -> Self {

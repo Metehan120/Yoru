@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use crate::{
-    elements::{Geometry, Handler, KeyHandler, NodeId},
+    elements::{Geometry, Handler, KeyHandler, MoveHandler, NodeId, Pointer},
     gpu::TextItem,
     ui::Ui,
     utils::{Color, Size, Vec2},
@@ -16,10 +16,12 @@ pub struct Style {
 pub struct Label {
     pub text: Arc<String>,
     pub visible: bool,
+    pub center: bool,
     pub style: Style,
     pub geometry: Geometry,
     pub(crate) on_click: Option<Handler<Style>>,
     pub(crate) on_hover: Option<Handler<Style>>,
+    pub(crate) on_move: Option<MoveHandler<Style>>,
     pub(crate) on_leave: Option<Handler<Style>>,
     pub(crate) on_focus: Option<Handler<Style>>,
     pub(crate) on_blur: Option<Handler<Style>>,
@@ -34,8 +36,10 @@ impl Label {
             geometry: Geometry::new(width, height),
             style: Style { color, font_size },
             visible: true,
+            center: false,
             on_leave: None,
             on_click: None,
+            on_move: None,
             on_focus: None,
             on_blur: None,
             on_hover: None,
@@ -46,6 +50,11 @@ impl Label {
 
     pub fn visible(mut self, visible: bool) -> Self {
         self.visible = visible;
+        self
+    }
+
+    pub fn centered(mut self, center: bool) -> Self {
+        self.center = center;
         self
     }
 
@@ -65,6 +74,13 @@ impl Label {
 
     pub fn set_on_hover<F: FnMut(&mut Ui, (&mut Style, &mut Geometry)) + 'static>(&mut self, f: F) {
         self.on_hover = Some(Box::new(f));
+    }
+
+    pub fn set_on_move<F: FnMut(&mut Ui, (&mut Style, &mut Geometry), &Pointer) + 'static>(
+        &mut self,
+        f: F,
+    ) {
+        self.on_move = Some(Box::new(f));
     }
 
     pub fn set_on_leave<F: FnMut(&mut Ui, (&mut Style, &mut Geometry)) + 'static>(&mut self, f: F) {
@@ -103,6 +119,7 @@ impl Label {
             pos: self.geometry.pos.get(),
             color: self.style.color.get_color(),
             clip: [0.0; 4],
+            center: self.center,
         }
     }
 }

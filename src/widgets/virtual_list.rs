@@ -1,0 +1,403 @@
+use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
+
+use crate::{
+    Ui,
+    elements::{NodeId, frame::Frame},
+    utils::{Color, Size, Vec2},
+};
+
+const FALLBACK: f32 = 40.0;
+const SETTLE_PASSES: usize = 4;
+
+type Fit = Box<dyn Fn(Vec2) -> Vec2>;
+type RowBuilder = Box<dyn FnMut(&mut Ui, usize, &VirtualHandle)>;
+
+#[derive(Clone, Copy)]
+pub struct VirtualListStyle {
+    pub background: Color,
+    pub radius: u32,
+    pub gap: f32,
+    pub overscan: f32,
+    pub scroll_bar: bool,
+}
+
+impl Default for VirtualListStyle {
+    fn default() -> Self {
+        Self {
+            background: Color::rgba(0, 0, 0, 0),
+            radius: 0,
+            gap: 8.0,
+            overscan: 160.0,
+            scroll_bar: true,
+        }
+    }
+}
+
+struct Fenwick(Vec<f64>);
+
+impl Fenwick {
+    fn new(len: usize) -> Self {
+        Self(vec![0.0; len + 1])
+    }
+
+    fn add(&mut self, at: usize, delta: f64) {
+        let mut i = at + 1;
+        while i < self.0.len() {
+            self.0[i] += delta;
+            i += i & i.wrapping_neg();
+        }
+    }
+
+    fn prefix(&self, end: usize) -> f64 {
+        let (mut i, mut sum) = (end, 0.0);
+        while i > 0 {
+            sum += self.0[i];
+            i &= i - 1;
+        }
+        sum
+    }
+}
+
+struct Row {
+    id: NodeId,
+    y: f32,
+}
+
+struct State {
+    viewport: NodeId,
+    spacer: NodeId,
+    width: f32,
+    height: f32,
+    style: VirtualListStyle,
+    count: usize,
+    measured: Vec<Option<f32>>,
+    sums: Fenwick,
+    counts: Fenwick,
+    estimate: f32,
+    rows: BTreeMap<usize, Row>,
+    range: Option<(usize, usize)>,
+    total: f32,
+    window: Vec2,
+    fit: Option<Fit>,
+    build: RowBuilder,
+}
+
+impl State {
+    fn resize(&mut self, ui: &mut Ui, size: Vec2) {
+        if size.x() == self.width && size.y() == self.height {
+            return;
+        }
+        self.width = size.x();
+        self.height = size.y();
+        if let Some(frame) = ui.frame_mut(self.viewport) {
+            frame.geometry.width = Size::Px(size.x());
+            frame.geometry.height = Size::Px(size.y());
+        }
+        if let Some(frame) = ui.frame_mut(self.spacer) {
+            frame.geometry.width = Size::Px(size.x());
+        }
+    }
+
+    fn height_of(&self, i: usize) -> f32 {
+        self.measured[i].unwrap_or(self.estimate)
+    }
+
+    fn offset(&self, i: usize) -> f32 {
+        let measured = self.counts.prefix(i);
+        let unmeasured = i as f64 - measured;
+        (self.estimate as f64 * unmeasured + self.sums.prefix(i)) as f32 + self.style.gap * i as f32
+    }
+
+    fn total_height(&self) -> f32 {
+        if self.count == 0 {
+            return 0.0;
+        }
+        self.offset(self.count) - self.style.gap
+    }
+
+    fn index_at(&self, y: f32) -> usize {
+        if self.count == 0 {
+            return 0;
+        }
+        let (mut lo, mut hi) = (0, self.count - 1);
+        while lo < hi {
+            let mid = (lo + hi + 1) / 2;
+            if self.offset(mid) <= y {
+                lo = mid;
+            } else {
+                hi = mid - 1;
+            }
+        }
+        lo
+    }
+
+    fn range(&self, scroll: f32) -> (usize, usize) {
+        if self.count == 0 {
+            return (0, 0);
+        }
+        let first = self.index_at((scroll - self.style.overscan).max(0.0));
+        let bottom = scroll + self.height + self.style.overscan;
+        let (mut end, mut y) = (first, self.offset(first));
+        while end < self.count && y < bottom {
+            y += self.height_of(end) + self.style.gap;
+            end += 1;
+        }
+        (first, end)
+    }
+
+    fn measure(&mut self, i: usize, height: f32) {
+        match self.measured[i] {
+            Some(old) => self.sums.add(i, (height - old) as f64),
+            None => {
+                self.sums.add(i, height as f64);
+                self.counts.add(i, 1.0);
+            }
+        }
+        self.measured[i] = Some(height);
+
+        let known = self.counts.prefix(self.count);
+        if known > 0.0 {
+            self.estimate = (self.sums.prefix(self.count) / known) as f32;
+        }
+    }
+
+    fn reset(&mut self, ui: &mut Ui, count: usize) {
+        ui.clear_children(self.spacer);
+        self.rows.clear();
+        self.range = None;
+        self.count = count;
+        self.measured = vec![None; count];
+        self.sums = Fenwick::new(count);
+        self.counts = Fenwick::new(count);
+    }
+
+    fn add_row(&mut self, ui: &mut Ui, handle: &VirtualHandle, i: usize) {
+        let y = self.offset(i);
+        let spacer = self.spacer;
+        let build = &mut self.build;
+
+        let mut row = None;
+        ui.child_of(spacer, |ui| {
+            let id = ui.frame(
+                Frame::new(Size::Fill, Size::Auto, Color::rgba(0, 0, 0, 0)).at(Vec2::new(0.0, y)),
+            );
+            ui.child_of(id, |ui| build(ui, i, handle));
+            row = Some(id);
+        });
+        let Some(id) = row else { return };
+
+        if let Some(size) = ui.wanted_size(id) {
+            self.measure(i, size.y());
+        }
+        self.rows.insert(i, Row { id, y });
+    }
+
+    fn place(&mut self, ui: &mut Ui) {
+        let moves: Vec<(usize, f32)> = self.rows.keys().map(|&i| (i, self.offset(i))).collect();
+        for (i, y) in moves {
+            let Some(row) = self.rows.get_mut(&i) else {
+                continue;
+            };
+            if (row.y - y).abs() > 0.01 {
+                row.y = y;
+                if let Some(frame) = ui.frame_mut(row.id) {
+                    frame.geometry.offset = Vec2::new(0.0, y);
+                }
+            }
+        }
+
+        let total = self.total_height();
+        if (total - self.total).abs() > 0.01 {
+            self.total = total;
+            if let Some(frame) = ui.frame_mut(self.spacer) {
+                frame.geometry.height = Size::Px(total);
+            }
+        }
+    }
+
+    fn sync(&mut self, ui: &mut Ui, handle: &VirtualHandle) {
+        let Some(mut scroll) = ui.scroll_of(self.viewport) else {
+            return;
+        };
+
+        for _ in 0..SETTLE_PASSES {
+            let wanted = self.range(scroll);
+            if self.range == Some(wanted) {
+                return;
+            }
+            let (first, end) = wanted;
+
+            let anchor = self.index_at(scroll);
+            let before = self.offset(anchor);
+
+            let gone: Vec<usize> = self
+                .rows
+                .keys()
+                .copied()
+                .filter(|&i| i < first || i >= end)
+                .collect();
+            for i in gone {
+                if let Some(row) = self.rows.remove(&i) {
+                    ui.remove_element(row.id);
+                }
+            }
+            for i in first..end {
+                if !self.rows.contains_key(&i) {
+                    self.add_row(ui, handle, i);
+                }
+            }
+            self.range = Some(wanted);
+            self.place(ui);
+
+            let shift = self.offset(anchor) - before;
+            if shift.abs() > 0.01 {
+                scroll = (scroll + shift).max(0.0);
+                ui.set_scroll(self.viewport, scroll);
+            }
+        }
+    }
+}
+
+#[derive(Clone)]
+pub struct VirtualHandle {
+    pub list: NodeId,
+    state: Rc<RefCell<State>>,
+}
+
+impl VirtualHandle {
+    fn sync(&self, ui: &mut Ui) {
+        let window = ui.window_size();
+        {
+            let mut state = self.state.borrow_mut();
+            if state.window.get() != window.get() {
+                state.window = window;
+                let size = state.fit.as_ref().map(|fit| fit(window));
+                if let Some(size) = size {
+                    state.resize(ui, size);
+                }
+            }
+        }
+        self.state.borrow_mut().sync(ui, self);
+    }
+
+    pub fn set_count(&self, ui: &mut Ui, count: usize) {
+        self.state.borrow_mut().reset(ui, count);
+        self.sync(ui);
+    }
+
+    pub fn refresh(&self, ui: &mut Ui) {
+        let count = self.state.borrow().count;
+        self.set_count(ui, count);
+    }
+}
+
+pub struct VirtualList {
+    width: f32,
+    height: f32,
+    count: usize,
+    at: Vec2,
+    visible: bool,
+    style: VirtualListStyle,
+    fit: Option<Fit>,
+    row: Option<RowBuilder>,
+}
+
+impl VirtualList {
+    pub fn new(width: f32, height: f32) -> Self {
+        Self {
+            width,
+            height,
+            count: 0,
+            at: Vec2::ZERO,
+            visible: true,
+            style: VirtualListStyle::default(),
+            fit: None,
+            row: None,
+        }
+    }
+
+    pub fn count(mut self, count: usize) -> Self {
+        self.count = count;
+        self
+    }
+
+    pub fn at(mut self, offset: Vec2) -> Self {
+        self.at = offset;
+        self
+    }
+
+    pub fn visible(mut self, visible: bool) -> Self {
+        self.visible = visible;
+        self
+    }
+
+    pub fn style(mut self, style: VirtualListStyle) -> Self {
+        self.style = style;
+        self
+    }
+
+    pub fn fit<F: Fn(Vec2) -> Vec2 + 'static>(mut self, f: F) -> Self {
+        self.fit = Some(Box::new(f));
+        self
+    }
+
+    pub fn row<F: FnMut(&mut Ui, usize, &VirtualHandle) + 'static>(mut self, f: F) -> Self {
+        self.row = Some(Box::new(f));
+        self
+    }
+
+    pub fn build(self, ui: &mut Ui) -> VirtualHandle {
+        let VirtualList {
+            width,
+            height,
+            count,
+            at,
+            visible,
+            style,
+            fit,
+            row,
+        } = self;
+
+        let list = ui.frame(
+            Frame::new(Size::Px(width), Size::Px(height), style.background)
+                .radius(style.radius)
+                .scrollable(true)
+                .scroll_bar(style.scroll_bar)
+                .visible(visible)
+                .at(at),
+        );
+        let mut spacer = None;
+        ui.child_of(list, |ui| {
+            spacer = Some(ui.frame(Frame::new(
+                Size::Px(width),
+                Size::Px(0.0),
+                Color::rgba(0, 0, 0, 0),
+            )));
+        });
+
+        let state = Rc::new(RefCell::new(State {
+            viewport: list,
+            spacer: spacer.unwrap(),
+            width,
+            height,
+            style,
+            count: 0,
+            measured: Vec::new(),
+            sums: Fenwick::new(0),
+            counts: Fenwick::new(0),
+            estimate: FALLBACK,
+            rows: BTreeMap::new(),
+            range: None,
+            total: 0.0,
+            window: Vec2::ZERO,
+            fit,
+            build: row.unwrap_or_else(|| Box::new(|_, _, _| {})),
+        }));
+        let handle = VirtualHandle { list, state };
+        handle.set_count(ui, count);
+
+        let hook = handle.clone();
+        ui.on_update(list, move |ui, _| hook.sync(ui));
+        handle
+    }
+}

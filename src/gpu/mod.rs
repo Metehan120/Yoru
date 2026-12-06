@@ -118,7 +118,7 @@ impl Gpu {
     }
 
     /// Returns false if the frame was skipped and should be retried.
-    pub fn draw(&mut self, layers: Vec<Layer>) -> bool {
+    pub fn draw(&mut self, layers: &[Layer]) -> bool {
         use wgpu::CurrentSurfaceTexture as Frame;
         let frame = match self.surface.get_current_texture() {
             Frame::Success(f) | Frame::Suboptimal(f) => f,
@@ -129,14 +129,14 @@ impl Gpu {
             _ => return false,
         };
 
-        self.rects.upload(&self.device, &self.queue, &layers);
-        self.images.prepare(&self.device, &self.queue, &layers);
+        self.rects.upload(&self.device, &self.queue, layers);
+        self.images.prepare(&self.device, &self.queue, layers);
         self.text.prepare(
             &self.device,
             &self.queue,
             self.config.width,
             self.config.height,
-            &layers,
+            layers,
         );
 
         let view = frame.texture.create_view(&Default::default());
@@ -172,6 +172,10 @@ impl Gpu {
         self.queue.submit([encoder.finish()]);
         self.queue.present(frame);
         true
+    }
+
+    pub fn text_index_at(&mut self, text: &str, font_size: f32, x: f32) -> usize {
+        self.text.index_at(text, font_size, x)
     }
 
     pub fn measure_text(&mut self, text: &str, font_size: f32) -> f32 {
