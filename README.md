@@ -28,6 +28,11 @@ use yoru::{
     utils::{Color, Size, Vec2},
 };
 
+const IDLE: Color = Color::hex(0x7C5CFF);
+const HOVER: Color = Color::hex(0x9479FF);
+const EDGE: Color = Color::hex(0x5B3FE0);
+const EDGE_HOVER: Color = Color::hex(0xFFFFFF);
+
 fn main() {
     let mut app = App::new();
 
@@ -43,13 +48,21 @@ fn main() {
             .at(Vec2::new(20.0, 20.0)),
         );
 
-        let mut button = Frame::new(Size::Px(200.0), Size::Px(48.0), Color::hex(0x7C5CFF))
+        let mut button = Frame::new(Size::Px(200.0), Size::Px(48.0), IDLE)
             .radius(12)
+            .border(2.0, EDGE)
             .at(Vec2::new(20.0, 60.0));
 
-        // the callback gets the UI (for other elements) and its own style/geometry
-        button.set_on_click(move |ui, (style, _)| {
-            style.color = Color::hex(0x1F7A5C);
+        // the border changes with the fill
+        button.set_on_hover(|_, (style, _)| {
+            style.color = HOVER;
+            style.border_color = EDGE_HOVER;
+        });
+        button.set_on_leave(|_, (style, _)| {
+            style.color = IDLE;
+            style.border_color = EDGE;
+        });
+        button.set_on_click(move |ui, _| {
             if let Some(label) = ui.text_mut(status) {
                 label.text = Arc::new("clicked".to_string());
             }
@@ -78,7 +91,8 @@ Built on [winit](https://github.com/rust-windowing/winit), [wgpu](https://github
 - [x] Text
 - [x] Images
 - [x] Clipping and scrolling
-- [ ] Hover and keyboard input
+- [x] Hover support
+- [ ] Keyboard input
 - [ ] Gradients
 - [ ] Scrollbars
 - [ ] Text input and focus

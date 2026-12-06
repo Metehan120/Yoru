@@ -31,6 +31,8 @@ impl Texture {
 pub struct Style {
     pub color: Color,
     pub radius: f32,
+    pub border: f32,
+    pub border_color: Color,
 }
 
 pub struct Frame {
@@ -39,17 +41,32 @@ pub struct Frame {
     pub style: Style,
     pub texture: Option<Texture>,
     pub(crate) on_click: Option<Handler<Style>>,
+    pub(crate) on_hover: Option<Handler<Style>>,
+    pub(crate) on_leave: Option<Handler<Style>>,
 }
 
 impl Frame {
     pub fn new(width: Size, height: Size, color: Color) -> Self {
         Self {
             visible: true,
+            on_leave: None,
             on_click: None,
+            on_hover: None,
             texture: None,
             geometry: Geometry::new(width, height),
-            style: Style { color, radius: 0.0 },
+            style: Style {
+                color,
+                radius: 0.0,
+                border: 0.0,
+                border_color: color,
+            },
         }
+    }
+
+    pub fn border(mut self, width: f32, color: Color) -> Self {
+        self.style.border = width;
+        self.style.border_color = color;
+        self
     }
 
     pub fn at(mut self, offset: Vec2) -> Self {
@@ -72,6 +89,14 @@ impl Frame {
         self
     }
 
+    pub fn set_on_hover<F: FnMut(&mut Ui, (&mut Style, &mut Geometry)) + 'static>(&mut self, f: F) {
+        self.on_hover = Some(Box::new(f));
+    }
+
+    pub fn set_on_leave<F: FnMut(&mut Ui, (&mut Style, &mut Geometry)) + 'static>(&mut self, f: F) {
+        self.on_leave = Some(Box::new(f));
+    }
+
     pub fn set_on_click<F: FnMut(&mut Ui, (&mut Style, &mut Geometry)) + 'static>(&mut self, f: F) {
         self.on_click = Some(Box::new(f));
     }
@@ -88,6 +113,8 @@ impl Frame {
             color: self.style.color,
             radius: self.style.radius,
             clip: [0.0; 4],
+            border: self.style.border,
+            border_color: self.style.border_color,
         }
     }
 }

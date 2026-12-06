@@ -113,6 +113,14 @@ impl ApplicationHandler for App {
             }
             WindowEvent::CursorMoved { position, .. } => {
                 self.cursor = [position.x as f32, position.y as f32];
+                if screen.hover(self.cursor) {
+                    window.request_redraw();
+                }
+            }
+            WindowEvent::CursorLeft { .. } => {
+                if screen.hover([-1.0, -1.0]) {
+                    window.request_redraw();
+                }
             }
             WindowEvent::MouseInput {
                 state: ElementState::Pressed,
@@ -129,6 +137,7 @@ impl ApplicationHandler for App {
                     MouseScrollDelta::PixelDelta(p) => -p.y as f32,
                 };
                 if screen.scroll(self.cursor, dy) {
+                    screen.hover(self.cursor);
                     window.request_redraw();
                 }
             }

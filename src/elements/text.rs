@@ -19,6 +19,8 @@ pub struct Label {
     pub style: Style,
     pub geometry: Geometry,
     pub(crate) on_click: Option<Handler<Style>>,
+    pub(crate) on_hover: Option<Handler<Style>>,
+    pub(crate) on_leave: Option<Handler<Style>>,
 }
 
 impl Label {
@@ -28,7 +30,9 @@ impl Label {
             geometry: Geometry::new(width, height),
             style: Style { color, font_size },
             visible: true,
+            on_leave: None,
             on_click: None,
+            on_hover: None,
         }
     }
 
@@ -56,6 +60,14 @@ impl Label {
             color: self.style.color.get_color(),
             clip: [0.0; 4],
         }
+    }
+
+    pub fn set_on_hover<F: FnMut(&mut Ui, (&mut Style, &mut Geometry)) + 'static>(&mut self, f: F) {
+        self.on_hover = Some(Box::new(f));
+    }
+
+    pub fn set_on_leave<F: FnMut(&mut Ui, (&mut Style, &mut Geometry)) + 'static>(&mut self, f: F) {
+        self.on_leave = Some(Box::new(f));
     }
 
     pub fn set_on_click<F: FnMut(&mut Ui, (&mut Style, &mut Geometry)) + 'static>(&mut self, f: F) {

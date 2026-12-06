@@ -11,6 +11,8 @@ pub struct RectElementProperties {
     pub color: Color,
     pub radius: f32,
     pub clip: [f32; 4],
+    pub border: f32,
+    pub border_color: Color,
 }
 
 pub struct RectPipeline {
@@ -45,7 +47,8 @@ impl RectPipeline {
                     array_stride: size_of::<RectElementProperties>() as u64,
                     step_mode: wgpu::VertexStepMode::Instance,
                     attributes: &wgpu::vertex_attr_array![
-                        0 => Float32x2, 1 => Float32x2, 2 => Float32x4, 3 => Float32, 4 => Float32x4],
+                        0 => Float32x2, 1 => Float32x2, 2 => Float32x4, 3 => Float32,
+                        4 => Float32x4, 5 => Float32, 6 => Float32x4],
                 })],
             },
             primitive: Default::default(),

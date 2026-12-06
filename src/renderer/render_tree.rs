@@ -13,7 +13,15 @@ fn inside(g: &Geometry, [x, y]: [f32; 2]) -> bool {
     x >= g.pos.x() && x < g.pos.x() + g.size.x() && y >= g.pos.y() && y < g.pos.y() + g.size.y()
 }
 
+#[derive(Clone, Copy)]
+enum Event {
+    Click,
+    Hover,
+    Leave,
+}
+
 pub struct RenderTree {
+    pub hovered: Option<NodeId>,
     pub dynamic_tree: LinkedHashMap<NodeId, Node>,
     pub draw_list: Vec<(NodeId, OnDraw)>,
     pub roots: Vec<NodeId>,
@@ -27,6 +35,7 @@ impl RenderTree {
         Self {
             dynamic_tree: LinkedHashMap::new(),
             draw_list: Vec::new(),
+            hovered: None,
             roots: Vec::new(),
             window: [0, 0],
             next: 0,
@@ -84,29 +93,6 @@ impl RenderTree {
         }
     }
 
-    pub fn remove_element(&mut self, id: NodeId) -> bool {
-        let Some(node) = self.dynamic_tree.remove(&id) else {
-            return false;
-        };
-
-        match node.parent {
-            Some(p) => {
-                if let Some(parent) = self.dynamic_tree.get_mut(&p) {
-                    parent.children.retain(|&c| c != id);
-                }
-            }
-            None => self.roots.retain(|&r| r != id),
-        }
-
-        let mut stack = node.children;
-        while let Some(c) = stack.pop() {
-            if let Some(child) = self.dynamic_tree.remove(&c) {
-                stack.extend(child.children);
-            }
-        }
-        true
-    }
-
     pub fn node_mut(&mut self, id: NodeId) -> &mut Node {
         self.dynamic_tree.get_mut(&id).expect("unknown NodeId")
     }
@@ -131,38 +117,74 @@ impl RenderTree {
         gpu.resize(width, height);
     }
 
-    fn hit(&self, id: NodeId, cursor: [f32; 2], parent_layer: u8, best: &mut Option<(u8, NodeId)>) {
+    fn hit(
+        &self,
+        id: NodeId,
+        cursor: [f32; 2],
+        parent_layer: u8,
+        best: &mut Option<(u8, NodeId)>,
+        hover: bool,
+    ) {
         let node = self.node(id);
         if !node.element.visible() {
             return;
         }
-        // everything inside a scroll area is clipped to it
         let g = node.element.geometry();
         if g.scrollable && !inside(g, cursor) {
             return;
         }
         let layer = parent_layer.max(node.element.geometry().layer);
-        if node.element.contains(cursor) && best.is_none_or(|(top, _)| layer >= top) {
+        if node.element.contains(cursor, hover) && best.is_none_or(|(top, _)| layer >= top) {
             *best = Some((layer, id));
         }
         for &c in &node.children {
-            self.hit(c, cursor, layer, best);
+            self.hit(c, cursor, layer, best, hover);
         }
     }
 
-    pub fn click(&mut self, cursor: [f32; 2]) -> bool {
+    fn top(&self, cursor: [f32; 2], hover: bool) -> Option<NodeId> {
         let mut best = None;
         for &r in &self.roots {
-            self.hit(r, cursor, 0, &mut best);
+            self.hit(r, cursor, 0, &mut best, hover);
         }
-        let Some((_, id)) = best else { return false };
+        best.map(|(_, id)| id)
+    }
+
+    pub fn click(&mut self, cursor: [f32; 2]) -> bool {
+        let Some(id) = self.top(cursor, false) else {
+            return false;
+        };
+        self.fire(id, Event::Click)
+    }
+
+    pub fn hover(&mut self, cursor: [f32; 2]) -> bool {
+        let target = self.top(cursor, true);
+        if target == self.hovered {
+            return false;
+        }
+
+        let old = std::mem::replace(&mut self.hovered, target);
+        let mut changed = false;
+        if let Some(id) = old {
+            changed |= self.fire(id, Event::Leave);
+        }
+        if let Some(id) = target {
+            changed |= self.fire(id, Event::Hover);
+        }
+        changed
+    }
+
+    fn fire(&mut self, id: NodeId, event: Event) -> bool {
+        if !self.dynamic_tree.contains_key(&id) {
+            return false; // removed since
+        }
 
         macro_rules! fire {
-            ($variant:ident) => {{
+            ($variant:ident, $field:ident) => {{
                 let Element::$variant(e) = &mut self.node_mut(id).element else {
                     return false;
                 };
-                let Some(mut f) = e.on_click.take() else {
+                let Some(mut f) = e.$field.take() else {
                     return false;
                 };
                 let (mut style, mut geometry) = (e.style, e.geometry);
@@ -175,19 +197,29 @@ impl RenderTree {
                     (&mut style, &mut geometry),
                 );
 
-                if let Element::$variant(e) = &mut self.node_mut(id).element {
-                    e.style = style;
-                    e.geometry = geometry;
-                    e.on_click.get_or_insert(f);
+                if let Some(node) = self.dynamic_tree.get_mut(&id) {
+                    if let Element::$variant(e) = &mut node.element {
+                        e.style = style;
+                        e.geometry = geometry;
+                        e.$field.get_or_insert(f);
+                    }
                 }
                 true
             }};
         }
 
-        match &self.node(id).element {
-            Element::Frame(_) => fire!(Frame),
-            Element::Label(_) => fire!(Label),
-            _ => false,
+        let kind = match &self.node(id).element {
+            Element::Frame(_) => 0,
+            Element::Label(_) => 1,
+            _ => return false,
+        };
+        match (kind, event) {
+            (0, Event::Click) => fire!(Frame, on_click),
+            (0, Event::Hover) => fire!(Frame, on_hover),
+            (0, Event::Leave) => fire!(Frame, on_leave),
+            (_, Event::Click) => fire!(Label, on_click),
+            (_, Event::Hover) => fire!(Label, on_hover),
+            (_, Event::Leave) => fire!(Label, on_leave),
         }
     }
 
@@ -225,5 +257,33 @@ impl RenderTree {
         let changed = new != g.scroll;
         g.scroll = new;
         changed
+    }
+
+    pub fn remove_element(&mut self, id: NodeId) -> bool {
+        let Some(node) = self.dynamic_tree.remove(&id) else {
+            return false;
+        };
+
+        match node.parent {
+            Some(p) => {
+                if let Some(parent) = self.dynamic_tree.get_mut(&p) {
+                    parent.children.retain(|&c| c != id);
+                }
+            }
+            None => self.roots.retain(|&r| r != id),
+        }
+        let mut stack = node.children;
+        while let Some(c) = stack.pop() {
+            if let Some(child) = self.dynamic_tree.remove(&c) {
+                if self.hovered == Some(c) {
+                    self.hovered = None;
+                }
+                stack.extend(child.children);
+            }
+        }
+        if self.hovered == Some(id) {
+            self.hovered = None;
+        }
+        true
     }
 }

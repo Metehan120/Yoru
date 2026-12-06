@@ -121,8 +121,21 @@ impl Element {
         }
     }
 
-    pub(crate) fn contains(&self, [x, y]: [f32; 2]) -> bool {
-        if !self.clickable() {
+    pub(crate) fn hoverable(&self) -> bool {
+        match self {
+            Element::Frame(f) => f.on_hover.is_some() || f.on_leave.is_some(),
+            Element::Label(l) => l.on_hover.is_some() || l.on_leave.is_some(),
+            _ => false,
+        }
+    }
+
+    /// `hover` picks which kind of element can be hit: hoverable or clickable.
+    pub(crate) fn contains(&self, [x, y]: [f32; 2], hover: bool) -> bool {
+        if !(if hover {
+            self.hoverable()
+        } else {
+            self.clickable()
+        }) {
             return false;
         }
 
