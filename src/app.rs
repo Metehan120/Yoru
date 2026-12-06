@@ -146,6 +146,19 @@ impl ApplicationHandler for App {
                 }
             }
             WindowEvent::ModifiersChanged(modifiers) => screen.modifiers = modifiers.state(),
+            WindowEvent::Ime(ime) => {
+                use crate::elements::TextEvent;
+                use winit::event::Ime;
+                let event = match ime {
+                    Ime::Commit(text) => TextEvent::Commit(text),
+                    Ime::Preedit(text, _) => TextEvent::Preedit(text),
+                    Ime::Disabled => TextEvent::Preedit(String::new()),
+                    Ime::Enabled => return,
+                };
+                if screen.text(&event) {
+                    window.request_redraw();
+                }
+            }
             WindowEvent::KeyboardInput { event, .. } => {
                 if event.state == ElementState::Pressed && screen.key(&event) {
                     window.request_redraw();

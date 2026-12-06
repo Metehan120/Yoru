@@ -11,6 +11,14 @@ pollster = "1.0.3"
 hashlink = "0.12.2"
 glyphon = "0.12"
 etagere = "0.3"
+arboard = { version = "3", default-features = false }
+
+[features]
+default = ["clipboard-image"]
+clipboard-image = ["arboard/image-data"]
+
+[target.'cfg(target_os = "linux")'.dependencies]
+arboard = { version = "3", default-features = false, features = ["wayland-data-control"] }
 
 [dev-dependencies]
 image = "0.25"

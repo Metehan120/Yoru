@@ -3,7 +3,7 @@ use std::sync::Arc;
 use crate::{
     elements::{
         Drag, DragHandler, Geometry, Handler, KeyHandler, MoveHandler, NodeId, Pointer,
-        UpdateHandler,
+        TextHandler, UpdateHandler,
     },
     gpu::{FrameElementProperties, ImageId},
     ui::Ui,
@@ -68,6 +68,7 @@ pub struct Frame {
     pub(crate) on_focus: Option<Handler<Style>>,
     pub(crate) on_blur: Option<Handler<Style>>,
     pub(crate) on_key: Option<KeyHandler>,
+    pub(crate) on_text: Option<TextHandler>,
     pub(crate) on_update: Option<UpdateHandler>,
     pub(crate) escape: bool,
 }
@@ -82,6 +83,7 @@ impl Frame {
             on_hover: None,
             on_blur: None,
             on_key: None,
+            on_text: None,
             on_update: None,
             texture: None,
             on_drag: None,
@@ -177,6 +179,10 @@ impl Frame {
         f: F,
     ) {
         self.on_key = Some(Box::new(f));
+    }
+
+    pub fn set_on_text<F: FnMut(&mut Ui, &crate::elements::TextEvent) + 'static>(&mut self, f: F) {
+        self.on_text = Some(Box::new(f));
     }
 
     pub fn set_on_focus<F: FnMut(&mut Ui, (&mut Style, &mut Geometry)) + 'static>(&mut self, f: F) {

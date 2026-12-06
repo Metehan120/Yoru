@@ -129,7 +129,16 @@ pub type Handler<S> = Box<dyn FnMut(&mut Ui, (&mut S, &mut Geometry))>;
 pub type MoveHandler<S> = Box<dyn FnMut(&mut Ui, (&mut S, &mut Geometry), &Pointer)>;
 pub type DragHandler<S> = Box<dyn FnMut(&mut Ui, (&mut S, &mut Geometry), &Drag)>;
 pub type UpdateHandler = Box<dyn FnMut(&mut Ui, NodeId)>;
+pub type TextHandler = Box<dyn FnMut(&mut Ui, &TextEvent)>;
 pub type KeyHandler = Box<dyn FnMut(&mut Ui, NodeId, &crate::input::KeyEvent)>;
+
+/// Text that did not come from a key press, sent by an input method (IME). `Preedit` is the text
+/// still being composed (empty when composing stops), `Commit` is the finished text.
+#[derive(Clone, Debug)]
+pub enum TextEvent {
+    Preedit(String),
+    Commit(String),
+}
 
 #[derive(Clone, Copy, Debug)]
 pub struct Pointer {
@@ -267,6 +276,13 @@ impl Element {
         match self {
             Element::Frame(f) => Some(f.escape),
             Element::Label(l) => Some(l.escape),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn on_text_mut(&mut self) -> Option<&mut Option<TextHandler>> {
+        match self {
+            Element::Frame(f) => Some(&mut f.on_text),
             _ => None,
         }
     }

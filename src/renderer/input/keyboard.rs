@@ -50,6 +50,37 @@ impl RenderTree {
         true
     }
 
+    /// Sends text from the input method to the focused node's `on_text`.
+    pub fn text(&mut self, event: &crate::elements::TextEvent) -> bool {
+        let Some(id) = self.focused else { return false };
+        let Some(mut f) = self
+            .dynamic_tree
+            .get_mut(&id)
+            .and_then(|n| n.element.on_text_mut())
+            .and_then(|h| h.take())
+        else {
+            return false;
+        };
+
+        f(
+            &mut Ui {
+                tree: &mut *self,
+                parent: None,
+            },
+            event,
+        );
+
+        if let Some(handler) = self
+            .dynamic_tree
+            .get_mut(&id)
+            .and_then(|n| n.element.on_text_mut())
+        {
+            handler.get_or_insert(f);
+        }
+        self.mark(id);
+        true
+    }
+
     /// Moves focus, sending Blur to the old node and Focus to the new one. Returns true if focus changed.
     pub fn set_focus(&mut self, new: Option<NodeId>) -> bool {
         if new == self.focused {
@@ -57,6 +88,15 @@ impl RenderTree {
         }
         // the new focus is set before the handlers run, since they may change it again
         let old = std::mem::replace(&mut self.focused, new);
+
+        // the input method is only on while a node that takes text has focus
+        let ime = new
+            .and_then(|id| self.dynamic_tree.get_mut(&id))
+            .and_then(|n| n.element.on_text_mut())
+            .is_some_and(|h| h.is_some());
+        if let Some(w) = &self.window_handle {
+            w.set_ime_allowed(ime);
+        }
 
         let mut changed = true;
         if let Some(id) = old {

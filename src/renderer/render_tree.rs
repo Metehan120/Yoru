@@ -55,6 +55,8 @@ pub struct RenderTree {
     pub next: u64,
     /// Taken out during a draw so the tree can be borrowed alongside it.
     pub gpu: Option<Gpu>,
+    /// The window, kept to switch the input method on and off and to place its popup.
+    pub window_handle: Option<Arc<Window>>,
     /// The node that receives keys.
     pub focused: Option<NodeId>,
     /// The drag in progress, if any.
@@ -86,6 +88,7 @@ impl RenderTree {
             window: [0, 0],
             next: 0,
             gpu: None,
+            window_handle: None,
             focused: None,
             dragging: None,
             modifiers: ModifiersState::empty(),
@@ -99,6 +102,7 @@ impl RenderTree {
     /// Creates the GPU state for the window. Until this is called `draw` does nothing.
     pub fn run(&mut self, window: Arc<Window>, wgpu_config: &WgpuConfig) {
         self.gpu = Some(Gpu::new(window.clone(), wgpu_config));
+        self.window_handle = Some(window.clone());
         let size = window.inner_size();
         self.window = [size.width, size.height];
     }

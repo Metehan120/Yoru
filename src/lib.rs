@@ -1,4 +1,5 @@
 mod app;
+pub mod clipboard;
 pub use app::*;
 pub mod elements;
 mod gpu;

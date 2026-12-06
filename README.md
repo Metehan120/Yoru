@@ -14,7 +14,7 @@ A small GPU-accelerated GUI framework in Rust, retained from the ground up with 
 - Keyboard input with click-to-focus (and Escape to unfocus), enough to build text fields
 - Focus and blur callbacks, plus text measuring for placing carets
 - Basic widgets for every element: `Text`, `Rect`, `Circle`, `Triangle`, `Image` and `Panel` (a frame that takes children)
-- Widgets built from the same parts, each with a style struct (colors, radius, borders, sizes, fonts) and nothing hard-coded: `Button`, `Checkbox`, `Toggle`, `Slider`, `ProgressBar`, `Tabs`, `HoverArea`, a `VirtualList` that only builds the visible rows (rows can differ in height, and it follows the window size) and a `TextInput` with a blinking caret, editing at the caret, word jumps, click-to-place and sideways scrolling (no selection, clipboard or IME yet)
+- Widgets built from the same parts, each with a style struct (colors, radius, borders, sizes, fonts) and nothing hard-coded: `Button`, `Checkbox`, `Toggle`, `Slider`, `ProgressBar`, `Tabs`, `HoverArea`, a `VirtualList` that only builds the visible rows (rows can differ in height, and it follows the window size) and a `TextInput` with a blinking caret, editing at the caret, word jumps, click-to-place, drag and shift selection, copy/cut/paste, input method (IME) composition for CJK, alignment and sideways scrolling
 - Visibility toggles on every element, layouts included
 - Automatic layering: children draw above their parents
 - Click, hover, leave, move (cursor position inside the element) and drag callbacks that can edit any other element by `NodeId`
@@ -25,6 +25,16 @@ A small GPU-accelerated GUI framework in Rust, retained from the ground up with 
 - Redraws only when needed, and a frame where nothing changed is drawn from the last frame's layers without touching the tree
 - Input only looks at what is on screen, so hover, click and scroll cost the same on a list of 50 or 50,000 elements
 - Configurable present mode and frame latency (`WgpuConfig`), and window size, minimum size and resizable in the app builder
+
+## Architecture
+
+Yoru is built on **F.R.A.M.E.** architecture (named by me shush)
+
+- **Framed**: every element has a frame, a box with size, offset, layer and clip, which is what gets laid out and hit-tested
+- **Retained**: a tree of nodes with per-node dirty flags, so only what changed is laid out, and an idle frame is drawn from the last frame's cached layers (0.33 ms at 36k nodes in my profiling)
+- **Adaptive**: `Fill`, `Px` and `Auto` sizing, grids that wrap to the width, `on_resize`, and lists that follow the window
+- **Mutable**: widgets return handles with mutators (`set_text`, `set_style`, `set_on_click`...), so callbacks change a widget without knowing its parts
+- **Elements**: everything is built from a small set of elements (frames, labels and layouts), and widgets are made of those
 
 ## Example
 
@@ -115,7 +125,7 @@ Built on [winit](https://github.com/rust-windowing/winit), [wgpu](https://github
 - [x] Text input widget (caret, editing, scrolling)
 - [x] Dirty flags and hit targets
 - [x] Virtualized list
-- [ ] Text selection, clipboard and IME
+- [x] Text selection, clipboard and IME
 
 ## AI use
 

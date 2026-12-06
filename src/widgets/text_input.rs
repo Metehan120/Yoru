@@ -11,9 +11,9 @@ use std::{
 use winit::keyboard::{Key, NamedKey};
 
 use crate::{
-    Ui, Waker,
-    elements::{DragPhase, NodeId, frame::Frame, text::Label},
-    utils::{Color, Size, Vec2},
+    Ui, Waker, clipboard,
+    elements::{DragPhase, NodeId, TextEvent, frame::Frame, text::Label},
+    utils::{Color, Size, TextAlign, Vec2},
 };
 
 const TEXT_BOX: f32 = 8192.0;
@@ -26,6 +26,7 @@ pub struct TextInputStyle {
     pub text: Color,
     pub placeholder: Color,
     pub caret: Color,
+    pub selection: Color,
     pub focus: Color,
     pub border_color: Color,
     pub border_width: f32,
@@ -36,6 +37,7 @@ pub struct TextInputStyle {
     pub font_size: f32,
     pub caret_width: f32,
     pub caret_height: f32,
+    pub align: TextAlign,
     pub blink: Duration,
 }
 
@@ -46,6 +48,7 @@ impl Default for TextInputStyle {
             text: Color::hex(0xFFFFFF),
             placeholder: Color::hex(0x9A9DAA),
             caret: Color::hex(0xFFFFFF),
+            selection: Color::rgba(124, 92, 255, 110),
             focus: Color::hex(0x7C5CFF),
             border_color: Color::hex(0x22242C),
             border_width: 0.0,
@@ -56,6 +59,7 @@ impl Default for TextInputStyle {
             font_size: 15.0,
             caret_width: 1.5,
             caret_height: 20.0,
+            align: TextAlign::Left,
             blink: Duration::from_millis(530),
         }
     }
@@ -87,6 +91,7 @@ impl TextInputHandle {
         let mut s = self.state.borrow_mut();
         s.text = text.chars().filter(|c| !c.is_control()).collect();
         s.caret = s.text.len();
+        s.anchor = None;
         refresh(ui, &mut s, self.ids);
     }
 
@@ -164,6 +169,7 @@ fn restyle(ui: &mut Ui, s: &mut State, root: NodeId, ids: Ids) {
     if let Some(l) = ui.text_mut(ids.hint) {
         l.style.color = style.placeholder;
         l.style.font_size = style.font_size;
+        l.align = style.align;
         l.geometry.height = Size::Px(line);
         l.geometry.offset = at;
     }
@@ -171,6 +177,10 @@ fn restyle(ui: &mut Ui, s: &mut State, root: NodeId, ids: Ids) {
         l.style.color = style.text;
         l.style.font_size = style.font_size;
         l.geometry.height = Size::Px(line);
+    }
+    if let Some(c) = ui.frame_mut(ids.sel) {
+        c.style.color = style.selection;
+        c.geometry.height = Size::Px(style.caret_height);
     }
     if let Some(c) = ui.frame_mut(ids.caret) {
         c.style.color = style.caret;
@@ -197,7 +207,10 @@ struct State {
     view: f32,
     text: String,
     caret: usize,
+    anchor: Option<usize>,
+    preedit: String,
     scroll: f32,
+    shift: f32,
     focused: bool,
     shown: bool,
     typed: Instant,
@@ -205,7 +218,9 @@ struct State {
 
 #[derive(Clone, Copy)]
 struct Ids {
+    root: NodeId,
     clip: NodeId,
+    sel: NodeId,
     text: NodeId,
     hint: NodeId,
     caret: NodeId,
@@ -296,6 +311,11 @@ impl TextInput {
             );
             ui.child_of(clip, |ui| {
                 let at = Vec2::new(0.0, (height - line) / 2.0);
+                let sel = ui.frame(
+                    Frame::new(Size::Px(0.0), Size::Px(style.caret_height), style.selection)
+                        .at(Vec2::new(0.0, (height - style.caret_height) / 2.0))
+                        .visible(false),
+                );
                 let hint = ui.text_label(
                     Label::new(
                         placeholder,
@@ -304,6 +324,7 @@ impl TextInput {
                         font,
                         style.placeholder,
                     )
+                    .align(style.align)
                     .at(at),
                 );
                 let text = ui.text_label(
@@ -326,7 +347,9 @@ impl TextInput {
                     .visible(false),
                 );
                 ids = Some(Ids {
+                    root: field,
                     clip,
+                    sel,
                     text,
                     hint,
                     caret,
@@ -341,7 +364,10 @@ impl TextInput {
             view,
             text: String::new(),
             caret: 0,
+            anchor: None,
+            preedit: String::new(),
             scroll: 0.0,
+            shift: 0.0,
             focused: false,
             shown: false,
             typed: Instant::now(),
@@ -358,65 +384,111 @@ impl TextInput {
             on_submit: on_submit.clone(),
         };
 
+        refresh(ui, &mut state.borrow_mut(), ids);
+
         let Some(frame) = ui.frame_mut(field) else {
             return handle;
         };
 
         let s = state.clone();
+        let on_change_text = on_change.clone();
         frame.set_on_key(move |ui, _, event| {
-            let ctrl = ui.ctrl();
+            let cmd = ui.shortcut();
+            let word = ui.word_jump();
+            let shift = ui.shift();
             let mut s = s.borrow_mut();
             let at = s.caret;
             let mut edited = false;
             let mut submit = false;
 
             match &event.logical_key {
+                Key::Character(c) if cmd => match c.to_lowercase().as_str() {
+                    "a" => {
+                        s.anchor = Some(0);
+                        s.caret = s.text.len();
+                    }
+                    "c" | "x" => {
+                        if let Some((from, to)) = selection(&s) {
+                            clipboard::set(&s.text[from..to]);
+                            if c.eq_ignore_ascii_case("x") {
+                                delete_selection(&mut s);
+                                edited = true;
+                            }
+                        }
+                    }
+                    "v" => {
+                        if let Some(pasted) = clipboard::get() {
+                            let pasted: String =
+                                pasted.chars().filter(|c| !c.is_control()).collect();
+                            if !pasted.is_empty() {
+                                insert(&mut s, &pasted);
+                                edited = true;
+                            }
+                        }
+                    }
+                    _ => {}
+                },
                 Key::Named(NamedKey::Backspace) => {
-                    let from = if ctrl {
-                        prev_word(&s.text, at)
-                    } else {
-                        prev_char(&s.text, at)
-                    };
-                    if from < at {
-                        s.text.replace_range(from..at, "");
-                        s.caret = from;
+                    if delete_selection(&mut s) {
                         edited = true;
+                    } else {
+                        let from = if word {
+                            prev_word(&s.text, at)
+                        } else {
+                            prev_char(&s.text, at)
+                        };
+                        if from < at {
+                            s.text.replace_range(from..at, "");
+                            s.caret = from;
+                            edited = true;
+                        }
                     }
                 }
                 Key::Named(NamedKey::Delete) => {
-                    let to = if ctrl {
-                        next_word(&s.text, at)
-                    } else {
-                        next_char(&s.text, at)
-                    };
-                    if to > at {
-                        s.text.replace_range(at..to, "");
+                    if delete_selection(&mut s) {
                         edited = true;
+                    } else {
+                        let to = if word {
+                            next_word(&s.text, at)
+                        } else {
+                            next_char(&s.text, at)
+                        };
+                        if to > at {
+                            s.text.replace_range(at..to, "");
+                            edited = true;
+                        }
                     }
                 }
-                Key::Named(NamedKey::ArrowLeft) => {
-                    s.caret = if ctrl {
-                        prev_word(&s.text, at)
-                    } else {
-                        prev_char(&s.text, at)
+                Key::Named(
+                    key @ (NamedKey::ArrowLeft
+                    | NamedKey::ArrowRight
+                    | NamedKey::Home
+                    | NamedKey::End),
+                ) => {
+                    let range = selection(&s).filter(|_| !shift);
+                    let to = match key {
+                        NamedKey::ArrowLeft => match range {
+                            Some((from, _)) => from,
+                            None if word => prev_word(&s.text, at),
+                            None => prev_char(&s.text, at),
+                        },
+                        NamedKey::ArrowRight => match range {
+                            Some((_, to)) => to,
+                            None if word => next_word(&s.text, at),
+                            None => next_char(&s.text, at),
+                        },
+                        NamedKey::Home => 0,
+                        _ => s.text.len(),
                     };
+                    s.anchor = if shift { s.anchor.or(Some(at)) } else { None };
+                    s.caret = to;
                 }
-                Key::Named(NamedKey::ArrowRight) => {
-                    s.caret = if ctrl {
-                        next_word(&s.text, at)
-                    } else {
-                        next_char(&s.text, at)
-                    };
-                }
-                Key::Named(NamedKey::Home) => s.caret = 0,
-                Key::Named(NamedKey::End) => s.caret = s.text.len(),
                 Key::Named(NamedKey::Enter) => submit = true,
                 _ => {
-                    if let Some(t) = event.text.as_ref().filter(|_| !ctrl) {
+                    if let Some(t) = event.text.as_ref().filter(|_| !cmd) {
                         let typed: String = t.chars().filter(|c| !c.is_control()).collect();
                         if !typed.is_empty() {
-                            s.text.insert_str(at, &typed);
-                            s.caret = at + typed.len();
+                            insert(&mut s, &typed);
                             edited = true;
                         }
                     }
@@ -426,6 +498,7 @@ impl TextInput {
             let submitted = (submit && clear_on_submit).then(|| std::mem::take(&mut s.text));
             if submitted.is_some() {
                 s.caret = 0;
+                s.anchor = None;
                 s.scroll = 0.0;
             }
             refresh(ui, &mut s, ids);
@@ -441,14 +514,41 @@ impl TextInput {
         });
 
         let s = state.clone();
+        frame.set_on_text(move |ui, event| {
+            let mut s = s.borrow_mut();
+            let mut edited = false;
+            match event {
+                TextEvent::Preedit(text) => s.preedit = text.clone(),
+                TextEvent::Commit(text) => {
+                    s.preedit.clear();
+                    let typed: String = text.chars().filter(|c| !c.is_control()).collect();
+                    if !typed.is_empty() {
+                        insert(&mut s, &typed);
+                        edited = true;
+                    }
+                }
+            }
+            refresh(ui, &mut s, ids);
+            let text = s.text.clone();
+            drop(s);
+            if edited {
+                call(&on_change_text, ui, &text);
+            }
+        });
+
+        let s = state.clone();
         frame.set_on_drag(move |ui, (_, geometry), drag| {
             if drag.phase == DragPhase::End {
                 return;
             }
+            let start = drag.phase == DragPhase::Start;
             let mut s = s.borrow_mut();
-            let x = drag.cursor.x() - geometry.pos.x() - s.style.padding + s.scroll;
+            let x = drag.cursor.x() - geometry.pos.x() - s.style.padding + s.scroll - s.shift;
             let font = s.style.font_size;
             if let Some(at) = ui.text_index_at(&s.text, font, x) {
+                if start {
+                    s.anchor = Some(at);
+                }
                 s.caret = at;
             }
             refresh(ui, &mut s, ids);
@@ -501,11 +601,42 @@ impl TextInput {
     }
 }
 
+fn selection(s: &State) -> Option<(usize, usize)> {
+    let anchor = s.anchor?;
+    (anchor != s.caret).then(|| (anchor.min(s.caret), anchor.max(s.caret)))
+}
+
+fn delete_selection(s: &mut State) -> bool {
+    let Some((from, to)) = selection(s) else {
+        s.anchor = None;
+        return false;
+    };
+    s.text.replace_range(from..to, "");
+    s.caret = from;
+    s.anchor = None;
+    true
+}
+
+fn insert(s: &mut State, text: &str) {
+    delete_selection(s);
+    s.text.insert_str(s.caret, text);
+    s.caret += text.len();
+}
+
 fn refresh(ui: &mut Ui, s: &mut State, ids: Ids) {
     let font = s.style.font_size;
     let (caret_w, caret_h) = (s.style.caret_width, s.style.caret_height);
-    let width = ui.text_width(&s.text, font).unwrap_or(0.0);
-    let at = ui.text_width(&s.text[..s.caret], font).unwrap_or(0.0);
+
+    // text being composed by an input method is shown at the caret, but is not part of the text yet
+    let shown = if s.preedit.is_empty() {
+        s.text.clone()
+    } else {
+        format!("{}{}{}", &s.text[..s.caret], s.preedit, &s.text[s.caret..])
+    };
+    let width = ui.text_width(&shown, font).unwrap_or(0.0);
+    let at = ui
+        .text_width(&shown[..s.caret + s.preedit.len()], font)
+        .unwrap_or(0.0);
 
     let view = s.view;
     let max = (width - view + caret_w).max(0.0);
@@ -516,19 +647,50 @@ fn refresh(ui: &mut Ui, s: &mut State, ids: Ids) {
         s.scroll = at - view + caret_w;
     }
     s.scroll = s.scroll.clamp(0.0, max);
+    let factor = match s.style.align {
+        TextAlign::Left => 0.0,
+        TextAlign::Center => 0.5,
+        TextAlign::Right => 1.0,
+    };
+    s.shift = (view - width - caret_w).max(0.0) * factor;
 
     let y = (s.style.height - font * 1.6) / 2.0;
     if let Some(l) = ui.text_mut(ids.text) {
-        if l.text.as_str() != s.text {
-            l.text = Arc::new(s.text.clone());
+        if l.text.as_str() != shown {
+            l.text = Arc::new(shown.clone());
         }
-        l.geometry.offset = Vec2::new(-s.scroll, y);
+        l.geometry.offset = Vec2::new(s.shift - s.scroll, y);
     }
     if let Some(l) = ui.text_mut(ids.hint) {
-        l.visible = s.text.is_empty();
+        l.visible = shown.is_empty();
     }
+
+    let range = selection(s).filter(|_| s.preedit.is_empty());
+    let bounds = range.map(|(from, to)| {
+        let a = ui.text_width(&s.text[..from], font).unwrap_or(0.0);
+        let b = ui.text_width(&s.text[..to], font).unwrap_or(0.0);
+        (a, b)
+    });
+    if let Some(f) = ui.frame_mut(ids.sel) {
+        f.visible = bounds.is_some();
+        if let Some((a, b)) = bounds {
+            f.geometry.offset = Vec2::new(s.shift - s.scroll + a, (s.style.height - caret_h) / 2.0);
+            f.geometry.width = Size::Px(b - a);
+        }
+    }
+
+    let caret_x = s.shift + at - s.scroll;
     if let Some(c) = ui.frame_mut(ids.caret) {
-        c.geometry.offset = Vec2::new(at - s.scroll, (s.style.height - caret_h) / 2.0);
+        c.geometry.offset = Vec2::new(caret_x, (s.style.height - caret_h) / 2.0);
+    }
+    if let Some(origin) = ui.position_of(ids.root) {
+        ui.set_ime_area(
+            Vec2::new(
+                origin.x() + s.style.padding + caret_x,
+                origin.y() + (s.style.height - caret_h) / 2.0,
+            ),
+            Vec2::new(caret_w, caret_h),
+        );
     }
     s.typed = Instant::now();
 }

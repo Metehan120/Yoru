@@ -62,8 +62,39 @@ impl Ui<'_> {
         Some(self.tree.gpu.as_mut()?.text_index_at(text, font_size, x))
     }
 
+    pub fn position_of(&self, id: NodeId) -> Option<Vec2> {
+        Some(self.tree.dynamic_tree.get(&id)?.element.geometry().pos)
+    }
+
+    pub fn set_ime_area(&self, pos: Vec2, size: Vec2) {
+        if let Some(w) = &self.tree.window_handle {
+            w.set_ime_cursor_area(
+                winit::dpi::PhysicalPosition::new(pos.x() as i32, pos.y() as i32),
+                winit::dpi::PhysicalSize::new(size.x().max(1.0) as u32, size.y().max(1.0) as u32),
+            );
+        }
+    }
+
     pub fn ctrl(&self) -> bool {
         self.tree.modifiers.control_key()
+    }
+
+    /// The modifier for shortcuts like copy and paste: Cmd on macOS, Ctrl elsewhere.
+    pub fn shortcut(&self) -> bool {
+        if cfg!(target_os = "macos") {
+            self.tree.modifiers.super_key()
+        } else {
+            self.tree.modifiers.control_key()
+        }
+    }
+
+    /// The modifier for jumping by word: Option on macOS, Ctrl elsewhere.
+    pub fn word_jump(&self) -> bool {
+        if cfg!(target_os = "macos") {
+            self.tree.modifiers.alt_key()
+        } else {
+            self.tree.modifiers.control_key()
+        }
     }
 
     pub fn shift(&self) -> bool {
