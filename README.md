@@ -177,7 +177,7 @@ Built on [winit](https://github.com/rust-windowing/winit), [wgpu](https://github
 - [x] Multi-line text input
 - [x] Timed tasks
 - [x] Mouse cursors
-- [ ] Animation helpers (not a priority, since `on_draw` already covers it)
+- [ ] Animation helpers (not a priority, since `on_draw`/`on_update` already covers it)
 - [ ] Accessibility (not in the near future, but still dont trust me)
 
 ## AI use
