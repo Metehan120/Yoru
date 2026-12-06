@@ -4,7 +4,7 @@ use crate::{
     elements::{Geometry, Handler, KeyHandler, MoveHandler, NodeId, Pointer},
     gpu::TextItem,
     ui::Ui,
-    utils::{Color, Size, Vec2},
+    utils::{Color, Size, TextAlign, Vec2},
 };
 
 #[derive(Clone, Copy)]
@@ -16,7 +16,7 @@ pub struct Style {
 pub struct Label {
     pub text: Arc<String>,
     pub visible: bool,
-    pub center: bool,
+    pub align: TextAlign,
     pub style: Style,
     pub geometry: Geometry,
     pub(crate) on_click: Option<Handler<Style>>,
@@ -36,7 +36,7 @@ impl Label {
             geometry: Geometry::new(width, height),
             style: Style { color, font_size },
             visible: true,
-            center: false,
+            align: TextAlign::Left,
             on_leave: None,
             on_click: None,
             on_move: None,
@@ -54,7 +54,16 @@ impl Label {
     }
 
     pub fn centered(mut self, center: bool) -> Self {
-        self.center = center;
+        self.align = if center {
+            TextAlign::Center
+        } else {
+            TextAlign::Left
+        };
+        self
+    }
+
+    pub fn align(mut self, align: TextAlign) -> Self {
+        self.align = align;
         self
     }
 
@@ -119,7 +128,7 @@ impl Label {
             pos: self.geometry.pos.get(),
             color: self.style.color.get_color(),
             clip: [0.0; 4],
-            center: self.center,
+            align: self.align,
         }
     }
 }

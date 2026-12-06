@@ -17,13 +17,11 @@ use yoru::{
     Ui,
     elements::{
         NodeId,
-        frame::{Frame, Texture},
         layout::{GridLayout, HorizontalLayout, VerticalLayout},
         on_draw::OnDraw,
-        text::Label,
     },
-    input::{Key, NamedKey},
-    utils::{Color, Size, Vec2},
+    utils::{Color, Size, TextAlign, Vec2},
+    widgets::{Button, ButtonHandle, ButtonStyle, Image, Panel, Rect, Text, TextInput},
     {App, Waker},
 };
 
@@ -227,13 +225,12 @@ fn worker(requests: Receiver<Req>, out: Sender<Msg>, waker: Waker) {
 // ------------------------------------------------------------ UI state
 
 struct Card {
-    node: NodeId,
     cover: NodeId,
     show: u32,
 }
 
 struct Grid {
-    frame: NodeId, // the grid layout; cards are its children
+    frame: NodeId,
     cards: Vec<Card>,
 }
 
@@ -244,34 +241,24 @@ struct Detail {
     meta: NodeId,
     genres: NodeId,
     text: NodeId,
-    fav: NodeId,
-    fav_label: NodeId,
-    close: NodeId,
+    fav: ButtonHandle,
+    close: ButtonHandle,
 }
 
-struct SearchField {
-    frame: NodeId,
-    typed: NodeId,
-    hint: NodeId,
-}
-
-/// Ids collected while the tree is built.
 #[derive(Default)]
 struct Built {
-    nav: Vec<NodeId>,
+    nav: Vec<ButtonHandle>,
     pages: Vec<NodeId>,
     grids: Vec<Rc<RefCell<Grid>>>,
     status: Option<NodeId>,
-    field: Option<SearchField>,
     detail: Option<Detail>,
 }
 
-/// Shared by every callback.
 struct State {
     waker: Waker,
-    nav: Vec<NodeId>,
+    nav: Vec<ButtonHandle>,
     pages: Vec<NodeId>,
-    grids: Vec<Rc<RefCell<Grid>>>, // trending, popular, search, favorites
+    grids: Vec<Rc<RefCell<Grid>>>,
     status: NodeId,
     detail: Detail,
     covers: RefCell<HashMap<u32, (u32, u32, Arc<Vec<u8>>)>>,
@@ -281,55 +268,49 @@ struct State {
 
 type Cx = Rc<State>;
 
-fn set_text(ui: &mut Ui, id: NodeId, s: &str) {
-    if let Some(l) = ui.text_mut(id) {
-        l.text = Arc::new(s.to_string());
-    }
-}
-
 // ----------------------------------------------------------- widgets
 
 fn card(ui: &mut Ui, cx: &Cx, show: &Show) -> Card {
-    let mut frame = Frame::new(Size::Px(CARD_W), Size::Px(CARD_H), CARD).radius(10);
-    frame.set_on_hover(|_, (style, _)| style.color = CARD_HOVER);
-    frame.set_on_leave(|_, (style, _)| style.color = CARD);
-
     let (cx2, show2) = (cx.clone(), show.clone());
-    frame.set_on_click(move |ui, _| select(ui, &cx2, &show2));
-
-    let node = ui.frame(frame);
     let mut cover = None;
-    ui.child_of(node, |ui| {
-        let mut art = Frame::new(Size::Px(CARD_W), Size::Px(COVER_H as f32), COVER_BG).radius(10);
-        // already downloaded? show it right away
-        if let Some((w, h, pixels)) = cx.covers.borrow().get(&show.id) {
-            art.texture = Texture::new(pixels.clone(), *w, *h);
-        }
-        cover = Some(ui.frame(art));
 
-        let y = COVER_H as f32 + 6.0;
-        ui.text_label(
-            Label::new(
-                show.title.clone(),
-                Size::Px(CARD_W - 16.0),
-                Size::Px(40.0),
-                13.0,
-                WHITE,
-            )
-            .at(Vec2::new(8.0, y)),
-        );
-        let info = match show.score {
-            Some(s) => format!("{s}%"),
-            None => "no score".to_string(),
-        };
-        ui.text_label(
-            Label::new(info, Size::Px(CARD_W - 16.0), Size::Px(20.0), 12.0, MUTED)
-                .at(Vec2::new(8.0, y + 44.0)),
-        );
-    });
+    Panel::new(Size::Px(CARD_W), Size::Px(CARD_H), CARD)
+        .radius(10)
+        .hover(CARD_HOVER)
+        .on_click(move |ui| select(ui, &cx2, &show2))
+        .build(ui, |ui| {
+            let size = (Size::Px(CARD_W), Size::Px(COVER_H as f32));
+            let art = match cx.covers.borrow().get(&show.id) {
+                Some((w, h, pixels)) => Image::new(pixels.clone(), *w, *h)
+                    .size(size.0, size.1)
+                    .radius(10)
+                    .build(ui),
+                None => Rect::new(size.0, size.1, COVER_BG).radius(10).build(ui),
+            };
+            cover = Some(art);
+
+            let y = COVER_H as f32 + 6.0;
+            Text::new(&show.title)
+                .font_size(13.0)
+                .width(Size::Px(CARD_W - 16.0))
+                .height(Size::Px(40.0))
+                .at(Vec2::new(8.0, y))
+                .build(ui);
+
+            let info = match show.score {
+                Some(s) => format!("{s}%"),
+                None => "no score".to_string(),
+            };
+            Text::new(&info)
+                .font_size(12.0)
+                .color(MUTED)
+                .width(Size::Px(CARD_W - 16.0))
+                .height(Size::Px(20.0))
+                .at(Vec2::new(8.0, y + 44.0))
+                .build(ui);
+        });
 
     Card {
-        node,
         cover: cover.unwrap(),
         show: show.id,
     }
@@ -348,9 +329,9 @@ fn add_cards(ui: &mut Ui, cx: &Cx, grid: &Rc<RefCell<Grid>>, shows: &[Show]) {
 }
 
 fn clear(ui: &mut Ui, grid: &Rc<RefCell<Grid>>) {
-    for card in grid.borrow_mut().cards.drain(..) {
-        ui.remove_element(card.node);
-    }
+    let frame = grid.borrow().frame;
+    grid.borrow_mut().cards.clear();
+    ui.clear_children(frame);
 }
 
 fn rebuild_favorites(ui: &mut Ui, cx: &Cx) {
@@ -361,6 +342,66 @@ fn rebuild_favorites(ui: &mut Ui, cx: &Cx) {
     cx.waker.request_redraw();
 }
 
+fn nav_style(active: bool) -> ButtonStyle {
+    ButtonStyle {
+        background: if active { ACTIVE } else { IDLE },
+        hover: if active { ACTIVE_HOVER } else { CARD_HOVER },
+        border_color: if active { ACTIVE } else { IDLE },
+        align: TextAlign::Left,
+        padding: 14.0,
+        ..ButtonStyle::default()
+    }
+}
+
+fn nav_click(cx: &Cx, i: usize) -> impl FnMut(&mut Ui) + 'static {
+    let cx = cx.clone();
+    move |ui| {
+        restyle_nav(ui, &cx, i);
+        for (n, &page) in cx.pages.iter().enumerate() {
+            Panel::set_visible(ui, page, n == i);
+        }
+        if i == 3 {
+            rebuild_favorites(ui, &cx);
+        }
+        cx.waker.request_redraw();
+    }
+}
+
+fn restyle_nav(ui: &mut Ui, cx: &Cx, active: usize) {
+    for (i, handle) in cx.nav.iter().enumerate() {
+        handle.set_style(ui, nav_style(i == active));
+    }
+}
+
+fn fav_click(cx: &Cx) -> impl FnMut(&mut Ui) + 'static {
+    let cx = cx.clone();
+    move |ui| {
+        let Some(show) = cx.selected.borrow().clone() else {
+            return;
+        };
+        {
+            let mut favorites = cx.favorites.borrow_mut();
+            match favorites.iter().position(|s| s.id == show.id) {
+                Some(at) => {
+                    favorites.remove(at);
+                }
+                None => favorites.push(show.clone()),
+            }
+        }
+        refresh_fav(ui, &cx, show.id);
+        rebuild_favorites(ui, &cx);
+    }
+}
+
+fn close_click(cx: &Cx) -> impl FnMut(&mut Ui) + 'static {
+    let cx = cx.clone();
+    move |ui| {
+        Panel::set_visible(ui, cx.detail.panel, false);
+        Panel::set_width(ui, cx.detail.panel, Size::Px(0.0));
+        cx.waker.request_redraw();
+    }
+}
+
 fn refresh_fav(ui: &mut Ui, cx: &Cx, id: u32) {
     let is_fav = cx.favorites.borrow().iter().any(|s| s.id == id);
     let text = if is_fav {
@@ -368,17 +409,15 @@ fn refresh_fav(ui: &mut Ui, cx: &Cx, id: u32) {
     } else {
         "Add to favorites"
     };
-    set_text(ui, cx.detail.fav_label, text);
+    cx.detail.fav.set_text(ui, text);
 }
 
 fn select(ui: &mut Ui, cx: &Cx, show: &Show) {
     *cx.selected.borrow_mut() = Some(show.clone());
     let d = cx.detail;
 
-    if let Some(f) = ui.frame_mut(d.panel) {
-        f.visible = true;
-        f.geometry.width = Size::Px(PANEL_W);
-    }
+    Panel::set_visible(ui, d.panel, true);
+    Panel::set_width(ui, d.panel, Size::Px(PANEL_W));
 
     let mut meta = Vec::new();
     if let Some(y) = show.year {
@@ -391,31 +430,23 @@ fn select(ui: &mut Ui, cx: &Cx, show: &Show) {
         meta.push(format!("{s}% score"));
     }
 
-    set_text(ui, d.title, &show.title);
-    set_text(ui, d.meta, &meta.join("  ·  "));
-    set_text(ui, d.genres, &show.genres.join(" · "));
-    set_text(ui, d.text, &show.description);
+    Text::set_text(ui, d.title, &show.title);
+    Text::set_text(ui, d.meta, &meta.join("  ·  "));
+    Text::set_text(ui, d.genres, &show.genres.join(" · "));
+    Text::set_text(ui, d.text, &show.description);
     refresh_fav(ui, cx, show.id);
     cx.waker.request_redraw();
 }
 
 // ------------------------------------------------------------ layout
 
-fn spacer(ui: &mut Ui, w: f32) {
-    ui.frame(Frame::new(Size::Px(w), Size::Fill, BG));
-}
-
 fn heading(ui: &mut Ui, s: &str) {
-    ui.text_label(Label::new(
-        s.to_string(),
-        Size::Fill,
-        Size::Px(34.0),
-        24.0,
-        WHITE,
-    ));
+    Text::new(s)
+        .font_size(24.0)
+        .height(Size::Px(34.0))
+        .build(ui);
 }
 
-/// Wraps as the window changes size. Cards are added and removed later.
 fn grid(ui: &mut Ui, b: &mut Built) {
     let frame = ui.grid(
         GridLayout::new(Size::Fill, Size::Auto)
@@ -429,151 +460,121 @@ fn grid(ui: &mut Ui, b: &mut Built) {
     })));
 }
 
-/// Pages sit on top of each other, only one is visible. Each one scrolls.
 fn page(ui: &mut Ui, b: &mut Built, content: impl FnOnce(&mut Ui, &mut Built)) {
     let first = b.pages.is_empty();
-    let id = ui.frame(
-        Frame::new(Size::Fill, Size::Fill, BG)
-            .scrollable(true)
-            .visible(first),
-    );
+    let id = Panel::new(Size::Fill, Size::Fill, BG)
+        .scrollable(true)
+        .visible(first)
+        .build(ui, |ui| {
+            ui.vertical(
+                VerticalLayout::new(Size::Fill, Size::Auto).gap(12.0),
+                |ui| {
+                    Rect::new(Size::Fill, Size::Px(8.0), BG).build(ui);
+                    content(ui, b);
+                },
+            );
+        });
     b.pages.push(id);
-
-    ui.child_of(id, |ui| {
-        ui.vertical(
-            VerticalLayout::new(Size::Fill, Size::Auto).gap(12.0),
-            |ui| {
-                ui.frame(Frame::new(Size::Fill, Size::Px(8.0), BG));
-                content(ui, b);
-            },
-        );
-    });
 }
 
 fn sidebar(ui: &mut Ui, b: &mut Built) {
-    let side = ui.frame(Frame::new(Size::Px(220.0), Size::Fill, SIDEBAR));
+    Panel::new(Size::Px(220.0), Size::Fill, SIDEBAR).build(ui, |ui| {
+        Text::new("夜 Yoru")
+            .font_size(24.0)
+            .height(Size::Px(36.0))
+            .at(Vec2::new(20.0, 20.0))
+            .build(ui);
 
-    ui.child_of(side, |ui| {
-        ui.text_label(
-            Label::new(
-                "夜 Yoru".to_string(),
-                Size::Fill,
-                Size::Px(36.0),
-                24.0,
-                WHITE,
-            )
-            .at(Vec2::new(20.0, 20.0)),
-        );
-
-        let inner = ui
-            .frame(Frame::new(Size::Px(196.0), Size::Px(190.0), SIDEBAR).at(Vec2::new(12.0, 76.0)));
-        ui.child_of(inner, |ui| {
-            ui.vertical(VerticalLayout::new(Size::Fill, Size::Fill).gap(8.0), |ui| {
-                for (i, name) in NAV.into_iter().enumerate() {
-                    let color = if i == 0 { ACTIVE } else { IDLE };
-                    let item = ui.frame(Frame::new(Size::Fill, Size::Px(40.0), color).radius(8));
-                    b.nav.push(item);
-                    ui.child_of(item, |ui| {
-                        ui.text_label(
-                            Label::new(name.to_string(), Size::Fill, Size::Px(24.0), 15.0, WHITE)
-                                .at(Vec2::new(14.0, 10.0)),
-                        );
-                    });
-                }
+        Panel::new(Size::Px(196.0), Size::Px(190.0), SIDEBAR)
+            .at(Vec2::new(12.0, 76.0))
+            .build(ui, |ui| {
+                ui.vertical(VerticalLayout::new(Size::Fill, Size::Fill).gap(8.0), |ui| {
+                    for (i, name) in NAV.into_iter().enumerate() {
+                        let handle = Button::new(name, 196.0, 40.0)
+                            .style(nav_style(i == 0))
+                            .build(ui);
+                        b.nav.push(handle);
+                    }
+                });
             });
-        });
 
         b.status = Some(
-            ui.text_label(
-                Label::new(String::new(), Size::Px(180.0), Size::Px(60.0), 12.0, MUTED)
-                    .at(Vec2::new(20.0, 282.0)),
-            ),
+            Text::new("")
+                .font_size(12.0)
+                .color(MUTED)
+                .width(Size::Px(180.0))
+                .height(Size::Px(60.0))
+                .at(Vec2::new(20.0, 282.0))
+                .build(ui),
         );
     });
-}
-
-fn panel_label(text: &str, size: f32, color: Color, y: f32, h: f32) -> Label {
-    Label::new(
-        text.to_string(),
-        Size::Px(PANEL_W - 40.0),
-        Size::Px(h),
-        size,
-        color,
-    )
-    .at(Vec2::new(20.0, y))
 }
 
 fn detail_panel(ui: &mut Ui, b: &mut Built) {
-    let panel = ui.frame(Frame::new(Size::Px(0.0), Size::Fill, SIDEBAR).visible(false));
     let inner = PANEL_W - 40.0;
-    let mut ids = None;
+    let label = |text: &str, size: f32, color: Color, y: f32, h: f32| {
+        Text::new(text)
+            .font_size(size)
+            .color(color)
+            .width(Size::Px(inner))
+            .height(Size::Px(h))
+            .at(Vec2::new(20.0, y))
+    };
 
-    ui.child_of(panel, |ui| {
-        let title = ui.text_label(panel_label("", 20.0, WHITE, 24.0, 64.0));
-        let meta = ui.text_label(panel_label("", 13.0, MUTED, 96.0, 22.0));
-        let genres = ui.text_label(panel_label("", 13.0, ACTIVE_HOVER, 120.0, 22.0));
-        let text = ui.text_label(panel_label("", 13.0, WHITE, 152.0, 300.0));
+    let mut parts = None;
+    let panel = Panel::new(Size::Px(0.0), Size::Fill, SIDEBAR)
+        .visible(false)
+        .build(ui, |ui| {
+            let title = label("", 20.0, WHITE, 24.0, 64.0).build(ui);
+            let meta = label("", 13.0, MUTED, 96.0, 22.0).build(ui);
+            let genres = label("", 13.0, ACTIVE_HOVER, 120.0, 22.0).build(ui);
+            let text = label("", 13.0, WHITE, 152.0, 300.0).build(ui);
 
-        let fav = ui.frame(
-            Frame::new(Size::Px(inner - 100.0 - 10.0), Size::Px(40.0), ACTIVE)
-                .radius(8)
-                .at(Vec2::new(20.0, 470.0)),
-        );
-        let mut fav_label = None;
-        ui.child_of(fav, |ui| {
-            fav_label = Some(
-                ui.text_label(
-                    Label::new(
-                        "Add to favorites".to_string(),
-                        Size::Fill,
-                        Size::Px(24.0),
-                        14.0,
-                        WHITE,
-                    )
-                    .at(Vec2::new(14.0, 10.0)),
-                ),
-            );
+            let fav = Button::new("Add to favorites", inner - 110.0, 40.0)
+                .at(Vec2::new(20.0, 470.0))
+                .style(ButtonStyle {
+                    background: ACTIVE,
+                    hover: ACTIVE_HOVER,
+                    border_color: ACTIVE,
+                    font_size: 14.0,
+                    ..ButtonStyle::default()
+                })
+                .build(ui);
+            let close = Button::new("Close", 100.0, 40.0)
+                .at(Vec2::new(20.0 + inner - 100.0, 470.0))
+                .style(ButtonStyle {
+                    background: IDLE,
+                    hover: CARD_HOVER,
+                    border_color: IDLE,
+                    font_size: 14.0,
+                    ..ButtonStyle::default()
+                })
+                .build(ui);
+
+            parts = Some((title, meta, genres, text, fav, close));
         });
 
-        let close = ui.frame(
-            Frame::new(Size::Px(100.0), Size::Px(40.0), IDLE)
-                .radius(8)
-                .at(Vec2::new(20.0 + inner - 100.0, 470.0)),
-        );
-        ui.child_of(close, |ui| {
-            ui.text_label(
-                Label::new("Close".to_string(), Size::Fill, Size::Px(24.0), 14.0, WHITE)
-                    .at(Vec2::new(28.0, 10.0)),
-            );
-        });
-
-        ids = Some(Detail {
-            panel,
-            title,
-            meta,
-            genres,
-            text,
-            fav,
-            fav_label: fav_label.unwrap(),
-            close,
-        });
+    let (title, meta, genres, text, fav, close) = parts.unwrap();
+    b.detail = Some(Detail {
+        panel,
+        title,
+        meta,
+        genres,
+        text,
+        fav,
+        close,
     });
-
-    b.detail = ids;
 }
 
-fn build(ui: &mut Ui) -> Built {
+fn build(ui: &mut Ui, waker: &Waker, requests: Sender<Req>) -> Built {
     let mut b = Built::default();
-    let root = ui.frame(Frame::new(Size::Fill, Size::Fill, BG));
 
-    ui.child_of(root, |ui| {
+    Panel::new(Size::Fill, Size::Fill, BG).build(ui, |ui| {
         ui.horizontal(HorizontalLayout::new(Size::Fill, Size::Fill), |ui| {
             sidebar(ui, &mut b);
-            spacer(ui, 20.0);
+            Rect::new(Size::Px(20.0), Size::Fill, BG).build(ui);
 
-            let content = ui.frame(Frame::new(Size::Fill, Size::Fill, BG));
-            ui.child_of(content, |ui| {
-                // same order as NAV
+            Panel::new(Size::Fill, Size::Fill, BG).build(ui, |ui| {
                 page(ui, &mut b, |ui, b| {
                     heading(ui, "Trending now");
                     grid(ui, b);
@@ -585,26 +586,20 @@ fn build(ui: &mut Ui) -> Built {
                 page(ui, &mut b, |ui, b| {
                     heading(ui, "Search");
 
-                    let frame = ui.frame(Frame::new(Size::Fill, Size::Px(44.0), IDLE).radius(8));
-                    let mut ids = None;
-                    ui.child_of(frame, |ui| {
-                        let hint = ui.text_label(
-                            Label::new(
-                                "Type a title and press Enter".to_string(),
-                                Size::Fill,
-                                Size::Px(24.0),
-                                15.0,
-                                MUTED,
-                            )
-                            .at(Vec2::new(14.0, 10.0)),
-                        );
-                        let typed = ui.text_label(
-                            Label::new(String::new(), Size::Fill, Size::Px(24.0), 15.0, WHITE)
-                                .at(Vec2::new(14.0, 10.0)),
-                        );
-                        ids = Some(SearchField { frame, typed, hint });
-                    });
-                    b.field = ids;
+                    let status = b.status.unwrap();
+                    TextInput::new(480.0)
+                        .placeholder("Type a title and press Enter")
+                        .on_submit(move |ui, text| {
+                            let query = text.trim().to_string();
+                            if !query.is_empty() {
+                                Text::set_text(ui, status, "Searching...");
+                                let _ = requests.send(Req {
+                                    dest: Dest::Search,
+                                    search: Some(query),
+                                });
+                            }
+                        })
+                        .build(ui, waker);
 
                     grid(ui, b);
                 });
@@ -614,7 +609,7 @@ fn build(ui: &mut Ui) -> Built {
                 });
             });
 
-            spacer(ui, 20.0);
+            Rect::new(Size::Px(20.0), Size::Fill, BG).build(ui);
             detail_panel(ui, &mut b);
         });
     });
@@ -623,102 +618,13 @@ fn build(ui: &mut Ui) -> Built {
 
 // ----------------------------------------------------------- behaviour
 
-fn wire(ui: &mut Ui, cx: &Cx, field: SearchField, requests: Sender<Req>, messages: Receiver<Msg>) {
-    // navigation
-    for (i, &id) in cx.nav.iter().enumerate() {
-        let cx2 = cx.clone();
-        if let Some(f) = ui.frame_mut(id) {
-            f.set_on_click(move |ui, (style, _)| {
-                for (n, &nav) in cx2.nav.iter().enumerate() {
-                    if let Some(f) = ui.frame_mut(nav) {
-                        f.style.color = if n == i { ACTIVE } else { IDLE };
-                    }
-                }
-                style.color = ACTIVE; // our own copy is written back after the callback
-
-                for (n, &page) in cx2.pages.iter().enumerate() {
-                    if let Some(f) = ui.frame_mut(page) {
-                        f.visible = n == i;
-                    }
-                }
-                if i == 3 {
-                    rebuild_favorites(ui, &cx2);
-                }
-                // hidden pages haven't been laid out, so draw again once this one has
-                cx2.waker.request_redraw();
-            });
-        }
+fn wire(ui: &mut Ui, cx: &Cx, messages: Receiver<Msg>) {
+    for (i, handle) in cx.nav.iter().enumerate() {
+        handle.set_on_click(ui, nav_click(cx, i));
     }
+    cx.detail.fav.set_on_click(ui, fav_click(cx));
+    cx.detail.close.set_on_click(ui, close_click(cx));
 
-    // favorite and close buttons
-    let cx2 = cx.clone();
-    if let Some(f) = ui.frame_mut(cx.detail.fav) {
-        f.set_on_hover(|_, (style, _)| style.color = ACTIVE_HOVER);
-        f.set_on_leave(|_, (style, _)| style.color = ACTIVE);
-        f.set_on_click(move |ui, _| {
-            let Some(show) = cx2.selected.borrow().clone() else {
-                return;
-            };
-            {
-                let mut favorites = cx2.favorites.borrow_mut();
-                match favorites.iter().position(|s| s.id == show.id) {
-                    Some(at) => {
-                        favorites.remove(at);
-                    }
-                    None => favorites.push(show.clone()),
-                }
-            }
-            refresh_fav(ui, &cx2, show.id);
-            rebuild_favorites(ui, &cx2);
-        });
-    }
-
-    let cx2 = cx.clone();
-    if let Some(f) = ui.frame_mut(cx.detail.close) {
-        f.set_on_hover(|_, (style, _)| style.color = CARD_HOVER);
-        f.set_on_leave(|_, (style, _)| style.color = IDLE);
-        f.set_on_click(move |ui, _| {
-            if let Some(f) = ui.frame_mut(cx2.detail.panel) {
-                f.visible = false;
-                f.geometry.width = Size::Px(0.0);
-            }
-            cx2.waker.request_redraw();
-        });
-    }
-
-    // search field
-    let (cx2, SearchField { frame, typed, hint }) = (cx.clone(), field);
-    let mut value = String::new();
-    if let Some(f) = ui.frame_mut(frame) {
-        f.set_on_key(move |ui, _, event| {
-            match &event.logical_key {
-                Key::Named(NamedKey::Backspace) => {
-                    value.pop();
-                }
-                Key::Named(NamedKey::Enter) => {
-                    let query = value.trim().to_string();
-                    if !query.is_empty() {
-                        set_text(ui, cx2.status, "Searching...");
-                        let _ = requests.send(Req {
-                            dest: Dest::Search,
-                            search: Some(query),
-                        });
-                    }
-                }
-                _ => {
-                    if let Some(t) = &event.text {
-                        value.extend(t.chars().filter(|c| !c.is_control()));
-                    }
-                }
-            }
-            set_text(ui, typed, &value);
-            if let Some(l) = ui.text_mut(hint) {
-                l.visible = value.is_empty();
-            }
-        });
-    }
-
-    // messages from the network threads
     let cx2 = cx.clone();
     ui.add_on_draw(OnDraw::new(move |ui, _| {
         while let Ok(msg) = messages.try_recv() {
@@ -733,11 +639,11 @@ fn wire(ui: &mut Ui, cx: &Cx, field: SearchField, requests: Sender<Req>, message
                     } else {
                         String::new()
                     };
-                    set_text(ui, cx2.status, &status);
+                    Text::set_text(ui, cx2.status, &status);
                     cx2.waker.request_redraw();
                 }
                 Msg::Failed(error) => {
-                    set_text(ui, cx2.status, &format!("Could not load: {error}"));
+                    Text::set_text(ui, cx2.status, &format!("Could not load: {error}"));
                 }
                 Msg::Cover {
                     id,
@@ -755,9 +661,7 @@ fn wire(ui: &mut Ui, cx: &Cx, field: SearchField, requests: Sender<Req>, message
                             if card.show != id {
                                 continue;
                             }
-                            if let Some(f) = ui.frame_mut(card.cover) {
-                                f.texture = Texture::new(pixels.clone(), width, height);
-                            }
+                            Image::set_pixels(ui, card.cover, pixels.clone(), width, height);
                         }
                     }
                 }
@@ -787,7 +691,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     });
 
     app.setup(|ui| {
-        let b = build(ui);
+        let b = build(ui, &waker, request_tx);
 
         let cx: Cx = Rc::new(State {
             waker: waker.clone(),
@@ -800,7 +704,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             favorites: RefCell::new(Vec::new()),
             selected: RefCell::new(None),
         });
-        wire(ui, &cx, b.field.unwrap(), request_tx, message_rx);
+        wire(ui, &cx, message_rx);
     });
 
     app.run()?;

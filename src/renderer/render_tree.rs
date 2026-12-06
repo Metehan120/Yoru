@@ -40,6 +40,11 @@ pub struct RenderTree {
     pub dynamic_tree: LinkedHashMap<NodeId, Node>,
     /// Nodes with an `on_update` handler, run before each layout. A node that is gone is dropped.
     pub updates: Vec<NodeId>,
+    /// The node whose handler is running right now, if any (see `fire`).
+    pub firing: Option<NodeId>,
+    /// Set when the running handler reached its own node through the `Ui` (`frame_mut`,
+    /// `text_mut`, a widget mutator). `fire` then must not write its stale copies over the edit.
+    pub touched: bool,
     /// Hooks run before each draw.
     pub draw_list: Vec<(NodeId, OnDraw)>,
     /// Nodes without a parent. Taken out while a draw runs.
@@ -73,6 +78,8 @@ impl RenderTree {
         Self {
             dynamic_tree: LinkedHashMap::new(),
             draw_list: Vec::new(),
+            firing: None,
+            touched: false,
             updates: Vec::new(),
             hovered: None,
             roots: Vec::new(),
@@ -216,6 +223,9 @@ impl RenderTree {
     /// Mutable access for the `Ui` accessors (`frame_mut` and friends). The caller gets a raw
     /// `&mut` and we cannot see what it changes, so the node is marked dirty up front.
     pub fn node_mut_for_ui(&mut self, id: NodeId) -> Option<&mut Node> {
+        if self.firing == Some(id) {
+            self.touched = true;
+        }
         self.mark(id);
         self.dynamic_tree.get_mut(&id)
     }

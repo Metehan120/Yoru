@@ -1,4 +1,7 @@
-use std::{cell::Cell, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
 
 use crate::{
     Ui,
@@ -33,9 +36,15 @@ impl Default for ToggleStyle {
     }
 }
 
-#[derive(Clone, Copy)]
+type Change = Rc<RefCell<Option<Box<dyn FnMut(&mut Ui, bool)>>>>;
+
+#[derive(Clone)]
 pub struct ToggleHandle {
     pub root: NodeId,
+    knob: NodeId,
+    on: Rc<Cell<bool>>,
+    style: Rc<Cell<ToggleStyle>>,
+    on_change: Change,
 }
 
 impl From<ToggleHandle> for NodeId {
@@ -45,10 +54,61 @@ impl From<ToggleHandle> for NodeId {
 }
 
 impl ToggleHandle {
-    pub fn rebuild(&self, ui: &mut Ui, widget: Toggle) {
-        ui.replace_frame(self.root, widget.frame());
-        ui.clear_children(self.root);
-        widget.populate(ui, self.root);
+    pub fn is_on(&self) -> bool {
+        self.on.get()
+    }
+
+    pub fn set_on(&self, ui: &mut Ui, on: bool) {
+        self.on.set(on);
+        self.apply(ui);
+    }
+
+    pub fn set_style(&self, ui: &mut Ui, style: ToggleStyle) {
+        self.style.set(style);
+        self.apply(ui);
+    }
+
+    pub fn set_at(&self, ui: &mut Ui, offset: Vec2) {
+        if let Some(f) = ui.frame_mut(self.root) {
+            f.geometry.offset = offset;
+        }
+    }
+
+    pub fn set_visible(&self, ui: &mut Ui, visible: bool) {
+        if let Some(f) = ui.frame_mut(self.root) {
+            f.visible = visible;
+        }
+    }
+
+    pub fn set_on_change<F: FnMut(&mut Ui, bool) + 'static>(&self, f: F) {
+        *self.on_change.borrow_mut() = Some(Box::new(f));
+    }
+
+    fn apply(&self, ui: &mut Ui) {
+        let style = self.style.get();
+        let on = self.on.get();
+        let inset = (style.height - style.knob_size) / 2.0;
+
+        if let Some(f) = ui.frame_mut(self.root) {
+            f.style.color = if on { style.on } else { style.off };
+            f.geometry.width = Size::Px(style.width);
+            f.geometry.height = Size::Px(style.height);
+            f.style.circle = style.radius.is_none();
+            f.style.radius = style.radius.unwrap_or(0) as f32;
+        }
+        if let Some(k) = ui.frame_mut(self.knob) {
+            k.style.color = style.knob;
+            k.geometry.width = Size::Px(style.knob_size);
+            k.geometry.height = Size::Px(style.knob_size);
+            k.style.circle = style.knob_radius.is_none();
+            k.style.radius = style.knob_radius.unwrap_or(0) as f32;
+            let x = if on {
+                style.width - inset - style.knob_size
+            } else {
+                inset
+            };
+            k.geometry.offset = Vec2::new(x, inset);
+        }
     }
 }
 
@@ -117,57 +177,38 @@ impl Toggle {
 
     pub fn build(self, ui: &mut Ui) -> ToggleHandle {
         let root = ui.frame(self.frame());
-        self.populate(ui, root);
-        ToggleHandle { root }
-    }
-
-    fn populate(self, ui: &mut Ui, track: NodeId) {
         let Toggle {
             on,
             style,
-            mut on_change,
+            on_change,
             ..
         } = self;
 
-        let inset = (style.height - style.knob_size) / 2.0;
-        let knob_x = move |on: bool| {
-            if on {
-                style.width - inset - style.knob_size
-            } else {
-                inset
-            }
-        };
-        let paint = move |on: bool| if on { style.on } else { style.off };
-
-        let mut knob = None;
-        ui.child_of(track, |ui| {
-            let mut frame = Frame::new(
-                Size::Px(style.knob_size),
-                Size::Px(style.knob_size),
-                style.knob,
-            )
-            .at(Vec2::new(knob_x(on), inset));
-            frame = match style.knob_radius {
-                Some(radius) => frame.radius(radius),
-                None => frame.circle(),
-            };
-            knob = Some(ui.frame(frame));
+        let mut knob = root;
+        ui.child_of(root, |ui| {
+            knob = ui.frame(Frame::new(Size::Px(0.0), Size::Px(0.0), style.knob));
         });
-        let knob = knob.unwrap();
 
-        let state = Rc::new(Cell::new(on));
-        if let Some(frame) = ui.frame_mut(track) {
-            frame.set_on_click(move |ui, (s, _)| {
-                let on = !state.get();
-                state.set(on);
-                s.color = paint(on);
-                if let Some(k) = ui.frame_mut(knob) {
-                    k.geometry.offset = Vec2::new(knob_x(on), inset);
-                }
-                if let Some(f) = on_change.as_mut() {
-                    f(ui, on);
+        let handle = ToggleHandle {
+            root,
+            knob,
+            on: Rc::new(Cell::new(on)),
+            style: Rc::new(Cell::new(style)),
+            on_change: Rc::new(RefCell::new(on_change)),
+        };
+        handle.apply(ui);
+
+        let inner = handle.clone();
+        if let Some(frame) = ui.frame_mut(root) {
+            frame.set_on_click(move |ui, _| {
+                inner.set_on(ui, !inner.on.get());
+                let callback = inner.on_change.borrow_mut().take();
+                if let Some(mut f) = callback {
+                    f(ui, inner.on.get());
+                    inner.on_change.borrow_mut().get_or_insert(f);
                 }
             });
         }
+        handle
     }
 }

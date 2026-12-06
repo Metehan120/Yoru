@@ -1,11 +1,8 @@
 use yoru::{
     App,
-    elements::{
-        frame::Frame,
-        layout::{GridLayout, VerticalLayout},
-        text::Label,
-    },
-    utils::{Color, Size, Vec2},
+    elements::layout::{GridLayout, VerticalLayout},
+    utils::{Color, Size, TextAlign, Vec2},
+    widgets::{Button, ButtonStyle, Panel, Rect, Text},
 };
 
 const BG: Color = Color::hex(0x0F1014);
@@ -14,10 +11,9 @@ const IDLE: Color = Color::hex(0x22242C);
 const CARD: Color = Color::hex(0x181A20);
 const CARD_HOVER: Color = Color::hex(0x23262F);
 const ACTIVE: Color = Color::hex(0x7C5CFF);
-const WHITE: Color = Color::hex(0xFFFFFF);
+const ACTIVE_HOVER: Color = Color::hex(0x9479FF);
 const MUTED: Color = Color::hex(0x9A9DAA);
 
-// title, score, cover color
 const SHOWS: [(&str, u32, u32); 12] = [
     ("Cowboy Bebop", 86, 0x3B5BDB),
     ("Frieren", 91, 0x2F9E78),
@@ -41,139 +37,101 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut app = App::new();
 
     app.setup(|ui| {
-        let root = ui.frame(Frame::new(Size::Fill, Size::Fill, BG));
+        Panel::new(Size::Fill, Size::Fill, BG).build(ui, |ui| {
+            Panel::new(Size::Px(220.0), Size::Fill, SIDEBAR).build(ui, |ui| {
+                Text::new("夜 Yoru")
+                    .font_size(24.0)
+                    .height(Size::Px(36.0))
+                    .at(Vec2::new(20.0, 20.0))
+                    .build(ui);
 
-        ui.child_of(root, |ui| {
-            // sidebar
-            let side = ui.frame(Frame::new(Size::Px(220.0), Size::Fill, SIDEBAR));
-            ui.child_of(side, |ui| {
-                ui.text_label(
-                    Label::new(
-                        "夜 Yoru".to_string(),
-                        Size::Fill,
-                        Size::Px(36.0),
-                        24.0,
-                        WHITE,
-                    )
-                    .at(Vec2::new(20.0, 20.0)),
-                );
-
-                let menu = ui.frame(
-                    Frame::new(Size::Px(196.0), Size::Px(130.0), SIDEBAR).at(Vec2::new(12.0, 76.0)),
-                );
-                ui.child_of(menu, |ui| {
-                    ui.vertical(VerticalLayout::new(Size::Fill, Size::Fill).gap(8.0), |ui| {
-                        for (i, name) in
-                            ["Trending", "Popular", "Favorites"].into_iter().enumerate()
-                        {
-                            let color = if i == 0 { ACTIVE } else { IDLE };
-                            let item =
-                                ui.frame(Frame::new(Size::Fill, Size::Px(40.0), color).radius(8));
-                            ui.child_of(item, |ui| {
-                                ui.text_label(
-                                    Label::new(
-                                        name.to_string(),
-                                        Size::Fill,
-                                        Size::Px(24.0),
-                                        15.0,
-                                        WHITE,
-                                    )
-                                    .at(Vec2::new(14.0, 10.0)),
-                                );
-                            });
-                        }
-                    });
-                });
-            });
-
-            // content, offset past the sidebar
-            let content = ui.frame(
-                Frame::new(Size::Fill, Size::Fill, BG)
-                    .at(Vec2::new(240.0, 0.0))
-                    .scrollable(true),
-            );
-            ui.child_of(content, |ui| {
-                ui.text_label(
-                    Label::new(
-                        "Trending now".to_string(),
-                        Size::Fill,
-                        Size::Px(34.0),
-                        24.0,
-                        WHITE,
-                    )
-                    .at(Vec2::new(0.0, 20.0)),
-                );
-
-                // shows the clicked title
-                let picked = ui.text_label(
-                    Label::new(
-                        "Click a card".to_string(),
-                        Size::Px(500.0),
-                        Size::Px(28.0),
-                        16.0,
-                        MUTED,
-                    )
-                    .at(Vec2::new(0.0, 64.0)),
-                );
-
-                // layouts have no offset, so the grid sits in a frame that does
-                let holder =
-                    ui.frame(Frame::new(Size::Fill, Size::Auto, BG).at(Vec2::new(0.0, 110.0)));
-                ui.child_of(holder, |ui| {
-                    // as many columns as fit, wraps on resize
-                    ui.grid(
-                        GridLayout::new(Size::Fill, Size::Auto)
-                            .min_cell(CARD_W)
-                            .gap(GAP),
-                        |ui| {
-                            for (title, score, cover) in SHOWS {
-                                let mut frame =
-                                    Frame::new(Size::Px(CARD_W), Size::Px(CARD_H), CARD).radius(10);
-                                frame.set_on_hover(|_, (style, _)| style.color = CARD_HOVER);
-                                frame.set_on_leave(|_, (style, _)| style.color = CARD);
-                                frame.set_on_click(move |ui, _| {
-                                    if let Some(l) = ui.text_mut(picked) {
-                                        l.text =
-                                            std::sync::Arc::new(format!("{title}  ·  {score}%"));
-                                    }
-                                });
-
-                                let card = ui.frame(frame);
-                                ui.child_of(card, |ui| {
-                                    ui.frame(
-                                        Frame::new(
-                                            Size::Px(CARD_W),
-                                            Size::Px(170.0),
-                                            Color::hex(cover),
-                                        )
-                                        .radius(10),
-                                    );
-                                    ui.text_label(
-                                        Label::new(
-                                            title.to_string(),
-                                            Size::Px(CARD_W - 16.0),
-                                            Size::Px(24.0),
-                                            14.0,
-                                            WHITE,
-                                        )
-                                        .at(Vec2::new(8.0, 178.0)),
-                                    );
-                                    ui.text_label(
-                                        Label::new(
-                                            format!("{score}%"),
-                                            Size::Px(CARD_W - 16.0),
-                                            Size::Px(20.0),
-                                            12.0,
-                                            MUTED,
-                                        )
-                                        .at(Vec2::new(8.0, 206.0)),
-                                    );
-                                });
+                Panel::new(Size::Px(196.0), Size::Px(130.0), SIDEBAR)
+                    .at(Vec2::new(12.0, 76.0))
+                    .build(ui, |ui| {
+                        ui.vertical(VerticalLayout::new(Size::Fill, Size::Fill).gap(8.0), |ui| {
+                            for (i, name) in
+                                ["Trending", "Popular", "Favorites"].into_iter().enumerate()
+                            {
+                                let active = i == 0;
+                                Button::new(name, 196.0, 40.0)
+                                    .style(ButtonStyle {
+                                        background: if active { ACTIVE } else { IDLE },
+                                        hover: if active { ACTIVE_HOVER } else { CARD_HOVER },
+                                        border_color: if active { ACTIVE } else { IDLE },
+                                        align: TextAlign::Left,
+                                        padding: 14.0,
+                                        ..ButtonStyle::default()
+                                    })
+                                    .build(ui);
                             }
-                        },
-                    );
-                });
+                        });
+                    });
             });
+
+            Panel::new(Size::Fill, Size::Fill, BG)
+                .at(Vec2::new(240.0, 0.0))
+                .scrollable(true)
+                .build(ui, |ui| {
+                    Text::new("Trending now")
+                        .font_size(24.0)
+                        .height(Size::Px(34.0))
+                        .at(Vec2::new(0.0, 20.0))
+                        .build(ui);
+
+                    let picked = Text::new("Click a card")
+                        .font_size(16.0)
+                        .color(MUTED)
+                        .width(Size::Px(500.0))
+                        .height(Size::Px(28.0))
+                        .at(Vec2::new(0.0, 64.0))
+                        .build(ui);
+
+                    Panel::new(Size::Fill, Size::Auto, BG)
+                        .at(Vec2::new(0.0, 110.0))
+                        .build(ui, |ui| {
+                            ui.grid(
+                                GridLayout::new(Size::Fill, Size::Auto)
+                                    .min_cell(CARD_W)
+                                    .gap(GAP),
+                                |ui| {
+                                    for (title, score, cover) in SHOWS {
+                                        Panel::new(Size::Px(CARD_W), Size::Px(CARD_H), CARD)
+                                                .radius(10)
+                                                .hover(CARD_HOVER)
+                                                .on_click(move |ui| {
+                                                    Text::set_text(
+                                                        ui,
+                                                        picked,
+                                                        &format!("{title}  ·  {score}%"),
+                                                    );
+                                                })
+                                                .build(ui, |ui| {
+                                                    Rect::new(
+                                                        Size::Px(CARD_W),
+                                                        Size::Px(170.0),
+                                                        Color::hex(cover),
+                                                    )
+                                                    .radius(10)
+                                                    .build(ui);
+                                                    Text::new(title)
+                                                        .font_size(14.0)
+                                                        .width(Size::Px(CARD_W - 16.0))
+                                                        .height(Size::Px(24.0))
+                                                        .at(Vec2::new(8.0, 178.0))
+                                                        .build(ui);
+                                                    Text::new(&format!("{score}%"))
+                                                        .font_size(12.0)
+                                                        .color(MUTED)
+                                                        .width(Size::Px(CARD_W - 16.0))
+                                                        .height(Size::Px(20.0))
+                                                        .at(Vec2::new(8.0, 206.0))
+                                                        .build(ui);
+                                                });
+                                    }
+                                },
+                            );
+                        });
+                });
         });
     });
 

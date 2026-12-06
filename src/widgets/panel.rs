@@ -33,6 +33,25 @@ impl Panel {
         self
     }
 
+    pub fn hover(mut self, color: Color) -> Self {
+        let base = self.frame.style.color;
+        self.frame.set_on_hover(move |_, (s, _)| s.color = color);
+        self.frame.set_on_leave(move |_, (s, _)| s.color = base);
+        self
+    }
+
+    pub fn set_visible(ui: &mut Ui, id: NodeId, visible: bool) {
+        if let Some(f) = ui.frame_mut(id) {
+            f.visible = visible;
+        }
+    }
+
+    pub fn set_width(ui: &mut Ui, id: NodeId, width: Size) {
+        if let Some(f) = ui.frame_mut(id) {
+            f.geometry.width = width;
+        }
+    }
+
     pub fn build(self, ui: &mut Ui, children: impl FnOnce(&mut Ui)) -> NodeId {
         let id = ui.frame(self.frame);
         ui.child_of(id, children);

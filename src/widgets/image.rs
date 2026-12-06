@@ -2,7 +2,10 @@ use std::sync::Arc;
 
 use crate::{
     Ui,
-    elements::{NodeId, frame::Frame},
+    elements::{
+        NodeId,
+        frame::{Frame, Texture},
+    },
     utils::{Color, Size, Vec2},
 };
 
@@ -27,6 +30,12 @@ impl Image {
 
     frame_methods!();
     rounded_methods!();
+
+    pub fn set_pixels(ui: &mut Ui, id: NodeId, rgba: Arc<Vec<u8>>, width: u32, height: u32) {
+        if let Some(f) = ui.frame_mut(id) {
+            f.texture = Texture::new(rgba, width, height);
+        }
+    }
 
     pub fn build(self, ui: &mut Ui) -> NodeId {
         ui.frame(self.frame)

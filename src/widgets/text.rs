@@ -1,7 +1,7 @@
 use crate::{
     Ui,
     elements::{NodeId, text::Label},
-    utils::{Color, Size, Vec2},
+    utils::{Color, Size, TextAlign, Vec2},
 };
 
 pub struct Text {
@@ -10,7 +10,7 @@ pub struct Text {
     color: Color,
     width: Size,
     height: Option<Size>,
-    center: bool,
+    align: TextAlign,
     at: Vec2,
     visible: bool,
     on_click: Option<Box<dyn FnMut(&mut Ui)>>,
@@ -24,7 +24,7 @@ impl Text {
             color: Color::hex(0xFFFFFF),
             width: Size::Fill,
             height: None,
-            center: false,
+            align: TextAlign::Left,
             at: Vec2::ZERO,
             visible: true,
             on_click: None,
@@ -52,7 +52,16 @@ impl Text {
     }
 
     pub fn centered(mut self, center: bool) -> Self {
-        self.center = center;
+        self.align = if center {
+            TextAlign::Center
+        } else {
+            TextAlign::Left
+        };
+        self
+    }
+
+    pub fn align(mut self, align: TextAlign) -> Self {
+        self.align = align;
         self
     }
 
@@ -71,10 +80,16 @@ impl Text {
         self
     }
 
+    pub fn set_text(ui: &mut Ui, id: NodeId, text: &str) {
+        if let Some(l) = ui.text_mut(id) {
+            l.text = text.to_string().into();
+        }
+    }
+
     pub fn build(self, ui: &mut Ui) -> NodeId {
         let height = self.height.unwrap_or(Size::Px(self.font_size * 1.6));
         let mut label = Label::new(self.text, self.width, height, self.font_size, self.color)
-            .centered(self.center)
+            .align(self.align)
             .visible(self.visible)
             .at(self.at);
         if let Some(mut f) = self.on_click {

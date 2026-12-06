@@ -64,6 +64,14 @@ impl Sub for Vec2 {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum TextAlign {
+    #[default]
+    Left,
+    Center,
+    Right,
+}
+
 pub struct SizePos {
     pub size: Vec2,
     pub pos: Vec2,

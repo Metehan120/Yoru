@@ -88,6 +88,8 @@ impl RenderTree {
                 };
                 // copies given to the handler, see the docs on `fire`
                 let (mut style, mut geometry) = (e.style, e.geometry);
+                // nested fires save and restore the outer handler's state
+                let outer = (self.firing.replace(id), std::mem::take(&mut self.touched));
 
                 f(
                     &mut Ui {
@@ -98,10 +100,18 @@ impl RenderTree {
                     $(, $arg)?
                 );
 
+                let touched = self.touched;
+                (self.firing, self.touched) = outer;
+
+                // a handler that edited its own node through the `Ui` (a widget mutator) changed
+                // the real style and geometry, so the stale copies must not be written back over
+                // them. The handler itself is always put back unless it was replaced.
                 if let Some(node) = self.dynamic_tree.get_mut(&id) {
                     if let Element::$variant(e) = &mut node.element {
-                        e.style = style;
-                        e.geometry = geometry;
+                        if !touched {
+                            e.style = style;
+                            e.geometry = geometry;
+                        }
                         e.$field.get_or_insert(f);
                     }
                 }

@@ -10,11 +10,10 @@ use yoru::{
 const BG: Color = Color::hex(0x0F1014);
 const MUTED: Color = Color::hex(0x9A9DAA);
 
-fn counter(label: &str, style: ButtonStyle, status: NodeId) -> Button {
+fn counter(status: NodeId) -> Button {
     let mut clicks = 0;
-    Button::new(label, 140.0, 40.0)
+    Button::new("Click me", 140.0, 40.0)
         .at(Vec2::new(40.0, 100.0))
-        .style(style)
         .on_click(move |ui| {
             clicks += 1;
             if let Some(l) = ui.text_mut(status) {
@@ -52,28 +51,28 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 })
                 .build(ui, &waker);
 
-            let counter_button = counter("Click me", ButtonStyle::default(), status).build(ui);
+            let counter_button = counter(status).build(ui);
 
             let mut restyled = false;
             Button::new("Restyle", 140.0, 40.0)
                 .at(Vec2::new(360.0, 100.0))
                 .on_click(move |ui| {
                     restyled = !restyled;
-                    let widget = if restyled {
-                        counter(
-                            "Restyled",
+                    if restyled {
+                        counter_button.set_text(ui, "Restyled");
+                        counter_button.set_style(
+                            ui,
                             ButtonStyle {
                                 background: Color::hex(0x30A46C),
                                 hover: Color::hex(0x3DBA7D),
                                 radius: 20,
                                 ..ButtonStyle::default()
                             },
-                            status,
-                        )
+                        );
                     } else {
-                        counter("Click me", ButtonStyle::default(), status)
-                    };
-                    counter_button.rebuild(ui, widget);
+                        counter_button.set_text(ui, "Click me");
+                        counter_button.set_style(ui, ButtonStyle::default());
+                    }
                 })
                 .build(ui);
 

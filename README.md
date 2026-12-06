@@ -21,7 +21,7 @@ A small GPU-accelerated GUI framework in Rust, retained from the ground up with 
 - `on_draw` hooks for animations and per-frame updates, per-node `on_update` handlers that go away with their node, and `on_resize` for reacting to the window size
 - Waking the UI from other threads
 - Builder-style setup API; every builder returns the new `NodeId`, which callbacks use to edit it later
-- Compound widgets return a handle with `rebuild`, which swaps the widget for a new builder in the same place in the tree
+- Widgets return a handle with mutators (`set_text`, `set_style`, `set_on_click`...) that are safe to call from the widget's own click handler
 - Redraws only when needed, and a frame where nothing changed is drawn from the last frame's layers without touching the tree
 - Input only looks at what is on screen, so hover, click and scroll cost the same on a list of 50 or 50,000 elements
 - Configurable present mode and frame latency (`WgpuConfig`), and window size, minimum size and resizable in the app builder
@@ -52,9 +52,7 @@ fn main() {
             })
             .on_click(move |ui| {
                 clicks += 1;
-                if let Some(label) = ui.text_mut(status) {
-                    label.text = format!("clicked {clicks} times").into();
-                }
+                Text::set_text(ui, status, &format!("clicked {clicks} times"));
             })
             .build(ui);
     });
@@ -63,12 +61,13 @@ fn main() {
 }
 ```
 
-Widgets return a handle, and `rebuild` swaps one for a new builder in the same place:
+Widgets return a handle with mutators, so a callback can change a widget without knowing its inner parts:
 
 ```rust
 let save = Button::new("Save", 120.0, 36.0).build(ui);
 
-save.rebuild(ui, Button::new("Saved", 120.0, 36.0));
+save.set_text(ui, "Saved");
+save.set_style(ui, ButtonStyle { radius: 20, ..ButtonStyle::default() });
 ```
 
 A grid that fits as many 150px cells as the width allows, and wraps on resize:

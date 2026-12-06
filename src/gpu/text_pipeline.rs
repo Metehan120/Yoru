@@ -5,7 +5,7 @@ use glyphon::{
     TextArea, TextAtlas, TextBounds, TextRenderer, Viewport, cosmic_text::Align,
 };
 
-use crate::gpu::Layer;
+use crate::{gpu::Layer, utils::TextAlign};
 
 #[derive(PartialEq)]
 pub struct TextItem {
@@ -15,7 +15,7 @@ pub struct TextItem {
     pub font_size: f32,
     pub color: [f32; 4],
     pub clip: [f32; 4],
-    pub center: bool,
+    pub align: TextAlign,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -24,7 +24,7 @@ struct Key {
     font_size: u32,
     width: u32,
     height: u32,
-    center: bool,
+    align: TextAlign,
 }
 
 impl Key {
@@ -34,7 +34,7 @@ impl Key {
             font_size: item.font_size.to_bits(),
             width: item.size[0].to_bits(),
             height: item.size[1].to_bits(),
-            center: item.center,
+            align: item.align,
         }
     }
 }
@@ -199,7 +199,11 @@ fn shape(fonts: &mut FontSystem, item: &TextItem) -> Buffer {
         &item.text,
         &Attrs::new().family(Family::SansSerif),
         Shaping::Advanced,
-        item.center.then_some(Align::Center),
+        match item.align {
+            TextAlign::Left => None,
+            TextAlign::Center => Some(Align::Center),
+            TextAlign::Right => Some(Align::Right),
+        },
     );
     buffer.shape_until_scroll(fonts, false);
     buffer

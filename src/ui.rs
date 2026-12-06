@@ -95,15 +95,6 @@ impl Ui<'_> {
         }
     }
 
-    pub fn replace_frame(&mut self, id: NodeId, mut frame: Frame) -> bool {
-        let Some(old) = self.frame_mut(id) else {
-            return false;
-        };
-        frame.geometry.layer = old.geometry.layer;
-        *old = frame;
-        true
-    }
-
     pub fn text_mut(&mut self, id: NodeId) -> Option<&mut Label> {
         match &mut self.tree.node_mut_for_ui(id)?.element {
             Element::Label(f) => Some(f),

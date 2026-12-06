@@ -1,7 +1,7 @@
 use crate::{
     Ui,
     elements::{NodeId, frame::Frame, text::Label},
-    utils::{Color, Size, Vec2},
+    utils::{Color, Size, TextAlign, Vec2},
 };
 
 #[derive(Clone, Copy)]
@@ -13,6 +13,8 @@ pub struct ButtonStyle {
     pub border_width: f32,
     pub radius: u32,
     pub font_size: f32,
+    pub align: TextAlign,
+    pub padding: f32,
 }
 
 impl Default for ButtonStyle {
@@ -25,6 +27,8 @@ impl Default for ButtonStyle {
             border_width: 0.0,
             radius: 8,
             font_size: 15.0,
+            align: TextAlign::Center,
+            padding: 0.0,
         }
     }
 }
@@ -32,6 +36,9 @@ impl Default for ButtonStyle {
 #[derive(Clone, Copy)]
 pub struct ButtonHandle {
     pub root: NodeId,
+    label: NodeId,
+    width: f32,
+    height: f32,
 }
 
 impl From<ButtonHandle> for NodeId {
@@ -41,11 +48,66 @@ impl From<ButtonHandle> for NodeId {
 }
 
 impl ButtonHandle {
-    pub fn rebuild(&self, ui: &mut Ui, widget: Button) {
-        ui.replace_frame(self.root, widget.frame());
-        ui.clear_children(self.root);
-        widget.populate(ui, self.root);
+    pub fn set_text(&self, ui: &mut Ui, text: &str) {
+        if let Some(l) = ui.text_mut(self.label) {
+            l.text = text.to_string().into();
+        }
     }
+
+    pub fn set_style(&self, ui: &mut Ui, style: ButtonStyle) {
+        if let Some(frame) = ui.frame_mut(self.root) {
+            frame.style.color = style.background;
+            frame.style.radius = style.radius as f32;
+            frame.style.border = style.border_width;
+            frame.style.border_color = style.border_color;
+            hover_colors(frame, style);
+        }
+        self.layout_label(ui, style);
+    }
+
+    pub fn set_size(&self, ui: &mut Ui, width: f32, height: f32, style: ButtonStyle) {
+        if let Some(frame) = ui.frame_mut(self.root) {
+            frame.geometry.width = Size::Px(width);
+            frame.geometry.height = Size::Px(height);
+        }
+        Self { width, height, ..*self }.layout_label(ui, style);
+    }
+
+    pub fn set_at(&self, ui: &mut Ui, offset: Vec2) {
+        if let Some(frame) = ui.frame_mut(self.root) {
+            frame.geometry.offset = offset;
+        }
+    }
+
+    pub fn set_visible(&self, ui: &mut Ui, visible: bool) {
+        if let Some(frame) = ui.frame_mut(self.root) {
+            frame.visible = visible;
+        }
+    }
+
+    pub fn set_on_click<F: FnMut(&mut Ui) + 'static>(&self, ui: &mut Ui, mut f: F) {
+        if let Some(frame) = ui.frame_mut(self.root) {
+            frame.set_on_click(move |ui, _| f(ui));
+        }
+    }
+
+    fn layout_label(&self, ui: &mut Ui, style: ButtonStyle) {
+        let line = style.font_size * 1.6;
+        if let Some(l) = ui.text_mut(self.label) {
+            l.style.color = style.text;
+            l.style.font_size = style.font_size;
+            l.align = style.align;
+            l.geometry.width = Size::Px((self.width - 2.0 * style.padding).max(0.0));
+            l.geometry.height = Size::Px(line);
+            l.geometry.offset = Vec2::new(style.padding, (self.height - line) / 2.0);
+        }
+    }
+}
+
+fn hover_colors(frame: &mut Frame, style: ButtonStyle) {
+    let (background, hover) = (style.background, style.hover);
+    frame.set_on_hover(move |_, (s, _)| s.color = hover);
+    frame.set_on_leave(move |_, (s, _)| s.color = background);
 }
 
 pub struct Button {
@@ -103,19 +165,19 @@ impl Button {
         .at(self.at)
     }
 
-    fn populate(self, ui: &mut Ui, root: NodeId) {
+    pub fn build(self, ui: &mut Ui) -> ButtonHandle {
+        let root = ui.frame(self.frame());
         let Button {
             label,
+            width,
             height,
             style,
             mut on_click,
             ..
         } = self;
 
-        let (background, hover) = (style.background, style.hover);
         if let Some(frame) = ui.frame_mut(root) {
-            frame.set_on_hover(move |_, (s, _)| s.color = hover);
-            frame.set_on_leave(move |_, (s, _)| s.color = background);
+            hover_colors(frame, style);
             frame.set_on_click(move |ui, _| {
                 if let Some(f) = on_click.as_mut() {
                     f(ui);
@@ -123,25 +185,23 @@ impl Button {
             });
         }
 
-        let line = style.font_size * 1.6;
+        let mut label_id = root;
         ui.child_of(root, |ui| {
-            ui.text_label(
-                Label::new(
-                    label,
-                    Size::Fill,
-                    Size::Px(line),
-                    style.font_size,
-                    style.text,
-                )
-                .centered(true)
-                .at(Vec2::new(0.0, (height - line) / 2.0)),
-            );
+            label_id = ui.text_label(Label::new(
+                label,
+                Size::Px(0.0),
+                Size::Px(0.0),
+                style.font_size,
+                style.text,
+            ));
         });
-    }
-
-    pub fn build(self, ui: &mut Ui) -> ButtonHandle {
-        let root = ui.frame(self.frame());
-        self.populate(ui, root);
-        ButtonHandle { root }
+        let handle = ButtonHandle {
+            root,
+            label: label_id,
+            width,
+            height,
+        };
+        handle.layout_label(ui, style);
+        handle
     }
 }

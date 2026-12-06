@@ -1,9 +1,12 @@
-use std::{cell::Cell, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
 
 use crate::{
     Ui,
     elements::{NodeId, frame::Frame, text::Label},
-    utils::{Color, Size, Vec2},
+    utils::{Color, Size, TextAlign, Vec2},
 };
 
 #[derive(Clone, Copy)]
@@ -21,6 +24,7 @@ pub struct CheckboxStyle {
     pub mark_radius: u32,
     pub font_size: f32,
     pub gap: f32,
+    pub align: TextAlign,
 }
 
 impl Default for CheckboxStyle {
@@ -39,13 +43,22 @@ impl Default for CheckboxStyle {
             mark_radius: 2,
             font_size: 15.0,
             gap: 10.0,
+            align: TextAlign::Left,
         }
     }
 }
 
-#[derive(Clone, Copy)]
+type Change = Rc<RefCell<Option<Box<dyn FnMut(&mut Ui, bool)>>>>;
+
+#[derive(Clone)]
 pub struct CheckboxHandle {
     pub root: NodeId,
+    outer: NodeId,
+    mark: NodeId,
+    label: NodeId,
+    checked: Rc<Cell<bool>>,
+    style: Rc<Cell<CheckboxStyle>>,
+    on_change: Change,
 }
 
 impl From<CheckboxHandle> for NodeId {
@@ -55,10 +68,83 @@ impl From<CheckboxHandle> for NodeId {
 }
 
 impl CheckboxHandle {
-    pub fn rebuild(&self, ui: &mut Ui, widget: Checkbox) {
-        ui.replace_frame(self.root, widget.frame());
-        ui.clear_children(self.root);
-        widget.populate(ui, self.root);
+    pub fn is_checked(&self) -> bool {
+        self.checked.get()
+    }
+
+    pub fn set_checked(&self, ui: &mut Ui, checked: bool) {
+        self.checked.set(checked);
+        self.apply(ui);
+    }
+
+    pub fn set_text(&self, ui: &mut Ui, text: &str) {
+        if let Some(l) = ui.text_mut(self.label) {
+            l.text = text.to_string().into();
+        }
+    }
+
+    pub fn set_style(&self, ui: &mut Ui, style: CheckboxStyle) {
+        self.style.set(style);
+        self.apply(ui);
+    }
+
+    pub fn set_at(&self, ui: &mut Ui, offset: Vec2) {
+        if let Some(f) = ui.frame_mut(self.root) {
+            f.geometry.offset = offset;
+        }
+    }
+
+    pub fn set_visible(&self, ui: &mut Ui, visible: bool) {
+        if let Some(f) = ui.frame_mut(self.root) {
+            f.visible = visible;
+        }
+    }
+
+    pub fn set_on_change<F: FnMut(&mut Ui, bool) + 'static>(&self, f: F) {
+        *self.on_change.borrow_mut() = Some(Box::new(f));
+    }
+
+    fn apply(&self, ui: &mut Ui) {
+        let style = self.style.get();
+        let checked = self.checked.get();
+        let line = style.font_size * 1.6;
+        let row_h = style.box_size.max(line);
+        let (color, edge) = if checked {
+            (style.checked, style.checked_edge)
+        } else {
+            (style.empty, style.edge)
+        };
+
+        if let Some(f) = ui.frame_mut(self.root) {
+            f.geometry.height = Size::Px(row_h);
+        }
+        if let Some(f) = ui.frame_mut(self.outer) {
+            f.style.color = color;
+            f.style.border_color = edge;
+            f.style.border = style.edge_width;
+            f.style.radius = style.radius as f32;
+            f.geometry.width = Size::Px(style.box_size);
+            f.geometry.height = Size::Px(style.box_size);
+            f.geometry.offset = Vec2::new(0.0, (row_h - style.box_size) / 2.0);
+        }
+        if let Some(f) = ui.frame_mut(self.mark) {
+            f.visible = checked;
+            f.style.color = style.mark;
+            f.style.radius = style.mark_radius as f32;
+            f.geometry.width = Size::Px(style.mark_size);
+            f.geometry.height = Size::Px(style.mark_size);
+            f.geometry.offset = Vec2::new(
+                (style.box_size - style.mark_size) / 2.0,
+                (row_h - style.mark_size) / 2.0,
+            );
+        }
+        if let Some(l) = ui.text_mut(self.label) {
+            l.style.color = style.text;
+            l.style.font_size = style.font_size;
+            l.align = style.align;
+            l.geometry.height = Size::Px(line);
+            l.geometry.offset = Vec2::new(style.box_size + style.gap, (row_h - line) / 2.0);
+        }
     }
 }
 
@@ -121,85 +207,51 @@ impl Checkbox {
         .at(self.at)
     }
 
-    fn populate(self, ui: &mut Ui, row: NodeId) {
+    pub fn build(self, ui: &mut Ui) -> CheckboxHandle {
+        let root = ui.frame(self.frame());
         let Checkbox {
             label,
             checked,
             style,
-            mut on_change,
+            on_change,
             ..
         } = self;
 
-        let paint = move |checked: bool| {
-            if checked {
-                (style.checked, style.checked_edge)
-            } else {
-                (style.empty, style.edge)
-            }
-        };
-
-        let line = style.font_size * 1.6;
-        let row_h = style.box_size.max(line);
-
-        let mut ids = None;
-        ui.child_of(row, |ui| {
-            let (color, edge) = paint(checked);
-            let outer = ui.frame(
-                Frame::new(Size::Px(style.box_size), Size::Px(style.box_size), color)
-                    .radius(style.radius)
-                    .border(style.edge_width, edge)
-                    .at(Vec2::new(0.0, (row_h - style.box_size) / 2.0)),
-            );
-            let mark = ui.frame(
-                Frame::new(
-                    Size::Px(style.mark_size),
-                    Size::Px(style.mark_size),
-                    style.mark,
-                )
-                .radius(style.mark_radius)
-                .at(Vec2::new(
-                    (style.box_size - style.mark_size) / 2.0,
-                    (row_h - style.mark_size) / 2.0,
-                ))
-                .visible(checked),
-            );
-            ui.text_label(
-                Label::new(
-                    label,
-                    Size::Fill,
-                    Size::Px(line),
-                    style.font_size,
-                    style.text,
-                )
-                .at(Vec2::new(style.box_size + style.gap, (row_h - line) / 2.0)),
-            );
-            ids = Some((outer, mark));
+        let (mut outer, mut mark, mut text) = (root, root, root);
+        ui.child_of(root, |ui| {
+            outer = ui.frame(Frame::new(Size::Px(0.0), Size::Px(0.0), style.empty));
+            mark = ui.frame(Frame::new(Size::Px(0.0), Size::Px(0.0), style.mark));
+            text = ui.text_label(Label::new(
+                label,
+                Size::Fill,
+                Size::Px(0.0),
+                style.font_size,
+                style.text,
+            ));
         });
-        let (outer, mark) = ids.unwrap();
 
-        let state = Rc::new(Cell::new(checked));
-        if let Some(frame) = ui.frame_mut(row) {
+        let handle = CheckboxHandle {
+            root,
+            outer,
+            mark,
+            label: text,
+            checked: Rc::new(Cell::new(checked)),
+            style: Rc::new(Cell::new(style)),
+            on_change: Rc::new(RefCell::new(on_change)),
+        };
+        handle.apply(ui);
+
+        let inner = handle.clone();
+        if let Some(frame) = ui.frame_mut(root) {
             frame.set_on_click(move |ui, _| {
-                let on = !state.get();
-                state.set(on);
-                let (color, edge) = paint(on);
-                if let Some(f) = ui.frame_mut(outer) {
-                    f.style.color = color;
-                    f.style.border_color = edge;
-                }
-                if let Some(f) = ui.frame_mut(mark) {
-                    f.visible = on;
-                }
-                if let Some(f) = on_change.as_mut() {
-                    f(ui, on);
+                inner.set_checked(ui, !inner.checked.get());
+                let callback = inner.on_change.borrow_mut().take();
+                if let Some(mut f) = callback {
+                    f(ui, inner.checked.get());
+                    inner.on_change.borrow_mut().get_or_insert(f);
                 }
             });
         }
-    }
-
-    pub fn build(self, ui: &mut Ui) -> CheckboxHandle {
-        let root = ui.frame(self.frame());
-        self.populate(ui, root);
-        CheckboxHandle { root }
+        handle
     }
 }

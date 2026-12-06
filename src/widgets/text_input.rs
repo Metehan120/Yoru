@@ -61,9 +61,15 @@ impl Default for TextInputStyle {
     }
 }
 
-#[derive(Clone, Copy)]
+type Shared = Rc<RefCell<Option<Callback>>>;
+
+#[derive(Clone)]
 pub struct TextInputHandle {
     pub root: NodeId,
+    ids: Ids,
+    state: Rc<RefCell<State>>,
+    on_change: Shared,
+    on_submit: Shared,
 }
 
 impl From<TextInputHandle> for NodeId {
@@ -73,11 +79,105 @@ impl From<TextInputHandle> for NodeId {
 }
 
 impl TextInputHandle {
-    pub fn rebuild(&self, ui: &mut Ui, waker: &Waker, widget: TextInput) {
-        ui.replace_frame(self.root, widget.frame());
-        ui.clear_children(self.root);
-        widget.populate(ui, waker, self.root);
+    pub fn text(&self) -> String {
+        self.state.borrow().text.clone()
     }
+
+    pub fn set_text(&self, ui: &mut Ui, text: &str) {
+        let mut s = self.state.borrow_mut();
+        s.text = text.chars().filter(|c| !c.is_control()).collect();
+        s.caret = s.text.len();
+        refresh(ui, &mut s, self.ids);
+    }
+
+    pub fn set_placeholder(&self, ui: &mut Ui, text: &str) {
+        if let Some(l) = ui.text_mut(self.ids.hint) {
+            l.text = text.to_string().into();
+        }
+    }
+
+    pub fn set_style(&self, ui: &mut Ui, style: TextInputStyle) {
+        let mut s = self.state.borrow_mut();
+        s.style = style;
+        restyle(ui, &mut s, self.root, self.ids);
+    }
+
+    pub fn set_width(&self, ui: &mut Ui, width: f32) {
+        let mut s = self.state.borrow_mut();
+        s.width = width;
+        restyle(ui, &mut s, self.root, self.ids);
+    }
+
+    pub fn set_at(&self, ui: &mut Ui, offset: Vec2) {
+        if let Some(f) = ui.frame_mut(self.root) {
+            f.geometry.offset = offset;
+        }
+    }
+
+    pub fn set_visible(&self, ui: &mut Ui, visible: bool) {
+        if let Some(f) = ui.frame_mut(self.root) {
+            f.visible = visible;
+        }
+    }
+
+    pub fn set_on_change<F: FnMut(&mut Ui, &str) + 'static>(&self, f: F) {
+        *self.on_change.borrow_mut() = Some(Box::new(f));
+    }
+
+    pub fn set_on_submit<F: FnMut(&mut Ui, &str) + 'static>(&self, f: F) {
+        *self.on_submit.borrow_mut() = Some(Box::new(f));
+    }
+}
+
+fn call(slot: &Shared, ui: &mut Ui, text: &str) {
+    let callback = slot.borrow_mut().take();
+    if let Some(mut f) = callback {
+        f(ui, text);
+        slot.borrow_mut().get_or_insert(f);
+    }
+}
+
+fn restyle(ui: &mut Ui, s: &mut State, root: NodeId, ids: Ids) {
+    let style = s.style;
+    let line = style.font_size * 1.6;
+    let at = Vec2::new(0.0, (style.height - line) / 2.0);
+    s.view = s.width - 2.0 * style.padding;
+
+    if let Some(f) = ui.frame_mut(root) {
+        f.style.color = style.background;
+        f.style.radius = style.radius as f32;
+        f.geometry.width = Size::Px(s.width);
+        f.geometry.height = Size::Px(style.height);
+        if s.focused {
+            f.style.border = style.focus_width;
+            f.style.border_color = style.focus;
+        } else {
+            f.style.border = style.border_width;
+            f.style.border_color = style.border_color;
+        }
+    }
+    if let Some(f) = ui.frame_mut(ids.clip) {
+        f.geometry.width = Size::Px(s.view);
+        f.geometry.height = Size::Px(style.height);
+        f.geometry.offset = Vec2::new(style.padding, 0.0);
+    }
+    if let Some(l) = ui.text_mut(ids.hint) {
+        l.style.color = style.placeholder;
+        l.style.font_size = style.font_size;
+        l.geometry.height = Size::Px(line);
+        l.geometry.offset = at;
+    }
+    if let Some(l) = ui.text_mut(ids.text) {
+        l.style.color = style.text;
+        l.style.font_size = style.font_size;
+        l.geometry.height = Size::Px(line);
+    }
+    if let Some(c) = ui.frame_mut(ids.caret) {
+        c.style.color = style.caret;
+        c.geometry.width = Size::Px(style.caret_width);
+        c.geometry.height = Size::Px(style.caret_height);
+    }
+    refresh(ui, s, ids);
 }
 
 pub struct TextInput {
@@ -93,6 +193,7 @@ pub struct TextInput {
 
 struct State {
     style: TextInputStyle,
+    width: f32,
     view: f32,
     text: String,
     caret: usize,
@@ -104,6 +205,7 @@ struct State {
 
 #[derive(Clone, Copy)]
 struct Ids {
+    clip: NodeId,
     text: NodeId,
     hint: NodeId,
     caret: NodeId,
@@ -171,19 +273,14 @@ impl TextInput {
     }
 
     pub fn build(self, ui: &mut Ui, waker: &Waker) -> TextInputHandle {
-        let root = ui.frame(self.frame());
-        self.populate(ui, waker, root);
-        TextInputHandle { root }
-    }
-
-    fn populate(self, ui: &mut Ui, waker: &Waker, field: NodeId) {
+        let field = ui.frame(self.frame());
         let TextInput {
             width,
             placeholder,
             clear_on_submit,
             style,
-            mut on_change,
-            mut on_submit,
+            on_change,
+            on_submit,
             ..
         } = self;
         let (pad, height, font) = (style.padding, style.height, style.font_size);
@@ -228,13 +325,19 @@ impl TextInput {
                     .at(Vec2::new(0.0, (height - style.caret_height) / 2.0))
                     .visible(false),
                 );
-                ids = Some(Ids { text, hint, caret });
+                ids = Some(Ids {
+                    clip,
+                    text,
+                    hint,
+                    caret,
+                });
             });
         });
         let ids = ids.unwrap();
 
         let state = Rc::new(RefCell::new(State {
             style,
+            width,
             view,
             text: String::new(),
             caret: 0,
@@ -245,8 +348,18 @@ impl TextInput {
         }));
         let epoch = Arc::new(AtomicUsize::new(0));
 
+        let on_change: Shared = Rc::new(RefCell::new(on_change));
+        let on_submit: Shared = Rc::new(RefCell::new(on_submit));
+        let handle = TextInputHandle {
+            root: field,
+            ids,
+            state: state.clone(),
+            on_change: on_change.clone(),
+            on_submit: on_submit.clone(),
+        };
+
         let Some(frame) = ui.frame_mut(field) else {
-            return;
+            return handle;
         };
 
         let s = state.clone();
@@ -320,14 +433,10 @@ impl TextInput {
             drop(s);
 
             if edited {
-                if let Some(f) = on_change.as_mut() {
-                    f(ui, &text);
-                }
+                call(&on_change, ui, &text);
             }
             if submit {
-                if let Some(f) = on_submit.as_mut() {
-                    f(ui, &text);
-                }
+                call(&on_submit, ui, &text);
             }
         });
 
@@ -346,12 +455,11 @@ impl TextInput {
         });
 
         let (s, e, w) = (state.clone(), epoch.clone(), waker.clone());
-        let (focus, focus_width, blink) = (style.focus, style.focus_width, style.blink);
         frame.set_on_focus(move |_, (style, _)| {
-            style.border = focus_width;
-            style.border_color = focus;
-
             let mut s = s.borrow_mut();
+            style.border = s.style.focus_width;
+            style.border_color = s.style.focus;
+            let blink = s.style.blink;
             s.focused = true;
             s.typed = Instant::now();
 
@@ -369,16 +477,17 @@ impl TextInput {
         });
 
         let (s, e) = (state.clone(), epoch);
-        let (edge, edge_width) = (style.border_color, style.border_width);
         frame.set_on_blur(move |_, (style, _)| {
-            style.border = edge_width;
-            style.border_color = edge;
-            s.borrow_mut().focused = false;
+            let mut s = s.borrow_mut();
+            style.border = s.style.border_width;
+            style.border_color = s.style.border_color;
+            s.focused = false;
             e.fetch_add(1, Ordering::SeqCst);
         });
 
+        let blinking = state.clone();
         ui.on_update(field, move |ui, _| {
-            let mut s = state.borrow_mut();
+            let mut s = blinking.borrow_mut();
             let phase = s.typed.elapsed().as_millis() / s.style.blink.as_millis().max(1);
             let on = s.focused && phase % 2 == 0;
             if on != s.shown {
@@ -388,6 +497,7 @@ impl TextInput {
                 }
             }
         });
+        handle
     }
 }
 
