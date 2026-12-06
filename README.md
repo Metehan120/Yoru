@@ -8,18 +8,20 @@ A small GPU-accelerated GUI framework in Rust, retained from the ground up with 
 - Frames with rounded corners and borders, drawn with SDF instancing
 - `Fill`, `Px` and `Auto` (as big as the content) sizing
 - Vertical, horizontal and grid layouts with gaps; grids wrap to fit by minimum cell width or use a fixed column count
-- Text labels (shaped with glyphon, Turkish and CJK glyphs work)
+- Text labels (shaped with glyphon, Turkish and CJK glyphs work); shaped text is cached, so scrolling and hover color changes never reshape it
 - Images, batched through a texture atlas
-- Scroll areas with clipping, draggable scrollbars, and culling of anything off screen
+- Scroll areas with clipping, draggable scrollbars (always drawn above content), and culling of anything off screen
 - Keyboard input with click-to-focus (and Escape to unfocus), enough to build text fields
 - Focus and blur callbacks, plus text measuring for placing carets
 - Visibility toggles on every element, layouts included
-- Automatic layering: children draw above their parents
+- Automatic layering: children draw above their parents. Within a layer, rects draw first, then images, then text
 - Click, hover and leave callbacks that can edit any other element by `NodeId`
 - `on_draw` hooks for animations and per-frame updates
 - Waking the UI from other threads
 - Builder-style setup API; every builder returns the new `NodeId`, which callbacks use to edit it later
 - Redraws only when needed
+- Configurable presentation: pick the present mode and frame latency (`WgpuConfig`)
+- Batched GPU path: one shared screen uniform, reused instance buffers, no redundant state changes, and clipping done in the vertex shader instead of per pixel
 
 ## Example
 
@@ -92,6 +94,22 @@ ui.grid(
 );
 ```
 
+## Presentation
+
+`App` defaults to `WgpuConfig::LOW_LATENCY`. Swap it with `with_wgpu_config`:
+
+```rust
+let mut app = App::new().with_wgpu_config(WgpuConfig::NO_BLOCKING);
+```
+
+| Preset | Present mode | Max frame latency | Notes |
+| --- | --- | --- | --- |
+| `LOW_LATENCY` | `AutoVsync` | 1 | Waits for vsync, fewest queued frames |
+| `HIGH_THROUGHPUT` | `AutoVsync` | 2 | Waits for vsync, smoother under uneven load |
+| `NO_BLOCKING` | `Mailbox` | 1 | Doesn't block the event loop on vsync, no tearing; falls back if unsupported |
+
+With a vsynced mode, `present()` blocks until the display is ready, so timing a frame includes that wait. Use `NO_BLOCKING` (or time only the prepare stages) to see the real render cost.
+
 ## Running
 
 ```sh
@@ -114,6 +132,8 @@ Built on [winit](https://github.com/rust-windowing/winit), [wgpu](https://github
 - [x] Scrollbars
 - [x] Focus ring and caret
 - [x] Grid layout
+- [x] Text shaping cache
+- [x] Configurable present mode
 - [ ] Gradients
 - [ ] A proper text input widget (selection, IME)
 
