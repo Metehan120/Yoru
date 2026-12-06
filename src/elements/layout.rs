@@ -6,6 +6,7 @@ macro_rules! layout {
         pub struct $name {
             pub geometry: Geometry,
             pub gap: f32,
+            pub visible: bool,
         }
 
         impl $name {
@@ -13,7 +14,13 @@ macro_rules! layout {
                 Self {
                     geometry: Geometry::new(width, height),
                     gap: 0.0,
+                    visible: true,
                 }
+            }
+
+            pub fn visible(mut self, visible: bool) -> Self {
+                self.visible = visible;
+                self
             }
 
             pub fn gap(mut self, gap: f32) -> Self {

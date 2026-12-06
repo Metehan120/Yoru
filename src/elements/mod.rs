@@ -108,7 +108,8 @@ impl Element {
         match self {
             Self::Frame(rect) => rect.visible,
             Self::Label(lab) => lab.visible,
-            Self::Vertical(_) | Self::Horizontal(_) => true,
+            Self::Vertical(e) => e.visible,
+            Self::Horizontal(e) => e.visible,
             Self::OnDraw(_) => false,
         }
     }
