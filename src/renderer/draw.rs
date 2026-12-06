@@ -237,7 +237,10 @@ impl RenderTree {
         }
 
         let (scroll, scrollable) = {
-            let g = self.node(id).element.geometry();
+            let g = self.node_mut(id).element.geometry_mut();
+            if g.scrollable {
+                g.scroll = g.scroll.min((g.content - size.y()).max(0.0));
+            }
             (g.scroll, g.scrollable)
         };
         let mut bottom = pos.y();
@@ -303,6 +306,11 @@ impl RenderTree {
                 }
                 self.collect(c, p, s, child_clip, layer, layers, gpu);
             }
+        }
+
+        if scrollable {
+            let g = self.node_mut(id).element.geometry_mut();
+            g.scroll = g.scroll.min((g.content - g.size.y()).max(0.0));
         }
 
         if scrollable {

@@ -1,5 +1,5 @@
 use crate::{renderer::render_tree::RenderTree, ui::Ui};
-use std::{error::Error, sync::Arc, time::Instant};
+use std::{error::Error, sync::Arc};
 use winit::{
     application::ApplicationHandler,
     event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent},
@@ -104,11 +104,9 @@ impl ApplicationHandler for App {
                 window.request_redraw();
             }
             WindowEvent::RedrawRequested => {
-                let start = Instant::now();
                 if !screen.draw() {
                     window.request_redraw();
                 }
-                eprintln!("elapsed: {:?}", start.elapsed())
             }
             WindowEvent::KeyboardInput { event, .. } => {
                 if event.state == ElementState::Pressed && screen.key(&event) {
