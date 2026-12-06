@@ -121,8 +121,8 @@ impl RenderTree {
         &self,
         id: NodeId,
         cursor: [f32; 2],
-        parent_layer: u8,
-        best: &mut Option<(u8, NodeId)>,
+        parent_layer: u16,
+        best: &mut Option<(u16, NodeId)>,
         hover: bool,
     ) {
         let node = self.node(id);

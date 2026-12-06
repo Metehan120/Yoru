@@ -51,15 +51,8 @@ impl Label {
         self
     }
 
-    pub fn to_item(&self) -> TextItem {
-        TextItem {
-            text: self.text.clone(),
-            font_size: self.style.font_size,
-            size: self.geometry.size.get(),
-            pos: self.geometry.pos.get(),
-            color: self.style.color.get_color(),
-            clip: [0.0; 4],
-        }
+    pub const fn current_layer(&self) -> u16 {
+        self.geometry.layer
     }
 
     pub fn set_on_hover<F: FnMut(&mut Ui, (&mut Style, &mut Geometry)) + 'static>(&mut self, f: F) {
@@ -72,5 +65,16 @@ impl Label {
 
     pub fn set_on_click<F: FnMut(&mut Ui, (&mut Style, &mut Geometry)) + 'static>(&mut self, f: F) {
         self.on_click = Some(Box::new(f));
+    }
+
+    pub fn to_item(&self) -> TextItem {
+        TextItem {
+            text: self.text.clone(),
+            font_size: self.style.font_size,
+            size: self.geometry.size.get(),
+            pos: self.geometry.pos.get(),
+            color: self.style.color.get_color(),
+            clip: [0.0; 4],
+        }
     }
 }

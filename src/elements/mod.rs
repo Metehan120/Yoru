@@ -27,7 +27,7 @@ pub struct Geometry {
     pub offset: Vec2,
     pub pos: Vec2,
     pub size: Vec2,
-    pub layer: u8,
+    pub layer: u16,
 
     pub scrollable: bool,
     pub scroll: f32,

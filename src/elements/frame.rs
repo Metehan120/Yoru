@@ -106,6 +106,10 @@ impl Frame {
         self
     }
 
+    pub const fn current_layer(&self) -> u16 {
+        self.geometry.layer
+    }
+
     pub(crate) fn to_rect(&self) -> RectElementProperties {
         RectElementProperties {
             pos: self.geometry.pos,

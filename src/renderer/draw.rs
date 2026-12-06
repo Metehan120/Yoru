@@ -115,7 +115,7 @@ impl RenderTree {
         pos: Vec2,
         size: Vec2,
         clip: [f32; 4],
-        parent_layer: u8,
+        parent_layer: u16,
         layers: &mut Vec<Layer>,
         gpu: &mut Gpu,
     ) {

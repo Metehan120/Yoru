@@ -27,7 +27,7 @@ impl Ui<'_> {
     fn add(&mut self, mut element: Element) -> NodeId {
         if let Some(p) = self.parent {
             let parent = &self.tree.node(p).element;
-            let bump = matches!(parent, Element::Frame(_)) as u8;
+            let bump = matches!(parent, Element::Frame(_)) as u16;
             let base = parent.geometry().layer.saturating_add(bump);
 
             let g = element.geometry_mut();

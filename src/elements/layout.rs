@@ -18,6 +18,10 @@ macro_rules! layout {
                 }
             }
 
+            pub const fn current_layer(&self) -> u16 {
+                self.geometry.layer
+            }
+
             pub fn visible(mut self, visible: bool) -> Self {
                 self.visible = visible;
                 self
