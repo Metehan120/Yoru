@@ -1,10 +1,12 @@
 use std::sync::Arc;
 
 use crate::{
-    elements::{Geometry, Handler, KeyHandler, MoveHandler, NodeId, Pointer},
+    elements::{
+        Geometry, Handler, KeyHandler, MouseEvent, MouseHandler, MoveHandler, NodeId, Pointer,
+    },
     gpu::TextItem,
     ui::Ui,
-    utils::{Color, Size, TextAlign, Vec2},
+    utils::{Color, Cursor, Size, TextAlign, Vec2},
 };
 
 #[derive(Clone, Copy)]
@@ -19,7 +21,13 @@ pub struct Label {
     pub align: TextAlign,
     pub style: Style,
     pub geometry: Geometry,
+    pub selectable: bool,
+    /// The mouse cursor shown over this element and its children.
+    pub cursor: Option<Cursor>,
+    pub selection: Option<(usize, usize)>,
+    pub selection_color: Color,
     pub(crate) on_click: Option<Handler<Style>>,
+    pub(crate) on_mouse: Option<MouseHandler>,
     pub(crate) on_hover: Option<Handler<Style>>,
     pub(crate) on_move: Option<MoveHandler<Style>>,
     pub(crate) on_leave: Option<Handler<Style>>,
@@ -36,9 +44,14 @@ impl Label {
             geometry: Geometry::new(width, height),
             style: Style { color, font_size },
             visible: true,
+            cursor: None,
             align: TextAlign::Left,
+            selectable: false,
+            selection: None,
+            selection_color: Color::rgba(124, 92, 255, 110),
             on_leave: None,
             on_click: None,
+            on_mouse: None,
             on_move: None,
             on_focus: None,
             on_blur: None,
@@ -65,6 +78,18 @@ impl Label {
     pub fn align(mut self, align: TextAlign) -> Self {
         self.align = align;
         self
+    }
+
+    pub fn selectable(mut self, selectable: bool) -> Self {
+        self.selectable = selectable;
+        self
+    }
+
+    /// The selected byte range in order, if anything is selected. `selection` holds
+    /// `(anchor, caret)`, so it can run backwards.
+    pub fn selected_range(&self) -> Option<(usize, usize)> {
+        let (anchor, caret) = self.selection?;
+        (anchor != caret).then(|| (anchor.min(caret), anchor.max(caret)))
     }
 
     pub fn at(mut self, offset: Vec2) -> Self {
@@ -110,6 +135,11 @@ impl Label {
         f: F,
     ) {
         self.on_key = Some(Box::new(f));
+    }
+
+    /// Raw presses, releases, moves and wheel, see `MouseEvent`.
+    pub fn set_on_mouse<F: FnMut(&mut Ui, NodeId, &MouseEvent) + 'static>(&mut self, f: F) {
+        self.on_mouse = Some(Box::new(f));
     }
 
     pub fn set_on_focus<F: FnMut(&mut Ui, (&mut Style, &mut Geometry)) + 'static>(&mut self, f: F) {

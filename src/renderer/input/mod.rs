@@ -1,5 +1,6 @@
 mod keyboard;
 mod mouse;
+mod select;
 
 use crate::{
     elements::{Drag, Element, Geometry, Hit, NodeId, Pointer},
@@ -18,7 +19,8 @@ enum Event {
     Move(Pointer),
 }
 
-/// The active drag: a scrollbar thumb (`grab` is where inside the thumb it was grabbed) or a frame with an `on_drag` handler.
+/// The active drag: a scrollbar thumb (`grab` is where inside the thumb it was grabbed), a frame
+/// with an `on_drag` handler, or text being selected in a label.
 pub enum Dragging {
     Thumb {
         id: NodeId,
@@ -29,6 +31,11 @@ pub enum Dragging {
         start: [f32; 2],
         last: [f32; 2],
     },
+    Select {
+        id: NodeId,
+        /// The word a double click started on.
+        word: (usize, usize),
+    },
 }
 
 impl RenderTree {
@@ -36,6 +43,11 @@ impl RenderTree {
     /// the last layout are looked at, which are the visible nodes that take input. Higher layer wins,
     /// and on a tie the later one, which is drawn on top. Targets removed since are skipped.
     fn top(&self, cursor: [f32; 2], kind: Hit) -> Option<NodeId> {
+        self.top_where(cursor, |element| element.wants(kind))
+    }
+
+    /// Like `top`, for any condition on the element.
+    fn top_where(&self, cursor: [f32; 2], wanted: impl Fn(&Element) -> bool) -> Option<NodeId> {
         let mut best: Option<(u16, NodeId)> = None;
         for (&id, target) in &self.targets {
             if best.is_some_and(|(layer, _)| target.layer < layer) {
@@ -45,10 +57,7 @@ impl RenderTree {
                 continue;
             };
             let element = &node.element;
-            if element.visible()
-                && element.wants(kind)
-                && target.contains(element.geometry(), cursor)
-            {
+            if element.visible() && wanted(element) && target.contains(element.geometry(), cursor) {
                 best = Some((target.layer, id));
             }
         }
@@ -71,8 +80,8 @@ impl RenderTree {
 
     /// Runs the handler for `event` on a node. The handler is taken out of the node while it runs (so it
     /// can use the tree), and gets copies of the node's own style and geometry that are written back afterwards.
-    /// That means a handler must change its own node through its arguments: a change made through
-    /// `ui.frame_mut` on the same node is overwritten by the write-back. Returns true if a handler ran.
+    /// The write-back is skipped when the handler reached its own node through the `Ui`, so such an
+    /// edit is kept and changes made through the arguments are dropped. Returns true if a handler ran.
     fn fire(&mut self, id: NodeId, event: Event) -> bool {
         if !self.dynamic_tree.contains_key(&id) {
             return false;

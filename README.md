@@ -1,29 +1,38 @@
 # Yoru
 
-A small GPU-accelerated GUI framework in Rust, retained from the ground up with immediate-style capabilities. Built as a learning project.
+A small GPU-accelerated GUI framework in Rust, retained from the ground up with immediate-style capabilities.
 
 ## Features
 
-- Retained element tree with parent/child nesting, and adding or removing elements at runtime
+**Drawing and layout**
+
 - Frames with rounded corners, borders, linear gradients, circles and triangles, drawn with SDF instancing
 - `Fill`, `Px` and `Auto` (as big as the content) sizing
 - Vertical, horizontal and grid layouts with gaps; grids wrap to fit by minimum cell width or use a fixed column count
-- Text labels, optionally centered (shaped with glyphon, Turkish and CJK glyphs work)
+- Text labels with alignment and wrapping (shaped with glyphon, Turkish and CJK glyphs work)
 - Images, batched through a texture atlas
-- Scroll areas with clipping, draggable scrollbars, and skipping of anything off screen
-- Keyboard input with click-to-focus (and Escape to unfocus), enough to build text fields
-- Focus and blur callbacks, plus text measuring for placing carets
-- Basic widgets for every element: `Text`, `Rect`, `Circle`, `Triangle`, `Image` and `Panel` (a frame that takes children)
-- Widgets built from the same parts, each with a style struct (colors, radius, borders, sizes, fonts) and nothing hard-coded: `Button`, `Checkbox`, `Toggle`, `Slider`, `ProgressBar`, `Tabs`, `HoverArea`, a `VirtualList` that only builds the visible rows (rows can differ in height, and it follows the window size) and a `TextInput` with a blinking caret, editing at the caret, word jumps, click-to-place, drag and shift selection, copy/cut/paste, input method (IME) composition for CJK, alignment and sideways scrolling
-- Visibility toggles on every element, layouts included
-- Automatic layering: children draw above their parents
-- Click, hover, leave, move (cursor position inside the element) and drag callbacks that can edit any other element by `NodeId`
-- `on_draw` hooks for animations and per-frame updates, per-node `on_update` handlers that go away with their node, and `on_resize` for reacting to the window size
+- Scroll areas with clipping and draggable scrollbars
+- Automatic layering: children draw above their parents, and visibility toggles on every element
+
+**Widgets**, each configurable, with nothing hard-coded
+
+- Basics: `Text`, `Rect`, `Circle`, `Triangle`, `Image` and `Panel` (a frame that takes children)
+- Controls: `Button`, `Checkbox`, `Toggle`, `Slider`, `ProgressBar`, `Tabs` and `HoverArea`
+- `VirtualList`: builds only the visible rows, which can differ in height, and follows the window size
+- `TextInput`: single or multi-line, selection, word jumps, copy/cut/paste, IME composition for CJK, alignment, and a `secret` mode for passwords
+- `Text` can be selected and copied unless `.selectable(false)`; double click takes a word, triple click everything
+
+**Input and updates**
+
+- Click, hover, leave, move, drag, wheel, key, focus and blur callbacks that can edit any other element by `NodeId`
+- Raw mouse input on frames and text (`set_on_mouse`): every button, moves and both wheel axes
+- Click-to-focus, with Escape to unfocus
+- Mouse cursors: clickable widgets show a hand and text shows an I-beam
+- Timed tasks on the UI thread that sleep without a thread and go away with their node
+- `on_draw` hooks, per-node `on_update` handlers, and `on_resize` for reacting to the window size
 - Waking the UI from other threads
-- Builder-style setup API; every builder returns the new `NodeId`, which callbacks use to edit it later
-- Widgets return a handle with mutators (`set_text`, `set_style`, `set_on_click`...) that are safe to call from the widget's own click handler
-- Redraws only when needed, and a frame where nothing changed is drawn from the last frame's layers without touching the tree
-- Input only looks at what is on screen, so hover, click and scroll cost the same on a list of 50 or 50,000 elements
+- Adding and removing elements at runtime
+- Redraws only when needed
 - Configurable present mode and frame latency (`WgpuConfig`), and window size, minimum size and resizable in the app builder
 
 ## Architecture
@@ -31,10 +40,12 @@ A small GPU-accelerated GUI framework in Rust, retained from the ground up with 
 Yoru is built on **F.R.A.M.E.** architecture (named by me shush)
 
 - **Framed**: every element has a frame, a box with size, offset, layer and clip, which is what gets laid out and hit-tested
-- **Retained**: a tree of nodes with per-node dirty flags, so only what changed is laid out, and an idle frame is drawn from the last frame's cached layers (0.33 ms at 36k nodes in my profiling)
+- **Retained**: a tree of nodes that keeps its sizes until something changes, skips what is off screen, and draws an idle frame from the last frame's cached layers
 - **Adaptive**: `Fill`, `Px` and `Auto` sizing, grids that wrap to the width, `on_resize`, and lists that follow the window
 - **Mutable**: widgets return handles with mutators (`set_text`, `set_style`, `set_on_click`...), so callbacks change a widget without knowing its parts
 - **Elements**: everything is built from a small set of elements (frames, labels and layouts), and widgets are made of those
+
+On a Ryzen 5 5600X, in a release build, an idle frame takes about 0.2 ms and a scrolling frame about 1.7 ms with 252k elements and no virtualization (see [`examples/todo.rs`](examples/todo.rs), run with `cargo run --release --example todo -- 250k plain`). Hover, click and scroll lookups take about a microsecond, because hit targets are rebuilt only when the tree changes, so a lookup never walks the tree.
 
 ## Example
 
@@ -80,6 +91,30 @@ save.set_text(ui, "Saved");
 save.set_style(ui, ButtonStyle { radius: 20, ..ButtonStyle::default() });
 ```
 
+Timed tasks and cursors:
+
+```rust
+save.set_text(ui, "Saved");
+ui.after(save.root, Duration::from_secs(2), move |ui, _| save.set_text(ui, "Save"));
+
+let blink = ui.every(save.root, Duration::from_millis(500), |_, _| {});
+ui.cancel(blink);
+
+save.change_cursor(ui, Cursor::Normal);
+```
+
+Raw mouse input, alongside the other handlers:
+
+```rust
+Panel::new(Size::Px(300.0), Size::Px(200.0), Color::hex(0x181A20))
+    .on_mouse(|_, _, event| {
+        if let MouseKind::Press(MouseButton::Right) = event.kind {
+            println!("right click at {:?}", event.local.get());
+        }
+    })
+    .build(ui, |_| {});
+```
+
 A grid that fits as many 150px cells as the width allows, and wraps on resize:
 
 ```rust
@@ -107,6 +142,19 @@ cargo run --release --example todo
 
 A todo app built from the widgets: text input, tabs, checkboxes and a virtual list.
 
+To stress test it, pass `36k` or `250k` (elements without virtualization), and `plain` to turn the virtual list off:
+
+```sh
+cargo run --release --example todo -- 250k plain
+cargo run --release --example todo -- --help
+```
+
+```sh
+cargo run --release --example widgets
+```
+
+Most of the widgets on one screen, including a multi-line text input.
+
 Built on [winit](https://github.com/rust-windowing/winit), [wgpu](https://github.com/gfx-rs/wgpu) and [glyphon](https://github.com/grovesNL/glyphon). Developed on Linux (Wayland).
 
 ## Roadmap
@@ -126,7 +174,12 @@ Built on [winit](https://github.com/rust-windowing/winit), [wgpu](https://github
 - [x] Dirty flags and hit targets
 - [x] Virtualized list
 - [x] Text selection, clipboard and IME
+- [x] Multi-line text input
+- [x] Timed tasks
+- [x] Mouse cursors
+- [ ] Animation helpers (not a priority, since `on_draw` already covers it)
+- [ ] Accessibility (not in the near future, but still dont trust me)
 
 ## AI use
 
-AI was used for learning, examples, math and review. The UI math and WGPU render path is AI-assisted. The widgets, dirty-state tracking, hit targets, virtual list and the renderer split are AI-assisted too.
+Yoru is built collaboratively with AI, and the widgets are written by AI. AI was also used for learning, examples, math and review. The UI math, wgpu render path, dirty-state tracking, hit targets, renderer split, text selection and input, clipboard, timed tasks, cursors and mouse input are AI-assisted. Design direction, testing and benchmarking are mine.

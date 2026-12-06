@@ -6,7 +6,7 @@ use std::{
 use crate::{
     Ui,
     elements::{NodeId, frame::Frame, text::Label},
-    utils::{Color, Size, TextAlign, Vec2},
+    utils::{Color, Cursor, Size, TextAlign, Vec2},
 };
 
 #[derive(Clone, Copy)]
@@ -103,6 +103,12 @@ impl TabsHandle {
         }
     }
 
+    pub fn change_cursor(&self, ui: &mut Ui, cursor: Cursor) {
+        for &head in &self.parts.heads {
+            ui.change_cursor(head, cursor);
+        }
+    }
+
     pub fn set_visible(&self, ui: &mut Ui, visible: bool) {
         if let Some(f) = ui.frame_mut(self.root) {
             f.visible = visible;
@@ -155,6 +161,7 @@ impl TabsHandle {
 }
 
 pub struct Tabs<'a> {
+    cursor: Cursor,
     width: f32,
     height: f32,
     selected: usize,
@@ -172,6 +179,7 @@ impl<'a> Tabs<'a> {
             height,
             selected: 0,
             at: Vec2::ZERO,
+            cursor: Cursor::Click,
             visible: true,
             style: TabsStyle::default(),
             tabs: Vec::new(),
@@ -191,6 +199,11 @@ impl<'a> Tabs<'a> {
 
     pub fn at(mut self, offset: Vec2) -> Self {
         self.at = offset;
+        self
+    }
+
+    pub fn change_cursor(mut self, cursor: Cursor) -> Self {
+        self.cursor = cursor;
         self
     }
 
@@ -228,6 +241,7 @@ impl<'a> Tabs<'a> {
             style,
             tabs,
             on_change,
+            cursor,
             ..
         } = self;
 
@@ -247,6 +261,7 @@ impl<'a> Tabs<'a> {
                         style.text,
                     )));
                 });
+                ui.change_cursor(head, cursor);
                 heads.push(head);
 
                 let page = ui.frame(Frame::new(

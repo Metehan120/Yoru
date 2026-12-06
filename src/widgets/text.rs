@@ -1,10 +1,11 @@
 use crate::{
     Ui,
-    elements::{NodeId, text::Label},
-    utils::{Color, Size, TextAlign, Vec2},
+    elements::{MouseEvent, MouseHandler, NodeId, text::Label},
+    utils::{Color, Cursor, Size, TextAlign, Vec2},
 };
 
 pub struct Text {
+    cursor: Option<Cursor>,
     text: String,
     font_size: f32,
     color: Color,
@@ -13,7 +14,10 @@ pub struct Text {
     align: TextAlign,
     at: Vec2,
     visible: bool,
+    selectable: bool,
+    selection_color: Option<Color>,
     on_click: Option<Box<dyn FnMut(&mut Ui)>>,
+    on_mouse: Option<MouseHandler>,
 }
 
 impl Text {
@@ -26,8 +30,12 @@ impl Text {
             height: None,
             align: TextAlign::Left,
             at: Vec2::ZERO,
+            cursor: None,
             visible: true,
+            selectable: true,
+            selection_color: None,
             on_click: None,
+            on_mouse: None,
         }
     }
 
@@ -70,8 +78,23 @@ impl Text {
         self
     }
 
+    pub fn change_cursor(mut self, cursor: Cursor) -> Self {
+        self.cursor = Some(cursor);
+        self
+    }
+
     pub fn visible(mut self, visible: bool) -> Self {
         self.visible = visible;
+        self
+    }
+
+    pub fn selectable(mut self, selectable: bool) -> Self {
+        self.selectable = selectable;
+        self
+    }
+
+    pub fn selection_color(mut self, color: Color) -> Self {
+        self.selection_color = Some(color);
         self
     }
 
@@ -83,7 +106,13 @@ impl Text {
     pub fn set_text(ui: &mut Ui, id: NodeId, text: &str) {
         if let Some(l) = ui.text_mut(id) {
             l.text = text.to_string().into();
+            l.selection = None;
         }
+    }
+
+    pub fn on_mouse<F: FnMut(&mut Ui, NodeId, &MouseEvent) + 'static>(mut self, f: F) -> Self {
+        self.on_mouse = Some(Box::new(f));
+        self
     }
 
     pub fn build(self, ui: &mut Ui) -> NodeId {
@@ -91,9 +120,17 @@ impl Text {
         let mut label = Label::new(self.text, self.width, height, self.font_size, self.color)
             .align(self.align)
             .visible(self.visible)
+            .selectable(self.selectable)
             .at(self.at);
+        if let Some(color) = self.selection_color {
+            label.selection_color = color;
+        }
         if let Some(mut f) = self.on_click {
             label.set_on_click(move |ui, _| f(ui));
+        }
+        label.cursor = self.cursor;
+        if let Some(f) = self.on_mouse {
+            label.set_on_mouse(f);
         }
         ui.text_label(label)
     }

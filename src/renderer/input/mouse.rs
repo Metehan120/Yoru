@@ -1,11 +1,125 @@
+use std::time::{Duration, Instant};
+
 use super::{Dragging, Event};
 use crate::{
-    elements::{BAR_MARGIN, Drag, DragPhase, Hit, NodeId, Pointer},
+    elements::{BAR_MARGIN, Drag, DragPhase, Element, Hit, MouseEvent, MouseKind, NodeId, Pointer},
     renderer::render_tree::RenderTree,
-    utils::Vec2,
+    utils::{Cursor, Vec2},
 };
 
+/// Presses closer together than this, in time and in pixels, count as one multi-click.
+const MULTI_CLICK: Duration = Duration::from_millis(500);
+const MULTI_CLICK_SLOP: f32 = 4.0;
+
 impl RenderTree {
+    /// Updates `clicks` for a press: it counts up to 3 and then starts over.
+    fn count_click(&mut self, cursor: [f32; 2]) {
+        let now = Instant::now();
+        let again = self.last_press.is_some_and(|(at, [x, y])| {
+            now - at <= MULTI_CLICK
+                && (cursor[0] - x).abs() <= MULTI_CLICK_SLOP
+                && (cursor[1] - y).abs() <= MULTI_CLICK_SLOP
+        });
+        self.clicks = if again { self.clicks % 3 + 1 } else { 1 };
+        self.last_press = Some((now, cursor));
+    }
+
+    /// Picks the cursor for the mouse position. Called when the mouse moves and after a draw, since
+    /// the layout can change under a mouse that is still. A drag keeps the cursor it started with.
+    pub fn update_cursor(&mut self, mouse: [f32; 2]) {
+        if self.dragging.is_some() {
+            return;
+        }
+        self.hover_cursor = self.cursor_at(mouse);
+        self.apply_cursor();
+    }
+
+    /// The cursor of the topmost target under the mouse, or of its closest ancestor that has one.
+    fn cursor_at(&mut self, mouse: [f32; 2]) -> Option<Cursor> {
+        if self
+            .find_top(mouse, |g| {
+                g.thumb().is_some_and(|[x, y, w, h]| {
+                    mouse[0] >= x && mouse[0] < x + w && mouse[1] >= y && mouse[1] < y + h
+                })
+            })
+            .is_some()
+        {
+            return Some(Cursor::Normal);
+        }
+        let mut at = self.top_where(mouse, |_| true);
+        while let Some(id) = at {
+            let node = self.dynamic_tree.get(&id)?;
+            let (parent, cursor) = (node.parent, node.element.cursor());
+            // a label's box can be much wider than its text, so the default I-beam needs a closer look
+            let blank = matches!(&node.element, Element::Label(l) if l.cursor.is_none())
+                && !self.on_text(id, mouse);
+            if cursor.is_some() && !blank {
+                return cursor;
+            }
+            at = parent;
+        }
+        None
+    }
+
+    /// Sends raw input to `on_mouse`: to the captured node while a button is down, otherwise to
+    /// the topmost one under the cursor. Returns true if a handler ran.
+    pub fn mouse(&mut self, kind: MouseKind, cursor: [f32; 2]) -> bool {
+        if let MouseKind::Press(button) = kind {
+            if self.held.is_empty() {
+                self.captured = self.top(cursor, Hit::Mouse);
+            }
+            self.held.push(button);
+        }
+        let target = if self.held.is_empty() {
+            self.top(cursor, Hit::Mouse)
+        } else {
+            self.captured
+        };
+        if let MouseKind::Release(button) = kind {
+            self.held.retain(|&b| b != button);
+        }
+        target.is_some_and(|id| self.fire_mouse(id, kind, cursor))
+    }
+
+    /// Forgets held buttons, for when their release will never arrive.
+    pub fn drop_mouse(&mut self) {
+        self.held.clear();
+        self.captured = None;
+    }
+
+    /// Runs the `on_mouse` handler, taking it out while it runs like `fire` does.
+    fn fire_mouse(&mut self, id: NodeId, kind: MouseKind, cursor: [f32; 2]) -> bool {
+        let Some(node) = self.dynamic_tree.get_mut(&id) else {
+            return false;
+        };
+        let g = *node.element.geometry();
+        let Some(mut f) = node.element.on_mouse_mut().and_then(|h| h.take()) else {
+            return false;
+        };
+        let event = MouseEvent {
+            kind,
+            cursor: Vec2::new(cursor[0], cursor[1]),
+            local: Vec2::new(cursor[0] - g.pos.x(), cursor[1] - g.pos.y()),
+            size: g.size,
+        };
+        f(
+            &mut crate::ui::Ui {
+                tree: &mut *self,
+                parent: None,
+            },
+            id,
+            &event,
+        );
+        if let Some(handler) = self
+            .dynamic_tree
+            .get_mut(&id)
+            .and_then(|n| n.element.on_mouse_mut())
+        {
+            handler.get_or_insert(f);
+        }
+        true
+    }
+
     /// Focuses the topmost focusable node (blurring the old one), then runs the topmost `on_click`.
     pub fn click(&mut self, cursor: [f32; 2]) -> bool {
         let target = self.top(cursor, Hit::Focus);
@@ -18,7 +132,8 @@ impl RenderTree {
     }
 
     /// Mouse down. A scrollbar thumb under the cursor starts a thumb drag. Otherwise the topmost frame
-    /// with `on_drag` starts a frame drag (Start phase), and the press is also a click.
+    /// with `on_drag` starts a frame drag (Start phase), or else selectable text under the cursor starts a
+    /// selection. The press is also a click.
     pub fn press(&mut self, cursor: [f32; 2]) -> bool {
         // thumbs are checked first so a scrollbar wins over what is under it; 4px of slack on the left makes it easier to grab
         let thumb = self.find_top(cursor, |g| {
@@ -31,6 +146,7 @@ impl RenderTree {
         });
 
         if let Some(id) = thumb {
+            self.last_press = None;
             let thumb_y = self
                 .node(id)
                 .element
@@ -45,7 +161,8 @@ impl RenderTree {
             return true;
         }
 
-        let mut changed = false;
+        self.count_click(cursor);
+        let mut changed = self.clear_selection();
         if let Some(id) = self.top(cursor, Hit::Drag) {
             self.dragging = Some(Dragging::Frame {
                 id,
@@ -53,6 +170,8 @@ impl RenderTree {
                 last: cursor,
             });
             changed |= self.drag_frame(id, DragPhase::Start, cursor, [0.0; 2], [0.0; 2]);
+        } else if let Some(id) = self.selectable_at(cursor) {
+            changed |= self.start_selection(id, cursor);
         }
         // a press is also a click
         changed |= self.click(cursor);
@@ -82,6 +201,7 @@ impl RenderTree {
     pub fn drag(&mut self, cursor: [f32; 2]) -> bool {
         match self.dragging {
             None => false,
+            Some(Dragging::Select { id, word }) => self.extend_selection(id, word, cursor),
             Some(Dragging::Thumb { id, grab }) => {
                 let Some(node) = self.dynamic_tree.get_mut(&id) else {
                     self.dragging = None;
@@ -167,10 +287,68 @@ impl RenderTree {
     }
 
     /// Scrolls the topmost scroll area under the cursor, clamped to its content. Returns true if the offset changed.
+    /// Sends the wheel to what is under the cursor, topmost first. A node with `on_wheel` gets it
+    /// and can pass it on by returning false. The first scrollable node takes it: it scrolls its
+    /// content, or does nothing when it is already at the end.
     pub fn scroll(&mut self, cursor: [f32; 2], dy: f32) -> bool {
-        let Some(id) = self.find_top(cursor, |g| g.scrollable && g.contains(cursor)) else {
+        let candidates: Vec<NodeId> = self
+            .targets
+            .iter()
+            .rev()
+            .filter(|(id, target)| {
+                self.dynamic_tree.get(id).is_some_and(|n| {
+                    n.element.visible()
+                        && target.contains(n.element.geometry(), cursor)
+                        && (n.element.wheel() || n.element.geometry().scrollable)
+                })
+            })
+            .map(|(&id, _)| id)
+            .collect();
+
+        for id in candidates {
+            if self
+                .dynamic_tree
+                .get(&id)
+                .is_some_and(|n| n.element.wheel())
+            {
+                if self.fire_wheel(id, dy) {
+                    return true;
+                }
+                continue;
+            }
+            return self.scroll_content(id, dy);
+        }
+        false
+    }
+
+    /// Runs the `on_wheel` handler, taking it out while it runs like `fire` does.
+    fn fire_wheel(&mut self, id: NodeId, dy: f32) -> bool {
+        let Some(mut f) = self
+            .dynamic_tree
+            .get_mut(&id)
+            .and_then(|n| n.element.on_wheel_mut())
+            .and_then(|h| h.take())
+        else {
             return false;
         };
+        let handled = f(
+            &mut crate::ui::Ui {
+                tree: &mut *self,
+                parent: None,
+            },
+            dy,
+        );
+        if let Some(handler) = self
+            .dynamic_tree
+            .get_mut(&id)
+            .and_then(|n| n.element.on_wheel_mut())
+        {
+            handler.get_or_insert(f);
+        }
+        handled
+    }
+
+    fn scroll_content(&mut self, id: NodeId, dy: f32) -> bool {
         let g = self.node_mut(id).element.geometry_mut();
         // furthest the content can be scrolled
         let max = (g.content - g.size.y()).max(0.0);

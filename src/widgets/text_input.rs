@@ -1,22 +1,20 @@
 use std::{
     cell::RefCell,
     rc::Rc,
-    sync::{
-        Arc,
-        atomic::{AtomicUsize, Ordering},
-    },
+    sync::Arc,
     time::{Duration, Instant},
 };
 
 use winit::keyboard::{Key, NamedKey};
 
 use crate::{
-    Ui, Waker, clipboard,
+    TaskId, Ui, clipboard,
     elements::{DragPhase, NodeId, TextEvent, frame::Frame, text::Label},
-    utils::{Color, Size, TextAlign, Vec2},
+    utils::{Color, Cursor, Size, TextAlign, TextLayout, Vec2, extend_words, word_at},
 };
 
 const TEXT_BOX: f32 = 8192.0;
+const MASK: char = '\u{2022}';
 
 type Callback = Box<dyn FnMut(&mut Ui, &str)>;
 
@@ -89,9 +87,24 @@ impl TextInputHandle {
 
     pub fn set_text(&self, ui: &mut Ui, text: &str) {
         let mut s = self.state.borrow_mut();
-        s.text = text.chars().filter(|c| !c.is_control()).collect();
+        s.text = clean(text, s.multiline);
         s.caret = s.text.len();
         s.anchor = None;
+        s.follow = true;
+        refresh(ui, &mut s, self.ids);
+    }
+
+    pub fn is_secret(&self) -> bool {
+        self.state.borrow().secret
+    }
+
+    pub fn set_secret(&self, ui: &mut Ui, secret: bool) {
+        let mut s = self.state.borrow_mut();
+        s.secret = secret;
+        s.follow = true;
+        if s.focused {
+            ui.set_ime_password(secret);
+        }
         refresh(ui, &mut s, self.ids);
     }
 
@@ -104,19 +117,23 @@ impl TextInputHandle {
     pub fn set_style(&self, ui: &mut Ui, style: TextInputStyle) {
         let mut s = self.state.borrow_mut();
         s.style = style;
-        restyle(ui, &mut s, self.root, self.ids);
+        restyle(ui, &mut s, self.ids);
     }
 
     pub fn set_width(&self, ui: &mut Ui, width: f32) {
         let mut s = self.state.borrow_mut();
         s.width = width;
-        restyle(ui, &mut s, self.root, self.ids);
+        restyle(ui, &mut s, self.ids);
     }
 
     pub fn set_at(&self, ui: &mut Ui, offset: Vec2) {
         if let Some(f) = ui.frame_mut(self.root) {
             f.geometry.offset = offset;
         }
+    }
+
+    pub fn change_cursor(&self, ui: &mut Ui, cursor: Cursor) {
+        ui.change_cursor(self.root, cursor);
     }
 
     pub fn set_visible(&self, ui: &mut Ui, visible: bool) {
@@ -142,13 +159,11 @@ fn call(slot: &Shared, ui: &mut Ui, text: &str) {
     }
 }
 
-fn restyle(ui: &mut Ui, s: &mut State, root: NodeId, ids: Ids) {
+fn restyle(ui: &mut Ui, s: &mut State, ids: Ids) {
     let style = s.style;
-    let line = style.font_size * 1.6;
-    let at = Vec2::new(0.0, (style.height - line) / 2.0);
     s.view = s.width - 2.0 * style.padding;
 
-    if let Some(f) = ui.frame_mut(root) {
+    if let Some(f) = ui.frame_mut(ids.root) {
         f.style.color = style.background;
         f.style.radius = style.radius as f32;
         f.geometry.width = Size::Px(s.width);
@@ -169,18 +184,10 @@ fn restyle(ui: &mut Ui, s: &mut State, root: NodeId, ids: Ids) {
     if let Some(l) = ui.text_mut(ids.hint) {
         l.style.color = style.placeholder;
         l.style.font_size = style.font_size;
-        l.align = style.align;
-        l.geometry.height = Size::Px(line);
-        l.geometry.offset = at;
     }
     if let Some(l) = ui.text_mut(ids.text) {
         l.style.color = style.text;
         l.style.font_size = style.font_size;
-        l.geometry.height = Size::Px(line);
-    }
-    if let Some(c) = ui.frame_mut(ids.sel) {
-        c.style.color = style.selection;
-        c.geometry.height = Size::Px(style.caret_height);
     }
     if let Some(c) = ui.frame_mut(ids.caret) {
         c.style.color = style.caret;
@@ -191,11 +198,14 @@ fn restyle(ui: &mut Ui, s: &mut State, root: NodeId, ids: Ids) {
 }
 
 pub struct TextInput {
+    cursor: Cursor,
     width: f32,
     placeholder: String,
     at: Vec2,
     visible: bool,
     clear_on_submit: bool,
+    multiline: bool,
+    secret: bool,
     style: TextInputStyle,
     on_change: Option<Callback>,
     on_submit: Option<Callback>,
@@ -205,22 +215,27 @@ struct State {
     style: TextInputStyle,
     width: f32,
     view: f32,
+    multiline: bool,
+    secret: bool,
     text: String,
     caret: usize,
     anchor: Option<usize>,
+    word: (usize, usize),
     preedit: String,
     scroll: f32,
+    scroll_y: f32,
+    follow: bool,
     shift: f32,
     focused: bool,
     shown: bool,
     typed: Instant,
+    blinking: Option<TaskId>,
 }
 
 #[derive(Clone, Copy)]
 struct Ids {
     root: NodeId,
     clip: NodeId,
-    sel: NodeId,
     text: NodeId,
     hint: NodeId,
     caret: NodeId,
@@ -232,8 +247,11 @@ impl TextInput {
             width,
             placeholder: String::new(),
             at: Vec2::ZERO,
+            cursor: Cursor::Select,
             visible: true,
             clear_on_submit: false,
+            multiline: false,
+            secret: false,
             style: TextInputStyle::default(),
             on_change: None,
             on_submit: None,
@@ -250,6 +268,11 @@ impl TextInput {
         self
     }
 
+    pub fn change_cursor(mut self, cursor: Cursor) -> Self {
+        self.cursor = cursor;
+        self
+    }
+
     pub fn visible(mut self, visible: bool) -> Self {
         self.visible = visible;
         self
@@ -257,6 +280,16 @@ impl TextInput {
 
     pub fn clear_on_submit(mut self, clear: bool) -> Self {
         self.clear_on_submit = clear;
+        self
+    }
+
+    pub fn secret(mut self, secret: bool) -> Self {
+        self.secret = secret;
+        self
+    }
+
+    pub fn multiline(mut self, multiline: bool) -> Self {
+        self.multiline = multiline;
         self
     }
 
@@ -287,12 +320,15 @@ impl TextInput {
         .at(self.at)
     }
 
-    pub fn build(self, ui: &mut Ui, waker: &Waker) -> TextInputHandle {
+    pub fn build(self, ui: &mut Ui) -> TextInputHandle {
         let field = ui.frame(self.frame());
+        ui.change_cursor(field, self.cursor);
         let TextInput {
             width,
             placeholder,
             clear_on_submit,
+            multiline,
+            secret,
             style,
             on_change,
             on_submit,
@@ -310,46 +346,31 @@ impl TextInput {
                     .clip(true),
             );
             ui.child_of(clip, |ui| {
-                let at = Vec2::new(0.0, (height - line) / 2.0);
-                let sel = ui.frame(
-                    Frame::new(Size::Px(0.0), Size::Px(style.caret_height), style.selection)
-                        .at(Vec2::new(0.0, (height - style.caret_height) / 2.0))
-                        .visible(false),
-                );
-                let hint = ui.text_label(
-                    Label::new(
-                        placeholder,
-                        Size::Fill,
-                        Size::Px(line),
-                        font,
-                        style.placeholder,
-                    )
-                    .align(style.align)
-                    .at(at),
-                );
-                let text = ui.text_label(
-                    Label::new(
-                        String::new(),
-                        Size::Px(TEXT_BOX),
-                        Size::Px(line),
-                        font,
-                        style.text,
-                    )
-                    .at(at),
-                );
+                let hint = ui.text_label(Label::new(
+                    placeholder,
+                    Size::Px(view),
+                    Size::Px(line),
+                    font,
+                    style.placeholder,
+                ));
+                let text = ui.text_label(Label::new(
+                    String::new(),
+                    Size::Px(TEXT_BOX),
+                    Size::Px(line),
+                    font,
+                    style.text,
+                ));
                 let caret = ui.frame(
                     Frame::new(
                         Size::Px(style.caret_width),
                         Size::Px(style.caret_height),
                         style.caret,
                     )
-                    .at(Vec2::new(0.0, (height - style.caret_height) / 2.0))
                     .visible(false),
                 );
                 ids = Some(Ids {
                     root: field,
                     clip,
-                    sel,
                     text,
                     hint,
                     caret,
@@ -362,17 +383,22 @@ impl TextInput {
             style,
             width,
             view,
+            multiline,
+            secret,
             text: String::new(),
             caret: 0,
             anchor: None,
+            word: (0, 0),
             preedit: String::new(),
             scroll: 0.0,
+            scroll_y: 0.0,
+            follow: false,
             shift: 0.0,
             focused: false,
             shown: false,
             typed: Instant::now(),
+            blinking: None,
         }));
-        let epoch = Arc::new(AtomicUsize::new(0));
 
         let on_change: Shared = Rc::new(RefCell::new(on_change));
         let on_submit: Shared = Rc::new(RefCell::new(on_submit));
@@ -400,6 +426,7 @@ impl TextInput {
             let at = s.caret;
             let mut edited = false;
             let mut submit = false;
+            s.follow = true;
 
             match &event.logical_key {
                 Key::Character(c) if cmd => match c.to_lowercase().as_str() {
@@ -408,7 +435,7 @@ impl TextInput {
                         s.caret = s.text.len();
                     }
                     "c" | "x" => {
-                        if let Some((from, to)) = selection(&s) {
+                        if let Some((from, to)) = selection(&s).filter(|_| !s.secret) {
                             clipboard::set(&s.text[from..to]);
                             if c.eq_ignore_ascii_case("x") {
                                 delete_selection(&mut s);
@@ -418,8 +445,7 @@ impl TextInput {
                     }
                     "v" => {
                         if let Some(pasted) = clipboard::get() {
-                            let pasted: String =
-                                pasted.chars().filter(|c| !c.is_control()).collect();
+                            let pasted = clean(&pasted, s.multiline);
                             if !pasted.is_empty() {
                                 insert(&mut s, &pasted);
                                 edited = true;
@@ -433,7 +459,7 @@ impl TextInput {
                         edited = true;
                     } else {
                         let from = if word {
-                            prev_word(&s.text, at)
+                            word_start(&s, at)
                         } else {
                             prev_char(&s.text, at)
                         };
@@ -449,7 +475,7 @@ impl TextInput {
                         edited = true;
                     } else {
                         let to = if word {
-                            next_word(&s.text, at)
+                            word_end(&s, at)
                         } else {
                             next_char(&s.text, at)
                         };
@@ -458,6 +484,14 @@ impl TextInput {
                             edited = true;
                         }
                     }
+                }
+                Key::Named(key @ (NamedKey::ArrowUp | NamedKey::ArrowDown)) if s.multiline => {
+                    let text = s.text.clone();
+                    let down = *key == NamedKey::ArrowDown;
+                    let to = layout_of(ui, &s, &text).step(to_view(&s, &text, at), down);
+                    let to = from_view(&s, &text, to);
+                    s.anchor = if shift { s.anchor.or(Some(at)) } else { None };
+                    s.caret = to;
                 }
                 Key::Named(
                     key @ (NamedKey::ArrowLeft
@@ -469,24 +503,41 @@ impl TextInput {
                     let to = match key {
                         NamedKey::ArrowLeft => match range {
                             Some((from, _)) => from,
-                            None if word => prev_word(&s.text, at),
+                            None if word => word_start(&s, at),
                             None => prev_char(&s.text, at),
                         },
                         NamedKey::ArrowRight => match range {
                             Some((_, to)) => to,
-                            None if word => next_word(&s.text, at),
+                            None if word => word_end(&s, at),
                             None => next_char(&s.text, at),
                         },
+                        NamedKey::Home if s.multiline && !cmd => {
+                            let text = s.text.clone();
+                            let view = to_view(&s, &text, at);
+                            from_view(&s, &text, layout_of(ui, &s, &text).line_bounds(view).0)
+                        }
+                        NamedKey::End if s.multiline && !cmd => {
+                            let text = s.text.clone();
+                            let view = to_view(&s, &text, at);
+                            from_view(&s, &text, layout_of(ui, &s, &text).line_bounds(view).1)
+                        }
                         NamedKey::Home => 0,
                         _ => s.text.len(),
                     };
                     s.anchor = if shift { s.anchor.or(Some(at)) } else { None };
                     s.caret = to;
                 }
-                Key::Named(NamedKey::Enter) => submit = true,
+                Key::Named(NamedKey::Enter) => {
+                    if s.multiline && !cmd {
+                        insert(&mut s, "\n");
+                        edited = true;
+                    } else {
+                        submit = true;
+                    }
+                }
                 _ => {
                     if let Some(t) = event.text.as_ref().filter(|_| !cmd) {
-                        let typed: String = t.chars().filter(|c| !c.is_control()).collect();
+                        let typed = clean(t, s.multiline);
                         if !typed.is_empty() {
                             insert(&mut s, &typed);
                             edited = true;
@@ -500,6 +551,7 @@ impl TextInput {
                 s.caret = 0;
                 s.anchor = None;
                 s.scroll = 0.0;
+                s.scroll_y = 0.0;
             }
             refresh(ui, &mut s, ids);
             let text = submitted.unwrap_or_else(|| s.text.clone());
@@ -517,11 +569,12 @@ impl TextInput {
         frame.set_on_text(move |ui, event| {
             let mut s = s.borrow_mut();
             let mut edited = false;
+            s.follow = true;
             match event {
                 TextEvent::Preedit(text) => s.preedit = text.clone(),
                 TextEvent::Commit(text) => {
                     s.preedit.clear();
-                    let typed: String = text.chars().filter(|c| !c.is_control()).collect();
+                    let typed = clean(text, s.multiline);
                     if !typed.is_empty() {
                         insert(&mut s, &typed);
                         edited = true;
@@ -543,62 +596,185 @@ impl TextInput {
             }
             let start = drag.phase == DragPhase::Start;
             let mut s = s.borrow_mut();
-            let x = drag.cursor.x() - geometry.pos.x() - s.style.padding + s.scroll - s.shift;
-            let font = s.style.font_size;
-            if let Some(at) = ui.text_index_at(&s.text, font, x) {
-                if start {
-                    s.anchor = Some(at);
+            s.follow = true;
+            let x = drag.cursor.x() - geometry.pos.x() - s.style.padding - x_base(&s);
+            let y = drag.cursor.y() - geometry.pos.y() - content_y(&s);
+            let text = s.text.clone();
+            let at = from_view(&s, &text, layout_of(ui, &s, &text).index_at(x, y));
+            let clicks = match ui.clicks() {
+                2 if s.secret => 3,
+                clicks => clicks,
+            };
+            match clicks {
+                2 => {
+                    let word = word_at(&text, at);
+                    if start {
+                        s.word = word;
+                    }
+                    let (anchor, caret) = extend_words(s.word, word);
+                    s.anchor = Some(anchor);
+                    s.caret = caret;
                 }
-                s.caret = at;
+                3 => {
+                    s.follow = false;
+                    s.anchor = Some(0);
+                    s.caret = text.len();
+                }
+                _ => {
+                    if start {
+                        s.anchor = Some(at);
+                    }
+                    s.caret = at;
+                }
             }
             refresh(ui, &mut s, ids);
         });
 
-        let (s, e, w) = (state.clone(), epoch.clone(), waker.clone());
-        frame.set_on_focus(move |_, (style, _)| {
-            let mut s = s.borrow_mut();
-            style.border = s.style.focus_width;
-            style.border_color = s.style.focus;
-            let blink = s.style.blink;
-            s.focused = true;
-            s.typed = Instant::now();
-
-            let mine = e.fetch_add(1, Ordering::SeqCst) + 1;
-            let (e, w) = (e.clone(), w.clone());
-            std::thread::spawn(move || {
-                loop {
-                    std::thread::sleep(blink);
-                    if e.load(Ordering::SeqCst) != mine {
-                        break;
-                    }
-                    w.request_redraw();
+        if multiline {
+            let s = state.clone();
+            frame.set_on_wheel(move |ui, dy| {
+                let mut s = s.borrow_mut();
+                let text = shown(&s);
+                let layout = layout_of(ui, &s, &text);
+                let visible = (s.style.height - 2.0 * inset(&s)).max(0.0);
+                let max = (layout.height() - visible).max(0.0);
+                let scroll = (s.scroll_y + dy).clamp(0.0, max);
+                if scroll == s.scroll_y {
+                    return false;
                 }
+                s.scroll_y = scroll;
+                refresh(ui, &mut s, ids);
+                true
             });
+        }
+
+        let s = state.clone();
+        frame.set_on_focus(move |ui, (style, _)| {
+            let mut field_state = s.borrow_mut();
+            style.border = field_state.style.focus_width;
+            style.border_color = field_state.style.focus;
+            field_state.focused = true;
+            ui.set_ime_password(field_state.secret);
+            field_state.typed = Instant::now();
+
+            if let Some(task) = field_state.blinking.take() {
+                ui.cancel(task);
+            }
+            let s = s.clone();
+            field_state.blinking = Some(ui.every(field, field_state.style.blink, move |ui, _| {
+                blink(ui, &mut s.borrow_mut(), ids);
+            }));
         });
 
-        let (s, e) = (state.clone(), epoch);
-        frame.set_on_blur(move |_, (style, _)| {
+        let s = state.clone();
+        frame.set_on_blur(move |ui, (style, _)| {
             let mut s = s.borrow_mut();
             style.border = s.style.border_width;
             style.border_color = s.style.border_color;
             s.focused = false;
-            e.fetch_add(1, Ordering::SeqCst);
-        });
-
-        let blinking = state.clone();
-        ui.on_update(field, move |ui, _| {
-            let mut s = blinking.borrow_mut();
-            let phase = s.typed.elapsed().as_millis() / s.style.blink.as_millis().max(1);
-            let on = s.focused && phase % 2 == 0;
-            if on != s.shown {
-                s.shown = on;
-                if let Some(c) = ui.frame_mut(ids.caret) {
-                    c.visible = on;
-                }
+            ui.set_ime_password(false);
+            if let Some(task) = s.blinking.take() {
+                ui.cancel(task);
             }
         });
+
+        let s = state.clone();
+        ui.on_update(field, move |ui, _| blink(ui, &mut s.borrow_mut(), ids));
         handle
     }
+}
+
+fn blink(ui: &mut Ui, s: &mut State, ids: Ids) {
+    let phase = s.typed.elapsed().as_millis() / s.style.blink.as_millis().max(1);
+    let on = s.focused && phase % 2 == 0;
+    if on != s.shown {
+        s.shown = on;
+        if let Some(c) = ui.frame_mut(ids.caret) {
+            c.visible = on;
+        }
+    }
+}
+
+fn inset(s: &State) -> f32 {
+    s.style.padding * 0.5
+}
+
+fn shown(s: &State) -> String {
+    if s.preedit.is_empty() {
+        s.text.clone()
+    } else {
+        format!("{}{}{}", &s.text[..s.caret], s.preedit, &s.text[s.caret..])
+    }
+}
+
+fn x_base(s: &State) -> f32 {
+    if s.multiline { 0.0 } else { s.shift - s.scroll }
+}
+
+fn content_y(s: &State) -> f32 {
+    if s.multiline {
+        inset(s) - s.scroll_y
+    } else {
+        (s.style.height - s.style.font_size * 1.6) / 2.0
+    }
+}
+
+fn mask(s: &State, c: char) -> char {
+    if s.secret && c != '\n' { MASK } else { c }
+}
+
+fn displayed(s: &State, text: &str) -> String {
+    text.chars().map(|c| mask(s, c)).collect()
+}
+
+fn to_view(s: &State, text: &str, at: usize) -> usize {
+    text[..at].chars().map(|c| mask(s, c).len_utf8()).sum()
+}
+
+fn from_view(s: &State, text: &str, at: usize) -> usize {
+    let mut seen = 0;
+    for (i, c) in text.char_indices() {
+        if seen >= at {
+            return i;
+        }
+        seen += mask(s, c).len_utf8();
+    }
+    text.len()
+}
+
+fn word_start(s: &State, at: usize) -> usize {
+    if s.secret { 0 } else { prev_word(&s.text, at) }
+}
+
+fn word_end(s: &State, at: usize) -> usize {
+    if s.secret {
+        s.text.len()
+    } else {
+        next_word(&s.text, at)
+    }
+}
+
+fn layout_of(ui: &mut Ui, s: &State, text: &str) -> TextLayout {
+    let (width, align) = if s.multiline {
+        (s.view, s.style.align)
+    } else {
+        (TEXT_BOX, TextAlign::Left)
+    };
+    ui.text_layout(&displayed(s, text), s.style.font_size, width, align)
+        .unwrap_or_default()
+}
+
+fn clean(text: &str, multiline: bool) -> String {
+    text.replace("\r\n", "\n")
+        .chars()
+        .filter(|c| {
+            if multiline {
+                *c == '\n' || !c.is_control()
+            } else {
+                !c.is_control()
+            }
+        })
+        .collect()
 }
 
 fn selection(s: &State) -> Option<(usize, usize)> {
@@ -624,72 +800,86 @@ fn insert(s: &mut State, text: &str) {
 }
 
 fn refresh(ui: &mut Ui, s: &mut State, ids: Ids) {
-    let font = s.style.font_size;
-    let (caret_w, caret_h) = (s.style.caret_width, s.style.caret_height);
+    let style = s.style;
+    let line = style.font_size * 1.6;
+    let (caret_w, caret_h) = (style.caret_width, style.caret_height);
+    let text = shown(s);
+    let layout = layout_of(ui, s, &text);
 
-    // text being composed by an input method is shown at the caret, but is not part of the text yet
-    let shown = if s.preedit.is_empty() {
-        s.text.clone()
-    } else {
-        format!("{}{}{}", &s.text[..s.caret], s.preedit, &s.text[s.caret..])
-    };
-    let width = ui.text_width(&shown, font).unwrap_or(0.0);
-    let at = ui
-        .text_width(&shown[..s.caret + s.preedit.len()], font)
-        .unwrap_or(0.0);
-
+    let (cx, ctop, ch) = layout.caret(to_view(s, &text, s.caret + s.preedit.len()));
     let view = s.view;
-    let max = (width - view + caret_w).max(0.0);
-    if at < s.scroll {
-        s.scroll = at;
-    }
-    if at - s.scroll > view - caret_w {
-        s.scroll = at - view + caret_w;
-    }
-    s.scroll = s.scroll.clamp(0.0, max);
-    let factor = match s.style.align {
-        TextAlign::Left => 0.0,
-        TextAlign::Center => 0.5,
-        TextAlign::Right => 1.0,
-    };
-    s.shift = (view - width - caret_w).max(0.0) * factor;
-
-    let y = (s.style.height - font * 1.6) / 2.0;
-    if let Some(l) = ui.text_mut(ids.text) {
-        if l.text.as_str() != shown {
-            l.text = Arc::new(shown.clone());
+    let follow = std::mem::take(&mut s.follow);
+    if s.multiline {
+        s.shift = 0.0;
+        s.scroll = 0.0;
+        let visible = (style.height - 2.0 * inset(s)).max(0.0);
+        if follow {
+            if ctop < s.scroll_y {
+                s.scroll_y = ctop;
+            }
+            if ctop + ch > s.scroll_y + visible {
+                s.scroll_y = ctop + ch - visible;
+            }
         }
-        l.geometry.offset = Vec2::new(s.shift - s.scroll, y);
+        s.scroll_y = s.scroll_y.clamp(0.0, (layout.height() - visible).max(0.0));
+    } else {
+        s.scroll_y = 0.0;
+        let max = (layout.width() - view + caret_w).max(0.0);
+        if follow {
+            if cx < s.scroll {
+                s.scroll = cx;
+            }
+            if cx - s.scroll > view - caret_w {
+                s.scroll = cx - view + caret_w;
+            }
+        }
+        s.scroll = s.scroll.clamp(0.0, max);
+        let factor = match style.align {
+            TextAlign::Left => 0.0,
+            TextAlign::Center => 0.5,
+            TextAlign::Right => 1.0,
+        };
+        s.shift = (view - layout.width() - caret_w).max(0.0) * factor;
+    }
+
+    let (x, y) = (x_base(s), content_y(s));
+    let multi = s.multiline;
+
+    if let Some(l) = ui.text_mut(ids.text) {
+        let visible = displayed(s, &text);
+        if l.text.as_str() != visible {
+            l.text = Arc::new(visible);
+        }
+        l.align = if multi { style.align } else { TextAlign::Left };
+        l.geometry.width = Size::Px(if multi { view } else { TEXT_BOX });
+        l.geometry.height = Size::Px(if multi { layout.height() + line } else { line });
+        l.geometry.offset = Vec2::new(x, y);
+        l.selection = s
+            .anchor
+            .filter(|_| s.preedit.is_empty())
+            .map(|a| (to_view(s, &text, a), to_view(s, &text, s.caret)));
+        l.selection_color = style.selection;
     }
     if let Some(l) = ui.text_mut(ids.hint) {
-        l.visible = shown.is_empty();
+        l.visible = text.is_empty();
+        l.align = style.align;
+        l.geometry.width = Size::Px(view);
+        l.geometry.height = Size::Px(if multi { style.height } else { line });
+        l.geometry.offset = Vec2::new(0.0, y);
     }
 
-    let range = selection(s).filter(|_| s.preedit.is_empty());
-    let bounds = range.map(|(from, to)| {
-        let a = ui.text_width(&s.text[..from], font).unwrap_or(0.0);
-        let b = ui.text_width(&s.text[..to], font).unwrap_or(0.0);
-        (a, b)
-    });
-    if let Some(f) = ui.frame_mut(ids.sel) {
-        f.visible = bounds.is_some();
-        if let Some((a, b)) = bounds {
-            f.geometry.offset = Vec2::new(s.shift - s.scroll + a, (s.style.height - caret_h) / 2.0);
-            f.geometry.width = Size::Px(b - a);
-        }
-    }
-
-    let caret_x = s.shift + at - s.scroll;
+    let caret_y = if multi {
+        y + ctop + (ch - caret_h) / 2.0
+    } else {
+        (style.height - caret_h) / 2.0
+    };
     if let Some(c) = ui.frame_mut(ids.caret) {
-        c.geometry.offset = Vec2::new(caret_x, (s.style.height - caret_h) / 2.0);
+        c.geometry.offset = Vec2::new(x + cx, caret_y);
     }
-    if let Some(origin) = ui.position_of(ids.root) {
+    if let Some(origin) = ui.position_of(ids.root).filter(|_| s.focused) {
         ui.set_ime_area(
-            Vec2::new(
-                origin.x() + s.style.padding + caret_x,
-                origin.y() + (s.style.height - caret_h) / 2.0,
-            ),
-            Vec2::new(caret_w, caret_h),
+            Vec2::new(origin.x() + style.padding + x + cx, origin.y() + y + ctop),
+            Vec2::new(caret_w, ch.max(caret_h)),
         );
     }
     s.typed = Instant::now();

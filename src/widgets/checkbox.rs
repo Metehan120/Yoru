@@ -6,7 +6,7 @@ use std::{
 use crate::{
     Ui,
     elements::{NodeId, frame::Frame, text::Label},
-    utils::{Color, Size, TextAlign, Vec2},
+    utils::{Color, Cursor, Size, TextAlign, Vec2},
 };
 
 #[derive(Clone, Copy)]
@@ -94,6 +94,10 @@ impl CheckboxHandle {
         }
     }
 
+    pub fn change_cursor(&self, ui: &mut Ui, cursor: Cursor) {
+        ui.change_cursor(self.root, cursor);
+    }
+
     pub fn set_visible(&self, ui: &mut Ui, visible: bool) {
         if let Some(f) = ui.frame_mut(self.root) {
             f.visible = visible;
@@ -149,6 +153,7 @@ impl CheckboxHandle {
 }
 
 pub struct Checkbox {
+    cursor: Cursor,
     label: String,
     width: f32,
     checked: bool,
@@ -165,6 +170,7 @@ impl Checkbox {
             width,
             checked: false,
             at: Vec2::ZERO,
+            cursor: Cursor::Click,
             visible: true,
             style: CheckboxStyle::default(),
             on_change: None,
@@ -178,6 +184,11 @@ impl Checkbox {
 
     pub fn at(mut self, offset: Vec2) -> Self {
         self.at = offset;
+        self
+    }
+
+    pub fn change_cursor(mut self, cursor: Cursor) -> Self {
+        self.cursor = cursor;
         self
     }
 
@@ -209,6 +220,7 @@ impl Checkbox {
 
     pub fn build(self, ui: &mut Ui) -> CheckboxHandle {
         let root = ui.frame(self.frame());
+        ui.change_cursor(root, self.cursor);
         let Checkbox {
             label,
             checked,

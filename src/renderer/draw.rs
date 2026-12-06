@@ -1,5 +1,5 @@
 use crate::{
-    elements::{Element, NodeId},
+    elements::{Element, NodeId, frame::Frame},
     gpu::{FrameElementProperties, Gpu, ImageItem, Layer},
     renderer::{
         layout::Flow,
@@ -160,6 +160,23 @@ impl RenderTree {
                 f.geometry.pos = pos;
                 f.geometry.size = size;
                 if on_screen {
+                    // the selection goes in as rects of the same layer, which draw under its text
+                    if let Some((from, to)) = f.selected_range() {
+                        let layout =
+                            canvas
+                                .gpu
+                                .text_layout(&f.text, f.style.font_size, size.x(), f.align);
+                        let own = [pos.x(), pos.y(), pos.x() + size.x(), pos.y() + size.y()];
+                        let bounds = intersect(clip, own);
+                        for [x, y, w, h] in layout.rects(from, to) {
+                            let mut mark = Frame::new(Size::Px(w), Size::Px(h), f.selection_color);
+                            mark.geometry.pos = Vec2::new(pos.x() + x, pos.y() + y);
+                            mark.geometry.size = Vec2::new(w, h);
+                            let mut rect = mark.to_rect();
+                            rect.clip = bounds;
+                            out.rects.push(rect);
+                        }
+                    }
                     let mut item = f.to_item();
                     item.clip = clip;
                     out.texts.push(item);

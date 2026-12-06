@@ -7,7 +7,13 @@ impl RenderTree {
     /// Sends a key to the focused node's `on_key`. Escape drops focus unless the node asked to stay focused
     /// (`stay_focused_on_escape`). If the focused node no longer exists, focus is cleared.
     pub fn key(&mut self, event: &crate::input::KeyEvent) -> bool {
-        let Some(id) = self.focused else { return false };
+        // any press elsewhere drops a text selection, so one that exists is what the user means
+        if self.selection_key(&event.logical_key) {
+            return true;
+        }
+        let Some(id) = self.focused else {
+            return event.logical_key == Key::Named(NamedKey::Escape) && self.clear_selection();
+        };
 
         // also checks that the node still exists and can take keys
         let Some(escape) = self.dynamic_tree.get(&id).and_then(|n| n.element.escape()) else {

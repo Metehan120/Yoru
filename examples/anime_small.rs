@@ -96,37 +96,37 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 |ui| {
                                     for (title, score, cover) in SHOWS {
                                         Panel::new(Size::Px(CARD_W), Size::Px(CARD_H), CARD)
+                                            .radius(10)
+                                            .hover(CARD_HOVER)
+                                            .on_click(move |ui| {
+                                                Text::set_text(
+                                                    ui,
+                                                    picked,
+                                                    &format!("{title}  ·  {score}%"),
+                                                );
+                                            })
+                                            .build(ui, |ui| {
+                                                Rect::new(
+                                                    Size::Px(CARD_W),
+                                                    Size::Px(170.0),
+                                                    Color::hex(cover),
+                                                )
                                                 .radius(10)
-                                                .hover(CARD_HOVER)
-                                                .on_click(move |ui| {
-                                                    Text::set_text(
-                                                        ui,
-                                                        picked,
-                                                        &format!("{title}  ·  {score}%"),
-                                                    );
-                                                })
-                                                .build(ui, |ui| {
-                                                    Rect::new(
-                                                        Size::Px(CARD_W),
-                                                        Size::Px(170.0),
-                                                        Color::hex(cover),
-                                                    )
-                                                    .radius(10)
+                                                .build(ui);
+                                                Text::new(title)
+                                                    .font_size(14.0)
+                                                    .width(Size::Px(CARD_W - 16.0))
+                                                    .height(Size::Px(24.0))
+                                                    .at(Vec2::new(8.0, 178.0))
                                                     .build(ui);
-                                                    Text::new(title)
-                                                        .font_size(14.0)
-                                                        .width(Size::Px(CARD_W - 16.0))
-                                                        .height(Size::Px(24.0))
-                                                        .at(Vec2::new(8.0, 178.0))
-                                                        .build(ui);
-                                                    Text::new(&format!("{score}%"))
-                                                        .font_size(12.0)
-                                                        .color(MUTED)
-                                                        .width(Size::Px(CARD_W - 16.0))
-                                                        .height(Size::Px(20.0))
-                                                        .at(Vec2::new(8.0, 206.0))
-                                                        .build(ui);
-                                                });
+                                                Text::new(&format!("{score}%"))
+                                                    .font_size(12.0)
+                                                    .color(MUTED)
+                                                    .width(Size::Px(CARD_W - 16.0))
+                                                    .height(Size::Px(20.0))
+                                                    .at(Vec2::new(8.0, 206.0))
+                                                    .build(ui);
+                                            });
                                     }
                                 },
                             );

@@ -2,12 +2,12 @@ use std::sync::Arc;
 
 use crate::{
     elements::{
-        Drag, DragHandler, Geometry, Handler, KeyHandler, MoveHandler, NodeId, Pointer,
-        TextHandler, UpdateHandler,
+        Drag, DragHandler, Geometry, Handler, KeyHandler, MouseEvent, MouseHandler, MoveHandler,
+        NodeId, Pointer, TextHandler, UpdateHandler, WheelHandler,
     },
     gpu::{FrameElementProperties, ImageId},
     ui::Ui,
-    utils::{Color, Size, Vec2},
+    utils::{Color, Cursor, Size, Vec2},
 };
 
 pub struct Texture {
@@ -57,10 +57,13 @@ pub struct Style {
 
 pub struct Frame {
     pub visible: bool,
+    /// The mouse cursor shown over this element and its children.
+    pub cursor: Option<Cursor>,
     pub geometry: Geometry,
     pub style: Style,
     pub texture: Option<Texture>,
     pub(crate) on_click: Option<Handler<Style>>,
+    pub(crate) on_mouse: Option<MouseHandler>,
     pub(crate) on_hover: Option<Handler<Style>>,
     pub(crate) on_drag: Option<DragHandler<Style>>,
     pub(crate) on_move: Option<MoveHandler<Style>>,
@@ -69,6 +72,7 @@ pub struct Frame {
     pub(crate) on_blur: Option<Handler<Style>>,
     pub(crate) on_key: Option<KeyHandler>,
     pub(crate) on_text: Option<TextHandler>,
+    pub(crate) on_wheel: Option<WheelHandler>,
     pub(crate) on_update: Option<UpdateHandler>,
     pub(crate) escape: bool,
 }
@@ -77,13 +81,16 @@ impl Frame {
     pub fn new(width: Size, height: Size, color: Color) -> Self {
         Self {
             visible: true,
+            cursor: None,
             on_leave: None,
             on_click: None,
+            on_mouse: None,
             on_focus: None,
             on_hover: None,
             on_blur: None,
             on_key: None,
             on_text: None,
+            on_wheel: None,
             on_update: None,
             texture: None,
             on_drag: None,
@@ -181,8 +188,17 @@ impl Frame {
         self.on_key = Some(Box::new(f));
     }
 
+    pub fn set_on_wheel<F: FnMut(&mut Ui, f32) -> bool + 'static>(&mut self, f: F) {
+        self.on_wheel = Some(Box::new(f));
+    }
+
     pub fn set_on_text<F: FnMut(&mut Ui, &crate::elements::TextEvent) + 'static>(&mut self, f: F) {
         self.on_text = Some(Box::new(f));
+    }
+
+    /// Raw presses, releases, moves and wheel, see `MouseEvent`.
+    pub fn set_on_mouse<F: FnMut(&mut Ui, NodeId, &MouseEvent) + 'static>(&mut self, f: F) {
+        self.on_mouse = Some(Box::new(f));
     }
 
     pub fn set_on_focus<F: FnMut(&mut Ui, (&mut Style, &mut Geometry)) + 'static>(&mut self, f: F) {

@@ -1,7 +1,7 @@
 use crate::{
     Ui,
     elements::{NodeId, frame::Frame, text::Label},
-    utils::{Color, Size, TextAlign, Vec2},
+    utils::{Color, Cursor, Size, TextAlign, Vec2},
 };
 
 #[derive(Clone, Copy)]
@@ -70,13 +70,22 @@ impl ButtonHandle {
             frame.geometry.width = Size::Px(width);
             frame.geometry.height = Size::Px(height);
         }
-        Self { width, height, ..*self }.layout_label(ui, style);
+        Self {
+            width,
+            height,
+            ..*self
+        }
+        .layout_label(ui, style);
     }
 
     pub fn set_at(&self, ui: &mut Ui, offset: Vec2) {
         if let Some(frame) = ui.frame_mut(self.root) {
             frame.geometry.offset = offset;
         }
+    }
+
+    pub fn change_cursor(&self, ui: &mut Ui, cursor: Cursor) {
+        ui.change_cursor(self.root, cursor);
     }
 
     pub fn set_visible(&self, ui: &mut Ui, visible: bool) {
@@ -111,6 +120,7 @@ fn hover_colors(frame: &mut Frame, style: ButtonStyle) {
 }
 
 pub struct Button {
+    cursor: Cursor,
     label: String,
     width: f32,
     height: f32,
@@ -127,6 +137,7 @@ impl Button {
             width,
             height,
             at: Vec2::ZERO,
+            cursor: Cursor::Click,
             visible: true,
             style: ButtonStyle::default(),
             on_click: None,
@@ -135,6 +146,11 @@ impl Button {
 
     pub fn at(mut self, offset: Vec2) -> Self {
         self.at = offset;
+        self
+    }
+
+    pub fn change_cursor(mut self, cursor: Cursor) -> Self {
+        self.cursor = cursor;
         self
     }
 
@@ -167,6 +183,7 @@ impl Button {
 
     pub fn build(self, ui: &mut Ui) -> ButtonHandle {
         let root = ui.frame(self.frame());
+        ui.change_cursor(root, self.cursor);
         let Button {
             label,
             width,

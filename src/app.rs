@@ -1,5 +1,7 @@
-use crate::{gpu_config::WgpuConfig, renderer::render_tree::RenderTree, ui::Ui};
-use std::{error::Error, sync::Arc};
+use crate::{
+    elements::MouseKind, gpu_config::WgpuConfig, renderer::render_tree::RenderTree, ui::Ui,
+};
+use std::{error::Error, sync::Arc, time::Instant};
 use winit::{
     application::ApplicationHandler,
     dpi::LogicalSize,
@@ -129,6 +131,17 @@ impl ApplicationHandler for App {
         self.request_redraw();
     }
 
+    fn about_to_wait(&mut self, el: &ActiveEventLoop) {
+        let screen = &mut self.renderer;
+        if screen.run_tasks(Instant::now()) && (screen.is_dirty() || screen.roots.is_empty()) {
+            self.request_redraw();
+        }
+        el.set_control_flow(match self.renderer.next_deadline() {
+            Some(at) => ControlFlow::WaitUntil(at),
+            None => ControlFlow::Wait,
+        });
+    }
+
     fn window_event(&mut self, el: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
         let (Some(window), screen) = (&self.window, &mut self.renderer) else {
             return;
@@ -144,6 +157,7 @@ impl ApplicationHandler for App {
                 if !screen.draw() {
                     window.request_redraw();
                 }
+                screen.update_cursor(self.cursor);
             }
             WindowEvent::ModifiersChanged(modifiers) => screen.modifiers = modifiers.state(),
             WindowEvent::Ime(ime) => {
@@ -166,40 +180,51 @@ impl ApplicationHandler for App {
             }
             WindowEvent::CursorMoved { position, .. } => {
                 self.cursor = [position.x as f32, position.y as f32];
-                if screen.drag(self.cursor) || screen.hover(self.cursor) {
+                let raw = screen.mouse(MouseKind::Move, self.cursor);
+                if screen.drag(self.cursor) || screen.hover(self.cursor) || raw {
                     window.request_redraw();
                 }
+                screen.update_cursor(self.cursor);
             }
             WindowEvent::CursorLeft { .. } => {
-                if screen.hover([-1.0, -1.0]) {
+                self.cursor = [-1.0, -1.0];
+                if screen.hover(self.cursor) {
                     window.request_redraw();
                 }
+                screen.update_cursor(self.cursor);
             }
-            WindowEvent::MouseInput {
-                state: ElementState::Pressed,
-                button: MouseButton::Left,
-                ..
-            } => {
-                if screen.press(self.cursor) {
-                    window.request_redraw();
-                }
-            }
-            WindowEvent::MouseInput {
-                state: ElementState::Released,
-                button: MouseButton::Left,
-                ..
-            } => {
-                if screen.release() {
-                    window.request_redraw();
-                }
-            }
-            WindowEvent::MouseWheel { delta, .. } => {
-                let dy = match delta {
-                    MouseScrollDelta::LineDelta(_, y) => -y * 40.0,
-                    MouseScrollDelta::PixelDelta(p) => -p.y as f32,
+            WindowEvent::MouseInput { state, button, .. } => {
+                let pressed = state == ElementState::Pressed;
+                let kind = if pressed {
+                    MouseKind::Press(button)
+                } else {
+                    MouseKind::Release(button)
                 };
-                if screen.scroll(self.cursor, dy) {
+                let mut changed = screen.mouse(kind, self.cursor);
+                if button == MouseButton::Left {
+                    changed |= if pressed {
+                        screen.press(self.cursor)
+                    } else {
+                        screen.release()
+                    };
+                }
+                if changed {
+                    window.request_redraw();
+                }
+                screen.update_cursor(self.cursor);
+            }
+            WindowEvent::Focused(false) => screen.drop_mouse(),
+            WindowEvent::MouseWheel { delta, .. } => {
+                let (dx, dy) = match delta {
+                    MouseScrollDelta::LineDelta(x, y) => (-x * 40.0, -y * 40.0),
+                    MouseScrollDelta::PixelDelta(p) => (-p.x as f32, -p.y as f32),
+                };
+                let raw = screen.mouse(MouseKind::Wheel { dx, dy }, self.cursor);
+                let scrolled = screen.scroll(self.cursor, dy);
+                if scrolled {
                     screen.hover(self.cursor);
+                }
+                if scrolled || raw {
                     window.request_redraw();
                 }
             }

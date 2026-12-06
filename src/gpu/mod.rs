@@ -13,6 +13,7 @@ use frame_pipeline::RectPipeline;
 use wgpu::PresentMode;
 
 use crate::gpu::text_pipeline::TextPipeline;
+use crate::utils::{TextAlign, TextLayout};
 
 #[derive(Default)]
 pub struct Layer {
@@ -174,8 +175,14 @@ impl Gpu {
         true
     }
 
-    pub fn text_index_at(&mut self, text: &str, font_size: f32, x: f32) -> usize {
-        self.text.index_at(text, font_size, x)
+    pub fn text_layout(
+        &mut self,
+        text: &str,
+        font_size: f32,
+        width: f32,
+        align: TextAlign,
+    ) -> TextLayout {
+        self.text.layout(text, font_size, width, align)
     }
 
     pub fn measure_text(&mut self, text: &str, font_size: f32) -> f32 {

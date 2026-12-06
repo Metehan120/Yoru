@@ -95,3 +95,166 @@ impl Size {
         }
     }
 }
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct TextLine {
+    pub top: f32,
+    pub height: f32,
+    pub start: usize,
+    pub end: usize,
+    pub xs: Vec<(usize, f32)>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct TextLayout {
+    pub lines: Vec<TextLine>,
+}
+
+impl TextLayout {
+    pub fn height(&self) -> f32 {
+        self.lines.last().map_or(0.0, |l| l.top + l.height)
+    }
+
+    pub fn width(&self) -> f32 {
+        self.lines
+            .iter()
+            .flat_map(|l| l.xs.iter().map(|x| x.1))
+            .fold(0.0, f32::max)
+    }
+
+    pub fn line_of(&self, index: usize) -> usize {
+        self.lines
+            .iter()
+            .rposition(|l| l.start <= index)
+            .unwrap_or(0)
+    }
+
+    pub fn caret(&self, index: usize) -> (f32, f32, f32) {
+        let Some(line) = self.lines.get(self.line_of(index)) else {
+            return (0.0, 0.0, 0.0);
+        };
+        (local_x(line, index), line.top, line.height)
+    }
+
+    pub fn index_at(&self, x: f32, y: f32) -> usize {
+        let Some(line) = self
+            .lines
+            .iter()
+            .find(|l| y < l.top + l.height)
+            .or(self.lines.last())
+        else {
+            return 0;
+        };
+        nearest(line, x)
+    }
+
+    pub fn step(&self, index: usize, down: bool) -> usize {
+        let current = self.line_of(index);
+        let target = if down {
+            (current + 1).min(self.lines.len().saturating_sub(1))
+        } else {
+            current.saturating_sub(1)
+        };
+        let Some(line) = self.lines.get(current) else {
+            return index;
+        };
+        nearest(&self.lines[target], local_x(line, index))
+    }
+
+    /// Whether a point is on the text itself, not just inside the box it was laid out in.
+    pub fn covers(&self, x: f32, y: f32) -> bool {
+        self.lines.iter().any(|line| {
+            let xs = line.xs.iter().map(|x| x.1);
+            y >= line.top
+                && y < line.top + line.height
+                && x >= xs.clone().fold(f32::MAX, f32::min)
+                && x < xs.fold(f32::MIN, f32::max)
+        })
+    }
+
+    pub fn rects(&self, from: usize, to: usize) -> Vec<[f32; 4]> {
+        self.lines
+            .iter()
+            .filter_map(|line| {
+                let a = from.max(line.start);
+                let b = to.min(line.end);
+                (a < b).then(|| {
+                    let x = local_x(line, a);
+                    [x, line.top, local_x(line, b) - x, line.height]
+                })
+            })
+            .collect()
+    }
+
+    pub fn line_bounds(&self, index: usize) -> (usize, usize) {
+        self.lines
+            .get(self.line_of(index))
+            .map_or((0, 0), |l| (l.start, l.end))
+    }
+}
+
+fn local_x(line: &TextLine, index: usize) -> f32 {
+    line.xs
+        .iter()
+        .filter(|(i, _)| *i <= index)
+        .last()
+        .or(line.xs.first())
+        .map_or(0.0, |x| x.1)
+}
+
+fn nearest(line: &TextLine, x: f32) -> usize {
+    line.xs
+        .iter()
+        .min_by(|a, b| (a.1 - x).abs().total_cmp(&(b.1 - x).abs()))
+        .map_or(line.start, |p| p.0)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Cursor {
+    #[default]
+    Normal,
+    Click,
+    Select,
+}
+
+impl Cursor {
+    pub(crate) fn icon(self) -> winit::window::CursorIcon {
+        use winit::window::CursorIcon;
+        match self {
+            Cursor::Normal => CursorIcon::Default,
+            Cursor::Click => CursorIcon::Pointer,
+            Cursor::Select => CursorIcon::Text,
+        }
+    }
+}
+
+pub(crate) fn word_at(text: &str, at: usize) -> (usize, usize) {
+    let kind = |c: char| match c {
+        '\n' => None,
+        c if c.is_alphanumeric() || c == '_' => Some(2),
+        c if c.is_whitespace() => Some(0),
+        _ => Some(1),
+    };
+    let (head, tail) = text.split_at(at);
+    let before = head.chars().next_back().and_then(kind);
+    let Some(wanted) = before.max(tail.chars().next().and_then(kind)) else {
+        return (at, at);
+    };
+    let same = |c: &char| kind(*c) == Some(wanted);
+    let left: usize = head
+        .chars()
+        .rev()
+        .take_while(same)
+        .map(char::len_utf8)
+        .sum();
+    let right: usize = tail.chars().take_while(same).map(char::len_utf8).sum();
+    (at - left, at + right)
+}
+
+pub(crate) fn extend_words(first: (usize, usize), now: (usize, usize)) -> (usize, usize) {
+    if now.0 < first.0 {
+        (first.1, now.0)
+    } else {
+        (first.0, now.1.max(first.1))
+    }
+}

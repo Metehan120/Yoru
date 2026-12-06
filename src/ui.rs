@@ -1,3 +1,7 @@
+use std::time::Duration;
+
+pub use crate::renderer::tasks::TaskId;
+
 use crate::{
     elements::{
         Element, Node, NodeId,
@@ -7,7 +11,7 @@ use crate::{
         text::Label,
     },
     renderer::render_tree::RenderTree,
-    utils::{SizePos, Vec2},
+    utils::{Cursor, SizePos, TextAlign, TextLayout, Vec2},
 };
 
 pub struct Ui<'a> {
@@ -58,8 +62,19 @@ impl Ui<'_> {
         Some(self.tree.gpu.as_mut()?.measure_text(text, font_size))
     }
 
-    pub fn text_index_at(&mut self, text: &str, font_size: f32, x: f32) -> Option<usize> {
-        Some(self.tree.gpu.as_mut()?.text_index_at(text, font_size, x))
+    pub fn text_layout(
+        &mut self,
+        text: &str,
+        font_size: f32,
+        width: f32,
+        align: TextAlign,
+    ) -> Option<TextLayout> {
+        Some(
+            self.tree
+                .gpu
+                .as_mut()?
+                .text_layout(text, font_size, width, align),
+        )
     }
 
     pub fn position_of(&self, id: NodeId) -> Option<Vec2> {
@@ -75,17 +90,45 @@ impl Ui<'_> {
         }
     }
 
+    pub fn set_cursor(&mut self, cursor: Cursor) {
+        self.tree.cursor = cursor;
+        self.tree.apply_cursor();
+    }
+
+    pub fn change_cursor(&mut self, id: NodeId, cursor: Cursor) -> bool {
+        match self.tree.node_mut_for_ui(id).map(|n| &mut n.element) {
+            Some(Element::Frame(f)) => f.cursor = Some(cursor),
+            Some(Element::Label(l)) => l.cursor = Some(cursor),
+            _ => return false,
+        }
+        true
+    }
+
+    pub(crate) fn set_ime_password(&self, password: bool) {
+        use winit::window::ImePurpose;
+        if let Some(w) = &self.tree.window_handle {
+            w.set_ime_purpose(if password {
+                ImePurpose::Password
+            } else {
+                ImePurpose::Normal
+            });
+        }
+    }
+
     pub fn ctrl(&self) -> bool {
         self.tree.modifiers.control_key()
     }
 
-    /// The modifier for shortcuts like copy and paste: Cmd on macOS, Ctrl elsewhere.
+    pub fn clicks(&self) -> u8 {
+        self.tree.clicks
+    }
+
     pub fn shortcut(&self) -> bool {
-        if cfg!(target_os = "macos") {
-            self.tree.modifiers.super_key()
-        } else {
-            self.tree.modifiers.control_key()
-        }
+        self.tree.shortcut()
+    }
+
+    pub fn selected_text(&self) -> Option<String> {
+        self.tree.selected_text()
     }
 
     /// The modifier for jumping by word: Option on macOS, Ctrl elsewhere.
@@ -175,6 +218,34 @@ impl Ui<'_> {
             self.tree.updates.push(id);
         }
         true
+    }
+
+    pub fn after<F: FnOnce(&mut Ui, NodeId) + 'static>(
+        &mut self,
+        id: NodeId,
+        delay: Duration,
+        f: F,
+    ) -> TaskId {
+        let mut f = Some(f);
+        let once = move |ui: &mut Ui, id| {
+            if let Some(f) = f.take() {
+                f(ui, id);
+            }
+        };
+        self.tree.schedule(id, delay, None, Box::new(once))
+    }
+
+    pub fn every<F: FnMut(&mut Ui, NodeId) + 'static>(
+        &mut self,
+        id: NodeId,
+        period: Duration,
+        f: F,
+    ) -> TaskId {
+        self.tree.schedule(id, period, Some(period), Box::new(f))
+    }
+
+    pub fn cancel(&mut self, task: TaskId) -> bool {
+        self.tree.cancel(task)
     }
 
     pub fn window_size(&self) -> Vec2 {

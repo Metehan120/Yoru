@@ -1,7 +1,7 @@
 use crate::{
     Ui,
     elements::{NodeId, Pointer, frame::Frame},
-    utils::{Color, Size, Vec2},
+    utils::{Color, Cursor, Size, Vec2},
 };
 
 #[derive(Clone, Copy)]
@@ -34,6 +34,7 @@ impl Default for HoverAreaStyle {
 }
 
 pub struct HoverArea {
+    cursor: Option<Cursor>,
     width: Size,
     height: Size,
     at: Vec2,
@@ -50,6 +51,7 @@ impl HoverArea {
             width,
             height,
             at: Vec2::ZERO,
+            cursor: None,
             visible: true,
             style: HoverAreaStyle::default(),
             on_enter: None,
@@ -60,6 +62,11 @@ impl HoverArea {
 
     pub fn at(mut self, offset: Vec2) -> Self {
         self.at = offset;
+        self
+    }
+
+    pub fn change_cursor(mut self, cursor: Cursor) -> Self {
+        self.cursor = Some(cursor);
         self
     }
 
@@ -98,6 +105,7 @@ impl HoverArea {
             mut on_enter,
             mut on_leave,
             mut on_move,
+            cursor,
         } = self;
 
         let area = ui.frame(
@@ -108,6 +116,9 @@ impl HoverArea {
                 .visible(visible)
                 .at(at),
         );
+        if let Some(cursor) = cursor {
+            ui.change_cursor(area, cursor);
+        }
         ui.child_of(area, children);
 
         let mut marker = None;

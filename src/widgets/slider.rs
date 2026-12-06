@@ -6,7 +6,7 @@ use std::{
 use crate::{
     Ui,
     elements::{NodeId, frame::Frame},
-    utils::{Color, Size, Vec2},
+    utils::{Color, Cursor, Size, Vec2},
 };
 
 #[derive(Clone, Copy)]
@@ -84,6 +84,10 @@ impl SliderHandle {
         }
     }
 
+    pub fn change_cursor(&self, ui: &mut Ui, cursor: Cursor) {
+        ui.change_cursor(self.root, cursor);
+    }
+
     pub fn set_visible(&self, ui: &mut Ui, visible: bool) {
         if let Some(f) = ui.frame_mut(self.root) {
             f.visible = visible;
@@ -133,6 +137,7 @@ impl SliderHandle {
 }
 
 pub struct Slider {
+    cursor: Cursor,
     width: f32,
     value: f32,
     at: Vec2,
@@ -147,6 +152,7 @@ impl Slider {
             width,
             value: 0.0,
             at: Vec2::ZERO,
+            cursor: Cursor::Click,
             visible: true,
             style: SliderStyle::default(),
             on_change: None,
@@ -160,6 +166,11 @@ impl Slider {
 
     pub fn at(mut self, offset: Vec2) -> Self {
         self.at = offset;
+        self
+    }
+
+    pub fn change_cursor(mut self, cursor: Cursor) -> Self {
+        self.cursor = cursor;
         self
     }
 
@@ -192,6 +203,7 @@ impl Slider {
 
     pub fn build(self, ui: &mut Ui) -> SliderHandle {
         let root = ui.frame(self.frame());
+        ui.change_cursor(root, self.cursor);
         let Slider {
             width,
             value,

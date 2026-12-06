@@ -5,7 +5,10 @@ use glyphon::{
     TextArea, TextAtlas, TextBounds, TextRenderer, Viewport, cosmic_text::Align,
 };
 
-use crate::{gpu::Layer, utils::TextAlign};
+use crate::{
+    gpu::Layer,
+    utils::{TextAlign, TextLayout, TextLine},
+};
 
 #[derive(PartialEq)]
 pub struct TextItem {
@@ -174,13 +177,16 @@ impl TextPipeline {
         buffer
     }
 
-    pub fn index_at(&mut self, text: &str, font_size: f32, x: f32) -> usize {
-        let buffer = self.line(text, font_size);
-        match buffer.hit(x, font_size * 0.6) {
-            Some(cursor) => cursor.index.min(text.len()),
-            None if x <= 0.0 => 0,
-            None => text.len(),
-        }
+    /// Lays the text out in a box `width` wide, wrapping at words, and returns where every glyph
+    /// is. Byte indices are relative to the whole text, not to the paragraph they came from.
+    pub fn layout(
+        &mut self,
+        text: &str,
+        font_size: f32,
+        width: f32,
+        align: TextAlign,
+    ) -> TextLayout {
+        layout_text(&mut self.fonts, text, font_size, width, align)
     }
 
     pub fn measure(&mut self, text: &str, font_size: f32) -> f32 {
@@ -188,6 +194,73 @@ impl TextPipeline {
             .layout_runs()
             .map(|run| run.line_w)
             .fold(0.0, f32::max)
+    }
+}
+
+/// The layout behind `TextPipeline::layout`, on its own so it can be tested without a GPU.
+pub fn layout_text(
+    fonts: &mut FontSystem,
+    text: &str,
+    font_size: f32,
+    width: f32,
+    align: TextAlign,
+) -> TextLayout {
+    let mut buffer = Buffer::new(fonts, Metrics::new(font_size, font_size * 1.25));
+    buffer.set_size(Some(width), None);
+    buffer.set_text(
+        text,
+        &Attrs::new().family(Family::SansSerif),
+        Shaping::Advanced,
+        align_of(align),
+    );
+    buffer.shape_until_scroll(fonts, false);
+
+    // `line_i` counts paragraphs (split at '\n'), so glyph offsets are relative to where each starts
+    let mut paragraphs = vec![0];
+    paragraphs.extend(text.match_indices('\n').map(|(i, _)| i + 1));
+
+    let lines = buffer
+        .layout_runs()
+        .map(|run| {
+            let base = paragraphs.get(run.line_i).copied().unwrap_or(0);
+            let mut xs: Vec<(usize, f32)> =
+                run.glyphs.iter().map(|g| (base + g.start, g.x)).collect();
+            let end = run
+                .glyphs
+                .iter()
+                .map(|g| base + g.end)
+                .max()
+                .unwrap_or(base);
+            match run.glyphs.last() {
+                Some(last) => xs.push((end, last.x + last.w)),
+                // no glyphs to take a position from, so an empty line is aligned by hand
+                None => xs.push((
+                    base,
+                    match align {
+                        TextAlign::Left => 0.0,
+                        TextAlign::Center => width / 2.0,
+                        TextAlign::Right => width,
+                    },
+                )),
+            }
+            let start = xs.first().map_or(base, |x| x.0);
+            TextLine {
+                top: run.line_top,
+                height: run.line_height,
+                start,
+                end,
+                xs,
+            }
+        })
+        .collect();
+    TextLayout { lines }
+}
+
+fn align_of(align: TextAlign) -> Option<Align> {
+    match align {
+        TextAlign::Left => None,
+        TextAlign::Center => Some(Align::Center),
+        TextAlign::Right => Some(Align::Right),
     }
 }
 
@@ -199,11 +272,7 @@ fn shape(fonts: &mut FontSystem, item: &TextItem) -> Buffer {
         &item.text,
         &Attrs::new().family(Family::SansSerif),
         Shaping::Advanced,
-        match item.align {
-            TextAlign::Left => None,
-            TextAlign::Center => Some(Align::Center),
-            TextAlign::Right => Some(Align::Right),
-        },
+        align_of(item.align),
     );
     buffer.shape_until_scroll(fonts, false);
     buffer

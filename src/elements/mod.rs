@@ -1,5 +1,7 @@
 use std::cell::Cell;
 
+use winit::event::MouseButton;
+
 use crate::{
     elements::{
         frame::Frame,
@@ -8,7 +10,7 @@ use crate::{
         text::Label,
     },
     ui::Ui,
-    utils::{Size, Vec2},
+    utils::{Cursor, Size, Vec2},
 };
 
 pub mod frame;
@@ -130,7 +132,37 @@ pub type MoveHandler<S> = Box<dyn FnMut(&mut Ui, (&mut S, &mut Geometry), &Point
 pub type DragHandler<S> = Box<dyn FnMut(&mut Ui, (&mut S, &mut Geometry), &Drag)>;
 pub type UpdateHandler = Box<dyn FnMut(&mut Ui, NodeId)>;
 pub type TextHandler = Box<dyn FnMut(&mut Ui, &TextEvent)>;
+/// Gets the wheel amount (positive scrolls down). Returns false to pass the wheel on to what is behind.
+pub type WheelHandler = Box<dyn FnMut(&mut Ui, f32) -> bool>;
 pub type KeyHandler = Box<dyn FnMut(&mut Ui, NodeId, &crate::input::KeyEvent)>;
+
+pub type MouseHandler = Box<dyn FnMut(&mut Ui, NodeId, &MouseEvent)>;
+
+/// What the mouse did, see `MouseEvent`.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum MouseKind {
+    Press(MouseButton),
+    Release(MouseButton),
+    Move,
+    /// In pixels, positive is right and down.
+    Wheel {
+        dx: f32,
+        dy: f32,
+    },
+}
+
+/// Raw mouse input for `set_on_mouse`. It is delivered alongside click, drag and the other
+/// handlers and takes nothing away from them. After a press, the same node gets the moves and
+/// releases until every button is up, even outside of it.
+#[derive(Clone, Copy, Debug)]
+pub struct MouseEvent {
+    pub kind: MouseKind,
+    /// In window coordinates.
+    pub cursor: Vec2,
+    /// Relative to the node's top left corner.
+    pub local: Vec2,
+    pub size: Vec2,
+}
 
 /// Text that did not come from a key press, sent by an input method (IME). `Preedit` is the text
 /// still being composed (empty when composing stops), `Commit` is the finished text.
@@ -185,6 +217,8 @@ pub(crate) enum Hit {
     Click,
     Hover,
     Focus,
+    Select,
+    Mouse,
 }
 
 pub(crate) enum Element {
@@ -295,8 +329,59 @@ impl Element {
         }
     }
 
+    pub(crate) fn selectable(&self) -> bool {
+        matches!(self, Element::Label(l) if l.selectable)
+    }
+
+    pub(crate) fn wheel(&self) -> bool {
+        match self {
+            Element::Frame(f) => f.on_wheel.is_some(),
+            _ => false,
+        }
+    }
+
+    pub(crate) fn on_wheel_mut(&mut self) -> Option<&mut Option<WheelHandler>> {
+        match self {
+            Element::Frame(f) => Some(&mut f.on_wheel),
+            _ => None,
+        }
+    }
+
+    /// The cursor shown over the element: its own, or the I-beam for selectable text. The I-beam
+    /// only applies on the text itself, which `cursor_at` checks.
+    pub(crate) fn cursor(&self) -> Option<Cursor> {
+        match self {
+            Element::Frame(f) => f.cursor,
+            Element::Label(l) => l.cursor.or(l.selectable.then_some(Cursor::Select)),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn mouse(&self) -> bool {
+        match self {
+            Element::Frame(f) => f.on_mouse.is_some(),
+            Element::Label(l) => l.on_mouse.is_some(),
+            _ => false,
+        }
+    }
+
+    pub(crate) fn on_mouse_mut(&mut self) -> Option<&mut Option<MouseHandler>> {
+        match self {
+            Element::Frame(f) => Some(&mut f.on_mouse),
+            Element::Label(l) => Some(&mut l.on_mouse),
+            _ => None,
+        }
+    }
+
     pub(crate) fn interactive(&self) -> bool {
-        self.clickable() || self.draggable() || self.hoverable() || self.focusable()
+        self.clickable()
+            || self.draggable()
+            || self.hoverable()
+            || self.focusable()
+            || self.wheel()
+            || self.selectable()
+            || self.mouse()
+            || self.cursor().is_some()
     }
 
     pub(crate) fn wants(&self, kind: Hit) -> bool {
@@ -305,6 +390,8 @@ impl Element {
             Hit::Click => self.clickable(),
             Hit::Hover => self.hoverable(),
             Hit::Focus => self.focusable(),
+            Hit::Select => self.selectable(),
+            Hit::Mouse => self.mouse(),
         }
     }
 }

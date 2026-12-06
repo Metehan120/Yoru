@@ -5,8 +5,8 @@ use std::{
 };
 
 use yoru::{
-    App, Ui, Waker,
-    elements::NodeId,
+    App, Ui,
+    elements::{NodeId, layout::VerticalLayout},
     utils::{Color, Size, Vec2},
     widgets::{
         Button, ButtonStyle, Checkbox, CheckboxStyle, Panel, Tabs, Text, TextInput, TextInputStyle,
@@ -36,12 +36,51 @@ struct State {
     filter: Cell<usize>,
     view: RefCell<Vec<usize>>,
     list: RefCell<Option<VirtualHandle>>,
+    column: Cell<Option<NodeId>>,
     counter: NodeId,
 }
 
 type Cx = Rc<State>;
 
-fn seed() -> Vec<Todo> {
+const HELP: &str = "\
+usage: cargo run --release --example todo -- [36k | 250k] [plain]
+
+  36k     5,150 todos, about 36k elements without virtualization
+  250k    36,000 todos, about 252k elements without virtualization
+  plain   turn the virtual list off and build every row
+  --help  show this
+
+With no options it starts with 4 todos in a virtual list.";
+
+fn options() -> (Option<usize>, bool) {
+    let (mut count, mut plain) = (None, false);
+    for arg in std::env::args().skip(1) {
+        match arg.as_str() {
+            "36k" => count = Some(5_150),
+            "250k" => count = Some(36_000),
+            "plain" => plain = true,
+            "-h" | "--help" => {
+                println!("{HELP}");
+                std::process::exit(0);
+            }
+            _ => {
+                eprintln!("unknown option: {arg}\n\n{HELP}");
+                std::process::exit(1);
+            }
+        }
+    }
+    (count, plain)
+}
+
+fn seed(count: Option<usize>) -> Vec<Todo> {
+    if let Some(count) = count {
+        return (0..count)
+            .map(|i| Todo {
+                text: format!("Task number {i}: do the thing"),
+                done: i % 3 == 0,
+            })
+            .collect();
+    }
     [
         ("Write the README", true),
         ("Add a todo app example", false),
@@ -72,6 +111,18 @@ fn render(ui: &mut Ui, cx: &Cx) {
     }
 
     let filter = cx.filter.get();
+    if let Some(column) = cx.column.get() {
+        ui.clear_children(column);
+        ui.child_of(column, |ui| {
+            for (i, todo) in todos.iter().enumerate() {
+                if shown(filter, todo) {
+                    row(ui, cx, i, todo);
+                }
+            }
+        });
+        return;
+    }
+
     let view: Vec<usize> = todos
         .iter()
         .enumerate()
@@ -133,7 +184,40 @@ fn center(ui: &mut Ui, id: NodeId, x: f32) {
     }
 }
 
-fn build(ui: &mut Ui, waker: &Waker) {
+fn plain_list(ui: &mut Ui, cx: &Cx) -> NodeId {
+    Panel::new(Size::Px(WIDTH), Size::Px(LIST_H), CLEAR)
+        .scrollable(true)
+        .at(Vec2::new(40.0, 210.0))
+        .build(ui, |ui| {
+            let column = ui.vertical(
+                VerticalLayout::new(Size::Px(WIDTH), Size::Auto).gap(GAP),
+                |_| {},
+            );
+            cx.column.set(Some(column));
+        })
+}
+
+fn virtual_list(ui: &mut Ui, cx: &Cx) -> NodeId {
+    let rows = cx.clone();
+    let list = VirtualList::new(WIDTH, LIST_H)
+        .at(Vec2::new(40.0, 210.0))
+        .fit(|window| Vec2::new(WIDTH, (window.y() - 210.0 - 24.0).max(120.0)))
+        .style(VirtualListStyle {
+            gap: GAP,
+            ..VirtualListStyle::default()
+        })
+        .row(move |ui, k, _| {
+            let i = rows.view.borrow()[k];
+            let todos = rows.todos.borrow();
+            row(ui, &rows, i, &todos[i]);
+        })
+        .build(ui);
+    let id = list.list;
+    *cx.list.borrow_mut() = Some(list);
+    id
+}
+
+fn build(ui: &mut Ui, count: Option<usize>, plain: bool) {
     Panel::new(Size::Fill, Size::Fill, BG).build(ui, |ui| {
         let title = Text::new("Todos")
             .font_size(28.0)
@@ -147,29 +231,19 @@ fn build(ui: &mut Ui, waker: &Waker) {
             .build(ui);
 
         let cx: Cx = Rc::new(State {
-            todos: RefCell::new(seed()),
+            todos: RefCell::new(seed(count)),
             filter: Cell::new(0),
             view: RefCell::new(Vec::new()),
             list: RefCell::new(None),
+            column: Cell::new(None),
             counter,
         });
 
-        let rows = cx.clone();
-        let list = VirtualList::new(WIDTH, LIST_H)
-            .at(Vec2::new(40.0, 210.0))
-            .fit(|window| Vec2::new(WIDTH, (window.y() - 210.0 - 24.0).max(120.0)))
-            .style(VirtualListStyle {
-                gap: GAP,
-                ..VirtualListStyle::default()
-            })
-            .row(move |ui, k, _| {
-                let i = rows.view.borrow()[k];
-                let todos = rows.todos.borrow();
-                row(ui, &rows, i, &todos[i]);
-            })
-            .build(ui);
-        let list_id = list.list;
-        *cx.list.borrow_mut() = Some(list);
+        let list_id = if plain {
+            plain_list(ui, &cx)
+        } else {
+            virtual_list(ui, &cx)
+        };
 
         let add = cx.clone();
         let input = TextInput::new(WIDTH)
@@ -191,7 +265,7 @@ fn build(ui: &mut Ui, waker: &Waker) {
                 });
                 render(ui, &add);
             })
-            .build(ui, waker);
+            .build(ui);
 
         let filter = cx.clone();
         let tabs = Tabs::new(WIDTH, 36.0)
@@ -210,6 +284,9 @@ fn build(ui: &mut Ui, waker: &Waker) {
             for id in [title, counter, input.root, tabs.root, list_id] {
                 center(ui, id, x);
             }
+            if plain && let Some(f) = ui.frame_mut(list_id) {
+                f.geometry.height = Size::Px((window.y() - 210.0 - 24.0).max(120.0));
+            }
         });
 
         render(ui, &cx);
@@ -222,7 +299,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .set_window_size(900.0, 700.0)
         .set_min_window_size(480.0, 360.0);
 
-    let waker = app.waker();
-    app.setup(|ui| build(ui, &waker));
+    let (count, plain) = options();
+    app.setup(|ui| build(ui, count, plain));
     app.run()
 }

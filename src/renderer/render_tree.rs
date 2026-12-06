@@ -1,14 +1,18 @@
-use std::sync::Arc;
+use std::{sync::Arc, time::Instant};
 
 use hashlink::LinkedHashMap;
-use winit::{keyboard::ModifiersState, window::Window};
+use winit::{event::MouseButton, keyboard::ModifiersState, window::Window};
 
 use crate::{
     elements::{Element, Geometry, Node, NodeId, on_draw::OnDraw},
     gpu::{FrameElementProperties, Gpu, Layer},
     gpu_config::WgpuConfig,
-    renderer::input::Dragging,
+    renderer::{
+        input::Dragging,
+        tasks::{Task, TaskId},
+    },
     ui::Ui,
+    utils::Cursor,
 };
 
 /// Where an on-screen node takes input, as of the last layout. The node's geometry is not copied:
@@ -32,7 +36,7 @@ impl Target {
 
 /// The retained UI tree. Nodes live in `dynamic_tree` and are linked by `NodeId`
 /// through each node's `parent`/`children`. Methods are spread over the sibling
-/// modules: `draw` (layout and drawing), `layout` (sizing), `input` (mouse and keyboard).
+/// modules: `draw` (layout and drawing), `layout` (sizing), `input` (mouse and keyboard), `tasks` (timers).
 pub struct RenderTree {
     /// The topmost hoverable node under the cursor.
     pub hovered: Option<NodeId>,
@@ -40,6 +44,10 @@ pub struct RenderTree {
     pub dynamic_tree: LinkedHashMap<NodeId, Node>,
     /// Nodes with an `on_update` handler, run before each layout. A node that is gone is dropped.
     pub updates: Vec<NodeId>,
+    /// Scheduled work, see `tasks`.
+    pub tasks: LinkedHashMap<TaskId, Task>,
+    /// The next free `TaskId`.
+    pub next_task: u64,
     /// The node whose handler is running right now, if any (see `fire`).
     pub firing: Option<NodeId>,
     /// Set when the running handler reached its own node through the `Ui` (`frame_mut`,
@@ -57,10 +65,26 @@ pub struct RenderTree {
     pub gpu: Option<Gpu>,
     /// The window, kept to switch the input method on and off and to place its popup.
     pub window_handle: Option<Arc<Window>>,
+    /// The cursor asked for with `Ui::set_cursor`, shown where nothing under the mouse has its own.
+    pub cursor: Cursor,
+    /// The cursor of what is under the mouse, which wins over `cursor`.
+    pub hover_cursor: Option<Cursor>,
+    /// What the window shows now.
+    pub shown_cursor: Cursor,
     /// The node that receives keys.
     pub focused: Option<NodeId>,
     /// The drag in progress, if any.
+    /// The label holding the text the user selected, if any. Only one can have a selection.
+    pub selection: Option<NodeId>,
     pub dragging: Option<Dragging>,
+    /// When and where the last press was, to tell a double click from two clicks.
+    pub last_press: Option<(Instant, [f32; 2])>,
+    /// Mouse buttons that are down.
+    pub held: Vec<MouseButton>,
+    /// The `on_mouse` node that was under the first of them, which keeps the events until all are up.
+    pub captured: Option<NodeId>,
+    /// 1, 2 or 3: how many quick presses in a row the last one was.
+    pub clicks: u8,
     /// Held modifier keys, for `Ui::ctrl` and `Ui::shift`.
     pub modifiers: ModifiersState,
     /// Set during a layout pass when another pass is needed, e.g. a grid changed size.
@@ -83,14 +107,24 @@ impl RenderTree {
             firing: None,
             touched: false,
             updates: Vec::new(),
+            tasks: LinkedHashMap::new(),
+            next_task: 0,
             hovered: None,
             roots: Vec::new(),
             window: [0, 0],
             next: 0,
             gpu: None,
             window_handle: None,
+            cursor: Cursor::Normal,
+            hover_cursor: None,
+            shown_cursor: Cursor::Normal,
             focused: None,
+            selection: None,
             dragging: None,
+            last_press: None,
+            clicks: 1,
+            held: Vec::new(),
+            captured: None,
             modifiers: ModifiersState::empty(),
             again: false,
             cache: Vec::new(),
@@ -103,6 +137,7 @@ impl RenderTree {
     pub fn run(&mut self, window: Arc<Window>, wgpu_config: &WgpuConfig) {
         self.gpu = Some(Gpu::new(window.clone(), wgpu_config));
         self.window_handle = Some(window.clone());
+        self.apply_cursor();
         let size = window.inner_size();
         self.window = [size.width, size.height];
     }
@@ -186,6 +221,27 @@ impl RenderTree {
             {
                 handler.get_or_insert(f);
             }
+        }
+    }
+
+    /// Sends the cursor that should be visible to the window, if it differs from the one there.
+    pub fn apply_cursor(&mut self) {
+        let wanted = self.hover_cursor.unwrap_or(self.cursor);
+        if wanted == self.shown_cursor {
+            return;
+        }
+        if let Some(w) = &self.window_handle {
+            w.set_cursor(wanted.icon());
+            self.shown_cursor = wanted;
+        }
+    }
+
+    /// Whether the shortcut modifier is held: Cmd on macOS, Ctrl elsewhere.
+    pub fn shortcut(&self) -> bool {
+        if cfg!(target_os = "macos") {
+            self.modifiers.super_key()
+        } else {
+            self.modifiers.control_key()
         }
     }
 
@@ -288,6 +344,7 @@ impl RenderTree {
         let children = std::mem::take(&mut node.children);
         self.mark(id);
         self.drop_subtree(children);
+        self.drop_orphan_tasks();
         true
     }
 
@@ -319,6 +376,7 @@ impl RenderTree {
         }
 
         self.drop_subtree(node.children);
+        self.drop_orphan_tasks();
 
         self.targets.remove(&id);
         if self.hovered == Some(id) {

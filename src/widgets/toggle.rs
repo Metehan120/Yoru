@@ -6,7 +6,7 @@ use std::{
 use crate::{
     Ui,
     elements::{NodeId, frame::Frame},
-    utils::{Color, Size, Vec2},
+    utils::{Color, Cursor, Size, Vec2},
 };
 
 #[derive(Clone, Copy)]
@@ -74,6 +74,10 @@ impl ToggleHandle {
         }
     }
 
+    pub fn change_cursor(&self, ui: &mut Ui, cursor: Cursor) {
+        ui.change_cursor(self.root, cursor);
+    }
+
     pub fn set_visible(&self, ui: &mut Ui, visible: bool) {
         if let Some(f) = ui.frame_mut(self.root) {
             f.visible = visible;
@@ -113,6 +117,7 @@ impl ToggleHandle {
 }
 
 pub struct Toggle {
+    cursor: Cursor,
     on: bool,
     at: Vec2,
     visible: bool,
@@ -125,6 +130,7 @@ impl Toggle {
         Self {
             on: false,
             at: Vec2::ZERO,
+            cursor: Cursor::Click,
             visible: true,
             style: ToggleStyle::default(),
             on_change: None,
@@ -138,6 +144,11 @@ impl Toggle {
 
     pub fn at(mut self, offset: Vec2) -> Self {
         self.at = offset;
+        self
+    }
+
+    pub fn change_cursor(mut self, cursor: Cursor) -> Self {
+        self.cursor = cursor;
         self
     }
 
@@ -177,6 +188,7 @@ impl Toggle {
 
     pub fn build(self, ui: &mut Ui) -> ToggleHandle {
         let root = ui.frame(self.frame());
+        ui.change_cursor(root, self.cursor);
         let Toggle {
             on,
             style,

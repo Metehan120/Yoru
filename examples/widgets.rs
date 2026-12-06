@@ -3,7 +3,8 @@ use yoru::{
     elements::{NodeId, frame::Frame, text::Label},
     utils::{Color, Size, Vec2},
     widgets::{
-        Button, ButtonStyle, Checkbox, CheckboxStyle, ProgressBar, Slider, TextInput, Toggle,
+        Button, ButtonStyle, Checkbox, CheckboxStyle, ProgressBar, Slider, Text, TextInput,
+        TextInputStyle, Toggle,
     },
 };
 
@@ -24,7 +25,6 @@ fn counter(status: NodeId) -> Button {
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut app = App::new().set_app_title("widgets".to_string());
-    let waker = app.waker();
 
     app.setup(|ui| {
         let root = ui.frame(Frame::new(Size::Fill, Size::Fill, BG));
@@ -49,7 +49,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         l.text = format!("hello, {text}").into();
                     }
                 })
-                .build(ui, &waker);
+                .build(ui);
 
             let counter_button = counter(status).build(ui);
 
@@ -121,6 +121,27 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         l.text = format!("slider {:.0}%", t * 100.0).into();
                     }
                 })
+                .build(ui);
+
+            TextInput::new(420.0)
+                .at(Vec2::new(40.0, 360.0))
+                .placeholder("Notes, Enter for a new line, Ctrl+Enter submits")
+                .multiline(true)
+                .style(TextInputStyle {
+                    height: 120.0,
+                    ..TextInputStyle::default()
+                })
+                .on_submit(move |ui, text| {
+                    if let Some(l) = ui.text_mut(status) {
+                        l.text = format!("{} lines saved", text.lines().count()).into();
+                    }
+                })
+                .build(ui);
+
+            Text::new("Select across lines: this text wraps to the box width, so a drag can cover several lines at once.")
+                .at(Vec2::new(480.0, 360.0))
+                .width(Size::Px(260.0))
+                .height(Size::Px(120.0))
                 .build(ui);
 
             Toggle::new()

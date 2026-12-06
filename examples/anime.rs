@@ -566,7 +566,7 @@ fn detail_panel(ui: &mut Ui, b: &mut Built) {
     });
 }
 
-fn build(ui: &mut Ui, waker: &Waker, requests: Sender<Req>) -> Built {
+fn build(ui: &mut Ui, requests: Sender<Req>) -> Built {
     let mut b = Built::default();
 
     Panel::new(Size::Fill, Size::Fill, BG).build(ui, |ui| {
@@ -599,7 +599,7 @@ fn build(ui: &mut Ui, waker: &Waker, requests: Sender<Req>) -> Built {
                                 });
                             }
                         })
-                        .build(ui, waker);
+                        .build(ui);
 
                     grid(ui, b);
                 });
@@ -691,7 +691,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     });
 
     app.setup(|ui| {
-        let b = build(ui, &waker, request_tx);
+        let b = build(ui, request_tx);
 
         let cx: Cx = Rc::new(State {
             waker: waker.clone(),

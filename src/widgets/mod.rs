@@ -10,6 +10,11 @@ macro_rules! frame_methods {
             self
         }
 
+        pub fn change_cursor(mut self, cursor: $crate::utils::Cursor) -> Self {
+            self.frame.cursor = Some(cursor);
+            self
+        }
+
         pub fn border(mut self, width: f32, color: $crate::utils::Color) -> Self {
             self.frame = self.frame.border(width, color);
             self
@@ -22,6 +27,17 @@ macro_rules! frame_methods {
 
         pub fn on_click<F: FnMut(&mut $crate::Ui) + 'static>(mut self, mut f: F) -> Self {
             self.frame.set_on_click(move |ui, _| f(ui));
+            self
+        }
+
+        pub fn on_mouse<
+            F: FnMut(&mut $crate::Ui, $crate::elements::NodeId, &$crate::elements::MouseEvent)
+                + 'static,
+        >(
+            mut self,
+            f: F,
+        ) -> Self {
+            self.frame.set_on_mouse(f);
             self
         }
 

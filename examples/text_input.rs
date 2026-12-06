@@ -2,7 +2,7 @@ use yoru::{
     App,
     elements::{frame::Frame, text::Label},
     utils::{Color, Size, Vec2},
-    widgets::TextInput,
+    widgets::{Button, TextInput},
 };
 
 const BG: Color = Color::hex(0x0F1014);
@@ -11,7 +11,6 @@ const MUTED: Color = Color::hex(0x9A9DAA);
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut app = App::new().set_app_title("text input".to_string());
-    let waker = app.waker();
 
     app.setup(|ui| {
         let root = ui.frame(Frame::new(Size::Fill, Size::Fill, BG));
@@ -51,7 +50,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         l.text = format!("submitted: {text}").into();
                     }
                 })
-                .build(ui, &waker);
+                .build(ui);
+
+            let password = TextInput::new(300.0)
+                .at(Vec2::new(40.0, 170.0))
+                .placeholder("Password")
+                .secret(true)
+                .build(ui);
+
+            Button::new("Show / hide", 108.0, 40.0)
+                .at(Vec2::new(352.0, 170.0))
+                .on_click(move |ui| password.set_secret(ui, !password.is_secret()))
+                .build(ui);
         });
     });
 
