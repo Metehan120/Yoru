@@ -2,6 +2,12 @@
 name = "yoru"
 version = "0.1.0"
 edition = "2024"
+description = "A small GPU-accelerated, retained-mode GUI framework"
+license = "MIT"
+repository = "https://github.com/metehan120/yoru"
+readme = "README.md"
+keywords = ["gui", "ui", "wgpu", "widgets", "retained"]
+categories = ["gui", "rendering"]
 
 [dependencies]
 wgpu = "=30"
