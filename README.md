@@ -306,3 +306,5 @@ Built on [winit](https://github.com/rust-windowing/winit), [wgpu](https://github
 ## AI use
 
 Yoru is built collaboratively with AI: the widgets and examples are written by AI, and much of the renderer is AI-assisted. Architecture, design direction, testing and benchmarking are mine.
+
+Also, a small addition about the latest commit: the Yoru rewrite was handled by AI while I handled the direction of the AI. It’s not like I just said “rewrite Yoru”. It’s the same method used by established projects like Linux, Ladybird (browser engine), etc.
