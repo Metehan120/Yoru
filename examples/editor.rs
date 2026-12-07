@@ -243,6 +243,27 @@ impl Buffer {
         (Pos { col: start, ..at }, Pos { col: end, ..at })
     }
 
+    fn block_around(&self, line: usize) -> (Pos, Pos) {
+        let blank = |l: &String| l.trim().is_empty();
+        let (mut first, mut last) = (line, line);
+        if !blank(&self.lines[line]) {
+            while first > 0 && !blank(&self.lines[first - 1]) {
+                first -= 1;
+            }
+            while last + 1 < self.lines.len() && !blank(&self.lines[last + 1]) {
+                last += 1;
+            }
+        }
+        let col = self.lines[last].len();
+        (
+            Pos {
+                line: first,
+                col: 0,
+            },
+            Pos { line: last, col },
+        )
+    }
+
     fn indent(&mut self, outdent: bool) {
         let selection = self.selection();
         if selection.is_none() && !outdent {
@@ -1074,24 +1095,23 @@ fn build(ui: &mut Ui, editor: Shared) {
         let at = e.at_point(ui, drag.cursor);
 
         match clicks {
-            2 => {
-                let word = e.buffer.word_around(at);
+            2 | 3 => {
+                let range = if clicks == 2 {
+                    e.buffer.word_around(at)
+                } else {
+                    e.buffer.block_around(at.line)
+                };
                 if start {
-                    e.word = word;
+                    e.word = range;
                 }
                 let first = e.word;
-                let (anchor, caret) = if word.0 < first.0 {
-                    (first.1, word.0)
+                let (anchor, caret) = if range.0 < first.0 {
+                    (first.1, range.0)
                 } else {
-                    (first.0, word.1.max(first.1))
+                    (first.0, range.1.max(first.1))
                 };
                 e.buffer.anchor = Some(anchor);
                 e.buffer.caret = caret;
-            }
-            3 => {
-                let col = e.buffer.lines[at.line].len();
-                e.buffer.anchor = Some(Pos { col: 0, ..at });
-                e.buffer.caret = Pos { col, ..at };
             }
             _ if start => {
                 e.move_to(at, shift);

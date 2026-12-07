@@ -251,6 +251,32 @@ pub(crate) fn word_at(text: &str, at: usize) -> (usize, usize) {
     (at - left, at + right)
 }
 
+pub(crate) fn block_at(text: &str, at: usize) -> (usize, usize) {
+    let blank = |line: &str| line.trim().is_empty();
+    let line_start = |end: usize| text[..end].rfind('\n').map_or(0, |i| i + 1);
+    let line_end = |from: usize| text[from..].find('\n').map_or(text.len(), |i| from + i);
+
+    let (mut from, mut to) = (line_start(at), line_end(at));
+    if blank(&text[from..to]) {
+        return (from, to);
+    }
+    while from > 0 {
+        let above = line_start(from - 1);
+        if blank(&text[above..from - 1]) {
+            break;
+        }
+        from = above;
+    }
+    while to < text.len() {
+        let below = line_end(to + 1);
+        if blank(&text[to + 1..below]) {
+            break;
+        }
+        to = below;
+    }
+    (from, to)
+}
+
 pub(crate) fn extend_words(first: (usize, usize), now: (usize, usize)) -> (usize, usize) {
     if now.0 < first.0 {
         (first.1, now.0)

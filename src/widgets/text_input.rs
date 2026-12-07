@@ -10,7 +10,7 @@ use winit::keyboard::{Key, NamedKey};
 use crate::{
     TaskId, Ui, clipboard,
     elements::{DragPhase, NodeId, TextEvent, frame::Frame, text::Label},
-    utils::{Color, Cursor, Size, TextAlign, TextLayout, Vec2, extend_words, word_at},
+    utils::{Color, Cursor, Size, TextAlign, TextLayout, Vec2, block_at, extend_words, word_at},
 };
 
 const TEXT_BOX: f32 = 8192.0;
@@ -606,19 +606,21 @@ impl TextInput {
                 clicks => clicks,
             };
             match clicks {
-                2 => {
-                    let word = word_at(&text, at);
+                2 | 3 => {
+                    let range = match clicks {
+                        2 => word_at(&text, at),
+                        _ if s.secret => (0, text.len()),
+                        _ => block_at(&text, at),
+                    };
                     if start {
-                        s.word = word;
+                        s.word = range;
                     }
-                    let (anchor, caret) = extend_words(s.word, word);
+                    if clicks == 3 {
+                        s.follow = false;
+                    }
+                    let (anchor, caret) = extend_words(s.word, range);
                     s.anchor = Some(anchor);
                     s.caret = caret;
-                }
-                3 => {
-                    s.follow = false;
-                    s.anchor = Some(0);
-                    s.caret = text.len();
                 }
                 _ => {
                     if start {

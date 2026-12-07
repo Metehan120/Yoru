@@ -3,7 +3,7 @@ use winit::keyboard::Key;
 use crate::{
     elements::{Element, Hit, NodeId, text::Label},
     renderer::{input::Dragging, render_tree::RenderTree},
-    utils::{TextLayout, extend_words, word_at},
+    utils::{TextLayout, block_at, extend_words, word_at},
 };
 
 impl RenderTree {
@@ -63,7 +63,7 @@ impl RenderTree {
     }
 
     /// Starts selecting under the cursor: a caret position, the word on a double click, or the
-    /// whole text on a triple click.
+    /// block between blank lines on a triple click.
     pub(super) fn start_selection(&mut self, id: NodeId, cursor: [f32; 2]) -> bool {
         let Some(at) = self.index_under(id, cursor) else {
             return false;
@@ -73,7 +73,7 @@ impl RenderTree {
         };
         let range = match self.clicks {
             2 => word_at(&text, at),
-            3 => (0, text.len()),
+            3 => block_at(&text, at),
             _ => (at, at),
         };
         self.selection = Some(id);
@@ -82,7 +82,7 @@ impl RenderTree {
     }
 
     /// Moves the end of the selection to the cursor, the start stays where the press was. After a
-    /// double click it grows by words, and after a triple click everything is selected already.
+    /// double click it grows by words, and after a triple click by blocks.
     pub(super) fn extend_selection(
         &mut self,
         id: NodeId,
@@ -92,18 +92,16 @@ impl RenderTree {
         let Some((anchor, _)) = self.label(id).and_then(|l| l.selection) else {
             return false;
         };
-        if self.clicks == 3 {
-            return false;
-        }
         let Some(at) = self.index_under(id, cursor) else {
             return false;
         };
         let selection = match self.clicks {
-            2 => {
+            2 | 3 => {
                 let Some(text) = self.label(id).map(|l| l.text.clone()) else {
                     return false;
                 };
-                extend_words(word, word_at(&text, at))
+                let around = if self.clicks == 2 { word_at } else { block_at };
+                extend_words(word, around(&text, at))
             }
             _ => (anchor, at),
         };
