@@ -58,6 +58,7 @@ impl Screen {
         el: &ActiveEventLoop,
         wgpu: &WgpuConfig,
         shared: Option<&Shared>,
+        app_id: &str,
     ) -> Result<(), Box<dyn Error>> {
         if self.tree.window.handle.is_some() {
             return Ok(());
@@ -74,6 +75,13 @@ impl Screen {
         if let Some(size) = options.min_size {
             attributes = attributes.with_min_inner_size(logical(size));
         }
+        // what the desktop groups windows by, and matches a `.desktop` file against
+        #[cfg(target_os = "linux")]
+        {
+            use winit::platform::wayland::WindowAttributesExtWayland;
+            // read by the X11 backend too
+            attributes = attributes.with_name(app_id, app_id);
+        }
         let window = Arc::new(el.create_window(attributes)?);
         window.request_redraw();
 
@@ -84,6 +92,7 @@ impl Screen {
 pub struct App {
     /// The main window is first and stays until the app quits.
     screens: Vec<Screen>,
+    app_id: Option<String>,
     /// Loaded fonts, for windows opened later.
     fonts: Vec<Vec<u8>>,
     default_font: Option<Font>,
@@ -101,6 +110,7 @@ impl App {
 
         Self {
             screens: vec![Screen::new(Box::default(), WindowOptions::default())],
+            app_id: None,
             fonts: Vec::new(),
             default_font: None,
             el: Some(el),
@@ -118,6 +128,18 @@ impl App {
     pub fn set_app_title(mut self, title: impl Into<String>) -> Self {
         self.screens[0].options.title = title.into();
         self
+    }
+
+    /// Names the app to the desktop, for its taskbar entry. The title unless set. A `.desktop`
+    /// file of the same name gives it an icon.
+    pub fn set_app_id(mut self, id: impl Into<String>) -> Self {
+        self.app_id = Some(id.into());
+        self
+    }
+
+    fn app_id(&self) -> String {
+        let title = &self.screens[0].options.title;
+        self.app_id.clone().unwrap_or_else(|| title.clone())
     }
 
     pub fn set_window_size(mut self, width: f32, height: f32) -> Self {
@@ -159,7 +181,8 @@ impl App {
 
     fn open(&mut self, el: &ActiveEventLoop, mut screen: Screen) -> Result<(), Box<dyn Error>> {
         let shared = self.screens.first().and_then(|main| main.tree.gpu.as_ref());
-        screen.open(el, &self.wgpu, shared.map(Gpu::shared).as_ref())?;
+        let shared = shared.map(Gpu::shared);
+        screen.open(el, &self.wgpu, shared.as_ref(), &self.app_id())?;
         self.screens.push(screen);
         Ok(())
     }
@@ -225,7 +248,8 @@ impl App {
 
 impl ApplicationHandler for App {
     fn resumed(&mut self, el: &ActiveEventLoop) {
-        if let Err(error) = self.screens[0].open(el, &self.wgpu, None) {
+        let app_id = self.app_id();
+        if let Err(error) = self.screens[0].open(el, &self.wgpu, None, &app_id) {
             self.fail(el, error);
         }
     }
