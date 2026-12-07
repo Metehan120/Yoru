@@ -1,5 +1,8 @@
 use crate::{
-    elements::MouseKind, gpu_config::WgpuConfig, renderer::render_tree::RenderTree, ui::Ui,
+    elements::{FileDrop, MouseKind},
+    gpu_config::WgpuConfig,
+    renderer::render_tree::RenderTree,
+    ui::Ui,
 };
 use std::{error::Error, sync::Arc, time::Instant};
 use winit::{
@@ -136,6 +139,9 @@ impl ApplicationHandler for App {
         if screen.run_tasks(Instant::now()) && screen.is_dirty() {
             self.request_redraw();
         }
+        if self.renderer.quit {
+            el.exit();
+        }
         el.set_control_flow(match self.renderer.next_deadline() {
             Some(at) => ControlFlow::WaitUntil(at),
             None => ControlFlow::Wait,
@@ -148,9 +154,19 @@ impl ApplicationHandler for App {
         };
 
         match event {
-            WindowEvent::CloseRequested => el.exit(),
+            WindowEvent::CloseRequested => {
+                if screen.close_requested() {
+                    el.exit();
+                } else if screen.is_dirty() {
+                    window.request_redraw();
+                }
+            }
             WindowEvent::Resized(size) => {
                 screen.resize(size.width, size.height);
+                window.request_redraw();
+            }
+            WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
+                screen.rescale(scale_factor as f32);
                 window.request_redraw();
             }
             WindowEvent::RedrawRequested => {
@@ -174,14 +190,20 @@ impl ApplicationHandler for App {
                 }
             }
             WindowEvent::KeyboardInput { event, .. } => {
+                let focused = screen.focused;
                 let seen = screen.global_key(&event);
-                let handled = event.state == ElementState::Pressed && screen.key(&event);
+                // a global handler that moved focus used up the press, or the key that opened
+                // a text box would be typed into it
+                let handled = event.state == ElementState::Pressed
+                    && screen.focused == focused
+                    && screen.key(&event);
                 if seen || handled {
                     window.request_redraw();
                 }
             }
             WindowEvent::CursorMoved { position, .. } => {
-                self.cursor = [position.x as f32, position.y as f32];
+                let position = position.to_logical::<f32>(screen.scale.into());
+                self.cursor = [position.x, position.y];
                 let raw = screen.mouse(MouseKind::Move, self.cursor);
                 if screen.drag(self.cursor) || screen.hover(self.cursor) || raw {
                     window.request_redraw();
@@ -215,11 +237,36 @@ impl ApplicationHandler for App {
                 }
                 screen.update_cursor(self.cursor);
             }
-            WindowEvent::Focused(false) => screen.drop_mouse(),
+            WindowEvent::Focused(focused) => {
+                if !focused {
+                    screen.drop_mouse();
+                }
+                if screen.window_focus(focused) {
+                    window.request_redraw();
+                }
+            }
+            WindowEvent::DroppedFile(path) => {
+                if screen.file_drop(FileDrop::Drop(path)) {
+                    window.request_redraw();
+                }
+            }
+            WindowEvent::HoveredFile(path) => {
+                if screen.file_drop(FileDrop::Hover(path)) {
+                    window.request_redraw();
+                }
+            }
+            WindowEvent::HoveredFileCancelled => {
+                if screen.file_drop(FileDrop::Cancel) {
+                    window.request_redraw();
+                }
+            }
             WindowEvent::MouseWheel { delta, .. } => {
                 let (dx, dy) = match delta {
                     MouseScrollDelta::LineDelta(x, y) => (-x * 40.0, -y * 40.0),
-                    MouseScrollDelta::PixelDelta(p) => (-p.x as f32, -p.y as f32),
+                    MouseScrollDelta::PixelDelta(p) => {
+                        let p = p.to_logical::<f32>(screen.scale.into());
+                        (-p.x, -p.y)
+                    }
                 };
                 let raw = screen.mouse(MouseKind::Wheel { dx, dy }, self.cursor);
                 let scrolled = screen.scroll(self.cursor, dy);

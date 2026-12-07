@@ -1,3 +1,4 @@
+// xy is the surface size in logical pixels, z the physical pixels per logical one
 @group(0) @binding(0) var<uniform> screen: vec4f;
 
 struct Rect {
@@ -112,10 +113,10 @@ fn fs(in: Out) -> @location(0) vec4f {
 
     var t = 0.0;
     if in.border > 0.0 {
-        t = clamp(0.5 + d + in.border, 0.0, 1.0);
+        t = clamp(0.5 + (d + in.border) * screen.z, 0.0, 1.0);
     }
 
     let base = mix(in.color, in.color2, in.grad_t);
     let c = mix(base, in.border_color, t);
-    return vec4f(c.rgb, c.a * clamp(0.5 - d, 0.0, 1.0));
+    return vec4f(c.rgb, c.a * clamp(0.5 - d * screen.z, 0.0, 1.0));
 }

@@ -13,6 +13,7 @@ A small GPU-accelerated GUI framework in Rust, retained from the ground up with 
 - Images, batched through a texture atlas, freed when their node is removed or their pixels replaced (or by hand with `ui.load_texture` and `ui.unload_texture`)
 - Scroll areas with clipping and draggable scrollbars
 - Automatic layering: children draw above their parents, and visibility toggles on every element
+- HiDPI: sizes and input are in logical pixels and follow the display scale, with text and edges drawn at full resolution (`ui.scale_factor()` for sizing images)
 
 **Widgets**, each configurable, with nothing hard-coded
 
@@ -27,11 +28,13 @@ A small GPU-accelerated GUI framework in Rust, retained from the ground up with 
 - Click, hover, leave, move, drag, wheel, key, focus and blur callbacks that can edit any other element by `NodeId`
 - Raw mouse input on frames and text (`set_on_mouse`): every button, moves and both wheel axes
 - Window-wide `ui.on_keyboard_event` and `ui.on_mouse_event`, whatever is focused or under the cursor
-- Click-to-focus, with Escape to unfocus
+- Click-to-focus, with Escape to unfocus, or from code with `ui.focus`, `ui.blur` and `ui.focused`
 - Mouse cursors: clickable widgets show a hand and text shows an I-beam
 - Timed tasks on the UI thread that sleep without a thread and go away with their node
 - `on_draw` hooks, per-node `on_update` handlers, and `on_resize` for reacting to the window size
 - Waking the UI from other threads
+- A close handler that can keep the window open (`ui.on_close`), and `ui.close()`
+- Window focus (`ui.on_window_focus`) and dropped files (`ui.on_file_drop`, not on Wayland, since winit does not support it there)
 - Adding and removing elements at runtime
 - Redraws only when needed
 - Configurable present mode and frame latency (`WgpuConfig`), and window size, minimum size and resizable in the app builder
@@ -127,18 +130,30 @@ Panel::new(Size::Px(300.0), Size::Px(200.0), Color::hex(0x181A20))
     .build(ui, |_| {});
 ```
 
-Window-wide input, for things like shortcuts. These see everything and take nothing away from other handlers:
+Window-wide input, for things like shortcuts. These see everything and take nothing away from other handlers, except that a key press which moved focus stops there:
 
 ```rust
-ui.on_keyboard_event(|ui, event| {
-    if event.state == ElementState::Pressed && ui.shortcut() && event.logical_key == Key::Character("k".into()) {
-        println!("command palette");
+let search = TextInput::new(240.0).build(ui);
+
+ui.on_keyboard_event(move |ui, event| {
+    let k = event.logical_key == Key::Character("k".into());
+    if k && ui.shortcut() && event.state == ElementState::Pressed {
+        search.focus(ui);
     }
 });
 
 let tracker = ui.on_mouse_event(|_, event| println!("{:?} at {:?}", event.kind, event.cursor.get()));
 ui.remove_event(tracker);
 ```
+
+Closing the window can be refused, for example with unsaved changes:
+
+```rust
+let mut warned = false;
+ui.on_close(move |_| std::mem::replace(&mut warned, true));
+```
+
+Here the first close request is ignored and the second one closes. `ui.close()` closes without asking.
 
 Textures on any frame, as RGBA pixels:
 
@@ -193,7 +208,7 @@ Most of the widgets on one screen, including a multi-line text input.
 cargo run --release --example editor -- src/ui.rs
 ```
 
-A small code editor: Rust highlighting, line numbers, soft wrap, a scrollbar, selection, clipboard, undo/redo, Ctrl+O to open and Ctrl+Shift+S to save as with the system file dialog, and Ctrl+S to save.
+A small code editor: Rust highlighting, line numbers, soft wrap, a scrollbar, selection, clipboard, undo/redo, Ctrl+O to open and Ctrl+Shift+S to save as with the system file dialog, and Ctrl+S to save. Closing with unsaved changes warns once.
 
 Built on [winit](https://github.com/rust-windowing/winit), [wgpu](https://github.com/gfx-rs/wgpu) and [glyphon](https://github.com/grovesNL/glyphon). Developed on Linux (Wayland).
 
@@ -220,9 +235,13 @@ Built on [winit](https://github.com/rust-windowing/winit), [wgpu](https://github
 - [x] Raw mouse input
 - [x] Password text input
 - [x] Loading and unloading textures
+- [x] Window-wide input, close, window focus and file drop handlers
+- [x] Focus from code
+- [x] HiDPI scaling
+- [ ] Tab navigation between inputs
 - [ ] Animation helpers (not a priority, since `on_draw`/`on_update` already covers it)
 - [ ] Accessibility (not in the near future, but still dont trust me)
 
 ## AI use
 
-Yoru is built collaboratively with AI, and the widgets are written by AI. AI was also used for learning, examples, math and review. The UI math, wgpu render path, dirty-state tracking, hit targets, renderer split, text selection and input, clipboard, timed tasks, cursors, mouse input and texture unloading are AI-assisted. Design direction, testing and benchmarking are mine.
+Yoru is built collaboratively with AI: the widgets and examples are written by AI, and much of the renderer is AI-assisted. Architecture, design direction, testing and benchmarking are mine.

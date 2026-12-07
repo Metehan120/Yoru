@@ -1,3 +1,4 @@
+// xy is the surface size in logical pixels, z the physical pixels per logical one
 @group(0) @binding(0) var<uniform> screen: vec4f;
 @group(0) @binding(1) var atlas: texture_2d<f32>;
 @group(0) @binding(2) var samp: sampler;
@@ -41,5 +42,5 @@ fn fs(in: Out) -> @location(0) vec4f {
     let q = abs(in.local - half) - half + in.radius;
     let d = length(max(q, vec2f(0.0))) + min(max(q.x, q.y), 0.0) - in.radius;
     let color = textureSample(atlas, samp, in.uv);
-    return vec4f(color.rgb, color.a * clamp(0.5 - d, 0.0, 1.0));
+    return vec4f(color.rgb, color.a * clamp(0.5 - d * screen.z, 0.0, 1.0));
 }

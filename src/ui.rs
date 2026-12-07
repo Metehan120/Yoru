@@ -4,7 +4,7 @@ pub use crate::renderer::{input::EventId, tasks::TaskId};
 
 use crate::{
     elements::{
-        Element, MouseEvent, Node, NodeId,
+        Element, FileDrop, MouseEvent, Node, NodeId,
         frame::Frame,
         layout::{GridLayout, HorizontalLayout, VerticalLayout},
         on_draw::OnDraw,
@@ -84,8 +84,8 @@ impl Ui<'_> {
     pub fn set_ime_area(&self, pos: Vec2, size: Vec2) {
         if let Some(w) = &self.tree.window_handle {
             w.set_ime_cursor_area(
-                winit::dpi::PhysicalPosition::new(pos.x() as i32, pos.y() as i32),
-                winit::dpi::PhysicalSize::new(size.x().max(1.0) as u32, size.y().max(1.0) as u32),
+                winit::dpi::LogicalPosition::new(pos.x(), pos.y()),
+                winit::dpi::LogicalSize::new(size.x().max(1.0), size.y().max(1.0)),
             );
         }
     }
@@ -93,6 +93,28 @@ impl Ui<'_> {
     pub fn set_cursor(&mut self, cursor: Cursor) {
         self.tree.cursor = cursor;
         self.tree.apply_cursor();
+    }
+
+    pub fn focus(&mut self, id: NodeId) -> bool {
+        if self.tree.focused == Some(id) {
+            return self.tree.dynamic_tree.contains_key(&id);
+        }
+        let node = self.tree.dynamic_tree.get(&id);
+        if !node.is_some_and(|n| n.element.focusable()) {
+            return false;
+        }
+        self.tree.set_focus(Some(id));
+        true
+    }
+
+    pub fn blur(&mut self) -> bool {
+        self.tree.set_focus(None)
+    }
+
+    pub fn focused(&self) -> Option<NodeId> {
+        self.tree
+            .focused
+            .filter(|id| self.tree.dynamic_tree.contains_key(id))
     }
 
     pub fn change_cursor(&mut self, id: NodeId, cursor: Cursor) -> bool {
@@ -271,12 +293,33 @@ impl Ui<'_> {
         self.tree.globals.add_mouse(Rc::new(RefCell::new(f)))
     }
 
+    pub fn on_file_drop<F: FnMut(&mut Ui, &FileDrop) + 'static>(&mut self, f: F) -> EventId {
+        self.tree.globals.add_file(Rc::new(RefCell::new(f)))
+    }
+
+    pub fn on_window_focus<F: FnMut(&mut Ui, bool) + 'static>(&mut self, mut f: F) -> EventId {
+        let f = move |ui: &mut Ui, &focused: &bool| f(ui, focused);
+        self.tree.globals.add_focus(Rc::new(RefCell::new(f)))
+    }
+
+    pub fn on_close<F: FnMut(&mut Ui) -> bool + 'static>(&mut self, f: F) -> EventId {
+        self.tree.globals.add_close(Rc::new(RefCell::new(f)))
+    }
+
+    pub fn close(&mut self) {
+        self.tree.quit = true;
+    }
+
     pub fn remove_event(&mut self, id: EventId) -> bool {
         self.tree.globals.remove(id)
     }
 
     pub fn window_size(&self) -> Vec2 {
-        Vec2::new(self.tree.window[0] as f32, self.tree.window[1] as f32)
+        self.tree.size()
+    }
+
+    pub fn scale_factor(&self) -> f32 {
+        self.tree.scale
     }
 
     pub fn on_resize<F: FnMut(&mut Ui, Vec2) + 'static>(&mut self, mut f: F) -> NodeId {

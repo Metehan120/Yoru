@@ -1,4 +1,4 @@
-use std::cell::Cell;
+use std::{cell::Cell, path::PathBuf};
 
 use winit::event::MouseButton;
 
@@ -162,6 +162,15 @@ pub struct MouseEvent {
     /// Relative to the node's top left corner.
     pub local: Vec2,
     pub size: Vec2,
+}
+
+/// Files dragged from outside onto the window, for `Ui::on_file_drop`. Several files send one
+/// `Hover` or `Drop` each, and a single `Cancel` when they leave without being dropped.
+#[derive(Clone, Debug)]
+pub enum FileDrop {
+    Hover(PathBuf),
+    Drop(PathBuf),
+    Cancel,
 }
 
 /// Text that did not come from a key press, sent by an input method (IME). `Preedit` is the text

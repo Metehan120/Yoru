@@ -37,7 +37,7 @@ impl RenderTree {
     /// which skips layout completely. Otherwise the tree is laid out (up to three passes, see `again`),
     /// the scrollbar thumbs are added as a top layer, and the result is cached for the next clean frame.
     pub fn draw(&mut self) -> bool {
-        let window = Vec2::new(self.window[0] as f32, self.window[1] as f32);
+        let window = self.size();
         // the GPU is taken out so it can be passed down through `Canvas` while the tree is borrowed mutably
         let Some(mut gpu) = self.gpu.take() else {
             return false;

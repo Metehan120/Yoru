@@ -83,6 +83,7 @@ impl TextPipeline {
         queue: &wgpu::Queue,
         width: u32,
         height: u32,
+        scale: f32,
         layers: &[Layer],
     ) {
         self.frame += 1;
@@ -118,6 +119,9 @@ impl TextPipeline {
             }
 
             let cache = &self.cache;
+            // text is shaped in logical pixels, so wrapping does not depend on the scale, and
+            // glyphon rasterizes the glyphs at the physical size
+            let px = |v: f32| (v * scale) as i32;
             let areas = l.texts.iter().map(|item| {
                 let [x, y] = item.pos;
                 let [w, h] = item.size;
@@ -125,14 +129,14 @@ impl TextPipeline {
 
                 TextArea {
                     buffer: &cache[&Key::of(item)].buffer,
-                    left: x,
-                    top: y,
-                    scale: 1.0,
+                    left: x * scale,
+                    top: y * scale,
+                    scale,
                     bounds: TextBounds {
-                        left: (x as i32).max(item.clip[0] as i32),
-                        top: (y as i32).max(item.clip[1] as i32),
-                        right: ((x + w) as i32).min(item.clip[2] as i32).max(x as i32),
-                        bottom: ((y + h) as i32).min(item.clip[3] as i32).max(y as i32),
+                        left: px(x).max(px(item.clip[0])),
+                        top: px(y).max(px(item.clip[1])),
+                        right: px(x + w).min(px(item.clip[2])).max(px(x)),
+                        bottom: px(y + h).min(px(item.clip[3])).max(px(y)),
                     },
                     default_color: Color::rgba(r, g, b, a),
                     custom_glyphs: &[],

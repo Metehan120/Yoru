@@ -81,6 +81,10 @@ impl From<TextInputHandle> for NodeId {
 }
 
 impl TextInputHandle {
+    pub fn focus(&self, ui: &mut Ui) -> bool {
+        ui.focus(self.root)
+    }
+
     pub fn text(&self) -> String {
         self.state.borrow().text.clone()
     }

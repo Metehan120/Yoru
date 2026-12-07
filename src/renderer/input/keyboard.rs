@@ -88,12 +88,17 @@ impl RenderTree {
     }
 
     /// Moves focus, sending Blur to the old node and Focus to the new one. Returns true if focus changed.
+    /// Before the window exists it only remembers the node, and `run` focuses it for real, so its
+    /// handler runs once and with a window to set up the input method on.
     pub fn set_focus(&mut self, new: Option<NodeId>) -> bool {
         if new == self.focused {
             return false;
         }
         // the new focus is set before the handlers run, since they may change it again
         let old = std::mem::replace(&mut self.focused, new);
+        if self.window_handle.is_none() {
+            return true;
+        }
 
         // the input method is only on while a node that takes text has focus
         let ime = new
@@ -105,11 +110,15 @@ impl RenderTree {
         }
 
         let mut changed = true;
-        if let Some(id) = old {
-            changed |= self.fire(id, Event::Blur);
-        }
-        if let Some(id) = new {
-            changed |= self.fire(id, Event::Focus);
+        for (id, event) in [(old, Event::Blur), (new, Event::Focus)] {
+            let Some(id) = id else { continue };
+            let ran = self.fire(id, event);
+            // a handler can move focus away from or to its own node, whose copies in the outer
+            // `fire` must then not be written back over what Blur or Focus changed
+            if ran && self.firing == Some(id) {
+                self.touched = true;
+            }
+            changed |= ran;
         }
         changed
     }

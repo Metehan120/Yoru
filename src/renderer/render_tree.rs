@@ -13,7 +13,7 @@ use crate::{
         tasks::{Task, TaskId},
     },
     ui::Ui,
-    utils::Cursor,
+    utils::{Cursor, Vec2},
 };
 
 /// Where an on-screen node takes input, as of the last layout. The node's geometry is not copied:
@@ -47,6 +47,8 @@ pub struct RenderTree {
     pub updates: Vec<NodeId>,
     /// Window-wide input handlers, see `input::global`.
     pub globals: Globals,
+    /// Set by `Ui::close`, the event loop exits when it sees it.
+    pub quit: bool,
     /// Scheduled work, see `tasks`.
     pub tasks: LinkedHashMap<TaskId, Task>,
     /// The next free `TaskId`.
@@ -62,8 +64,10 @@ pub struct RenderTree {
     pub roots: Vec<NodeId>,
     /// Set when the whole tree has to be laid out again. Single edits use the per-node flags.
     pub dirty: bool,
-    /// Window size in pixels.
+    /// Window size in physical pixels. Everything else is in logical ones, see `size`.
     pub window: [u32; 2],
+    /// Physical pixels per logical pixel.
+    pub scale: f32,
     /// Taken out during a draw so the tree can be borrowed alongside it.
     pub gpu: Option<Gpu>,
     /// The window, kept to switch the input method on and off and to place its popup.
@@ -111,12 +115,14 @@ impl RenderTree {
             touched: false,
             updates: Vec::new(),
             globals: Globals::default(),
+            quit: false,
             tasks: LinkedHashMap::new(),
             next_task: 0,
             hovered: None,
             roots: Vec::new(),
             dirty: false,
             window: [0, 0],
+            scale: 1.0,
             gpu: None,
             window_handle: None,
             cursor: Cursor::Normal,
@@ -144,6 +150,10 @@ impl RenderTree {
         self.apply_cursor();
         let size = window.inner_size();
         self.window = [size.width, size.height];
+        self.scale = window.scale_factor() as f32;
+        if let Some(id) = self.focused.take() {
+            self.set_focus(Some(id));
+        }
     }
 
     /// Adds a node and links it to its parent (or makes it a root). A new node is dirty and has no
@@ -323,6 +333,23 @@ impl RenderTree {
         self.window = [width, height];
         gpu.resize(width, height);
         self.dirty = true;
+    }
+
+    /// The window moved to a display with another scale, or the user changed it.
+    pub fn rescale(&mut self, scale: f32) {
+        self.scale = scale;
+        if let Some(gpu) = &mut self.gpu {
+            gpu.set_scale(scale);
+        }
+        self.dirty = true;
+    }
+
+    /// The window size in logical pixels, which is what layout and input work in.
+    pub fn size(&self) -> Vec2 {
+        Vec2::new(
+            self.window[0] as f32 / self.scale,
+            self.window[1] as f32 / self.scale,
+        )
     }
 
     /// Drops the nodes below `stack` and everything under them. A stack is used instead of

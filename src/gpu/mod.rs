@@ -57,6 +57,7 @@ pub struct Gpu {
     queue: wgpu::Queue,
     config: wgpu::SurfaceConfiguration,
     screen: wgpu::Buffer,
+    scale: f32,
     rects: RectPipeline,
     text: TextPipeline,
     images: ImagePipeline,
@@ -67,6 +68,7 @@ pub struct Gpu {
 impl Gpu {
     pub fn new(window: Arc<Window>, desired: &WgpuConfig) -> Self {
         let size = window.inner_size();
+        let scale = window.scale_factor() as f32;
         let instance = wgpu::Instance::default();
         let surface = instance.create_surface(window).unwrap();
         let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
@@ -99,7 +101,7 @@ impl Gpu {
             mapped_at_creation: false,
         });
 
-        write_screen(&queue, &screen, &config);
+        write_screen(&queue, &screen, &config, scale);
         let rects = RectPipeline::new(&device, config.format, &screen);
         let text = TextPipeline::new(&device, &queue, config.format);
         let images = ImagePipeline::new(&device, config.format, &screen);
@@ -110,6 +112,7 @@ impl Gpu {
             queue,
             config,
             screen,
+            scale,
             rects,
             text,
             images,
@@ -125,7 +128,12 @@ impl Gpu {
         self.config.width = width;
         self.config.height = height;
         self.surface.configure(&self.device, &self.config);
-        write_screen(&self.queue, &self.screen, &self.config);
+        write_screen(&self.queue, &self.screen, &self.config, self.scale);
+    }
+
+    pub fn set_scale(&mut self, scale: f32) {
+        self.scale = scale;
+        write_screen(&self.queue, &self.screen, &self.config, scale);
     }
 
     pub fn load_image(&mut self, rgba: &[u8], w: u32, h: u32) -> Option<ImageHandle> {
@@ -163,6 +171,7 @@ impl Gpu {
             &self.queue,
             self.config.width,
             self.config.height,
+            self.scale,
             layers,
         );
 
@@ -216,7 +225,19 @@ impl Gpu {
     }
 }
 
-fn write_screen(queue: &wgpu::Queue, screen: &wgpu::Buffer, config: &wgpu::SurfaceConfiguration) {
-    let size = [config.width as f32, config.height as f32, 0.0, 0.0];
+/// The shaders' `screen` uniform: the surface size in logical pixels, which is what positions are
+/// given in, and the scale for antialiasing over one physical pixel.
+fn write_screen(
+    queue: &wgpu::Queue,
+    screen: &wgpu::Buffer,
+    config: &wgpu::SurfaceConfiguration,
+    scale: f32,
+) {
+    let size = [
+        config.width as f32 / scale,
+        config.height as f32 / scale,
+        scale,
+        0.0,
+    ];
     queue.write_buffer(screen, 0, bytemuck::cast_slice(&size));
 }

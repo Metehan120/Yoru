@@ -74,6 +74,7 @@ struct Buffer {
     undo: Vec<Edit>,
     redo: Vec<Edit>,
     modified: bool,
+    warned: bool,
 }
 
 fn end_of(from: Pos, text: &str) -> Pos {
@@ -98,6 +99,7 @@ impl Buffer {
             undo: Vec::new(),
             redo: Vec::new(),
             modified: false,
+            warned: false,
         }
     }
 
@@ -139,6 +141,7 @@ impl Buffer {
         self.anchor = None;
         self.redo.clear();
         self.modified = true;
+        self.warned = false;
 
         let typing = removed.is_empty() && text.chars().count() == 1 && !text.trim().is_empty();
         if typing
@@ -168,6 +171,7 @@ impl Buffer {
             self.caret = self.splice(edit.from, end, &edit.removed);
             self.anchor = None;
             self.modified = true;
+            self.warned = false;
             self.redo.push(edit);
         }
     }
@@ -178,6 +182,7 @@ impl Buffer {
             self.caret = self.splice(edit.from, end, &edit.inserted);
             self.anchor = None;
             self.modified = true;
+            self.warned = false;
             self.undo.push(edit);
         }
     }
@@ -1186,6 +1191,8 @@ fn build(ui: &mut Ui, editor: Shared) {
         e.draw(ui);
     });
 
+    ui.focus(root);
+
     let state = editor.clone();
     ui.every(root, BLINK, move |ui, _| {
         let e = state.borrow();
@@ -1198,6 +1205,18 @@ fn build(ui: &mut Ui, editor: Shared) {
         {
             frame.visible = on;
         }
+    });
+
+    let state = editor.clone();
+    ui.on_close(move |ui| {
+        let mut e = state.borrow_mut();
+        if !e.buffer.modified || e.buffer.warned {
+            return true;
+        }
+        e.buffer.warned = true;
+        e.message = "unsaved changes, close again to discard them".to_string();
+        e.draw(ui);
+        false
     });
 
     ui.on_resize(move |ui, window| {
