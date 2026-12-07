@@ -1,8 +1,11 @@
+use std::{cell::Cell, rc::Rc};
+
 use crate::{
     gpu::Transform,
+    input::{MouseButton, MouseKind},
     raw_elements::{
         NodeId,
-        frame::{Fit, Frame, Shape},
+        frame::Frame,
         layout::{Axis, StackLayout},
     },
     renderer::{
@@ -10,8 +13,8 @@ use crate::{
         paint::{Context, Fitted, Target, fit_image, frame_rect, shadow_rect},
         render_tree::RenderTree,
     },
-    utils::{Area, Bounds, Color, Size, Vec2},
-    widgets::Dropdown,
+    utils::{Area, Bounds, Color, Fit, Shape, Size, Vec2},
+    widgets::{Button, Dropdown, Panel},
     window::{Request, WindowOptions},
 };
 
@@ -188,4 +191,48 @@ fn a_click_focuses_only_what_asks_for_it() {
     tree.ui().blur();
     tree.ui().frame_mut(id).unwrap().focus_on_click = true;
     assert_eq!(click(&mut tree), Some(id));
+}
+
+#[test]
+fn a_hover_color_and_a_hover_handler_both_run() {
+    let mut tree = RenderTree::new();
+    let ran = Rc::new(Cell::new(false));
+    let seen = ran.clone();
+    let id = Panel::new(Size::Px(10.0), Size::Px(10.0), BLACK)
+        .on_hover(move |_| seen.set(true))
+        .hover(Color::rgb(255, 0, 0))
+        .build(&mut tree.ui(), |_| {});
+    tree.scene.transforms.push(Transform::IDENTITY);
+    tree.nodes.node_mut(id).element.geometry_mut().size = Vec2::splat(10.0);
+    tree.scene.targets.push(Target {
+        id,
+        layer: 0,
+        clip: Bounds::EVERYTHING,
+        transform: 0,
+    });
+
+    tree.hover(Vec2::splat(5.0));
+    let color = tree.ui().frame_mut(id).unwrap().style.color;
+    assert!(ran.get() && color.get_color() == [1.0, 0.0, 0.0, 1.0]);
+}
+
+#[test]
+fn widgets_pass_on_raw_mouse_events() {
+    let mut tree = RenderTree::new();
+    let seen = Rc::new(Cell::new(false));
+    let ran = seen.clone();
+    let button = Button::new("ok", 10.0, 10.0)
+        .on_mouse(move |_, _, _| ran.set(true))
+        .build(&mut tree.ui());
+    tree.scene.transforms.push(Transform::IDENTITY);
+    tree.nodes.node_mut(button.root).element.geometry_mut().size = Vec2::splat(10.0);
+    tree.scene.targets.push(Target {
+        id: button.root,
+        layer: 0,
+        clip: Bounds::EVERYTHING,
+        transform: 0,
+    });
+
+    tree.mouse(MouseKind::Press(MouseButton::Right), Vec2::splat(5.0));
+    assert!(seen.get());
 }

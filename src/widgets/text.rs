@@ -1,6 +1,6 @@
 use crate::{
     Ui,
-    raw_elements::{MouseEvent, MouseHandler, NodeId, text},
+    raw_elements::{MouseEvent, MouseHandler, NodeId, Pointer, text},
     utils::{Color, Cursor, Font, Size, Span, TextAlign, Vec2},
     widgets::common::line_height,
 };
@@ -23,6 +23,9 @@ pub struct Text {
     spans: Option<Vec<Span>>,
     on_click: Option<Box<dyn FnMut(&mut Ui)>>,
     on_mouse: Option<MouseHandler>,
+    on_hover: Option<Box<dyn FnMut(&mut Ui)>>,
+    on_leave: Option<Box<dyn FnMut(&mut Ui)>>,
+    on_move: Option<Box<dyn FnMut(&mut Ui, &Pointer)>>,
 }
 
 impl Text {
@@ -45,6 +48,9 @@ impl Text {
             spans: None,
             on_click: None,
             on_mouse: None,
+            on_hover: None,
+            on_leave: None,
+            on_move: None,
         }
     }
 
@@ -134,6 +140,21 @@ impl Text {
         self
     }
 
+    pub fn on_hover<F: FnMut(&mut Ui) + 'static>(mut self, f: F) -> Self {
+        self.on_hover = Some(Box::new(f));
+        self
+    }
+
+    pub fn on_leave<F: FnMut(&mut Ui) + 'static>(mut self, f: F) -> Self {
+        self.on_leave = Some(Box::new(f));
+        self
+    }
+
+    pub fn on_move<F: FnMut(&mut Ui, &Pointer) + 'static>(mut self, f: F) -> Self {
+        self.on_move = Some(Box::new(f));
+        self
+    }
+
     pub fn set_text(ui: &mut Ui, id: NodeId, text: &str) {
         if let Some(l) = ui.text_mut(id) {
             l.text = text.to_string().into();
@@ -171,6 +192,15 @@ impl Text {
         }
         if let Some(mut f) = self.on_click {
             element.set_on_click(move |ui, _| f(ui));
+        }
+        if let Some(mut f) = self.on_hover {
+            element.set_on_hover(move |ui, _| f(ui));
+        }
+        if let Some(mut f) = self.on_leave {
+            element.set_on_leave(move |ui, _| f(ui));
+        }
+        if let Some(mut f) = self.on_move {
+            element.set_on_move(move |ui, _, pointer| f(ui, pointer));
         }
         element.cursor = self.cursor;
         if let Some(f) = self.on_mouse {

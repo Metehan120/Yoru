@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use yoru::{
-    raw_elements::frame::{Direction, Fit, Frame, Shape, Texture},
-    utils::{Color, Corners, Size},
+    raw_elements::frame::{Frame, Texture},
+    utils::{Color, Corners, Direction, Fit, Shape, Size},
 };
 
 fn frame() -> Frame {

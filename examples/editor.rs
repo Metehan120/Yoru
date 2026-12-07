@@ -15,9 +15,9 @@ use std::{
 
 use unicode_segmentation::UnicodeSegmentation;
 use yoru::{
-    App, TaskId, Ui, clipboard,
-    input::{Key, NamedKey},
-    raw_elements::{DragPhase, NodeId, TextEvent, frame::Frame, text},
+    App, NodeId, TaskId, Ui, clipboard,
+    input::{DragPhase, Key, NamedKey, TextEvent},
+    raw_elements::{frame::Frame, text},
     utils::{Color, Cursor, Font, Size, TextAlign, TextLayout, TextLine, Vec2},
 };
 

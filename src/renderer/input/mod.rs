@@ -126,7 +126,7 @@ impl RenderTree {
     }
 
     /// The targets under the cursor, last painted first.
-    fn under<'a>(&'a self, cursor: Vec2) -> impl Iterator<Item = (&'a Target, &'a Element)> {
+    fn under(&self, cursor: Vec2) -> impl Iterator<Item = (&Target, &Element)> {
         self.scene.targets.iter().rev().filter_map(move |target| {
             let element = &self.nodes.get(target.id)?.element;
             (element.visible() && self.scene.contains(target, element.geometry(), cursor))
@@ -135,7 +135,7 @@ impl RenderTree {
     }
 
     /// `under`, down to the first element that blocks input.
-    fn reachable<'a>(&'a self, cursor: Vec2) -> impl Iterator<Item = (&'a Target, &'a Element)> {
+    fn reachable(&self, cursor: Vec2) -> impl Iterator<Item = (&Target, &Element)> {
         let mut blocked = false;
         self.under(cursor).take_while(move |(_, element)| {
             let was = blocked;

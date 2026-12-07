@@ -3,13 +3,8 @@
 
 use crate::{
     gpu::{Gpu, ImageItem, Layer, RectInstance, TextItem, Transform},
-    raw_elements::{
-        Element, Geometry, NodeId,
-        frame::{Direction, Fit, Frame, Shape},
-        layout::Axis,
-        text::Text,
-    },
-    utils::{Area, Bounds, Color, Corners, Vec2},
+    raw_elements::{Element, Geometry, NodeId, frame::Frame, layout::Axis, text::Text},
+    utils::{Area, Bounds, Color, Corners, Direction, Fit, Shape, Vec2},
 };
 
 /// Where a node is drawn: nothing outside `clip`, in `layer`, rotated by `transform`.

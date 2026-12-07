@@ -137,7 +137,7 @@ impl Text {
         }
     }
 
-    pub fn to_item(&self) -> TextItem {
+    pub(crate) fn to_item(&self) -> TextItem {
         TextItem {
             text: self.text.clone(),
             font_size: self.style.font_size,

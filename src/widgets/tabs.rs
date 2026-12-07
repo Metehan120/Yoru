@@ -191,7 +191,7 @@ impl<'a> Tabs<'a> {
     fn frame(&self) -> Frame {
         Placement {
             cursor: None,
-            ..self.placement
+            ..self.placement.clone()
         }
         .frame(
             Size::Px(self.width),

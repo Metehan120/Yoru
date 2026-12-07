@@ -1,5 +1,7 @@
 use crate::{
     Ui,
+    input::MouseEvent,
+    raw_elements::MouseHandler,
     raw_elements::{NodeId, frame::Frame},
     utils::{Color, Size, Vec2},
 };
@@ -45,6 +47,7 @@ pub struct ProgressBar {
     value: f32,
     at: Vec2,
     visible: bool,
+    on_mouse: Option<MouseHandler>,
     style: ProgressBarStyle,
 }
 
@@ -55,6 +58,7 @@ impl ProgressBar {
             value: 0.0,
             at: Vec2::ZERO,
             visible: true,
+            on_mouse: None,
             style: ProgressBarStyle::default(),
         }
     }
@@ -74,6 +78,14 @@ impl ProgressBar {
         self
     }
 
+    pub fn on_mouse<F>(mut self, f: F) -> Self
+    where
+        F: FnMut(&mut Ui, NodeId, &MouseEvent) + 'static,
+    {
+        self.on_mouse = Some(Box::new(f));
+        self
+    }
+
     pub fn style(mut self, style: ProgressBarStyle) -> Self {
         self.style = style;
         self
@@ -86,6 +98,7 @@ impl ProgressBar {
             at,
             visible,
             style,
+            on_mouse,
         } = self;
 
         let rounded = |frame: Frame| match style.radius {
@@ -98,6 +111,12 @@ impl ProgressBar {
                 .visible(visible)
                 .at(at),
         ));
+
+        if let Some(f) = on_mouse
+            && let Some(frame) = ui.frame_mut(bar)
+        {
+            frame.set_on_mouse(f);
+        }
 
         let mut fill = None;
         ui.child_of(bar, |ui| {

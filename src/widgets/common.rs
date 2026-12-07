@@ -4,6 +4,7 @@ use std::{cell::RefCell, rc::Rc};
 
 use crate::{
     Ui,
+    raw_elements::MouseHandler,
     raw_elements::frame::Frame,
     utils::{Color, Cursor, Size, Vec2},
 };
@@ -41,11 +42,12 @@ impl<A: ?Sized + 'static> Callback<A> {
 }
 
 /// Where a widget goes and how the mouse looks over it.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub(crate) struct Placement {
     pub at: Vec2,
     pub visible: bool,
     pub cursor: Option<Cursor>,
+    pub on_mouse: Option<Rc<RefCell<MouseHandler>>>,
 }
 
 impl Placement {
@@ -54,6 +56,7 @@ impl Placement {
             at: Vec2::ZERO,
             visible: true,
             cursor,
+            on_mouse: None,
         }
     }
 
@@ -63,6 +66,9 @@ impl Placement {
             .at(self.at)
             .visible(self.visible);
         frame.cursor = self.cursor;
+        if let Some(f) = self.on_mouse.clone() {
+            frame.set_on_mouse(move |ui, id, event| (f.borrow_mut())(ui, id, event));
+        }
         frame
     }
 }
@@ -90,6 +96,16 @@ macro_rules! placement_builders {
             self
         }
 
+        /// Raw presses, releases, moves and wheel on the widget, see `MouseEvent`.
+        pub fn on_mouse<F>(mut self, f: F) -> Self
+        where
+            F: FnMut(&mut $crate::Ui, $crate::NodeId, &$crate::input::MouseEvent) + 'static,
+        {
+            let f: $crate::raw_elements::MouseHandler = Box::new(f);
+            self.placement.on_mouse = Some(std::rc::Rc::new(std::cell::RefCell::new(f)));
+            self
+        }
+
         pub fn change_cursor(mut self, cursor: $crate::utils::Cursor) -> Self {
             self.placement.cursor = Some(cursor);
             self
@@ -100,7 +116,7 @@ macro_rules! placement_builders {
 /// What every handle with a `root` frame can do.
 macro_rules! handle_methods {
     ($handle:ident) => {
-        impl From<$handle> for $crate::raw_elements::NodeId {
+        impl From<$handle> for $crate::NodeId {
             fn from(handle: $handle) -> Self {
                 handle.root
             }

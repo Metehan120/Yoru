@@ -1,13 +1,9 @@
 //! The nodes of one card, and the spring that moves them.
 
 use yoru::{
-    Ui,
-    raw_elements::{
-        NodeId,
-        frame::{Frame, Shape},
-    },
-    utils::{Color, Size, TextAlign, Vec2},
-    widgets::Text,
+    NodeId, Ui,
+    utils::{Color, Shape, Size, TextAlign, Vec2},
+    widgets::{Circle, Panel, Rect, Star, Text},
 };
 
 use crate::rules::{CARDS, Creature, Kind};
@@ -107,31 +103,24 @@ impl Sprite {
         let mut stats = None;
         ui.child_of(world, |ui| {
             let back = Color::hex(0x2B2350);
-            let face = ui.frame(
-                Frame::new(
-                    Size::Px(CARD.x()),
-                    Size::Px(CARD.y()),
-                    if face_up { FACE } else { back },
-                )
+            let color = if face_up { FACE } else { back };
+            let face = Panel::new(Size::Px(CARD.x()), Size::Px(CARD.y()), color)
                 .radius(10)
                 .border(2.0, EDGE)
                 .shadow(Vec2::new(0.0, 6.0), 14.0, Color::rgba(0, 0, 0, 140))
-                .at(from - CARD / 2.0),
-            );
-            nodes.push((face, 0));
-            ui.child_of(face, |ui| {
-                if face_up {
-                    stats = Some(build_face(ui, card, &mut nodes));
-                } else {
-                    let emblem = Frame::new(Size::Px(48.0), Size::Px(48.0), GUARD)
-                        .shape(Shape::Star {
-                            points: 6,
-                            inner: 0.45,
-                        })
-                        .at((CARD - Vec2::splat(48.0)) / 2.0);
-                    nodes.push((ui.frame(emblem), 1));
-                }
-            });
+                .at(from - CARD / 2.0)
+                .build(ui, |ui| {
+                    if face_up {
+                        stats = Some(build_face(ui, card, &mut nodes));
+                    } else {
+                        let emblem = Star::new(48.0, 6, GUARD)
+                            .inner(0.45)
+                            .at((CARD - Vec2::splat(48.0)) / 2.0)
+                            .build(ui);
+                        nodes.push((emblem, 1));
+                    }
+                });
+            nodes.insert(0, (face, 0));
         });
 
         Self {
@@ -215,26 +204,19 @@ impl Sprite {
 fn build_face(ui: &mut Ui, card: usize, nodes: &mut Vec<(NodeId, u16)>) -> NodeId {
     let info = &CARDS[card];
     let (color, shape) = ART[card];
-    let art = ui.frame(
-        Frame::new(Size::Px(96.0), Size::Px(72.0), Color::hex(color))
-            .gradient(FACE, 180.0)
-            .radius(7)
-            .at(Vec2::new(8.0, 32.0)),
-    );
-    let emblem = ui.frame(
-        Frame::new(
-            Size::Px(44.0),
-            Size::Px(44.0),
-            Color::rgba(255, 255, 255, 215),
-        )
+    let art = Rect::new(Size::Px(96.0), Size::Px(72.0), Color::hex(color))
+        .gradient(FACE, 180.0)
+        .radius(7)
+        .at(Vec2::new(8.0, 32.0))
+        .build(ui);
+    let white = Color::rgba(255, 255, 255, 215);
+    let emblem = Rect::new(Size::Px(44.0), Size::Px(44.0), white)
         .shape(shape)
-        .at(Vec2::new(34.0, 46.0)),
-    );
-    let gem = ui.frame(
-        Frame::new(Size::Px(24.0), Size::Px(24.0), Color::hex(0x3FA9FF))
-            .circle()
-            .at(Vec2::new(5.0, 5.0)),
-    );
+        .at(Vec2::new(34.0, 46.0))
+        .build(ui);
+    let gem = Circle::new(24.0, Color::hex(0x3FA9FF))
+        .at(Vec2::new(5.0, 5.0))
+        .build(ui);
     nodes.extend([(art, 1), (emblem, 2), (gem, 1)]);
 
     let mut label = |ui: &mut Ui, text: &str, size: f32, at: Vec2, width: f32| {

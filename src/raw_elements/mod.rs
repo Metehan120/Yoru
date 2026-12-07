@@ -49,25 +49,23 @@ macro_rules! geometry_builders {
 #[macro_use]
 pub(crate) mod events;
 pub mod frame;
-pub mod layout;
+pub(crate) mod layout;
 mod scrollbar;
 pub mod text;
 
+pub(crate) mod node_id;
+pub(crate) use node_id::NodeId;
+
+pub(crate) use events::{Drag, DragPhase, FileDrop, MouseEvent, MouseKind, Pointer, TextEvent};
 pub use events::{
-    Drag, DragHandler, DragPhase, FileDrop, Handler, KeyHandler, MouseEvent, MouseHandler,
-    MouseKind, MoveHandler, Pointer, TextEvent, TextHandler, UpdateHandler, WheelHandler,
+    DragHandler, Handler, KeyHandler, MouseHandler, MoveHandler, TextHandler, UpdateHandler,
+    WheelHandler,
 };
 
 use events::{Handlers, InputHandlers, Interest};
 use frame::Frame;
 use layout::{GridLayout, StackLayout};
 use text::Text;
-
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-pub struct NodeId {
-    pub(crate) index: u32,
-    pub(crate) generation: u32,
-}
 
 /// The box of an element: what it asks for, and where the last layout put it.
 #[derive(Clone, Copy)]

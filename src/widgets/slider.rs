@@ -2,11 +2,8 @@ use std::{cell::Cell, rc::Rc};
 
 use crate::{
     Ui,
-    raw_elements::{
-        NodeId,
-        frame::{Frame, Shape},
-    },
-    utils::{Color, Cursor, Size, Vec2},
+    raw_elements::{NodeId, frame::Frame},
+    utils::{Color, Cursor, Shape, Size, Vec2},
     widgets::common::{Callback, Placement, part},
 };
 

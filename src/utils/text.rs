@@ -307,8 +307,7 @@ impl TextLayout {
 fn local_x(line: &TextLine, index: usize) -> f32 {
     line.xs
         .iter()
-        .filter(|(i, _)| *i <= index)
-        .last()
+        .rfind(|(i, _)| *i <= index)
         .or(line.xs.first())
         .map_or(0.0, |x| x.1)
 }

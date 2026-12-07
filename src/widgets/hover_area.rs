@@ -1,5 +1,7 @@
 use crate::{
     Ui,
+    input::MouseEvent,
+    raw_elements::MouseHandler,
     raw_elements::{NodeId, Pointer, frame::Frame},
     utils::{Color, Cursor, Size, Vec2},
 };
@@ -39,6 +41,7 @@ pub struct HoverArea {
     height: Size,
     at: Vec2,
     visible: bool,
+    on_mouse: Option<MouseHandler>,
     style: HoverAreaStyle,
     on_enter: Option<Box<dyn FnMut(&mut Ui)>>,
     on_leave: Option<Box<dyn FnMut(&mut Ui)>>,
@@ -53,6 +56,7 @@ impl HoverArea {
             at: Vec2::ZERO,
             cursor: None,
             visible: true,
+            on_mouse: None,
             style: HoverAreaStyle::default(),
             on_enter: None,
             on_leave: None,
@@ -72,6 +76,14 @@ impl HoverArea {
 
     pub fn visible(mut self, visible: bool) -> Self {
         self.visible = visible;
+        self
+    }
+
+    pub fn on_mouse<F>(mut self, f: F) -> Self
+    where
+        F: FnMut(&mut Ui, NodeId, &MouseEvent) + 'static,
+    {
+        self.on_mouse = Some(Box::new(f));
         self
     }
 
@@ -106,6 +118,7 @@ impl HoverArea {
             mut on_leave,
             mut on_move,
             cursor,
+            on_mouse,
         } = self;
 
         let area = ui.frame(
@@ -118,6 +131,11 @@ impl HoverArea {
         );
         if let Some(cursor) = cursor {
             ui.change_cursor(area, cursor);
+        }
+        if let Some(f) = on_mouse
+            && let Some(frame) = ui.frame_mut(area)
+        {
+            frame.set_on_mouse(f);
         }
         ui.child_of(area, children);
 

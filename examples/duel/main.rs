@@ -13,15 +13,12 @@ use std::{
 };
 
 use yoru::{
-    App, Ui, Waker,
+    App, NodeId, Ui, Waker,
     input::MouseButton,
-    raw_elements::{
-        MouseEvent, MouseKind, NodeId,
-        frame::Frame,
-        layout::{Align, Justify, StackLayout},
-    },
+    input::{MouseEvent, MouseKind},
+    layout::{Align, Justify, StackLayout},
     utils::{Color, Size, TextAlign, Vec2},
-    widgets::{Button, ButtonHandle, ButtonStyle, Circle, Panel, Text},
+    widgets::{Button, ButtonHandle, ButtonStyle, Circle, Panel, Rect, Text},
 };
 
 use rules::{Event, Game, Side, Target};
@@ -326,21 +323,19 @@ impl Table {
 
     fn game_over(&self, ui: &mut Ui, text: &str) -> NodeId {
         let window = self.window;
-        let mut shade =
-            Frame::new(Size::Fill, Size::Fill, Color::rgba(0, 0, 0, 170)).block_input(true);
-        shade.geometry.layer = 200;
-        let shade = ui.frame(shade);
-        ui.child_of(shade, |ui| {
-            Text::new(text)
-                .font_size(32.0)
-                .width(Size::Px(window.x()))
-                .height(Size::Px(48.0))
-                .align(TextAlign::Center)
-                .selectable(false)
-                .at(Vec2::new(0.0, window.y() / 2.0 - 70.0))
-                .build(ui);
-        });
-        shade
+        Panel::new(Size::Fill, Size::Fill, Color::rgba(0, 0, 0, 170))
+            .block_input(true)
+            .layer(200)
+            .build(ui, |ui| {
+                Text::new(text)
+                    .font_size(32.0)
+                    .width(Size::Px(window.x()))
+                    .height(Size::Px(48.0))
+                    .align(TextAlign::Center)
+                    .selectable(false)
+                    .at(Vec2::new(0.0, window.y() / 2.0 - 70.0))
+                    .build(ui);
+            })
     }
 
     fn rematch(&mut self, ui: &mut Ui) {
@@ -360,11 +355,7 @@ impl Table {
     fn spark(&mut self, ui: &mut Ui, at: Vec2, speed: Vec2, gravity: f32, color: Color, life: f32) {
         let mut node = self.world;
         ui.child_of(self.world, |ui| {
-            let mut dot = Frame::new(Size::Px(9.0), Size::Px(9.0), color)
-                .circle()
-                .at(at);
-            dot.geometry.layer = 130;
-            node = ui.frame(dot);
+            node = Circle::new(9.0, color).at(at).layer(130).build(ui);
         });
         self.particles.push(Particle {
             node,
@@ -696,11 +687,6 @@ type Shared = Rc<RefCell<Option<Table>>>;
 
 /// The welcome screen, over the table until Play is pressed.
 fn welcome(ui: &mut Ui, table: &Shared, waker: &Waker) -> NodeId {
-    let mut shade =
-        Frame::new(Size::Fill, Size::Fill, Color::rgba(10, 11, 15, 238)).block_input(true);
-    shade.geometry.layer = 220;
-    let shade = ui.frame(shade);
-
     let line = |ui: &mut Ui, text: &str, size: f32, color: Color| {
         Text::new(text)
             .font_size(size)
@@ -711,7 +697,10 @@ fn welcome(ui: &mut Ui, table: &Shared, waker: &Waker) -> NodeId {
             .build(ui);
     };
     let (table, waker) = (table.clone(), waker.clone());
-    ui.child_of(shade, |ui| {
+    let shade = Panel::new(Size::Fill, Size::Fill, Color::rgba(10, 11, 15, 238))
+        .block_input(true)
+        .layer(220);
+    shade.build(ui, |ui| {
         let column = StackLayout::vertical(Size::Fill, Size::Fill)
             .gap(14.0)
             .align(Align::Center)
@@ -761,8 +750,7 @@ fn welcome(ui: &mut Ui, table: &Shared, waker: &Waker) -> NodeId {
                 .on_click(|ui| ui.close())
                 .build(ui);
         });
-    });
-    shade
+    })
 }
 
 fn with(table: &Shared, waker: &Waker, f: impl FnOnce(&mut Table)) {
@@ -812,11 +800,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     })
                     .build(ui);
 
-                let mut aim = Frame::new(Size::Px(0.0), Size::Px(6.0), AIM)
+                let aim = Rect::new(Size::Px(0.0), Size::Px(6.0), AIM)
                     .radius(3)
-                    .visible(false);
-                aim.geometry.layer = 120;
-                let aim = ui.frame(aim);
+                    .visible(false)
+                    .layer(120)
+                    .build(ui);
                 let banner = Text::new("")
                     .font_size(44.0)
                     .bold()

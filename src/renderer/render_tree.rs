@@ -175,7 +175,7 @@ impl RenderTree {
     fn run_draw_hooks(&mut self) {
         // a copy, since hooks can add and remove hooks
         for (_, hook) in self.hooks.draw.clone() {
-            (&mut *hook.borrow_mut())(&mut self.ui());
+            (hook.borrow_mut())(&mut self.ui());
         }
     }
 

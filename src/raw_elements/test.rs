@@ -3,10 +3,10 @@ use std::sync::Arc;
 use crate::{
     raw_elements::{
         Geometry,
-        frame::{Frame, Shape, Texture},
+        frame::{Frame, Texture},
         layout::Axis,
     },
-    utils::{Area, Color, Corners, Size, Vec2},
+    utils::{Area, Color, Corners, Shape, Size, Vec2},
 };
 
 #[test]

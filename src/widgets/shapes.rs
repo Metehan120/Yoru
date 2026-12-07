@@ -1,10 +1,7 @@
 use crate::{
     Ui,
-    raw_elements::{
-        NodeId,
-        frame::{Direction, Frame, Shape},
-    },
-    utils::{Color, Size},
+    raw_elements::{NodeId, frame::Frame},
+    utils::{Color, Direction, Shape, Size},
 };
 
 pub struct Rect {
@@ -20,6 +17,11 @@ impl Rect {
 
     frame_methods!();
     rounded_methods!();
+
+    pub fn shape(mut self, shape: Shape) -> Self {
+        self.frame = self.frame.shape(shape);
+        self
+    }
 
     pub fn build(self, ui: &mut Ui) -> NodeId {
         ui.frame(self.frame)

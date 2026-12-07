@@ -1,3 +1,20 @@
+use crate::{Ui, raw_elements::Geometry, raw_elements::Handler};
+
+/// Adds a handler to a slot without dropping the one already there, so `Panel::hover` and
+/// `on_hover` work together.
+fn chain<S: 'static>(
+    slot: &mut Option<Handler<S>>,
+    mut next: impl FnMut(&mut Ui, (&mut S, &mut Geometry)) + 'static,
+) {
+    *slot = Some(match slot.take() {
+        Some(mut first) => Box::new(move |ui, (style, geometry)| {
+            first(ui, (&mut *style, &mut *geometry));
+            next(ui, (style, geometry));
+        }),
+        None => Box::new(next),
+    });
+}
+
 macro_rules! frame_methods {
     () => {
         pub fn at(mut self, offset: $crate::utils::Vec2) -> Self {
@@ -40,12 +57,48 @@ macro_rules! frame_methods {
             self
         }
 
+        /// How many layers above its parent it draws.
+        pub fn layer(mut self, layer: u16) -> Self {
+            self.frame.geometry.layer = layer;
+            self
+        }
+
+        pub fn on_hover<F: FnMut(&mut $crate::Ui) + 'static>(mut self, mut f: F) -> Self {
+            let slot = &mut self.frame.handlers_mut().hover;
+            $crate::widgets::chain(slot, move |ui, _| f(ui));
+            self
+        }
+
+        pub fn on_leave<F: FnMut(&mut $crate::Ui) + 'static>(mut self, mut f: F) -> Self {
+            let slot = &mut self.frame.handlers_mut().leave;
+            $crate::widgets::chain(slot, move |ui, _| f(ui));
+            self
+        }
+
+        pub fn on_move<F>(mut self, mut f: F) -> Self
+        where
+            F: FnMut(&mut $crate::Ui, &$crate::input::Pointer) + 'static,
+        {
+            self.frame.set_on_move(move |ui, _, pointer| f(ui, pointer));
+            self
+        }
+
+        pub fn on_drag<F>(mut self, mut f: F) -> Self
+        where
+            F: FnMut(&mut $crate::Ui, &$crate::input::Drag) + 'static,
+        {
+            self.frame.set_on_drag(move |ui, _, drag| f(ui, drag));
+            self
+        }
+
+        /// Gets the wheel amount. Returning false passes it on to what is behind.
+        pub fn on_wheel<F: FnMut(&mut $crate::Ui, f32) -> bool + 'static>(mut self, f: F) -> Self {
+            self.frame.set_on_wheel(f);
+            self
+        }
+
         pub fn on_mouse<
-            F: FnMut(
-                    &mut $crate::Ui,
-                    $crate::raw_elements::NodeId,
-                    &$crate::raw_elements::MouseEvent,
-                ) + 'static,
+            F: FnMut(&mut $crate::Ui, $crate::NodeId, &$crate::input::MouseEvent) + 'static,
         >(
             mut self,
             f: F,

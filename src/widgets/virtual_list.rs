@@ -2,6 +2,8 @@ use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
 
 use crate::{
     Ui,
+    input::MouseEvent,
+    raw_elements::MouseHandler,
     raw_elements::{NodeId, frame::Frame},
     utils::{Color, Size, Vec2},
 };
@@ -306,6 +308,7 @@ pub struct VirtualList {
     count: usize,
     at: Vec2,
     visible: bool,
+    on_mouse: Option<MouseHandler>,
     style: VirtualListStyle,
     fit: Option<Fit>,
     row: Option<RowBuilder>,
@@ -319,6 +322,7 @@ impl VirtualList {
             count: 0,
             at: Vec2::ZERO,
             visible: true,
+            on_mouse: None,
             style: VirtualListStyle::default(),
             fit: None,
             row: None,
@@ -337,6 +341,14 @@ impl VirtualList {
 
     pub fn visible(mut self, visible: bool) -> Self {
         self.visible = visible;
+        self
+    }
+
+    pub fn on_mouse<F>(mut self, f: F) -> Self
+    where
+        F: FnMut(&mut Ui, NodeId, &MouseEvent) + 'static,
+    {
+        self.on_mouse = Some(Box::new(f));
         self
     }
 
@@ -365,6 +377,7 @@ impl VirtualList {
             style,
             fit,
             row,
+            on_mouse,
         } = self;
 
         let list = ui.frame(
@@ -375,6 +388,11 @@ impl VirtualList {
                 .visible(visible)
                 .at(at),
         );
+        if let Some(f) = on_mouse
+            && let Some(frame) = ui.frame_mut(list)
+        {
+            frame.set_on_mouse(f);
+        }
         let mut spacer = None;
         ui.child_of(list, |ui| {
             spacer = Some(ui.frame(Frame::new(

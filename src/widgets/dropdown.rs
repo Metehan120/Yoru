@@ -3,13 +3,9 @@ use std::{cell::RefCell, rc::Rc};
 use crate::{
     Ui,
     input::{ElementState, Key, NamedKey},
-    raw_elements::{
-        NodeId,
-        frame::{Direction, Frame},
-        text,
-    },
+    raw_elements::{NodeId, frame::Frame, text},
     ui::EventId,
-    utils::{Color, Cursor, Font, Size, Vec2},
+    utils::{Color, Cursor, Direction, Font, Size, Vec2},
     widgets::common::{Callback, Placement, line_height},
 };
 

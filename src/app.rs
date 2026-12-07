@@ -102,6 +102,12 @@ pub struct App {
     error: Option<Box<dyn Error>>,
 }
 
+impl Default for App {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl App {
     pub fn new() -> Self {
         // a failure is kept for `run` to return

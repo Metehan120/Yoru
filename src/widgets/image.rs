@@ -4,9 +4,9 @@ use crate::{
     Ui,
     raw_elements::{
         NodeId,
-        frame::{Fit, Frame, Texture},
+        frame::{Frame, Texture},
     },
-    utils::{Color, Size, Vec2},
+    utils::{Color, Fit, Size, Vec2},
 };
 
 pub struct Image {

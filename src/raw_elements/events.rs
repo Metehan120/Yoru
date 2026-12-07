@@ -217,7 +217,7 @@ macro_rules! handler_setters {
             F: FnMut(
                     &mut $crate::Ui,
                     (&mut $style, &mut $crate::raw_elements::Geometry),
-                    &$crate::raw_elements::Pointer,
+                    &$crate::input::Pointer,
                 ) + 'static,
         {
             self.handlers_mut().movement = Some(Box::new(f));
@@ -225,8 +225,7 @@ macro_rules! handler_setters {
 
         pub fn set_on_key<F>(&mut self, f: F)
         where
-            F: FnMut(&mut $crate::Ui, $crate::raw_elements::NodeId, &$crate::input::KeyEvent)
-                + 'static,
+            F: FnMut(&mut $crate::Ui, $crate::NodeId, &$crate::input::KeyEvent) + 'static,
         {
             self.handlers_mut().input.key = Some(Box::new(f));
         }
@@ -234,11 +233,7 @@ macro_rules! handler_setters {
         /// Raw presses, releases, moves and wheel, see `MouseEvent`.
         pub fn set_on_mouse<F>(&mut self, f: F)
         where
-            F: FnMut(
-                    &mut $crate::Ui,
-                    $crate::raw_elements::NodeId,
-                    &$crate::raw_elements::MouseEvent,
-                ) + 'static,
+            F: FnMut(&mut $crate::Ui, $crate::NodeId, &$crate::input::MouseEvent) + 'static,
         {
             self.handlers_mut().input.mouse = Some(Box::new(f));
         }

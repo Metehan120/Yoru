@@ -85,7 +85,7 @@ impl RenderTree {
             return false;
         }
         for (_, f) in handlers {
-            (&mut *f.borrow_mut())(&mut self.ui(), event);
+            (f.borrow_mut())(&mut self.ui(), event);
         }
         self.nodes.is_dirty()
     }
@@ -121,7 +121,7 @@ impl RenderTree {
     pub fn close_requested(&mut self) -> bool {
         let mut close = true;
         for (_, f) in self.globals.close.clone() {
-            close &= (&mut *f.borrow_mut())(&mut self.ui());
+            close &= (f.borrow_mut())(&mut self.ui());
         }
         close
     }

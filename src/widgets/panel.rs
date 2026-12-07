@@ -2,6 +2,7 @@ use crate::{
     Ui,
     raw_elements::{NodeId, frame::Frame},
     utils::{Color, Size},
+    widgets::chain,
 };
 
 pub struct Panel {
@@ -45,8 +46,9 @@ impl Panel {
 
     pub fn hover(mut self, color: Color) -> Self {
         let base = self.frame.style.color;
-        self.frame.set_on_hover(move |_, (s, _)| s.color = color);
-        self.frame.set_on_leave(move |_, (s, _)| s.color = base);
+        let handlers = self.frame.handlers_mut();
+        chain(&mut handlers.hover, move |_, (s, _)| s.color = color);
+        chain(&mut handlers.leave, move |_, (s, _)| s.color = base);
         self
     }
 
