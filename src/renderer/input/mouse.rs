@@ -2,7 +2,7 @@ use std::time::{Duration, Instant};
 
 use super::{Dragging, Event};
 use crate::{
-    elements::{
+    raw_elements::{
         Drag, DragPhase, Element, MouseEvent, MouseKind, NodeId, Pointer, events::Interest,
         layout::Axis,
     },

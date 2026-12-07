@@ -2,7 +2,7 @@ use std::{cell::Cell, rc::Rc};
 
 use yoru::{
     App,
-    elements::{frame::Frame, text},
+    raw_elements::{frame::Frame, text},
     utils::{Color, Size, Vec2},
     widgets::{Slider, SliderStyle},
 };

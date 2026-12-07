@@ -1,11 +1,11 @@
 //! A layout pass: walks the tree, places every node and fills the scene.
 
 use crate::{
-    elements::{
+    gpu::Gpu,
+    raw_elements::{
         Element, NodeId,
         layout::{Axis, Justify, Padding},
     },
-    gpu::Gpu,
     renderer::{
         nodes::Nodes,
         paint::{Context, Scene, reaches},
@@ -34,7 +34,7 @@ struct Stack {
     axis: Axis,
     gap: f32,
     padding: Padding,
-    align: crate::elements::layout::Align,
+    align: crate::raw_elements::layout::Align,
     justify: Justify,
 }
 

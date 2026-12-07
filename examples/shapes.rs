@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use yoru::{
     App,
-    elements::frame::Direction,
+    raw_elements::frame::Direction,
     utils::{Color, Size, Vec2},
     widgets::{Circle, Image, Panel, Rect, Text, Triangle},
 };

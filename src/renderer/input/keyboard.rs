@@ -2,8 +2,8 @@ use winit::keyboard::{Key, NamedKey};
 
 use super::Event;
 use crate::{
-    elements::{NodeId, TextEvent},
     input::KeyEvent,
+    raw_elements::{NodeId, TextEvent},
     renderer::render_tree::RenderTree,
 };
 

@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use winit::event::{KeyEvent, MouseButton};
 
 use crate::{
-    elements::{Geometry, NodeId},
+    raw_elements::{Geometry, NodeId},
     ui::Ui,
     utils::Vec2,
 };
@@ -171,41 +171,43 @@ impl<S> Handlers<S> {
 /// The `set_on_*` methods shared by the elements that take input.
 macro_rules! handler_setters {
     ($style:ty) => {
-        pub(crate) fn handlers_mut(&mut self) -> &mut $crate::elements::events::Handlers<$style> {
+        pub(crate) fn handlers_mut(
+            &mut self,
+        ) -> &mut $crate::raw_elements::events::Handlers<$style> {
             self.handlers.get_or_insert_default()
         }
 
         pub fn set_on_click<F>(&mut self, f: F)
         where
-            F: FnMut(&mut $crate::Ui, (&mut $style, &mut $crate::elements::Geometry)) + 'static,
+            F: FnMut(&mut $crate::Ui, (&mut $style, &mut $crate::raw_elements::Geometry)) + 'static,
         {
             self.handlers_mut().click = Some(Box::new(f));
         }
 
         pub fn set_on_hover<F>(&mut self, f: F)
         where
-            F: FnMut(&mut $crate::Ui, (&mut $style, &mut $crate::elements::Geometry)) + 'static,
+            F: FnMut(&mut $crate::Ui, (&mut $style, &mut $crate::raw_elements::Geometry)) + 'static,
         {
             self.handlers_mut().hover = Some(Box::new(f));
         }
 
         pub fn set_on_leave<F>(&mut self, f: F)
         where
-            F: FnMut(&mut $crate::Ui, (&mut $style, &mut $crate::elements::Geometry)) + 'static,
+            F: FnMut(&mut $crate::Ui, (&mut $style, &mut $crate::raw_elements::Geometry)) + 'static,
         {
             self.handlers_mut().leave = Some(Box::new(f));
         }
 
         pub fn set_on_focus<F>(&mut self, f: F)
         where
-            F: FnMut(&mut $crate::Ui, (&mut $style, &mut $crate::elements::Geometry)) + 'static,
+            F: FnMut(&mut $crate::Ui, (&mut $style, &mut $crate::raw_elements::Geometry)) + 'static,
         {
             self.handlers_mut().focus = Some(Box::new(f));
         }
 
         pub fn set_on_blur<F>(&mut self, f: F)
         where
-            F: FnMut(&mut $crate::Ui, (&mut $style, &mut $crate::elements::Geometry)) + 'static,
+            F: FnMut(&mut $crate::Ui, (&mut $style, &mut $crate::raw_elements::Geometry)) + 'static,
         {
             self.handlers_mut().blur = Some(Box::new(f));
         }
@@ -214,8 +216,8 @@ macro_rules! handler_setters {
         where
             F: FnMut(
                     &mut $crate::Ui,
-                    (&mut $style, &mut $crate::elements::Geometry),
-                    &$crate::elements::Pointer,
+                    (&mut $style, &mut $crate::raw_elements::Geometry),
+                    &$crate::raw_elements::Pointer,
                 ) + 'static,
         {
             self.handlers_mut().movement = Some(Box::new(f));
@@ -223,7 +225,8 @@ macro_rules! handler_setters {
 
         pub fn set_on_key<F>(&mut self, f: F)
         where
-            F: FnMut(&mut $crate::Ui, $crate::elements::NodeId, &$crate::input::KeyEvent) + 'static,
+            F: FnMut(&mut $crate::Ui, $crate::raw_elements::NodeId, &$crate::input::KeyEvent)
+                + 'static,
         {
             self.handlers_mut().input.key = Some(Box::new(f));
         }
@@ -231,8 +234,11 @@ macro_rules! handler_setters {
         /// Raw presses, releases, moves and wheel, see `MouseEvent`.
         pub fn set_on_mouse<F>(&mut self, f: F)
         where
-            F: FnMut(&mut $crate::Ui, $crate::elements::NodeId, &$crate::elements::MouseEvent)
-                + 'static,
+            F: FnMut(
+                    &mut $crate::Ui,
+                    $crate::raw_elements::NodeId,
+                    &$crate::raw_elements::MouseEvent,
+                ) + 'static,
         {
             self.handlers_mut().input.mouse = Some(Box::new(f));
         }

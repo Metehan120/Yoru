@@ -2,7 +2,7 @@
 //! an array index instead of a hash lookup. Removing a node moves its slot to the next generation,
 //! so ids of removed nodes find nothing, even after the slot is used again.
 
-use crate::{elements::NodeId, renderer::nodes::Node};
+use crate::{raw_elements::NodeId, renderer::nodes::Node};
 
 struct Slot {
     generation: u32,

@@ -32,7 +32,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     app.run()
 }
 
-fn open(ui: &mut Ui, number: u32, readout: yoru::elements::NodeId) {
+fn open(ui: &mut Ui, number: u32, readout: yoru::raw_elements::NodeId) {
     let options = WindowOptions::new(format!("window {number}")).size(320.0, 200.0);
     ui.open_window(options, |ui| {
         Panel::new(Size::Fill, Size::Fill, BG).build(ui, |ui| {

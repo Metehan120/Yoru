@@ -1,7 +1,7 @@
 //! The scrollbar: where the thumb is for a scroll position, and the other way around.
 
 use crate::{
-    elements::{Geometry, layout::Axis},
+    raw_elements::{Geometry, layout::Axis},
     utils::Area,
 };
 

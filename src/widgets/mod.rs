@@ -41,8 +41,11 @@ macro_rules! frame_methods {
         }
 
         pub fn on_mouse<
-            F: FnMut(&mut $crate::Ui, $crate::elements::NodeId, &$crate::elements::MouseEvent)
-                + 'static,
+            F: FnMut(
+                    &mut $crate::Ui,
+                    $crate::raw_elements::NodeId,
+                    &$crate::raw_elements::MouseEvent,
+                ) + 'static,
         >(
             mut self,
             f: F,
@@ -51,7 +54,7 @@ macro_rules! frame_methods {
             self
         }
 
-        pub fn into_frame(self) -> $crate::elements::frame::Frame {
+        pub fn into_frame(self) -> $crate::raw_elements::frame::Frame {
             self.frame
         }
     };

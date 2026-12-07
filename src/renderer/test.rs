@@ -1,10 +1,10 @@
 use crate::{
-    elements::{
+    gpu::Transform,
+    raw_elements::{
         NodeId,
         frame::{Fit, Frame, Shape},
         layout::{Axis, StackLayout},
     },
-    gpu::Transform,
     renderer::{
         layout::Share,
         paint::{Context, Fitted, Target, fit_image, frame_rect, shadow_rect},

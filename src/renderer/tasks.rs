@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use hashlink::LinkedHashMap;
 
 use crate::{
-    elements::{NodeId, UpdateHandler},
+    raw_elements::{NodeId, UpdateHandler},
     renderer::{next_id, nodes::Nodes, render_tree::RenderTree},
 };
 

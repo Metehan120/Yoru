@@ -1,6 +1,6 @@
 use yoru::{
     App,
-    elements::frame::Frame,
+    raw_elements::frame::Frame,
     utils::{Color, Size, Vec2},
     widgets::{HoverArea, HoverAreaStyle, Rect, Text},
 };

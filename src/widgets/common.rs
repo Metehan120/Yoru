@@ -4,7 +4,7 @@ use std::{cell::RefCell, rc::Rc};
 
 use crate::{
     Ui,
-    elements::frame::Frame,
+    raw_elements::frame::Frame,
     utils::{Color, Cursor, Size, Vec2},
 };
 
@@ -100,7 +100,7 @@ macro_rules! placement_builders {
 /// What every handle with a `root` frame can do.
 macro_rules! handle_methods {
     ($handle:ident) => {
-        impl From<$handle> for $crate::elements::NodeId {
+        impl From<$handle> for $crate::raw_elements::NodeId {
             fn from(handle: $handle) -> Self {
                 handle.root
             }

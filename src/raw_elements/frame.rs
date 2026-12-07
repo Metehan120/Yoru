@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use crate::{
-    elements::{Drag, Geometry, TextEvent, events::Handlers},
     gpu::ImageHandle,
+    raw_elements::{Drag, Geometry, TextEvent, events::Handlers},
     ui::Ui,
     utils::{Area, Color, Corners, Cursor, Size, Vec2},
 };

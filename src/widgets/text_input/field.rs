@@ -7,8 +7,8 @@ use winit::keyboard::{Key, NamedKey};
 use super::{TextInputStyle, editor::Editor, shortcut};
 use crate::{
     TaskId, Ui,
-    elements::{Drag, DragPhase, NodeId, TextEvent, frame, text},
     input::KeyEvent,
+    raw_elements::{Drag, DragPhase, NodeId, TextEvent, frame, text},
     utils::{Color, Size, TextAlign, TextLayout, Vec2},
     widgets::common::{Placement, line_height, part},
 };

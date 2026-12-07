@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use crate::{
-    elements::{Geometry, events::Handlers},
     gpu::TextItem,
+    raw_elements::{Geometry, events::Handlers},
     utils::{Bounds, Color, Cursor, Font, Look, Size, Span, Spans, TextAlign},
 };
 

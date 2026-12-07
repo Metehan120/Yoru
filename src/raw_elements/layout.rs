@@ -1,4 +1,4 @@
-use crate::elements::Geometry;
+use crate::raw_elements::Geometry;
 use crate::utils::{Size, Vec2};
 
 /// Space kept free inside a layout's edges.

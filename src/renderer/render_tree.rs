@@ -5,9 +5,9 @@ use std::{cell::RefCell, error::Error, rc::Rc, sync::Arc};
 use winit::window::Window;
 
 use crate::{
-    elements::{Element, NodeId},
     gpu::{Gpu, Shared},
     gpu_config::WgpuConfig,
+    raw_elements::{Element, NodeId},
     renderer::{
         arena::Arena,
         draw,

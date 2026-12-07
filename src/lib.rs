@@ -1,8 +1,8 @@
 mod app;
 pub mod clipboard;
 pub use app::*;
-pub mod elements;
 mod gpu;
+pub mod raw_elements;
 mod renderer;
 mod ui;
 mod window;

@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use yoru::{
-    elements::frame::{Direction, Fit, Frame, Shape, Texture},
+    raw_elements::frame::{Direction, Fit, Frame, Shape, Texture},
     utils::{Color, Corners, Size},
 };
 

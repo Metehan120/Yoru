@@ -2,13 +2,13 @@
 //! elements into draw items.
 
 use crate::{
-    elements::{
+    gpu::{Gpu, ImageItem, Layer, RectInstance, TextItem, Transform},
+    raw_elements::{
         Element, Geometry, NodeId,
         frame::{Direction, Fit, Frame, Shape},
         layout::Axis,
         text::Text,
     },
-    gpu::{Gpu, ImageItem, Layer, RectInstance, TextItem, Transform},
     utils::{Area, Bounds, Color, Corners, Vec2},
 };
 

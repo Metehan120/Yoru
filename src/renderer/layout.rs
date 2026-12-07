@@ -1,7 +1,7 @@
 //! Measuring: how big a node wants to be.
 
 use crate::{
-    elements::{
+    raw_elements::{
         Element, NodeId,
         layout::{Axis, GridLayout},
     },

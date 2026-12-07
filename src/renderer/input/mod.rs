@@ -10,7 +10,7 @@ use winit::{event::MouseButton, keyboard::ModifiersState};
 pub use global::{EventId, Globals};
 
 use crate::{
-    elements::{
+    raw_elements::{
         Drag, Element, Geometry, NodeId, Pointer, Styled,
         events::{Handlers, InputHandlers, Interest},
         frame::Frame,
