@@ -24,3 +24,4 @@ arboard = { version = "3", default-features = false, features = ["wayland-data-c
 image = "0.25"
 ureq = { version = "=2", features = ["json"] }
 serde_json = "1"
+rfd = "0.18.0"
