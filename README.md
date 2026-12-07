@@ -14,6 +14,7 @@ A small GPU-accelerated GUI framework in Rust, retained from the ground up with 
 - Fonts per text or widget style (sans-serif, serif, monospace or by name), an app-wide default, and your own font files with `ui.load_font`
 - Images with stretch, cover and contain fitting, source rects, tint and pixelated scaling, batched through a texture atlas, freed when their node is removed or their pixels replaced (or by hand with `ui.load_texture` and `ui.unload_texture`)
 - Scroll areas with clipping and draggable scrollbars
+- Rotation on any element, which carries its children, clipping and input along
 - Automatic layering: children draw above their parents, and visibility toggles on every element
 - HiDPI: sizes and input are in logical pixels and follow the display scale, with text and edges drawn at full resolution (`ui.scale_factor()` for sizing images)
 
@@ -33,7 +34,7 @@ A small GPU-accelerated GUI framework in Rust, retained from the ground up with 
 - Click-to-focus, with Escape to unfocus, or from code with `ui.focus`, `ui.blur` and `ui.focused`
 - Mouse cursors: clickable widgets show a hand and text shows an I-beam
 - Timed tasks on the UI thread that sleep without a thread and go away with their node
-- `on_draw` hooks, per-node `on_update` handlers, and `on_resize` for reacting to the window size
+- Draw hooks (`ui.add_on_draw`), per-node `on_update` handlers, and `on_resize` for reacting to the window size
 - Waking the UI from other threads
 - A close handler that can keep the window open (`ui.on_close`), and `ui.close()`
 - Window focus (`ui.on_window_focus`) and dropped files (`ui.on_file_drop`, not on Wayland, since winit does not support it there)
@@ -53,6 +54,8 @@ Yoru is built on **F.R.A.M.E.** architecture (named by me shush)
 - **Elements**: everything is built from a small set of elements (frames, texts and layouts), and widgets are made of those
 
 On a Ryzen 5 5600X, in a release build, an idle frame takes about 0.2 ms and a scrolling frame about 1.7 ms with 252k elements and no virtualization (see [`examples/todo.rs`](examples/todo.rs), run with `cargo run --release --example todo -- 250k plain`). Hover, click and scroll lookups take about a microsecond, because hit targets are rebuilt only when the tree changes, so a lookup never walks the tree.
+
+Rebuilding 10,000 visible elements costs about 0.65 ms of CPU for rects, 1 ms for rects with a radius, border, gradient and shadow, and 2.7 ms for two-letter texts (layout and upload, GPU time not included). Off-screen elements cost about 15 ns each.
 
 Nodes live in a generational arena, so a `NodeId` is an array index instead of a hash lookup, and an id of a removed node finds nothing. At 250k elements this removed an insane amount of time:
 
@@ -75,7 +78,7 @@ use yoru::{
 };
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let mut app = App::new().set_app_title("yoru".to_string());
+    let mut app = App::new().set_app_title("yoru");
 
     app.setup(|ui| {
         let status = Text::new("idle").at(Vec2::new(20.0, 20.0)).build(ui);
@@ -204,6 +207,21 @@ Image::new(pixels, 640, 360)
     .fit(Fit::Cover)
     .corners(16, 16, 0, 0)
     .build(ui);
+```
+
+Rows and columns, and a hook that runs before each frame is drawn:
+
+```rust
+ui.stack(
+    StackLayout::horizontal(Size::Fill, Size::Px(48.0)).gap(8.0).padding(8.0),
+    |ui| {
+        Button::new("Open", 100.0, 32.0).build(ui);
+        Button::new("Save", 100.0, 32.0).build(ui);
+    },
+);
+
+let hook = ui.add_on_draw(|ui| println!("drawing at {:?}", ui.window_size().get()));
+ui.remove_on_draw(hook);
 ```
 
 A grid that fits as many 150px cells as the width allows, and wraps on resize:
