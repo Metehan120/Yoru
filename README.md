@@ -2,6 +2,18 @@
 
 A small GPU-accelerated GUI framework in Rust, retained from the ground up with immediate-style capabilities.
 
+## Lantern Duel
+
+A playable card battle against the computer, built with nothing but Yoru's public API:
+
+```sh
+cargo run --release --example duel
+```
+
+A fanned hand that lifts under the pointer, cards that tilt as you drag them, attack lunges, screen shake, spell sparks and floating damage numbers, all out of frames, text and springs in a draw hook. Drag cards up to play them, drag a creature onto an enemy to attack, and put their lantern out before they put out yours.
+
+The whole game is about 1,500 lines ([`examples/duel`](examples/duel)), with the rules kept apart from the UI and tested on their own.
+
 ## Features
 
 **Drawing and layout**
@@ -290,12 +302,6 @@ cargo run --release --example widgets
 ```
 
 Most of the widgets on one screen, including a multi-line text input and a dropdown.
-
-```sh
-cargo run --release --example cards
-```
-
-An animated hand of cards: a rotated fan that lifts on hover, drag to play, and springs driven by a draw hook.
 
 ```sh
 cargo run --release --example windows
