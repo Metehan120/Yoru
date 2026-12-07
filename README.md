@@ -47,6 +47,17 @@ Yoru is built on **F.R.A.M.E.** architecture (named by me shush)
 
 On a Ryzen 5 5600X, in a release build, an idle frame takes about 0.2 ms and a scrolling frame about 1.7 ms with 252k elements and no virtualization (see [`examples/todo.rs`](examples/todo.rs), run with `cargo run --release --example todo -- 250k plain`). Hover, click and scroll lookups take about a microsecond, because hit targets are rebuilt only when the tree changes, so a lookup never walks the tree.
 
+Nodes live in a generational arena, so a `NodeId` is an array index instead of a hash lookup, and an id of a removed node finds nothing. At 250k elements this removed an insane amount of time:
+
+| | before | after |
+|---|---|---|
+| `frame_mut` on random nodes | ~280 ns | ~35 ns |
+| Full rebuild | 162 ms | 62 ms |
+| First build | 141 ms | 77 ms |
+| Peak memory | 153 MB | 135 MB |
+
+The arena keeps its slots for reuse. After removing a lot of nodes, `ui.shrink_memory()` gives back the empty ones at the end and returns the bytes freed.
+
 ## Example
 
 ```rust

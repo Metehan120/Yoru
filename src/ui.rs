@@ -38,7 +38,7 @@ impl Ui<'_> {
             g.layer = g.layer.saturating_add(base);
         }
         let node = Node::new_element(element, self.parent, None);
-        self.tree.insert(node, true)
+        self.tree.insert(node)
     }
 
     pub fn child_of(&mut self, id: NodeId, f: impl FnOnce(&mut Ui)) {
@@ -290,6 +290,10 @@ impl Ui<'_> {
         };
         node.element.geometry_mut().scroll = scroll.max(0.0);
         self.tree.touch(id);
+    }
+
+    pub fn shrink_memory(&mut self) -> usize {
+        self.tree.dynamic_tree.shrink()
     }
 
     pub fn clear_children(&mut self, id: NodeId) -> bool {

@@ -8,6 +8,7 @@ use crate::{
     gpu::{FrameElementProperties, Gpu, Layer},
     gpu_config::WgpuConfig,
     renderer::{
+        arena::Arena,
         input::Dragging,
         tasks::{Task, TaskId},
     },
@@ -40,8 +41,8 @@ impl Target {
 pub struct RenderTree {
     /// The topmost hoverable node under the cursor.
     pub hovered: Option<NodeId>,
-    /// Every node by id, in insertion order.
-    pub dynamic_tree: LinkedHashMap<NodeId, Node>,
+    /// Every node, see `arena`.
+    pub dynamic_tree: Arena,
     /// Nodes with an `on_update` handler, run before each layout. A node that is gone is dropped.
     pub updates: Vec<NodeId>,
     /// Scheduled work, see `tasks`.
@@ -57,10 +58,10 @@ pub struct RenderTree {
     pub draw_list: Vec<(NodeId, OnDraw)>,
     /// Nodes without a parent. Taken out while a draw runs.
     pub roots: Vec<NodeId>,
+    /// Set when the whole tree has to be laid out again. Single edits use the per-node flags.
+    pub dirty: bool,
     /// Window size in pixels.
     pub window: [u32; 2],
-    /// The next free `NodeId`.
-    pub next: u64,
     /// Taken out during a draw so the tree can be borrowed alongside it.
     pub gpu: Option<Gpu>,
     /// The window, kept to switch the input method on and off and to place its popup.
@@ -102,7 +103,7 @@ impl RenderTree {
     /// Creates an empty tree. Every node starts dirty, so the first draw always lays out.
     pub fn new() -> Self {
         Self {
-            dynamic_tree: LinkedHashMap::new(),
+            dynamic_tree: Arena::default(),
             draw_list: Vec::new(),
             firing: None,
             touched: false,
@@ -111,8 +112,8 @@ impl RenderTree {
             next_task: 0,
             hovered: None,
             roots: Vec::new(),
+            dirty: false,
             window: [0, 0],
-            next: 0,
             gpu: None,
             window_handle: None,
             cursor: Cursor::Normal,
@@ -145,16 +146,10 @@ impl RenderTree {
     /// Adds a node and links it to its parent (or makes it a root). A new node is dirty and has no
     /// cached size already, and marking the parents is left to the caller, `Ui::child_of` does it once
     /// for all the children it adds, instead of once per node.
-    pub fn insert(&mut self, node: Node, dynamic: bool) -> NodeId {
-        let id = NodeId {
-            id: self.next,
-            dynamic,
-        };
-        self.next += 1;
-
-        // read before the node is moved into the map
+    pub fn insert(&mut self, node: Node) -> NodeId {
+        // read before the node is moved into the arena
         let parent = node.parent;
-        self.dynamic_tree.insert(id, node);
+        let id = self.dynamic_tree.insert(node);
         self.link(id, parent);
 
         id
@@ -162,15 +157,11 @@ impl RenderTree {
 
     /// Registers a hook that runs before every draw. The hook gets a `Ui` and can change the tree.
     pub fn insert_on_draw(&mut self, element: OnDraw) -> NodeId {
-        let id = NodeId {
-            id: self.next,
-            dynamic: true,
-        };
-        self.next += 1;
-        self.dynamic_tree.insert(
-            id,
-            Node::new_element(Element::OnDraw(element.clone()), None, None),
-        );
+        let id = self.dynamic_tree.insert(Node::new_element(
+            Element::OnDraw(element.clone()),
+            None,
+            None,
+        ));
         self.draw_list.push((id, element));
         id
     }
@@ -245,30 +236,42 @@ impl RenderTree {
         }
     }
 
-    /// True if anything changed since the last layout. Only the roots are checked: `child_dirty` bubbles up, so this does not walk the tree.
+    /// True if anything changed since the last layout. Only the tree's flag and the roots are checked: `child_dirty` bubbles up, so this does not walk the tree.
     pub fn is_dirty(&self) -> bool {
-        self.roots.iter().any(|&r| self.node(r).is_dirty())
+        self.dirty || self.roots.iter().any(|&r| self.node(r).is_dirty())
     }
 
-    /// Flags `id` as changed and sets `child_dirty` on every ancestor up to the root.
-    /// It never stops early: a hidden subtree can hold stale flags, and an early stop
-    /// would then skip the redraw. Does not touch cached sizes, use `mark` for that.
+    /// Flags `id` as changed. Does not touch cached sizes, use `mark` for that.
     pub fn touch(&self, id: NodeId) {
-        if let Some(node) = self.dynamic_tree.get(&id) {
-            node.dirty.set(true);
+        self.bubble::<false>(id);
+    }
+
+    /// `touch` that also throws away the cached sizes that depended on `id`, in the same walk.
+    /// Use this for anything that can change a size.
+    pub fn mark(&self, id: NodeId) {
+        self.bubble::<true>(id);
+    }
+
+    /// Sets `dirty` on `id` and `child_dirty` on every ancestor up to the root. It never stops
+    /// early: a hidden subtree can hold stale flags, and an early stop would then skip the redraw.
+    fn bubble<const RESIZED: bool>(&self, id: NodeId) {
+        let Some(node) = self.dynamic_tree.get(&id) else {
+            return;
+        };
+        node.dirty.set(true);
+        if RESIZED {
+            node.want.set(None);
         }
+
         // from here up only `child_dirty` is set, the ancestors themselves did not change
-        let mut at = self.dynamic_tree.get(&id).and_then(|n| n.parent);
+        let mut at = node.parent;
         while let Some(node) = at.and_then(|i| self.dynamic_tree.get(&i)) {
             node.child_dirty.set(true);
+            if RESIZED {
+                node.want.set(None);
+            }
             at = node.parent;
         }
-    }
-
-    /// Flags `id` as changed and throws away the cached sizes that depended on it. Use this for anything that can change a size.
-    pub fn mark(&self, id: NodeId) {
-        self.touch(id);
-        self.invalidate(id);
     }
 
     /// Clears the cached `want` of `id` and of all its ancestors, since a parent that is `Auto` sized depends on its children.
@@ -316,9 +319,7 @@ impl RenderTree {
 
         self.window = [width, height];
         gpu.resize(width, height);
-        for &root in &self.roots {
-            self.touch(root);
-        }
+        self.dirty = true;
     }
 
     /// Drops the nodes below `stack` and everything under them. A stack is used instead of
@@ -349,7 +350,7 @@ impl RenderTree {
     }
 
     /// Removes a node and its whole subtree and marks the old parent dirty.
-    /// Removing a root re-lays out the remaining roots, and empties the draw cache if none are left.
+    /// Removing a root re-lays out the whole tree, and empties the draw cache if none are left.
     /// Note: `retain` on the parent makes removing many siblings one by one quadratic.
     pub fn remove_element(&mut self, id: NodeId) -> bool {
         // the node is out of the map first, so the subtree below only has to be dropped
@@ -366,9 +367,7 @@ impl RenderTree {
             }
             None => {
                 self.roots.retain(|&r| r != id);
-                for &root in &self.roots {
-                    self.touch(root);
-                }
+                self.dirty = true;
                 if self.roots.is_empty() {
                     self.cache.clear();
                 }

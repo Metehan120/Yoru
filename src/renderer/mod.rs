@@ -1,3 +1,4 @@
+pub mod arena;
 pub mod draw;
 pub mod input;
 pub mod layout;

@@ -20,8 +20,8 @@ pub mod text;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct NodeId {
-    pub id: u64,
-    pub dynamic: bool,
+    pub(crate) index: u32,
+    pub(crate) generation: u32,
 }
 
 pub(crate) const BAR_W: f32 = 6.0;

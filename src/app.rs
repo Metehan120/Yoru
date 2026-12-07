@@ -133,7 +133,7 @@ impl ApplicationHandler for App {
 
     fn about_to_wait(&mut self, el: &ActiveEventLoop) {
         let screen = &mut self.renderer;
-        if screen.run_tasks(Instant::now()) && (screen.is_dirty() || screen.roots.is_empty()) {
+        if screen.run_tasks(Instant::now()) && screen.is_dirty() {
             self.request_redraw();
         }
         el.set_control_flow(match self.renderer.next_deadline() {

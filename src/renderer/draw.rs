@@ -33,7 +33,7 @@ fn overlaps(clip: [f32; 4], pos: Vec2, size: Vec2) -> bool {
 }
 
 impl RenderTree {
-    /// Draws a frame. Hooks run first. If no root is dirty the last frame's layers are sent to the GPU again,
+    /// Draws a frame. Hooks run first. If nothing is dirty the last frame's layers are sent to the GPU again,
     /// which skips layout completely. Otherwise the tree is laid out (up to three passes, see `again`),
     /// the scrollbar thumbs are added as a top layer, and the result is cached for the next clean frame.
     pub fn draw(&mut self) -> bool {
@@ -52,6 +52,7 @@ impl RenderTree {
             return drawn;
         }
 
+        self.dirty = false;
         // roots are taken out so `collect` can borrow the tree mutably while walking them
         let roots = std::mem::take(&mut self.roots);
         let mut layers = Vec::new();
@@ -87,12 +88,8 @@ impl RenderTree {
         }
         self.roots = roots;
 
-        // layout did not settle in three passes: keep the roots dirty so the next frame continues
-        if self.again {
-            for &root in &self.roots {
-                self.touch(root);
-            }
-        }
+        // layout did not settle in three passes: stay dirty so the next frame continues
+        self.dirty = self.again;
         // layers are kept for clean frames after being drawn
         let drawn = gpu.draw(&layers);
         self.cache = layers;
