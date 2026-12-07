@@ -193,25 +193,33 @@ impl State {
     }
 
     fn place(&mut self, ui: &mut Ui) {
+        let mut changed = false;
         let moves: Vec<(usize, f32)> = self.rows.keys().map(|&i| (i, self.offset(i))).collect();
         for (i, y) in moves {
             let Some(row) = self.rows.get_mut(&i) else {
                 continue;
             };
-            if (row.y - y).abs() > 0.01 {
+            if (row.y - y).abs() > 0.01
+                && let Some(node) = ui.tree.nodes.get_mut(row.id)
+            {
                 row.y = y;
-                if let Some(frame) = ui.frame_mut(row.id) {
-                    frame.geometry.offset = Vec2::new(0.0, y);
-                }
+                node.element.geometry_mut().offset = Vec2::new(0.0, y);
+                changed = true;
             }
         }
 
         let total = self.total_height();
-        if (total - self.total).abs() > 0.01 {
+        if (total - self.total).abs() > 0.01
+            && let Some(node) = ui.tree.nodes.get_mut(self.spacer)
+        {
             self.total = total;
-            if let Some(frame) = ui.frame_mut(self.spacer) {
-                frame.geometry.height = Size::Px(total);
-            }
+            node.element.geometry_mut().height = Size::Px(total);
+            changed = true;
+        }
+
+        // the spacer holds every row, so one mark covers them
+        if changed {
+            ui.tree.nodes.relayout(self.spacer);
         }
     }
 
