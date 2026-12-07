@@ -110,7 +110,7 @@ impl ProgressBar {
 
         ProgressHandle {
             bar,
-            fill: fill.unwrap(),
+            fill: fill.expect("child_of runs its closure"),
             width,
         }
     }

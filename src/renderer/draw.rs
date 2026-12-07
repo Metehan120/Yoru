@@ -38,12 +38,16 @@ impl RenderTree {
     /// the scrollbar thumbs are added as a top layer, and the result is cached for the next clean frame.
     pub fn draw(&mut self) -> bool {
         let window = self.size();
+        if self.gpu.is_none() {
+            return false;
+        }
+        // hooks run while the GPU is still in the tree, so they can measure text
+        self.run_on_draw();
+        self.run_updates();
         // the GPU is taken out so it can be passed down through `Canvas` while the tree is borrowed mutably
         let Some(mut gpu) = self.gpu.take() else {
             return false;
         };
-        self.run_on_draw();
-        self.run_updates();
 
         // clean frame: nothing changed, so the previous layers are still correct
         if !self.is_dirty() {
@@ -159,10 +163,13 @@ impl RenderTree {
                 if on_screen {
                     // the selection goes in as rects of the same layer, which draw under its text
                     if let Some((from, to)) = f.selected_range() {
-                        let layout =
-                            canvas
-                                .gpu
-                                .text_layout(&f.text, f.style.font_size, size.x(), f.align);
+                        let layout = canvas.gpu.text_layout(
+                            &f.text,
+                            f.style.font_size,
+                            size.x(),
+                            f.align,
+                            f.style.font,
+                        );
                         let own = [pos.x(), pos.y(), pos.x() + size.x(), pos.y() + size.y()];
                         let bounds = intersect(clip, own);
                         for [x, y, w, h] in layout.rects(from, to) {

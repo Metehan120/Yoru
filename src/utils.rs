@@ -1,4 +1,7 @@
-use std::ops::{Add, Sub};
+use std::{
+    ops::{Add, Sub},
+    sync::{Mutex, MutexGuard, PoisonError},
+};
 
 #[repr(transparent)]
 #[derive(Debug, Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
@@ -64,6 +67,51 @@ impl Sub for Vec2 {
     }
 }
 
+/// The font family of a piece of text. `Default` follows `Ui::set_default_font`, which starts as
+/// the system's sans-serif. A name that is not installed or loaded falls back to another font.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum Font {
+    #[default]
+    Default,
+    SansSerif,
+    Serif,
+    Monospace,
+    /// Made with `Font::named`.
+    Name(FontName),
+}
+
+/// An index into the names seen so far. A string here would make every node bigger.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct FontName(u16);
+
+static FONT_NAMES: Mutex<Vec<&'static str>> = Mutex::new(Vec::new());
+
+fn font_names() -> MutexGuard<'static, Vec<&'static str>> {
+    FONT_NAMES.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl Font {
+    /// A family by name. Each different name is kept for the rest of the program. Past 65536 of
+    /// them this gives `Default`.
+    pub fn named(name: &str) -> Self {
+        let mut names = font_names();
+        let at = names.iter().position(|&n| n == name);
+        let Ok(index) = u16::try_from(at.unwrap_or(names.len())) else {
+            return Font::Default;
+        };
+        if at.is_none() {
+            names.push(Box::leak(name.into()));
+        }
+        Font::Name(FontName(index))
+    }
+}
+
+impl FontName {
+    pub fn as_str(self) -> &'static str {
+        font_names()[self.0 as usize]
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum TextAlign {
     #[default]
@@ -102,7 +150,14 @@ pub struct TextLine {
     pub height: f32,
     pub start: usize,
     pub end: usize,
+    /// Where the caret goes before each byte index, in index order. In right-to-left text the
+    /// positions run leftwards.
     pub xs: Vec<(usize, f32)>,
+    /// The span of each grapheme as `(start, end, left, right)`: bytes, then pixels. Only lines with
+    /// right-to-left text have them, elsewhere each span runs from one of `xs` to the next.
+    pub cells: Vec<(usize, usize, f32, f32)>,
+    /// Whether the paragraph this line belongs to reads right to left.
+    pub rtl: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -115,11 +170,25 @@ impl TextLayout {
         self.lines.last().map_or(0.0, |l| l.top + l.height)
     }
 
+    /// The rightmost edge of the text.
     pub fn width(&self) -> f32 {
         self.lines
             .iter()
-            .flat_map(|l| l.xs.iter().map(|x| x.1))
+            .flat_map(|l| l.xs.iter().map(|x| x.1).chain(l.cells.iter().map(|c| c.3)))
             .fold(0.0, f32::max)
+    }
+
+    /// The leftmost edge of the text, which is not 0 for centered or right-to-left text.
+    pub fn left(&self) -> f32 {
+        self.lines
+            .iter()
+            .flat_map(|l| l.xs.iter().map(|x| x.1).chain(l.cells.iter().map(|c| c.2)))
+            .reduce(f32::min)
+            .unwrap_or(0.0)
+    }
+
+    pub fn is_rtl(&self, index: usize) -> bool {
+        self.lines.get(self.line_of(index)).is_some_and(|l| l.rtl)
     }
 
     pub fn line_of(&self, index: usize) -> usize {
@@ -164,26 +233,50 @@ impl TextLayout {
     /// Whether a point is on the text itself, not just inside the box it was laid out in.
     pub fn covers(&self, x: f32, y: f32) -> bool {
         self.lines.iter().any(|line| {
-            let xs = line.xs.iter().map(|x| x.1);
             y >= line.top
                 && y < line.top + line.height
-                && x >= xs.clone().fold(f32::MAX, f32::min)
-                && x < xs.fold(f32::MIN, f32::max)
+                && if line.cells.is_empty() {
+                    line.xs.first().is_some_and(|a| x >= a.1)
+                        && line.xs.last().is_some_and(|b| x < b.1)
+                } else {
+                    line.cells.iter().any(|c| x >= c.2 && x < c.3)
+                }
         })
     }
 
+    /// The areas covering a byte range. A line that mixes directions can need more than one.
     pub fn rects(&self, from: usize, to: usize) -> Vec<[f32; 4]> {
-        self.lines
-            .iter()
-            .filter_map(|line| {
-                let a = from.max(line.start);
-                let b = to.min(line.end);
-                (a < b).then(|| {
+        let mut rects = Vec::new();
+        for line in &self.lines {
+            if line.cells.is_empty() {
+                let (a, b) = (from.max(line.start), to.min(line.end));
+                if a < b {
                     let x = local_x(line, a);
-                    [x, line.top, local_x(line, b) - x, line.height]
-                })
-            })
-            .collect()
+                    rects.push([x, line.top, local_x(line, b) - x, line.height]);
+                }
+                continue;
+            }
+            let mut spans: Vec<(f32, f32)> = line
+                .cells
+                .iter()
+                .filter(|c| c.0 < to && c.1 > from)
+                .map(|c| (c.2, c.3))
+                .collect();
+            spans.sort_by(|a, b| a.0.total_cmp(&b.0));
+            spans.dedup_by(|next, last| {
+                let touching = next.0 <= last.1 + 0.5;
+                if touching {
+                    last.1 = last.1.max(next.1);
+                }
+                touching
+            });
+            rects.extend(
+                spans
+                    .into_iter()
+                    .map(|(a, b)| [a, line.top, b - a, line.height]),
+            );
+        }
+        rects
     }
 
     pub fn line_bounds(&self, index: usize) -> (usize, usize) {

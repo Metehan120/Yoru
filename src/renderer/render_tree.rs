@@ -1,4 +1,4 @@
-use std::{sync::Arc, time::Instant};
+use std::{error::Error, sync::Arc, time::Instant};
 
 use hashlink::LinkedHashMap;
 use winit::{event::MouseButton, keyboard::ModifiersState, window::Window};
@@ -13,7 +13,7 @@ use crate::{
         tasks::{Task, TaskId},
     },
     ui::Ui,
-    utils::{Cursor, Vec2},
+    utils::{Cursor, Font, Vec2},
 };
 
 /// Where an on-screen node takes input, as of the last layout. The node's geometry is not copied:
@@ -68,6 +68,9 @@ pub struct RenderTree {
     pub window: [u32; 2],
     /// Physical pixels per logical pixel.
     pub scale: f32,
+    /// Font files and the default font waiting for the GPU, which owns the fonts, see `apply_fonts`.
+    pub new_fonts: Vec<Vec<u8>>,
+    pub new_default_font: Option<Font>,
     /// Taken out during a draw so the tree can be borrowed alongside it.
     pub gpu: Option<Gpu>,
     /// The window, kept to switch the input method on and off and to place its popup.
@@ -123,6 +126,8 @@ impl RenderTree {
             dirty: false,
             window: [0, 0],
             scale: 1.0,
+            new_fonts: Vec::new(),
+            new_default_font: None,
             gpu: None,
             window_handle: None,
             cursor: Cursor::Normal,
@@ -144,9 +149,14 @@ impl RenderTree {
     }
 
     /// Creates the GPU state for the window. Until this is called `draw` does nothing.
-    pub fn run(&mut self, window: Arc<Window>, wgpu_config: &WgpuConfig) {
-        self.gpu = Some(Gpu::new(window.clone(), wgpu_config));
+    pub fn run(
+        &mut self,
+        window: Arc<Window>,
+        wgpu_config: &WgpuConfig,
+    ) -> Result<(), Box<dyn Error>> {
+        self.gpu = Some(Gpu::new(window.clone(), wgpu_config)?);
         self.window_handle = Some(window.clone());
+        self.apply_fonts();
         self.apply_cursor();
         let size = window.inner_size();
         self.window = [size.width, size.height];
@@ -154,6 +164,7 @@ impl RenderTree {
         if let Some(id) = self.focused.take() {
             self.set_focus(Some(id));
         }
+        Ok(())
     }
 
     /// Adds a node and links it to its parent (or makes it a root). A new node is dirty and has no
@@ -333,6 +344,19 @@ impl RenderTree {
         self.window = [width, height];
         gpu.resize(width, height);
         self.dirty = true;
+    }
+
+    /// Hands waiting fonts to the GPU. Before `run` there is none, and `run` calls this again.
+    pub fn apply_fonts(&mut self) {
+        let Some(gpu) = &mut self.gpu else {
+            return;
+        };
+        for data in self.new_fonts.drain(..) {
+            gpu.load_font(data);
+        }
+        if let Some(font) = self.new_default_font.take() {
+            gpu.set_default_font(font);
+        }
     }
 
     /// The window moved to a display with another scale, or the user changed it.

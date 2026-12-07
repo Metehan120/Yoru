@@ -6,13 +6,14 @@ use crate::{
     },
     gpu::TextItem,
     ui::Ui,
-    utils::{Color, Cursor, Size, TextAlign, Vec2},
+    utils::{Color, Cursor, Font, Size, TextAlign, Vec2},
 };
 
 #[derive(Clone, Copy)]
 pub struct Style {
     pub color: Color,
     pub font_size: f32,
+    pub font: Font,
 }
 
 pub struct Label {
@@ -42,7 +43,11 @@ impl Label {
         Self {
             text: Arc::new(text),
             geometry: Geometry::new(width, height),
-            style: Style { color, font_size },
+            style: Style {
+                color,
+                font_size,
+                font: Font::Default,
+            },
             visible: true,
             cursor: None,
             align: TextAlign::Left,
@@ -102,6 +107,11 @@ impl Label {
         self
     }
 
+    pub fn font(mut self, font: Font) -> Self {
+        self.style.font = font;
+        self
+    }
+
     pub const fn current_layer(&self) -> u16 {
         self.geometry.layer
     }
@@ -154,6 +164,7 @@ impl Label {
         TextItem {
             text: self.text.clone(),
             font_size: self.style.font_size,
+            font: self.style.font,
             size: self.geometry.size.get(),
             pos: self.geometry.pos.get(),
             color: self.style.color.get_color(),

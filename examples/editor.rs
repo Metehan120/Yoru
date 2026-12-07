@@ -13,11 +13,12 @@ use std::{
     time::{Duration, Instant},
 };
 
+use unicode_segmentation::UnicodeSegmentation;
 use yoru::{
     App, TaskId, Ui, clipboard,
     elements::{DragPhase, NodeId, TextEvent, frame::Frame, text::Label},
     input::{Key, NamedKey},
-    utils::{Color, Cursor, Size, TextAlign, TextLayout, TextLine, Vec2},
+    utils::{Color, Cursor, Font, Size, TextAlign, TextLayout, TextLine, Vec2},
 };
 
 const BG: Color = Color::hex(0x0F1014);
@@ -204,7 +205,9 @@ impl Buffer {
                 .trim_end_matches(|c: char| Some(is_word(c)) == kind && !c.is_whitespace())
                 .len()
         } else {
-            head.char_indices().next_back().map_or(0, |(i, _)| i)
+            head.grapheme_indices(true)
+                .next_back()
+                .map_or(0, |(i, _)| i)
         };
         Pos { col, ..at }
     }
@@ -228,7 +231,7 @@ impl Buffer {
                 .trim_start_matches(|c: char| Some(is_word(c)) == kind && !c.is_whitespace());
             line.len() - rest.len()
         } else {
-            at.col + tail.chars().next().map_or(0, char::len_utf8)
+            at.col + tail.graphemes(true).next().map_or(0, str::len)
         };
         Pos { col, ..at }
     }
@@ -404,7 +407,8 @@ impl Editor {
         if let Some(layout) = self.layouts.get(text) {
             return layout.clone();
         }
-        let Some(layout) = ui.text_layout(text, FONT, width, TextAlign::Left) else {
+        let Some(layout) = ui.text_layout(text, FONT, width, TextAlign::Left, Font::Monospace)
+        else {
             return Rc::default();
         };
         if self.layouts.len() > 5_000 {
@@ -449,7 +453,7 @@ impl Editor {
         let col = layout.index_at(x, on.top + 1.0);
         match layout.lines.get(row + 1) {
             Some(next) if col >= next.start => self.buffer.lines[line][..next.start]
-                .char_indices()
+                .grapheme_indices(true)
                 .next_back()
                 .map_or(0, |(i, _)| i),
             _ => col,
@@ -645,6 +649,7 @@ impl Editor {
             color,
         )
         .selectable(false)
+        .font(Font::Monospace)
         .at(at);
         label.text = self.word(text);
         ui.text_label(label);

@@ -9,7 +9,9 @@ A small GPU-accelerated GUI framework in Rust, retained from the ground up with 
 - Frames with rounded corners, borders, linear gradients, circles and triangles, drawn with SDF instancing
 - `Fill`, `Px` and `Auto` (as big as the content) sizing
 - Vertical, horizontal and grid layouts with gaps; grids wrap to fit by minimum cell width or use a fixed column count
-- Text labels with alignment and wrapping (shaped with glyphon, Turkish and CJK glyphs work)
+- Text labels with alignment and wrapping (shaped with glyphon, Turkish, CJK and emoji work)
+- Right-to-left and mixed-direction text, with carets, selection and clicking that follow it (layouts are not mirrored)
+- Fonts per text or widget style (sans-serif, serif, monospace or by name), an app-wide default, and your own font files with `ui.load_font`
 - Images, batched through a texture atlas, freed when their node is removed or their pixels replaced (or by hand with `ui.load_texture` and `ui.unload_texture`)
 - Scroll areas with clipping and draggable scrollbars
 - Automatic layering: children draw above their parents, and visibility toggles on every element
@@ -20,7 +22,7 @@ A small GPU-accelerated GUI framework in Rust, retained from the ground up with 
 - Basics: `Text`, `Rect`, `Circle`, `Triangle`, `Image` and `Panel` (a frame that takes children)
 - Controls: `Button`, `Checkbox`, `Toggle`, `Slider`, `ProgressBar`, `Tabs` and `HoverArea`
 - `VirtualList`: builds only the visible rows, which can differ in height, and follows the window size
-- `TextInput`: single or multi-line, selection, word jumps, copy/cut/paste, IME composition for CJK, alignment, and a `secret` mode for passwords
+- `TextInput`: single or multi-line, selection, word jumps, copy/cut/paste, IME composition for CJK, alignment, and a `secret` mode for passwords; combined emoji and accents are edited as one character
 - `Text` can be selected and copied unless `.selectable(false)`; double click takes a word, triple click everything up to the blank lines around it
 
 **Input and updates**
@@ -37,6 +39,7 @@ A small GPU-accelerated GUI framework in Rust, retained from the ground up with 
 - Window focus (`ui.on_window_focus`) and dropped files (`ui.on_file_drop`, not on Wayland, since winit does not support it there)
 - Adding and removing elements at runtime
 - Redraws only when needed
+- A missing display or GPU is an error from `app.run()`, not a panic
 - Configurable present mode and frame latency (`WgpuConfig`), and window size, minimum size and resizable in the app builder
 
 ## Architecture
@@ -71,7 +74,7 @@ use yoru::{
     widgets::{Button, ButtonStyle, Text},
 };
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut app = App::new().set_app_title("yoru".to_string());
 
     app.setup(|ui| {
@@ -93,7 +96,7 @@ fn main() {
             .build(ui);
     });
 
-    app.run().unwrap();
+    app.run()
 }
 ```
 
@@ -155,6 +158,21 @@ ui.on_close(move |_| std::mem::replace(&mut warned, true));
 
 Here the first close request is ignored and the second one closes. `ui.close()` closes without asking.
 
+Fonts. `Font::Default`, which everything uses unless told otherwise, follows `set_default_font`:
+
+```rust
+if let Ok(data) = std::fs::read("Inter.ttf")
+    && let Some(inter) = ui.load_font(data)
+{
+    ui.set_default_font(inter);
+}
+
+Text::new("let x = 1;").font(Font::Monospace).build(ui);
+Button::new("Save", 120.0, 36.0)
+    .style(ButtonStyle { font: Font::named("DejaVu Serif"), ..ButtonStyle::default() })
+    .build(ui);
+```
+
 Textures on any frame, as RGBA pixels:
 
 ```rust
@@ -208,7 +226,7 @@ Most of the widgets on one screen, including a multi-line text input.
 cargo run --release --example editor -- src/ui.rs
 ```
 
-A small code editor: Rust highlighting, line numbers, soft wrap, a scrollbar, selection, clipboard, undo/redo, Ctrl+O to open and Ctrl+Shift+S to save as with the system file dialog, and Ctrl+S to save. Closing with unsaved changes warns once.
+A small code editor in a monospace font: Rust highlighting, line numbers, soft wrap, a scrollbar, selection, clipboard, undo/redo, Ctrl+O to open and Ctrl+Shift+S to save as with the system file dialog, and Ctrl+S to save. Closing with unsaved changes warns once. It does not handle right-to-left text.
 
 Built on [winit](https://github.com/rust-windowing/winit), [wgpu](https://github.com/gfx-rs/wgpu) and [glyphon](https://github.com/grovesNL/glyphon). Developed on Linux (Wayland).
 
@@ -238,7 +256,8 @@ Built on [winit](https://github.com/rust-windowing/winit), [wgpu](https://github
 - [x] Window-wide input, close, window focus and file drop handlers
 - [x] Focus from code
 - [x] HiDPI scaling
-- [ ] Tab navigation between inputs
+- [x] Custom fonts
+- [x] Right-to-left text
 - [ ] Animation helpers (not a priority, since `on_draw`/`on_update` already covers it)
 - [ ] Accessibility (not in the near future, but still dont trust me)
 

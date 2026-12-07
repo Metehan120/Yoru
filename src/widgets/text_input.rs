@@ -5,12 +5,15 @@ use std::{
     time::{Duration, Instant},
 };
 
+use unicode_segmentation::UnicodeSegmentation;
 use winit::keyboard::{Key, NamedKey};
 
 use crate::{
     TaskId, Ui, clipboard,
     elements::{DragPhase, NodeId, TextEvent, frame::Frame, text::Label},
-    utils::{Color, Cursor, Size, TextAlign, TextLayout, Vec2, block_at, extend_words, word_at},
+    utils::{
+        Color, Cursor, Font, Size, TextAlign, TextLayout, Vec2, block_at, extend_words, word_at,
+    },
 };
 
 const TEXT_BOX: f32 = 8192.0;
@@ -33,6 +36,7 @@ pub struct TextInputStyle {
     pub height: f32,
     pub padding: f32,
     pub font_size: f32,
+    pub font: Font,
     pub caret_width: f32,
     pub caret_height: f32,
     pub align: TextAlign,
@@ -55,6 +59,7 @@ impl Default for TextInputStyle {
             height: 40.0,
             padding: 12.0,
             font_size: 15.0,
+            font: Font::Default,
             caret_width: 1.5,
             caret_height: 20.0,
             align: TextAlign::Left,
@@ -188,10 +193,12 @@ fn restyle(ui: &mut Ui, s: &mut State, ids: Ids) {
     if let Some(l) = ui.text_mut(ids.hint) {
         l.style.color = style.placeholder;
         l.style.font_size = style.font_size;
+        l.style.font = style.font;
     }
     if let Some(l) = ui.text_mut(ids.text) {
         l.style.color = style.text;
         l.style.font_size = style.font_size;
+        l.style.font = style.font;
     }
     if let Some(c) = ui.frame_mut(ids.caret) {
         c.style.color = style.caret;
@@ -226,6 +233,7 @@ struct State {
     anchor: Option<usize>,
     word: (usize, usize),
     preedit: String,
+    layout: TextLayout,
     scroll: f32,
     scroll_y: f32,
     follow: bool,
@@ -350,20 +358,26 @@ impl TextInput {
                     .clip(true),
             );
             ui.child_of(clip, |ui| {
-                let hint = ui.text_label(Label::new(
-                    placeholder,
-                    Size::Px(view),
-                    Size::Px(line),
-                    font,
-                    style.placeholder,
-                ));
-                let text = ui.text_label(Label::new(
-                    String::new(),
-                    Size::Px(TEXT_BOX),
-                    Size::Px(line),
-                    font,
-                    style.text,
-                ));
+                let hint = ui.text_label(
+                    Label::new(
+                        placeholder,
+                        Size::Px(view),
+                        Size::Px(line),
+                        font,
+                        style.placeholder,
+                    )
+                    .font(style.font),
+                );
+                let text = ui.text_label(
+                    Label::new(
+                        String::new(),
+                        Size::Px(TEXT_BOX),
+                        Size::Px(line),
+                        font,
+                        style.text,
+                    )
+                    .font(style.font),
+                );
                 let caret = ui.frame(
                     Frame::new(
                         Size::Px(style.caret_width),
@@ -381,7 +395,7 @@ impl TextInput {
                 });
             });
         });
-        let ids = ids.unwrap();
+        let ids = ids.expect("child_of runs its closure");
 
         let state = Rc::new(RefCell::new(State {
             style,
@@ -394,6 +408,7 @@ impl TextInput {
             anchor: None,
             word: (0, 0),
             preedit: String::new(),
+            layout: TextLayout::default(),
             scroll: 0.0,
             scroll_y: 0.0,
             follow: false,
@@ -415,6 +430,10 @@ impl TextInput {
         };
 
         refresh(ui, &mut state.borrow_mut(), ids);
+        let s = state.clone();
+        ui.after(field, Duration::ZERO, move |ui, _| {
+            refresh(ui, &mut s.borrow_mut(), ids);
+        });
 
         let Some(frame) = ui.frame_mut(field) else {
             return handle;
@@ -504,16 +523,18 @@ impl TextInput {
                     | NamedKey::End),
                 ) => {
                     let range = selection(&s).filter(|_| !shift);
+                    let rtl = s.layout.is_rtl(to_view(&s, &s.text, at));
+                    let forward = (*key == NamedKey::ArrowRight) != rtl;
                     let to = match key {
-                        NamedKey::ArrowLeft => match range {
-                            Some((from, _)) => from,
-                            None if word => word_start(&s, at),
-                            None => prev_char(&s.text, at),
-                        },
-                        NamedKey::ArrowRight => match range {
+                        NamedKey::ArrowLeft | NamedKey::ArrowRight if forward => match range {
                             Some((_, to)) => to,
                             None if word => word_end(&s, at),
                             None => next_char(&s.text, at),
+                        },
+                        NamedKey::ArrowLeft | NamedKey::ArrowRight => match range {
+                            Some((from, _)) => from,
+                            None if word => word_start(&s, at),
+                            None => prev_char(&s.text, at),
                         },
                         NamedKey::Home if s.multiline && !cmd => {
                             let text = s.text.clone();
@@ -766,7 +787,8 @@ fn layout_of(ui: &mut Ui, s: &State, text: &str) -> TextLayout {
     } else {
         (TEXT_BOX, TextAlign::Left)
     };
-    ui.text_layout(&displayed(s, text), s.style.font_size, width, align)
+    let (size, font) = (s.style.font_size, s.style.font);
+    ui.text_layout(&displayed(s, text), size, width, align, font)
         .unwrap_or_default()
 }
 
@@ -830,22 +852,25 @@ fn refresh(ui: &mut Ui, s: &mut State, ids: Ids) {
         s.scroll_y = s.scroll_y.clamp(0.0, (layout.height() - visible).max(0.0));
     } else {
         s.scroll_y = 0.0;
-        let max = (layout.width() - view + caret_w).max(0.0);
+        let left = layout.left();
+        let width = layout.width() - left;
+        let max = (width - view + caret_w).max(0.0);
         if follow {
-            if cx < s.scroll {
-                s.scroll = cx;
+            if cx - left < s.scroll {
+                s.scroll = cx - left;
             }
-            if cx - s.scroll > view - caret_w {
-                s.scroll = cx - view + caret_w;
+            if cx - left - s.scroll > view - caret_w {
+                s.scroll = cx - left - view + caret_w;
             }
         }
         s.scroll = s.scroll.clamp(0.0, max);
         let factor = match style.align {
+            TextAlign::Left if layout.is_rtl(0) => 1.0,
             TextAlign::Left => 0.0,
             TextAlign::Center => 0.5,
             TextAlign::Right => 1.0,
         };
-        s.shift = (view - layout.width() - caret_w).max(0.0) * factor;
+        s.shift = (view - width - caret_w).max(0.0) * factor - left;
     }
 
     let (x, y) = (x_base(s), content_y(s));
@@ -889,17 +914,21 @@ fn refresh(ui: &mut Ui, s: &mut State, ids: Ids) {
         );
     }
     s.typed = Instant::now();
+    s.layout = layout;
 }
 
 fn prev_char(text: &str, at: usize) -> usize {
     text[..at]
-        .chars()
+        .graphemes(true)
         .next_back()
-        .map_or(at, |c| at - c.len_utf8())
+        .map_or(at, |g| at - g.len())
 }
 
 fn next_char(text: &str, at: usize) -> usize {
-    text[at..].chars().next().map_or(at, |c| at + c.len_utf8())
+    text[at..]
+        .graphemes(true)
+        .next()
+        .map_or(at, |g| at + g.len())
 }
 
 fn prev_word(text: &str, at: usize) -> usize {

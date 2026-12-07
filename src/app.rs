@@ -8,17 +8,20 @@ use std::{error::Error, sync::Arc, time::Instant};
 use winit::{
     application::ApplicationHandler,
     dpi::LogicalSize,
+    error::EventLoopError,
     event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent},
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy},
     window::{Window, WindowId},
 };
 
 #[derive(Clone)]
-pub struct Waker(EventLoopProxy<()>);
+pub struct Waker(Option<EventLoopProxy<()>>);
 
 impl Waker {
     pub fn request_redraw(&self) {
-        let _ = self.0.send_event(());
+        if let Some(proxy) = &self.0 {
+            let _ = proxy.send_event(());
+        }
     }
 }
 
@@ -30,15 +33,17 @@ pub struct App {
     size: Option<LogicalSize<f32>>,
     min_size: Option<LogicalSize<f32>>,
     resizable: bool,
-    el: Option<EventLoop<()>>,
-    proxy: EventLoopProxy<()>,
+    el: Option<Result<EventLoop<()>, EventLoopError>>,
+    proxy: Option<EventLoopProxy<()>>,
     wgpu: WgpuConfig,
+    error: Option<Box<dyn Error>>,
 }
 
 impl App {
     pub fn new() -> Self {
-        let el = EventLoop::new().unwrap();
-        let proxy = el.create_proxy();
+        // a failure is kept for `run` to return, so building the app cannot fail
+        let el = EventLoop::new();
+        let proxy = el.as_ref().ok().map(EventLoop::create_proxy);
 
         Self {
             window: None,
@@ -51,6 +56,7 @@ impl App {
             el: Some(el),
             proxy,
             wgpu: WgpuConfig::LOW_LATENCY,
+            error: None,
         }
     }
 
@@ -98,17 +104,18 @@ impl App {
     }
 
     pub fn run(&mut self) -> Result<(), Box<dyn Error>> {
-        let el = self.el.take().ok_or("run() called twice")?;
+        let el = self.el.take().ok_or("run() called twice")??;
         el.set_control_flow(ControlFlow::Wait);
         el.run_app(self)?;
-        Ok(())
+        match self.error.take() {
+            Some(error) => Err(error),
+            None => Ok(()),
+        }
     }
-}
 
-impl ApplicationHandler for App {
-    fn resumed(&mut self, el: &ActiveEventLoop) {
+    fn open(&mut self, el: &ActiveEventLoop) -> Result<(), Box<dyn Error>> {
         if self.window.is_some() {
-            return;
+            return Ok(());
         }
 
         let mut attributes = Window::default_attributes()
@@ -120,14 +127,21 @@ impl ApplicationHandler for App {
         if let Some(size) = self.min_size {
             attributes = attributes.with_min_inner_size(size);
         }
-        let window = Arc::new(
-            el.create_window(attributes)
-                .unwrap_or_else(|e| panic!("{e}")),
-        );
+        let window = Arc::new(el.create_window(attributes)?);
         window.request_redraw();
 
-        self.renderer.run(window.clone(), &self.wgpu);
+        self.renderer.run(window.clone(), &self.wgpu)?;
         self.window = Some(window);
+        Ok(())
+    }
+}
+
+impl ApplicationHandler for App {
+    fn resumed(&mut self, el: &ActiveEventLoop) {
+        if let Err(error) = self.open(el) {
+            self.error = Some(error);
+            el.exit();
+        }
     }
 
     fn user_event(&mut self, _: &ActiveEventLoop, _: ()) {

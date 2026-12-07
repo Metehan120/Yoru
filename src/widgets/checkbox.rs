@@ -6,7 +6,7 @@ use std::{
 use crate::{
     Ui,
     elements::{NodeId, frame::Frame, text::Label},
-    utils::{Color, Cursor, Size, TextAlign, Vec2},
+    utils::{Color, Cursor, Font, Size, TextAlign, Vec2},
 };
 
 #[derive(Clone, Copy)]
@@ -23,6 +23,7 @@ pub struct CheckboxStyle {
     pub mark_size: f32,
     pub mark_radius: u32,
     pub font_size: f32,
+    pub font: Font,
     pub gap: f32,
     pub align: TextAlign,
 }
@@ -42,6 +43,7 @@ impl Default for CheckboxStyle {
             mark_size: 10.0,
             mark_radius: 2,
             font_size: 15.0,
+            font: Font::Default,
             gap: 10.0,
             align: TextAlign::Left,
         }
@@ -145,6 +147,7 @@ impl CheckboxHandle {
         if let Some(l) = ui.text_mut(self.label) {
             l.style.color = style.text;
             l.style.font_size = style.font_size;
+            l.style.font = style.font;
             l.align = style.align;
             l.geometry.height = Size::Px(line);
             l.geometry.offset = Vec2::new(style.box_size + style.gap, (row_h - line) / 2.0);

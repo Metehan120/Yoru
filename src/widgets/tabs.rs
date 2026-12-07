@@ -6,7 +6,7 @@ use std::{
 use crate::{
     Ui,
     elements::{NodeId, frame::Frame, text::Label},
-    utils::{Color, Cursor, Size, TextAlign, Vec2},
+    utils::{Color, Cursor, Font, Size, TextAlign, Vec2},
 };
 
 #[derive(Clone, Copy)]
@@ -20,6 +20,7 @@ pub struct TabsStyle {
     pub gap: f32,
     pub radius: u32,
     pub font_size: f32,
+    pub font: Font,
     pub align: TextAlign,
     pub padding: f32,
 }
@@ -36,6 +37,7 @@ impl Default for TabsStyle {
             gap: 4.0,
             radius: 8,
             font_size: 15.0,
+            font: Font::Default,
             align: TextAlign::Center,
             padding: 0.0,
         }
@@ -146,6 +148,7 @@ impl TabsHandle {
             if let Some(l) = ui.text_mut(labels[n]) {
                 l.style.color = if on { style.active_text } else { style.text };
                 l.style.font_size = style.font_size;
+                l.style.font = style.font;
                 l.align = style.align;
                 l.geometry.width = Size::Px((tab_w - 2.0 * style.padding).max(0.0));
                 l.geometry.height = Size::Px(line);

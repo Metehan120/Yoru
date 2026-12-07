@@ -11,7 +11,7 @@ use crate::{
         text::Label,
     },
     renderer::render_tree::RenderTree,
-    utils::{Cursor, SizePos, TextAlign, TextLayout, Vec2},
+    utils::{Cursor, Font, SizePos, TextAlign, TextLayout, Vec2},
 };
 
 pub struct Ui<'a> {
@@ -58,8 +58,24 @@ impl Ui<'_> {
         })
     }
 
-    pub fn text_width(&mut self, text: &str, font_size: f32) -> Option<f32> {
-        Some(self.tree.gpu.as_mut()?.measure_text(text, font_size))
+    pub fn load_font(&mut self, data: Vec<u8>) -> Option<Font> {
+        let mut found = glyphon::fontdb::Database::new();
+        found.load_font_data(data.clone());
+        let font = Font::named(&found.faces().next()?.families.first()?.0);
+        self.tree.new_fonts.push(data);
+        self.tree.apply_fonts();
+        self.tree.dirty = true;
+        Some(font)
+    }
+
+    pub fn set_default_font(&mut self, font: Font) {
+        self.tree.new_default_font = Some(font);
+        self.tree.apply_fonts();
+        self.tree.dirty = true;
+    }
+
+    pub fn text_width(&mut self, text: &str, font_size: f32, font: Font) -> Option<f32> {
+        Some(self.tree.gpu.as_mut()?.measure_text(text, font_size, font))
     }
 
     pub fn text_layout(
@@ -68,12 +84,13 @@ impl Ui<'_> {
         font_size: f32,
         width: f32,
         align: TextAlign,
+        font: Font,
     ) -> Option<TextLayout> {
         Some(
             self.tree
                 .gpu
                 .as_mut()?
-                .text_layout(text, font_size, width, align),
+                .text_layout(text, font_size, width, align, font),
         )
     }
 

@@ -1,7 +1,7 @@
 use crate::{
     Ui,
     elements::{NodeId, frame::Frame, text::Label},
-    utils::{Color, Cursor, Size, TextAlign, Vec2},
+    utils::{Color, Cursor, Font, Size, TextAlign, Vec2},
 };
 
 #[derive(Clone, Copy)]
@@ -13,6 +13,7 @@ pub struct ButtonStyle {
     pub border_width: f32,
     pub radius: u32,
     pub font_size: f32,
+    pub font: Font,
     pub align: TextAlign,
     pub padding: f32,
 }
@@ -27,6 +28,7 @@ impl Default for ButtonStyle {
             border_width: 0.0,
             radius: 8,
             font_size: 15.0,
+            font: Font::Default,
             align: TextAlign::Center,
             padding: 0.0,
         }
@@ -105,6 +107,7 @@ impl ButtonHandle {
         if let Some(l) = ui.text_mut(self.label) {
             l.style.color = style.text;
             l.style.font_size = style.font_size;
+            l.style.font = style.font;
             l.align = style.align;
             l.geometry.width = Size::Px((self.width - 2.0 * style.padding).max(0.0));
             l.geometry.height = Size::Px(line);

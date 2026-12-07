@@ -1,13 +1,14 @@
 use crate::{
     Ui,
     elements::{MouseEvent, MouseHandler, NodeId, text::Label},
-    utils::{Color, Cursor, Size, TextAlign, Vec2},
+    utils::{Color, Cursor, Font, Size, TextAlign, Vec2},
 };
 
 pub struct Text {
     cursor: Option<Cursor>,
     text: String,
     font_size: f32,
+    font: Font,
     color: Color,
     width: Size,
     height: Option<Size>,
@@ -25,6 +26,7 @@ impl Text {
         Self {
             text: text.to_string(),
             font_size: 15.0,
+            font: Font::Default,
             color: Color::hex(0xFFFFFF),
             width: Size::Fill,
             height: None,
@@ -41,6 +43,11 @@ impl Text {
 
     pub fn font_size(mut self, font_size: f32) -> Self {
         self.font_size = font_size;
+        self
+    }
+
+    pub fn font(mut self, font: Font) -> Self {
+        self.font = font;
         self
     }
 
@@ -118,6 +125,7 @@ impl Text {
     pub fn build(self, ui: &mut Ui) -> NodeId {
         let height = self.height.unwrap_or(Size::Px(self.font_size * 1.6));
         let mut label = Label::new(self.text, self.width, height, self.font_size, self.color)
+            .font(self.font)
             .align(self.align)
             .visible(self.visible)
             .selectable(self.selectable)

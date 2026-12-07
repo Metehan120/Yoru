@@ -44,9 +44,12 @@ impl RenderTree {
     /// A label's text layout, and the cursor relative to the label.
     fn layout_under(&mut self, id: NodeId, cursor: [f32; 2]) -> Option<(TextLayout, f32, f32)> {
         let l = self.label(id)?;
-        let (text, font, align) = (l.text.clone(), l.style.font_size, l.align);
+        let (text, style, align) = (l.text.clone(), l.style, l.align);
         let (pos, width) = (l.geometry.pos, l.geometry.size.x());
-        let layout = self.gpu.as_mut()?.text_layout(&text, font, width, align);
+        let layout =
+            self.gpu
+                .as_mut()?
+                .text_layout(&text, style.font_size, width, align, style.font);
         Some((layout, cursor[0] - pos.x(), cursor[1] - pos.y()))
     }
 

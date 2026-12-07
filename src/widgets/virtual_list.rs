@@ -377,7 +377,7 @@ impl VirtualList {
 
         let state = Rc::new(RefCell::new(State {
             viewport: list,
-            spacer: spacer.unwrap(),
+            spacer: spacer.expect("child_of runs its closure"),
             width,
             height,
             style,

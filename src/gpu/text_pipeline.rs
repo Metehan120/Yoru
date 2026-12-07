@@ -1,13 +1,14 @@
 use std::{collections::HashMap, sync::Arc};
 
 use glyphon::{
-    Attrs, Buffer, Cache, Color, Family, FontSystem, Metrics, Resolution, Shaping, SwashCache,
-    TextArea, TextAtlas, TextBounds, TextRenderer, Viewport, cosmic_text::Align,
+    Attrs, Buffer, Cache, Color, Family, FontSystem, LayoutRun, Metrics, Resolution, Shaping,
+    SwashCache, TextArea, TextAtlas, TextBounds, TextRenderer, Viewport, cosmic_text::Align,
 };
+use unicode_segmentation::UnicodeSegmentation;
 
 use crate::{
     gpu::Layer,
-    utils::{TextAlign, TextLayout, TextLine},
+    utils::{Font, TextAlign, TextLayout, TextLine},
 };
 
 #[derive(PartialEq)]
@@ -16,6 +17,7 @@ pub struct TextItem {
     pub pos: [f32; 2],
     pub size: [f32; 2],
     pub font_size: f32,
+    pub font: Font,
     pub color: [f32; 4],
     pub clip: [f32; 4],
     pub align: TextAlign,
@@ -25,6 +27,7 @@ pub struct TextItem {
 struct Key {
     text: usize,
     font_size: u32,
+    font: Font,
     width: u32,
     height: u32,
     align: TextAlign,
@@ -35,6 +38,7 @@ impl Key {
         Self {
             text: Arc::as_ptr(&item.text) as usize,
             font_size: item.font_size.to_bits(),
+            font: item.font,
             width: item.size[0].to_bits(),
             height: item.size[1].to_bits(),
             align: item.align,
@@ -57,6 +61,8 @@ pub struct TextPipeline {
     active: Vec<bool>,            // whether a layer has text this frame
     cache: HashMap<Key, Shaped>,
     frame: u64,
+    /// What `Font::Default` stands for.
+    default: Font,
 }
 
 impl TextPipeline {
@@ -74,7 +80,19 @@ impl TextPipeline {
             active: Vec::new(),
             cache: HashMap::new(),
             frame: 0,
+            default: Font::Default,
         }
+    }
+
+    /// Adds the faces in a font file. Everything is shaped again, as fallbacks can change.
+    pub fn load_font(&mut self, data: Vec<u8>) {
+        self.fonts.db_mut().load_font_data(data);
+        self.cache.clear();
+    }
+
+    pub fn set_default_font(&mut self, font: Font) {
+        self.default = font;
+        self.cache.clear();
     }
 
     pub fn prepare(
@@ -94,12 +112,13 @@ impl TextPipeline {
         // shape only texts we haven't seen with the same text/font size/box
         for item in layers.iter().flat_map(|l| &l.texts) {
             let fonts = &mut self.fonts;
+            let default = self.default;
             self.cache
                 .entry(Key::of(item))
                 .and_modify(|s| s.frame = frame)
                 .or_insert_with(|| Shaped {
                     _text: item.text.clone(),
-                    buffer: shape(fonts, item),
+                    buffer: shape(fonts, item, family(item.font, default)),
                     frame,
                 });
         }
@@ -153,7 +172,7 @@ impl TextPipeline {
                     areas,
                     &mut self.swash,
                 )
-                .unwrap();
+                .expect("could not prepare text, the glyph atlas is full");
         }
     }
 
@@ -164,16 +183,16 @@ impl TextPipeline {
         }
         self.renderers[layer]
             .render(&self.atlas, &self.viewport, pass)
-            .unwrap();
+            .expect("prepared text could not be drawn");
         true
     }
 
-    fn line(&mut self, text: &str, font_size: f32) -> Buffer {
+    fn line(&mut self, text: &str, font_size: f32, font: Font) -> Buffer {
         let mut buffer = Buffer::new(&mut self.fonts, Metrics::new(font_size, font_size * 1.25));
         buffer.set_size(None, None);
         buffer.set_text(
             text,
-            &Attrs::new().family(Family::SansSerif),
+            &Attrs::new().family(family(font, self.default)),
             Shaping::Advanced,
             None,
         );
@@ -189,12 +208,14 @@ impl TextPipeline {
         font_size: f32,
         width: f32,
         align: TextAlign,
+        font: Font,
     ) -> TextLayout {
-        layout_text(&mut self.fonts, text, font_size, width, align)
+        let family = family(font, self.default);
+        layout_text(&mut self.fonts, text, font_size, width, align, family)
     }
 
-    pub fn measure(&mut self, text: &str, font_size: f32) -> f32 {
-        self.line(text, font_size)
+    pub fn measure(&mut self, text: &str, font_size: f32, font: Font) -> f32 {
+        self.line(text, font_size, font)
             .layout_runs()
             .map(|run| run.line_w)
             .fold(0.0, f32::max)
@@ -208,12 +229,13 @@ pub fn layout_text(
     font_size: f32,
     width: f32,
     align: TextAlign,
+    family: Family,
 ) -> TextLayout {
     let mut buffer = Buffer::new(fonts, Metrics::new(font_size, font_size * 1.25));
     buffer.set_size(Some(width), None);
     buffer.set_text(
         text,
-        &Attrs::new().family(Family::SansSerif),
+        &Attrs::new().family(family),
         Shaping::Advanced,
         align_of(align),
     );
@@ -227,37 +249,108 @@ pub fn layout_text(
         .layout_runs()
         .map(|run| {
             let base = paragraphs.get(run.line_i).copied().unwrap_or(0);
-            let mut xs: Vec<(usize, f32)> =
-                run.glyphs.iter().map(|g| (base + g.start, g.x)).collect();
-            let end = run
-                .glyphs
-                .iter()
-                .map(|g| base + g.end)
-                .max()
-                .unwrap_or(base);
-            match run.glyphs.last() {
-                Some(last) => xs.push((end, last.x + last.w)),
+            let (cells, mut xs) = positions(&run, base);
+            if xs.is_empty() {
                 // no glyphs to take a position from, so an empty line is aligned by hand
-                None => xs.push((
+                xs.push((
                     base,
                     match align {
                         TextAlign::Left => 0.0,
                         TextAlign::Center => width / 2.0,
                         TextAlign::Right => width,
                     },
-                )),
+                ));
             }
-            let start = xs.first().map_or(base, |x| x.0);
             TextLine {
                 top: run.line_top,
                 height: run.line_height,
-                start,
-                end,
+                start: xs.first().map_or(base, |x| x.0),
+                end: xs.last().map_or(base, |x| x.0),
                 xs,
+                cells,
+                rtl: run.rtl,
             }
         })
         .collect();
     TextLayout { lines }
+}
+
+type Positions = (Vec<(usize, usize, f32, f32)>, Vec<(usize, f32)>);
+
+/// The graphemes of a line and the caret positions between them, both in text order. Glyphs come
+/// in the order they are seen, which in right-to-left text is the reverse of that.
+fn positions(run: &LayoutRun, base: usize) -> Positions {
+    let in_order = run.glyphs.windows(2).all(|g| g[0].start <= g[1].start);
+    if in_order && !run.glyphs.iter().any(|g| g.level.is_rtl()) {
+        return (Vec::new(), left_to_right(run, base));
+    }
+
+    // glyphs of one cluster (a letter and its marks) are one span
+    let mut clusters: Vec<(usize, usize, f32, f32, bool)> = run
+        .glyphs
+        .iter()
+        .map(|g| (g.start, g.end, g.x, g.x + g.w, g.level.is_rtl()))
+        .collect();
+    clusters.sort_by_key(|c| c.0);
+    clusters.dedup_by(|next, last| {
+        let same = next.0 == last.0;
+        if same {
+            last.1 = last.1.max(next.1);
+            last.2 = last.2.min(next.2);
+            last.3 = last.3.max(next.3);
+        }
+        same
+    });
+
+    let mut cells = Vec::with_capacity(clusters.len());
+    let mut xs = Vec::with_capacity(clusters.len() + 1);
+    let mut after = None;
+    for (start, end, left, right, rtl) in clusters {
+        // a ligature holds several graphemes, which share its width
+        let text = &run.text[start..end];
+        let each = (right - left) / text.graphemes(true).count().max(1) as f32;
+        for (n, (at, grapheme)) in text.grapheme_indices(true).enumerate() {
+            let from = if rtl {
+                right - (n + 1) as f32 * each
+            } else {
+                left + n as f32 * each
+            };
+            let (first, last) = (base + start + at, base + start + at + grapheme.len());
+            cells.push((first, last, from, from + each));
+            xs.push((first, if rtl { from + each } else { from }));
+            after = Some((last, if rtl { from } else { from + each }));
+        }
+    }
+    xs.extend(after);
+    (cells, xs)
+}
+
+/// `positions` for the common case. The glyphs are already in text order, and each span ends where
+/// the next one starts, so only the caret positions are needed.
+fn left_to_right(run: &LayoutRun, base: usize) -> Vec<(usize, f32)> {
+    let mut xs = Vec::with_capacity(run.glyphs.len() + 1);
+    let mut glyphs = run.glyphs.iter().peekable();
+    while let Some(first) = glyphs.next() {
+        let (start, left) = (first.start, first.x);
+        let (mut end, mut right) = (first.end, first.x + first.w);
+        while let Some(mark) = glyphs.next_if(|g| g.start == start) {
+            end = end.max(mark.end);
+            right = right.max(mark.x + mark.w);
+        }
+        xs.push((base + start, left));
+
+        let text = &run.text[start..end];
+        if text.chars().nth(1).is_some() {
+            let each = (right - left) / text.graphemes(true).count().max(1) as f32;
+            for (n, (at, _)) in text.grapheme_indices(true).enumerate().skip(1) {
+                xs.push((base + start + at, left + n as f32 * each));
+            }
+        }
+        if glyphs.peek().is_none() {
+            xs.push((base + end, right));
+        }
+    }
+    xs
 }
 
 fn align_of(align: TextAlign) -> Option<Align> {
@@ -268,13 +361,22 @@ fn align_of(align: TextAlign) -> Option<Align> {
     }
 }
 
-fn shape(fonts: &mut FontSystem, item: &TextItem) -> Buffer {
+fn family(font: Font, default: Font) -> Family<'static> {
+    match if font == Font::Default { default } else { font } {
+        Font::Default | Font::SansSerif => Family::SansSerif,
+        Font::Serif => Family::Serif,
+        Font::Monospace => Family::Monospace,
+        Font::Name(name) => Family::Name(name.as_str()),
+    }
+}
+
+fn shape(fonts: &mut FontSystem, item: &TextItem, family: Family) -> Buffer {
     let metrics = Metrics::new(item.font_size, item.font_size * 1.25);
     let mut buffer = Buffer::new(fonts, metrics);
     buffer.set_size(Some(item.size[0]), Some(item.size[1]));
     buffer.set_text(
         &item.text,
-        &Attrs::new().family(Family::SansSerif),
+        &Attrs::new().family(family),
         Shaping::Advanced,
         align_of(item.align),
     );

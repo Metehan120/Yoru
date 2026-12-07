@@ -1,4 +1,4 @@
-use std::{cell::RefCell, rc::Rc};
+use std::{cell::RefCell, error::Error, rc::Rc};
 mod frame_pipeline;
 mod image_pipeline;
 mod text_pipeline;
@@ -14,7 +14,7 @@ use frame_pipeline::RectPipeline;
 use wgpu::PresentMode;
 
 use crate::gpu::text_pipeline::TextPipeline;
-use crate::utils::{TextAlign, TextLayout};
+use crate::utils::{Font, TextAlign, TextLayout};
 
 #[derive(Default)]
 pub struct Layer {
@@ -66,22 +66,24 @@ pub struct Gpu {
 }
 
 impl Gpu {
-    pub fn new(window: Arc<Window>, desired: &WgpuConfig) -> Self {
+    pub fn new(window: Arc<Window>, desired: &WgpuConfig) -> Result<Self, Box<dyn Error>> {
         let size = window.inner_size();
         let scale = window.scale_factor() as f32;
         let instance = wgpu::Instance::default();
-        let surface = instance.create_surface(window).unwrap();
+        let surface = instance
+            .create_surface(window)
+            .map_err(|e| format!("could not create a surface for the window: {e}"))?;
         let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
             compatible_surface: Some(&surface),
             ..Default::default()
         }))
-        .unwrap();
+        .map_err(|e| format!("no usable GPU: {e}"))?;
 
-        let (device, queue) =
-            pollster::block_on(adapter.request_device(&Default::default())).unwrap();
+        let (device, queue) = pollster::block_on(adapter.request_device(&Default::default()))
+            .map_err(|e| format!("could not open the GPU: {e}"))?;
         let mut config = surface
             .get_default_config(&adapter, size.width.max(1), size.height.max(1))
-            .unwrap();
+            .ok_or("the GPU cannot draw to this window")?;
 
         let modes = surface.get_capabilities(&adapter).present_modes;
         config.present_mode = match desired.preffered_preset_mode {
@@ -106,7 +108,7 @@ impl Gpu {
         let text = TextPipeline::new(&device, &queue, config.format);
         let images = ImagePipeline::new(&device, config.format, &screen);
 
-        Self {
+        Ok(Self {
             surface,
             device,
             queue,
@@ -118,7 +120,7 @@ impl Gpu {
             images,
             freed: Freed::default(),
             next: 0,
-        }
+        })
     }
 
     pub fn resize(&mut self, width: u32, height: u32) {
@@ -216,12 +218,21 @@ impl Gpu {
         font_size: f32,
         width: f32,
         align: TextAlign,
+        font: Font,
     ) -> TextLayout {
-        self.text.layout(text, font_size, width, align)
+        self.text.layout(text, font_size, width, align, font)
     }
 
-    pub fn measure_text(&mut self, text: &str, font_size: f32) -> f32 {
-        self.text.measure(text, font_size)
+    pub fn measure_text(&mut self, text: &str, font_size: f32, font: Font) -> f32 {
+        self.text.measure(text, font_size, font)
+    }
+
+    pub fn load_font(&mut self, data: Vec<u8>) {
+        self.text.load_font(data);
+    }
+
+    pub fn set_default_font(&mut self, font: Font) {
+        self.text.set_default_font(font);
     }
 }
 
