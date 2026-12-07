@@ -8,7 +8,7 @@ use crate::{
         frame::Frame,
         layout::{GridLayout, HorizontalLayout, VerticalLayout},
         on_draw::OnDraw,
-        text::Label,
+        text::Text,
     },
     renderer::render_tree::RenderTree,
     utils::{Cursor, Font, SizePos, TextAlign, TextLayout, Vec2},
@@ -24,8 +24,8 @@ impl Ui<'_> {
         self.add(Element::Frame(frame))
     }
 
-    pub fn text_label(&mut self, label: Label) -> NodeId {
-        self.add(Element::Label(label))
+    pub fn text(&mut self, text: Text) -> NodeId {
+        self.add(Element::Text(text))
     }
 
     fn add(&mut self, mut element: Element) -> NodeId {
@@ -59,7 +59,7 @@ impl Ui<'_> {
     }
 
     pub fn load_font(&mut self, data: Vec<u8>) -> Option<Font> {
-        let mut found = glyphon::fontdb::Database::new();
+        let mut found = cosmic_text::fontdb::Database::new();
         found.load_font_data(data.clone());
         let font = Font::named(&found.faces().next()?.families.first()?.0);
         self.tree.new_fonts.push(data);
@@ -90,7 +90,7 @@ impl Ui<'_> {
             self.tree
                 .gpu
                 .as_mut()?
-                .text_layout(text, font_size, width, align, font),
+                .text_layout(text, font_size, width, align, font.into()),
         )
     }
 
@@ -137,7 +137,7 @@ impl Ui<'_> {
     pub fn change_cursor(&mut self, id: NodeId, cursor: Cursor) -> bool {
         match self.tree.node_mut_for_ui(id).map(|n| &mut n.element) {
             Some(Element::Frame(f)) => f.cursor = Some(cursor),
-            Some(Element::Label(l)) => l.cursor = Some(cursor),
+            Some(Element::Text(l)) => l.cursor = Some(cursor),
             _ => return false,
         }
         true
@@ -208,9 +208,9 @@ impl Ui<'_> {
         }
     }
 
-    pub fn text_mut(&mut self, id: NodeId) -> Option<&mut Label> {
+    pub fn text_mut(&mut self, id: NodeId) -> Option<&mut Text> {
         match &mut self.tree.node_mut_for_ui(id)?.element {
-            Element::Label(f) => Some(f),
+            Element::Text(f) => Some(f),
             _ => None,
         }
     }

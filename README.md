@@ -6,20 +6,20 @@ A small GPU-accelerated GUI framework in Rust, retained from the ground up with 
 
 **Drawing and layout**
 
-- Frames with rounded corners, borders, linear gradients, circles and triangles, drawn with SDF instancing
-- `Fill`, `Px` and `Auto` (as big as the content) sizing
-- Vertical, horizontal and grid layouts with gaps; grids wrap to fit by minimum cell width or use a fixed column count
-- Text labels with alignment and wrapping (shaped with glyphon, Turkish, CJK and emoji work)
+- Frames with rounded corners (each its own radius), borders, linear gradients and drop shadows, as rects, circles, ellipses, triangles, polygons, stars, rings and pie slices, drawn with SDF instancing
+- `Fill`, `Px`, `Percent` and `Auto` (as big as the content) sizing
+- Vertical, horizontal and grid layouts with gaps and padding, which can scroll and clip; rows and columns also align and justify their children, and grids wrap to fit by minimum cell width or use a fixed column count
+- Text with alignment and wrapping (shaped with cosmic-text, Turkish, CJK and emoji work), bold, italic and rich text with per-span color and font
 - Right-to-left and mixed-direction text, with carets, selection and clicking that follow it (layouts are not mirrored)
 - Fonts per text or widget style (sans-serif, serif, monospace or by name), an app-wide default, and your own font files with `ui.load_font`
-- Images, batched through a texture atlas, freed when their node is removed or their pixels replaced (or by hand with `ui.load_texture` and `ui.unload_texture`)
+- Images with stretch, cover and contain fitting, source rects, tint and pixelated scaling, batched through a texture atlas, freed when their node is removed or their pixels replaced (or by hand with `ui.load_texture` and `ui.unload_texture`)
 - Scroll areas with clipping and draggable scrollbars
 - Automatic layering: children draw above their parents, and visibility toggles on every element
 - HiDPI: sizes and input are in logical pixels and follow the display scale, with text and edges drawn at full resolution (`ui.scale_factor()` for sizing images)
 
 **Widgets**, each configurable, with nothing hard-coded
 
-- Basics: `Text`, `Rect`, `Circle`, `Triangle`, `Image` and `Panel` (a frame that takes children)
+- Basics: `Text`, `Rect`, `Circle`, `Ellipse`, `Triangle`, `Polygon`, `Star`, `Ring`, `Image` and `Panel` (a frame that takes children)
 - Controls: `Button`, `Checkbox`, `Toggle`, `Slider`, `ProgressBar`, `Tabs` and `HoverArea`
 - `VirtualList`: builds only the visible rows, which can differ in height, and follows the window size
 - `TextInput`: single or multi-line, selection, word jumps, copy/cut/paste, IME composition for CJK, alignment, and a `secret` mode for passwords; combined emoji and accents are edited as one character
@@ -48,9 +48,9 @@ Yoru is built on **F.R.A.M.E.** architecture (named by me shush)
 
 - **Framed**: every element has a frame, a box with size, offset, layer and clip, which is what gets laid out and hit-tested
 - **Retained**: a tree of nodes that keeps its sizes until something changes, skips what is off screen, and draws an idle frame from the last frame's cached layers
-- **Adaptive**: `Fill`, `Px` and `Auto` sizing, grids that wrap to the width, `on_resize`, and lists that follow the window
+- **Adaptive**: `Fill`, `Px`, `Percent` and `Auto` sizing, grids that wrap to the width, `on_resize`, and lists that follow the window
 - **Mutable**: widgets return handles with mutators (`set_text`, `set_style`, `set_on_click`...), so callbacks change a widget without knowing its parts
-- **Elements**: everything is built from a small set of elements (frames, labels and layouts), and widgets are made of those
+- **Elements**: everything is built from a small set of elements (frames, texts and layouts), and widgets are made of those
 
 On a Ryzen 5 5600X, in a release build, an idle frame takes about 0.2 ms and a scrolling frame about 1.7 ms with 252k elements and no virtualization (see [`examples/todo.rs`](examples/todo.rs), run with `cargo run --release --example todo -- 250k plain`). Hover, click and scroll lookups take about a microsecond, because hit targets are rebuilt only when the tree changes, so a lookup never walks the tree.
 
@@ -173,6 +173,17 @@ Button::new("Save", 120.0, 36.0)
     .build(ui);
 ```
 
+Rich text, one `Span` per style:
+
+```rust
+Text::rich([
+    Span::new("error: ").bold().color(Color::hex(0xFF5C5C)),
+    Span::new("expected "),
+    Span::new("u32").font(Font::Monospace).italic(),
+])
+.build(ui);
+```
+
 Textures on any frame, as RGBA pixels:
 
 ```rust
@@ -180,6 +191,19 @@ let frame = ui.frame(Frame::new(Size::Px(64.0), Size::Px(64.0), Color::hex(0x181
 
 ui.load_texture(frame, vec![255; 64 * 64 * 4], 64, 64);
 ui.unload_texture(frame);
+```
+
+Shapes, and an image cropped to its frame:
+
+```rust
+let progress = Ring::new(64.0, 8.0, Color::hex(0x7C5CFF)).sweep(0.0, 90.0).build(ui);
+Ring::set_sweep(ui, progress, 0.0, 180.0);
+
+Image::new(pixels, 640, 360)
+    .size(Size::Px(96.0), Size::Px(96.0))
+    .fit(Fit::Cover)
+    .corners(16, 16, 0, 0)
+    .build(ui);
 ```
 
 A grid that fits as many 150px cells as the width allows, and wraps on resize:
@@ -228,7 +252,7 @@ cargo run --release --example editor -- src/ui.rs
 
 A small code editor in a monospace font: Rust highlighting, line numbers, soft wrap, a scrollbar, selection, clipboard, undo/redo, Ctrl+O to open and Ctrl+Shift+S to save as with the system file dialog, and Ctrl+S to save. Closing with unsaved changes warns once. It does not handle right-to-left text.
 
-Built on [winit](https://github.com/rust-windowing/winit), [wgpu](https://github.com/gfx-rs/wgpu) and [glyphon](https://github.com/grovesNL/glyphon). Developed on Linux (Wayland).
+Built on [winit](https://github.com/rust-windowing/winit), [wgpu](https://github.com/gfx-rs/wgpu) and [cosmic-text](https://github.com/pop-os/cosmic-text). Developed on Linux (Wayland).
 
 ## Roadmap
 

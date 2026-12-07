@@ -1,10 +1,17 @@
+//! Everything that talks to wgpu. The renderer hands over a frame as `Layer`s of draw items and a
+//! list of `Transform`s, and `Gpu` draws them with one pipeline per kind of item: rects, images and
+//! text. All positions given to this module are logical pixels, and become physical ones here.
+
 use std::{cell::RefCell, error::Error, rc::Rc};
 mod frame_pipeline;
 mod image_pipeline;
 mod text_pipeline;
+mod transform;
 
+use transform::TransformBuffer;
 pub use {
     frame_pipeline::FrameElementProperties, image_pipeline::ImageItem, text_pipeline::TextItem,
+    transform::Transform,
 };
 
 use {crate::gpu::image_pipeline::ImagePipeline, std::sync::Arc};
@@ -14,13 +21,24 @@ use frame_pipeline::RectPipeline;
 use wgpu::PresentMode;
 
 use crate::gpu::text_pipeline::TextPipeline;
-use crate::utils::{Font, TextAlign, TextLayout};
+use crate::utils::{Font, Look, TextAlign, TextLayout};
 
+/// One stacking level of a frame. Within it rects are drawn first, then images, then text, and
+/// the next layer goes over all three.
 #[derive(Default)]
 pub struct Layer {
     pub rects: Vec<FrameElementProperties>,
     pub images: Vec<ImageItem>,
     pub texts: Vec<TextItem>,
+}
+
+impl Layer {
+    /// Empties the lists but keeps their room for the next frame.
+    pub fn clear(&mut self) {
+        self.rects.clear();
+        self.images.clear();
+        self.texts.clear();
+    }
 }
 
 /// Which of our pipelines is currently bound on the render pass, so
@@ -30,8 +48,10 @@ pub(crate) enum Bound {
     Nothing,
     Rects,
     Images,
+    Text,
 }
 
+/// Names an image in the atlas. Ids are not reused.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ImageId(pub(crate) u64);
 
@@ -51,21 +71,29 @@ impl Drop for ImageHandle {
     }
 }
 
+/// The window's surface and device, with the pipelines that draw to it.
 pub struct Gpu {
     surface: wgpu::Surface<'static>,
     device: wgpu::Device,
     queue: wgpu::Queue,
     config: wgpu::SurfaceConfiguration,
+    /// The `screen` uniform every pipeline reads, see `write_screen`.
     screen: wgpu::Buffer,
+    /// Physical pixels per logical one.
     scale: f32,
     rects: RectPipeline,
     text: TextPipeline,
     images: ImagePipeline,
+    transforms: TransformBuffer,
+    /// Images dropped since the last load.
     freed: Freed,
+    /// The next free `ImageId`.
     next: u64,
 }
 
 impl Gpu {
+    /// Opens a device for the window and builds the pipelines. A missing GPU or surface is an
+    /// error, not a panic.
     pub fn new(window: Arc<Window>, desired: &WgpuConfig) -> Result<Self, Box<dyn Error>> {
         let size = window.inner_size();
         let scale = window.scale_factor() as f32;
@@ -105,10 +133,17 @@ impl Gpu {
 
         write_screen(&queue, &screen, &config, scale);
         let rects = RectPipeline::new(&device, config.format, &screen);
-        let text = TextPipeline::new(&device, &queue, config.format);
+        let text = TextPipeline::new(&device, config.format, &screen);
         let images = ImagePipeline::new(&device, config.format, &screen);
 
+        let transforms = TransformBuffer::new(
+            &device,
+            [&rects.transforms, &images.transforms, text.transforms()],
+            16,
+        );
+
         Ok(Self {
+            transforms,
             surface,
             device,
             queue,
@@ -123,6 +158,8 @@ impl Gpu {
         })
     }
 
+    /// Reconfigures the surface to a size in physical pixels. A zero size, from minimizing, is
+    /// ignored.
     pub fn resize(&mut self, width: u32, height: u32) {
         if width == 0 || height == 0 {
             return;
@@ -133,11 +170,14 @@ impl Gpu {
         write_screen(&self.queue, &self.screen, &self.config, self.scale);
     }
 
+    /// Follows a change of the display's scale factor.
     pub fn set_scale(&mut self, scale: f32) {
         self.scale = scale;
         write_screen(&self.queue, &self.screen, &self.config, scale);
     }
 
+    /// Uploads RGBA pixels. The image stays until the returned handle is dropped. `None` when the
+    /// atlas has no room.
     pub fn load_image(&mut self, rgba: &[u8], w: u32, h: u32) -> Option<ImageHandle> {
         // freed space is reclaimed first, so replacing an image can reuse it
         for id in self.freed.borrow_mut().drain(..) {
@@ -154,8 +194,9 @@ impl Gpu {
         })
     }
 
+    /// Uploads a frame and presents it: layer by layer, in one render pass.
     /// Returns false if the frame was skipped and should be retried.
-    pub fn draw(&mut self, layers: &[Layer]) -> bool {
+    pub fn draw(&mut self, layers: &[Layer], transforms: &[Transform]) -> bool {
         use wgpu::CurrentSurfaceTexture as Frame;
         let frame = match self.surface.get_current_texture() {
             Frame::Success(f) | Frame::Suboptimal(f) => f,
@@ -166,6 +207,16 @@ impl Gpu {
             _ => return false,
         };
 
+        self.transforms.upload(
+            &self.device,
+            &self.queue,
+            [
+                &self.rects.transforms,
+                &self.images.transforms,
+                self.text.transforms(),
+            ],
+            transforms,
+        );
         self.rects.upload(&self.device, &self.queue, layers);
         self.images.prepare(&self.device, &self.queue, layers);
         self.text.prepare(
@@ -199,11 +250,12 @@ impl Gpu {
             });
             let mut bound = Bound::Nothing;
             for i in 0..layers.len() {
-                self.rects.draw(&mut pass, i, &mut bound);
-                self.images.draw(&mut pass, i, &mut bound);
-                if self.text.draw(&mut pass, i) {
-                    bound = Bound::Nothing;
-                }
+                self.rects
+                    .draw(&mut pass, i, &mut bound, &self.transforms.rects);
+                self.images
+                    .draw(&mut pass, i, &mut bound, &self.transforms.images);
+                self.text
+                    .draw(&mut pass, i, &mut bound, &self.transforms.glyphs);
             }
         }
 
@@ -212,25 +264,29 @@ impl Gpu {
         true
     }
 
+    /// Where the carets and lines of a text would be, see `TextPipeline::layout`.
     pub fn text_layout(
         &mut self,
         text: &str,
         font_size: f32,
         width: f32,
         align: TextAlign,
-        font: Font,
+        look: Look,
     ) -> TextLayout {
-        self.text.layout(text, font_size, width, align, font)
+        self.text.layout(text, font_size, width, align, look)
     }
 
+    /// The width of a text without wrapping.
     pub fn measure_text(&mut self, text: &str, font_size: f32, font: Font) -> f32 {
         self.text.measure(text, font_size, font)
     }
 
+    /// Adds the faces in a font file.
     pub fn load_font(&mut self, data: Vec<u8>) {
         self.text.load_font(data);
     }
 
+    /// Sets what `Font::Default` stands for.
     pub fn set_default_font(&mut self, font: Font) {
         self.text.set_default_font(font);
     }
@@ -252,3 +308,6 @@ fn write_screen(
     ];
     queue.write_buffer(screen, 0, bytemuck::cast_slice(&size));
 }
+
+#[cfg(test)]
+mod test;

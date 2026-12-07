@@ -7,7 +7,7 @@ use crate::{
         frame::Frame,
         layout::{GridLayout, HorizontalLayout, VerticalLayout},
         on_draw::OnDraw,
-        text::Label,
+        text::Text,
     },
     ui::Ui,
     utils::{Cursor, Size, Vec2},
@@ -35,12 +35,13 @@ pub struct Geometry {
     pub pos: Vec2,
     pub size: Vec2,
     pub layer: u16,
+    pub rotation: f32,
 
-    pub(crate) clip: bool,
-    pub(crate) scrollable: bool,
-    pub(crate) scroll_bar: bool,
-    pub(crate) scroll: f32,
-    pub(crate) content: f32,
+    pub clip: bool,
+    pub scrollable: bool,
+    pub scroll_bar: bool,
+    pub scroll: f32,
+    pub content: f32,
 }
 
 impl Geometry {
@@ -52,6 +53,7 @@ impl Geometry {
             pos: Vec2::ZERO,
             size: Vec2::ZERO,
             layer: 0,
+            rotation: 0.0,
 
             clip: false,
             scrollable: false,
@@ -234,7 +236,7 @@ pub(crate) enum Element {
     Frame(Frame),
     Vertical(VerticalLayout),
     Horizontal(HorizontalLayout),
-    Label(Label),
+    Text(Text),
     OnDraw(OnDraw),
     Grid(GridLayout),
 }
@@ -243,7 +245,7 @@ impl Element {
     pub fn geometry(&self) -> &Geometry {
         match self {
             Self::Frame(e) => &e.geometry,
-            Self::Label(e) => &e.geometry,
+            Self::Text(e) => &e.geometry,
             Self::Vertical(e) => &e.geometry,
             Self::Horizontal(e) => &e.geometry,
             Self::OnDraw(e) => &e.geometry,
@@ -254,7 +256,7 @@ impl Element {
     pub fn geometry_mut(&mut self) -> &mut Geometry {
         match self {
             Self::Frame(e) => &mut e.geometry,
-            Self::Label(e) => &mut e.geometry,
+            Self::Text(e) => &mut e.geometry,
             Self::Vertical(e) => &mut e.geometry,
             Self::Horizontal(e) => &mut e.geometry,
             Self::OnDraw(e) => &mut e.geometry,
@@ -265,7 +267,7 @@ impl Element {
     pub fn visible(&self) -> bool {
         match self {
             Self::Frame(rect) => rect.visible,
-            Self::Label(lab) => lab.visible,
+            Self::Text(lab) => lab.visible,
             Self::Vertical(e) => e.visible,
             Self::Horizontal(e) => e.visible,
             Self::Grid(e) => e.visible,
@@ -276,7 +278,7 @@ impl Element {
     pub(crate) fn clickable(&self) -> bool {
         match self {
             Element::Frame(f) => f.on_click.is_some(),
-            Element::Label(l) => l.on_click.is_some(),
+            Element::Text(l) => l.on_click.is_some(),
             _ => false,
         }
     }
@@ -293,9 +295,7 @@ impl Element {
             Element::Frame(f) => {
                 f.on_hover.is_some() || f.on_leave.is_some() || f.on_move.is_some()
             }
-            Element::Label(l) => {
-                l.on_hover.is_some() || l.on_leave.is_some() || l.on_move.is_some()
-            }
+            Element::Text(l) => l.on_hover.is_some() || l.on_leave.is_some() || l.on_move.is_some(),
             _ => false,
         }
     }
@@ -303,7 +303,7 @@ impl Element {
     pub(crate) fn focusable(&self) -> bool {
         match self {
             Element::Frame(f) => f.on_key.is_some(),
-            Element::Label(l) => l.on_key.is_some(),
+            Element::Text(l) => l.on_key.is_some(),
             _ => false,
         }
     }
@@ -318,7 +318,7 @@ impl Element {
     pub(crate) fn escape(&self) -> Option<bool> {
         match self {
             Element::Frame(f) => Some(f.escape),
-            Element::Label(l) => Some(l.escape),
+            Element::Text(l) => Some(l.escape),
             _ => None,
         }
     }
@@ -333,13 +333,13 @@ impl Element {
     pub(crate) fn on_key_mut(&mut self) -> Option<&mut Option<KeyHandler>> {
         match self {
             Element::Frame(f) => Some(&mut f.on_key),
-            Element::Label(l) => Some(&mut l.on_key),
+            Element::Text(l) => Some(&mut l.on_key),
             _ => None,
         }
     }
 
     pub(crate) fn selectable(&self) -> bool {
-        matches!(self, Element::Label(l) if l.selectable)
+        matches!(self, Element::Text(l) if l.selectable)
     }
 
     pub(crate) fn wheel(&self) -> bool {
@@ -361,7 +361,7 @@ impl Element {
     pub(crate) fn cursor(&self) -> Option<Cursor> {
         match self {
             Element::Frame(f) => f.cursor,
-            Element::Label(l) => l.cursor.or(l.selectable.then_some(Cursor::Select)),
+            Element::Text(l) => l.cursor.or(l.selectable.then_some(Cursor::Select)),
             _ => None,
         }
     }
@@ -369,7 +369,7 @@ impl Element {
     pub(crate) fn mouse(&self) -> bool {
         match self {
             Element::Frame(f) => f.on_mouse.is_some(),
-            Element::Label(l) => l.on_mouse.is_some(),
+            Element::Text(l) => l.on_mouse.is_some(),
             _ => false,
         }
     }
@@ -377,7 +377,7 @@ impl Element {
     pub(crate) fn on_mouse_mut(&mut self) -> Option<&mut Option<MouseHandler>> {
         match self {
             Element::Frame(f) => Some(&mut f.on_mouse),
-            Element::Label(l) => Some(&mut l.on_mouse),
+            Element::Text(l) => Some(&mut l.on_mouse),
             _ => None,
         }
     }
@@ -404,3 +404,6 @@ impl Element {
         }
     }
 }
+
+#[cfg(test)]
+mod test;

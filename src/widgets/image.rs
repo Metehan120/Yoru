@@ -4,7 +4,7 @@ use crate::{
     Ui,
     elements::{
         NodeId,
-        frame::{Frame, Texture},
+        frame::{Fit, Frame, Texture},
     },
     utils::{Color, Size, Vec2},
 };
@@ -28,12 +28,42 @@ impl Image {
         self
     }
 
+    pub fn fit(self, fit: Fit) -> Self {
+        self.texture(|t| t.fit = fit)
+    }
+
+    pub fn source(self, x: f32, y: f32, width: f32, height: f32) -> Self {
+        self.texture(|t| t.source = Some([x, y, width, height]))
+    }
+
+    pub fn tint(self, tint: Color) -> Self {
+        self.texture(|t| t.tint = tint)
+    }
+
+    pub fn pixelated(self, pixelated: bool) -> Self {
+        self.texture(|t| t.pixelated = pixelated)
+    }
+
+    fn texture(mut self, change: impl FnOnce(&mut Texture)) -> Self {
+        if let Some(texture) = &mut self.frame.texture {
+            change(texture);
+        }
+        self
+    }
+
     frame_methods!();
     rounded_methods!();
 
     pub fn set_pixels(ui: &mut Ui, id: NodeId, rgba: Arc<Vec<u8>>, width: u32, height: u32) {
         if let Some(f) = ui.frame_mut(id) {
-            f.texture = Texture::new(rgba, width, height);
+            let mut next = Texture::new(rgba, width, height).map(Box::new);
+            if let (Some(next), Some(old)) = (&mut next, &f.texture) {
+                next.fit = old.fit;
+                next.source = old.source;
+                next.tint = old.tint;
+                next.pixelated = old.pixelated;
+            }
+            f.texture = next;
         }
     }
 

@@ -5,7 +5,10 @@ use std::{
 
 use crate::{
     Ui,
-    elements::{NodeId, frame::Frame},
+    elements::{
+        NodeId,
+        frame::{Frame, Shape},
+    },
     utils::{Color, Cursor, Size, Vec2},
 };
 
@@ -97,15 +100,15 @@ impl ToggleHandle {
             f.style.color = if on { style.on } else { style.off };
             f.geometry.width = Size::Px(style.width);
             f.geometry.height = Size::Px(style.height);
-            f.style.circle = style.radius.is_none();
-            f.style.radius = style.radius.unwrap_or(0) as f32;
+            f.style.shape = pill(style.radius);
+            f.style.radius = (style.radius.unwrap_or(0) as f32).into();
         }
         if let Some(k) = ui.frame_mut(self.knob) {
             k.style.color = style.knob;
             k.geometry.width = Size::Px(style.knob_size);
             k.geometry.height = Size::Px(style.knob_size);
-            k.style.circle = style.knob_radius.is_none();
-            k.style.radius = style.knob_radius.unwrap_or(0) as f32;
+            k.style.shape = pill(style.knob_radius);
+            k.style.radius = (style.knob_radius.unwrap_or(0) as f32).into();
             let x = if on {
                 style.width - inset - style.knob_size
             } else {
@@ -222,5 +225,13 @@ impl Toggle {
             });
         }
         handle
+    }
+}
+
+fn pill(radius: Option<u32>) -> Shape {
+    if radius.is_none() {
+        Shape::Circle
+    } else {
+        Shape::Rect
     }
 }

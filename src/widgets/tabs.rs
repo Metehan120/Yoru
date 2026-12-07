@@ -5,7 +5,7 @@ use std::{
 
 use crate::{
     Ui,
-    elements::{NodeId, frame::Frame, text::Label},
+    elements::{NodeId, frame::Frame, text},
     utils::{Color, Cursor, Font, Size, TextAlign, Vec2},
 };
 
@@ -140,7 +140,7 @@ impl TabsHandle {
             let on = n == self.current.get();
             if let Some(f) = ui.frame_mut(heads[n]) {
                 f.style.color = if on { style.active } else { style.idle };
-                f.style.radius = style.radius as f32;
+                f.style.radius = (style.radius as f32).into();
                 f.geometry.width = Size::Px(tab_w);
                 f.geometry.height = Size::Px(style.header_height);
                 f.geometry.offset = Vec2::new(n as f32 * (tab_w + style.gap), 0.0);
@@ -256,7 +256,7 @@ impl<'a> Tabs<'a> {
             for (label, content) in tabs {
                 let head = ui.frame(Frame::new(Size::Px(0.0), Size::Px(0.0), style.idle));
                 ui.child_of(head, |ui| {
-                    labels.push(ui.text_label(Label::new(
+                    labels.push(ui.text(text::Text::new(
                         label,
                         Size::Px(0.0),
                         Size::Px(0.0),

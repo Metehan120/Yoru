@@ -1,0 +1,222 @@
+//! Text. cosmic-text shapes, wraps and rasterizes, and the drawing is ours:
+//!
+//! - `layout`: shaping, and caret and selection positions
+//! - `atlas`: rasterized glyphs on the GPU
+//! - `renderer`: one quad per glyph
+//!
+//! Shaping is the expensive step, so a text is shaped once and kept while it is drawn.
+
+use std::{collections::HashMap, sync::Arc};
+
+use hashlink::DefaultHashBuilder;
+
+use cosmic_text::{Buffer, FontSystem, Metrics, SwashCache};
+
+mod atlas;
+mod layout;
+mod renderer;
+
+use crate::{
+    gpu::{Bound, Layer},
+    utils::{Font, Look, Spans, TextAlign, TextLayout},
+};
+use layout::{layout_text, set_text, shape};
+use renderer::GlyphRenderer;
+
+/// A text to draw: what to shape, and where and how to show it.
+#[derive(PartialEq)]
+pub struct TextItem {
+    pub text: Arc<String>,
+    /// Top left corner of the box the text is laid out in.
+    pub pos: [f32; 2],
+    /// Size of that box, which wraps and cuts off the text.
+    pub size: [f32; 2],
+    pub font_size: f32,
+    pub font: Font,
+    pub bold: bool,
+    pub italic: bool,
+    pub(crate) spans: Option<Arc<Spans>>,
+    pub color: [f32; 4],
+    /// `[left, top, right, bottom]` nothing is drawn outside of.
+    pub clip: [f32; 4],
+    pub align: TextAlign,
+    /// Index into the frame's transforms, 0 for not rotated.
+    pub transform: u32,
+}
+
+/// What makes two items shape the same. The text and spans are compared by address, which is cheap
+/// and safe because `Shaped` keeps them alive.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct Key {
+    text: usize,
+    font_size: u32,
+    font: Font,
+    bold: bool,
+    italic: bool,
+    spans: usize,
+    width: u32,
+    height: u32,
+    align: TextAlign,
+}
+
+impl Key {
+    fn of(item: &TextItem) -> Self {
+        Self {
+            text: Arc::as_ptr(&item.text) as usize,
+            font_size: item.font_size.to_bits(),
+            font: item.font,
+            bold: item.bold,
+            italic: item.italic,
+            spans: item.spans.as_ref().map_or(0, |s| Arc::as_ptr(s) as usize),
+            width: item.size[0].to_bits(),
+            height: item.size[1].to_bits(),
+            align: item.align,
+        }
+    }
+}
+
+/// A shaped text kept between frames.
+struct Shaped {
+    /// Held so that no other string can take its address while the entry lives.
+    _text: Arc<String>,
+    _spans: Option<Arc<Spans>>,
+    buffer: Buffer,
+    /// The last frame that drew it.
+    frame: u64,
+}
+
+/// The fonts, the shaped texts and the glyph renderer.
+pub struct TextPipeline {
+    fonts: FontSystem,
+    swash: SwashCache,
+    renderer: GlyphRenderer,
+    /// Looked up for every text of every frame, so not with the slower default hasher.
+    cache: HashMap<Key, Shaped, DefaultHashBuilder>,
+    frame: u64,
+    /// What `Font::Default` stands for.
+    default: Font,
+}
+
+impl TextPipeline {
+    pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat, screen: &wgpu::Buffer) -> Self {
+        Self {
+            fonts: FontSystem::new(),
+            swash: SwashCache::new(),
+            renderer: GlyphRenderer::new(device, format, screen),
+            cache: HashMap::default(),
+            frame: 0,
+            default: Font::Default,
+        }
+    }
+
+    /// Adds the faces in a font file. Everything is shaped again, as fallbacks can change.
+    pub fn load_font(&mut self, data: Vec<u8>) {
+        self.fonts.db_mut().load_font_data(data);
+        self.cache.clear();
+    }
+
+    /// Sets what `Font::Default` stands for, and shapes everything again.
+    pub fn set_default_font(&mut self, font: Font) {
+        self.default = font;
+        self.cache.clear();
+    }
+
+    /// Shapes what is new, forgets what is no longer drawn, and builds the glyph quads. `width`
+    /// and `height` are the surface size in physical pixels.
+    pub fn prepare(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        width: u32,
+        height: u32,
+        scale: f32,
+        layers: &[Layer],
+    ) {
+        self.frame += 1;
+        let frame = self.frame;
+
+        // shape only texts we haven't seen with the same text/font size/box
+        for item in layers.iter().flat_map(|l| &l.texts) {
+            let fonts = &mut self.fonts;
+            let default = self.default;
+            self.cache
+                .entry(Key::of(item))
+                .and_modify(|s| s.frame = frame)
+                .or_insert_with(|| Shaped {
+                    _text: item.text.clone(),
+                    _spans: item.spans.clone(),
+                    buffer: shape(fonts, item, default),
+                    frame,
+                });
+        }
+        self.cache.retain(|_, s| s.frame == frame);
+
+        let cache = &self.cache;
+        self.renderer.prepare(
+            device,
+            queue,
+            &mut self.fonts,
+            &mut self.swash,
+            layers,
+            |item| &cache[&Key::of(item)].buffer,
+            [width, height],
+            scale,
+            frame,
+        );
+    }
+
+    /// How the renderer reads the transform list, see `TransformBuffer`.
+    pub fn transforms(&self) -> &wgpu::BindGroupLayout {
+        &self.renderer.transforms
+    }
+
+    /// Draws one layer's text.
+    pub fn draw(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        layer: usize,
+        bound: &mut Bound,
+        transforms: &wgpu::BindGroup,
+    ) {
+        self.renderer.draw(pass, layer, bound, transforms);
+    }
+
+    /// Shapes a text as it is, without a box to wrap in.
+    fn line(&mut self, text: &str, font_size: f32, font: Font) -> Buffer {
+        let mut buffer = Buffer::new(&mut self.fonts, Metrics::new(font_size, font_size * 1.25));
+        buffer.set_size(None, None);
+        set_text(&mut buffer, text, font.into(), self.default, None);
+        buffer.shape_until_scroll(&mut self.fonts, false);
+        buffer
+    }
+
+    /// Lays the text out in a box `width` wide, wrapping at words, and returns where every glyph
+    /// is. Byte indices are relative to the whole text, not to the paragraph they came from.
+    pub fn layout(
+        &mut self,
+        text: &str,
+        font_size: f32,
+        width: f32,
+        align: TextAlign,
+        look: Look,
+    ) -> TextLayout {
+        let default = self.default;
+        layout_text(
+            &mut self.fonts,
+            text,
+            font_size,
+            width,
+            align,
+            look,
+            default,
+        )
+    }
+
+    /// The width of the widest line of a text without wrapping.
+    pub fn measure(&mut self, text: &str, font_size: f32, font: Font) -> f32 {
+        self.line(text, font_size, font)
+            .layout_runs()
+            .map(|run| run.line_w)
+            .fold(0.0, f32::max)
+    }
+}

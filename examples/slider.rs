@@ -2,7 +2,7 @@ use std::{cell::Cell, rc::Rc};
 
 use yoru::{
     App,
-    elements::{frame::Frame, text::Label},
+    elements::{frame::Frame, text},
     utils::{Color, Size, Vec2},
     widgets::{Slider, SliderStyle},
 };
@@ -41,8 +41,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             ];
             for (i, (name, tint)) in tints.into_iter().enumerate() {
                 let y = 170.0 + i as f32 * 44.0;
-                ui.text_label(
-                    Label::new(
+                ui.text(
+                    text::Text::new(
                         name.to_string(),
                         Size::Px(24.0),
                         Size::Px(24.0),
@@ -51,8 +51,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     )
                     .at(Vec2::new(40.0, y)),
                 );
-                let value = ui.text_label(
-                    Label::new(
+                let value = ui.text(
+                    text::Text::new(
                         ((channels.get()[i] * 255.0) as u8).to_string(),
                         Size::Px(40.0),
                         Size::Px(24.0),

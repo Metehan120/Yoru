@@ -10,7 +10,7 @@ use winit::keyboard::{Key, NamedKey};
 
 use crate::{
     TaskId, Ui, clipboard,
-    elements::{DragPhase, NodeId, TextEvent, frame::Frame, text::Label},
+    elements::{DragPhase, NodeId, TextEvent, frame::Frame, text},
     utils::{
         Color, Cursor, Font, Size, TextAlign, TextLayout, Vec2, block_at, extend_words, word_at,
     },
@@ -174,7 +174,7 @@ fn restyle(ui: &mut Ui, s: &mut State, ids: Ids) {
 
     if let Some(f) = ui.frame_mut(ids.root) {
         f.style.color = style.background;
-        f.style.radius = style.radius as f32;
+        f.style.radius = (style.radius as f32).into();
         f.geometry.width = Size::Px(s.width);
         f.geometry.height = Size::Px(style.height);
         if s.focused {
@@ -358,8 +358,8 @@ impl TextInput {
                     .clip(true),
             );
             ui.child_of(clip, |ui| {
-                let hint = ui.text_label(
-                    Label::new(
+                let hint = ui.text(
+                    text::Text::new(
                         placeholder,
                         Size::Px(view),
                         Size::Px(line),
@@ -368,8 +368,8 @@ impl TextInput {
                     )
                     .font(style.font),
                 );
-                let text = ui.text_label(
-                    Label::new(
+                let text = ui.text(
+                    text::Text::new(
                         String::new(),
                         Size::Px(TEXT_BOX),
                         Size::Px(line),

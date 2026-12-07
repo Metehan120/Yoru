@@ -1,7 +1,7 @@
 use crate::{
     Ui,
-    elements::{MouseEvent, MouseHandler, NodeId, text::Label},
-    utils::{Color, Cursor, Font, Size, TextAlign, Vec2},
+    elements::{MouseEvent, MouseHandler, NodeId, text},
+    utils::{Color, Cursor, Font, Size, Span, TextAlign, Vec2},
 };
 
 pub struct Text {
@@ -17,6 +17,9 @@ pub struct Text {
     visible: bool,
     selectable: bool,
     selection_color: Option<Color>,
+    bold: bool,
+    italic: bool,
+    spans: Option<Vec<Span>>,
     on_click: Option<Box<dyn FnMut(&mut Ui)>>,
     on_mouse: Option<MouseHandler>,
 }
@@ -36,9 +39,29 @@ impl Text {
             visible: true,
             selectable: true,
             selection_color: None,
+            bold: false,
+            italic: false,
+            spans: None,
             on_click: None,
             on_mouse: None,
         }
+    }
+
+    pub fn rich(spans: impl IntoIterator<Item = Span>) -> Self {
+        Self {
+            spans: Some(spans.into_iter().collect()),
+            ..Self::new("")
+        }
+    }
+
+    pub fn bold(mut self) -> Self {
+        self.bold = true;
+        self
+    }
+
+    pub fn italic(mut self) -> Self {
+        self.italic = true;
+        self
     }
 
     pub fn font_size(mut self, font_size: f32) -> Self {
@@ -117,6 +140,12 @@ impl Text {
         }
     }
 
+    pub fn set_rich(ui: &mut Ui, id: NodeId, spans: impl IntoIterator<Item = Span>) {
+        if let Some(l) = ui.text_mut(id) {
+            l.set_spans(spans);
+        }
+    }
+
     pub fn on_mouse<F: FnMut(&mut Ui, NodeId, &MouseEvent) + 'static>(mut self, f: F) -> Self {
         self.on_mouse = Some(Box::new(f));
         self
@@ -124,22 +153,28 @@ impl Text {
 
     pub fn build(self, ui: &mut Ui) -> NodeId {
         let height = self.height.unwrap_or(Size::Px(self.font_size * 1.6));
-        let mut label = Label::new(self.text, self.width, height, self.font_size, self.color)
-            .font(self.font)
-            .align(self.align)
-            .visible(self.visible)
-            .selectable(self.selectable)
-            .at(self.at);
+        let mut element =
+            text::Text::new(self.text, self.width, height, self.font_size, self.color)
+                .font(self.font)
+                .align(self.align)
+                .visible(self.visible)
+                .selectable(self.selectable)
+                .at(self.at);
+        element.style.bold = self.bold;
+        element.style.italic = self.italic;
+        if let Some(spans) = self.spans {
+            element.set_spans(spans);
+        }
         if let Some(color) = self.selection_color {
-            label.selection_color = color;
+            element.selection_color = color;
         }
         if let Some(mut f) = self.on_click {
-            label.set_on_click(move |ui, _| f(ui));
+            element.set_on_click(move |ui, _| f(ui));
         }
-        label.cursor = self.cursor;
+        element.cursor = self.cursor;
         if let Some(f) = self.on_mouse {
-            label.set_on_mouse(f);
+            element.set_on_mouse(f);
         }
-        ui.text_label(label)
+        ui.text(element)
     }
 }

@@ -6,7 +6,7 @@ use crate::{
     },
     gpu::TextItem,
     ui::Ui,
-    utils::{Color, Cursor, Font, Size, TextAlign, Vec2},
+    utils::{Color, Cursor, Font, Look, Size, Span, Spans, TextAlign, Vec2},
 };
 
 #[derive(Clone, Copy)]
@@ -14,9 +14,11 @@ pub struct Style {
     pub color: Color,
     pub font_size: f32,
     pub font: Font,
+    pub bold: bool,
+    pub italic: bool,
 }
 
-pub struct Label {
+pub struct Text {
     pub text: Arc<String>,
     pub visible: bool,
     pub align: TextAlign,
@@ -27,6 +29,8 @@ pub struct Label {
     pub cursor: Option<Cursor>,
     pub selection: Option<(usize, usize)>,
     pub selection_color: Color,
+    /// See `set_spans`.
+    pub(crate) spans: Option<Arc<Spans>>,
     pub(crate) on_click: Option<Handler<Style>>,
     pub(crate) on_mouse: Option<MouseHandler>,
     pub(crate) on_hover: Option<Handler<Style>>,
@@ -35,10 +39,11 @@ pub struct Label {
     pub(crate) on_focus: Option<Handler<Style>>,
     pub(crate) on_blur: Option<Handler<Style>>,
     pub(crate) on_key: Option<KeyHandler>,
-    pub(crate) escape: bool,
+    /// Whether Escape takes the focus away.
+    pub escape: bool,
 }
 
-impl Label {
+impl Text {
     pub fn new(text: String, width: Size, height: Size, font_size: f32, color: Color) -> Self {
         Self {
             text: Arc::new(text),
@@ -47,6 +52,8 @@ impl Label {
                 color,
                 font_size,
                 font: Font::Default,
+                bold: false,
+                italic: false,
             },
             visible: true,
             cursor: None,
@@ -63,6 +70,7 @@ impl Label {
             on_hover: None,
             on_key: None,
             escape: true,
+            spans: None,
         }
     }
 
@@ -110,6 +118,47 @@ impl Label {
     pub fn font(mut self, font: Font) -> Self {
         self.style.font = font;
         self
+    }
+
+    pub fn bold(mut self) -> Self {
+        self.style.bold = true;
+        self
+    }
+
+    pub fn italic(mut self) -> Self {
+        self.style.italic = true;
+        self
+    }
+
+    /// `set_spans` as a builder.
+    pub fn rich(mut self, spans: impl IntoIterator<Item = Span>) -> Self {
+        self.set_spans(spans);
+        self
+    }
+
+    /// Replaces the text with these pieces, each in its own style. Setting `text` afterwards
+    /// drops the styles.
+    pub fn set_spans(&mut self, spans: impl IntoIterator<Item = Span>) {
+        let spans = Spans::new(spans);
+        self.text = spans.text.clone();
+        self.spans = Some(Arc::new(spans));
+        self.selection = None;
+    }
+
+    /// The spans, if they are still the ones of `text`.
+    fn current_spans(&self) -> Option<&Arc<Spans>> {
+        self.spans
+            .as_ref()
+            .filter(|s| Arc::ptr_eq(&s.text, &self.text))
+    }
+
+    pub(crate) fn look(&self) -> Look<'_> {
+        Look {
+            font: self.style.font,
+            bold: self.style.bold,
+            italic: self.style.italic,
+            spans: self.current_spans().map(|s| &**s),
+        }
     }
 
     pub const fn current_layer(&self) -> u16 {
@@ -165,8 +214,12 @@ impl Label {
             text: self.text.clone(),
             font_size: self.style.font_size,
             font: self.style.font,
+            bold: self.style.bold,
+            italic: self.style.italic,
+            spans: self.current_spans().cloned(),
             size: self.geometry.size.get(),
             pos: self.geometry.pos.get(),
+            transform: 0,
             color: self.style.color.get_color(),
             clip: [0.0; 4],
             align: self.align,

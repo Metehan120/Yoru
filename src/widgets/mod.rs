@@ -20,6 +20,16 @@ macro_rules! frame_methods {
             self
         }
 
+        pub fn shadow(
+            mut self,
+            offset: $crate::utils::Vec2,
+            blur: f32,
+            color: $crate::utils::Color,
+        ) -> Self {
+            self.frame = self.frame.shadow(offset, blur, color);
+            self
+        }
+
         pub fn gradient(mut self, to: $crate::utils::Color, angle: f32) -> Self {
             self.frame = self.frame.gradient(to, angle);
             self
@@ -51,6 +61,19 @@ macro_rules! rounded_methods {
     () => {
         pub fn radius(mut self, radius: u32) -> Self {
             self.frame = self.frame.radius(radius);
+            self
+        }
+
+        pub fn corners(
+            mut self,
+            top_left: u32,
+            top_right: u32,
+            bottom_right: u32,
+            bottom_left: u32,
+        ) -> Self {
+            self.frame = self
+                .frame
+                .corners(top_left, top_right, bottom_right, bottom_left);
             self
         }
 

@@ -5,7 +5,10 @@ use std::{
 
 use crate::{
     Ui,
-    elements::{NodeId, frame::Frame},
+    elements::{
+        NodeId,
+        frame::{Frame, Shape},
+    },
     utils::{Color, Cursor, Size, Vec2},
 };
 
@@ -111,14 +114,14 @@ impl SliderHandle {
         }
         if let Some(f) = ui.frame_mut(self.track) {
             f.style.color = style.track;
-            f.style.radius = style.track_radius as f32;
+            f.style.radius = (style.track_radius as f32).into();
             f.geometry.width = Size::Px(width);
             f.geometry.height = Size::Px(style.track_height);
             f.geometry.offset = at;
         }
         if let Some(f) = ui.frame_mut(self.fill) {
             f.style.color = style.fill;
-            f.style.radius = style.track_radius as f32;
+            f.style.radius = (style.track_radius as f32).into();
             f.geometry.width = Size::Px(t * width);
             f.geometry.height = Size::Px(style.track_height);
             f.geometry.offset = at;
@@ -127,8 +130,12 @@ impl SliderHandle {
             k.style.color = style.knob;
             k.style.border = style.knob_border_width;
             k.style.border_color = style.knob_border_color;
-            k.style.circle = style.knob_radius.is_none();
-            k.style.radius = style.knob_radius.unwrap_or(0) as f32;
+            k.style.shape = if style.knob_radius.is_none() {
+                Shape::Circle
+            } else {
+                Shape::Rect
+            };
+            k.style.radius = (style.knob_radius.unwrap_or(0) as f32).into();
             k.geometry.width = Size::Px(knob);
             k.geometry.height = Size::Px(knob);
             k.geometry.offset = Vec2::new(t * width, (height - knob) / 2.0);

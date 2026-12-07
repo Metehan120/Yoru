@@ -1,6 +1,6 @@
 use std::{
     ops::{Add, Sub},
-    sync::{Mutex, MutexGuard, PoisonError},
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
 #[repr(transparent)]
@@ -26,6 +26,39 @@ impl Color {
     }
     pub const fn get_color(&self) -> [f32; 4] {
         self.0
+    }
+}
+
+/// A radius per corner.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
+pub struct Corners {
+    pub top_left: f32,
+    pub top_right: f32,
+    pub bottom_right: f32,
+    pub bottom_left: f32,
+}
+
+impl Corners {
+    pub const ZERO: Corners = Corners::all(0.0);
+
+    pub const fn new(top_left: f32, top_right: f32, bottom_right: f32, bottom_left: f32) -> Self {
+        Self {
+            top_left,
+            top_right,
+            bottom_right,
+            bottom_left,
+        }
+    }
+
+    pub const fn all(radius: f32) -> Self {
+        Self::new(radius, radius, radius, radius)
+    }
+}
+
+impl From<f32> for Corners {
+    fn from(radius: f32) -> Self {
+        Self::all(radius)
     }
 }
 
@@ -64,6 +97,112 @@ impl Sub for Vec2 {
     type Output = Self;
     fn sub(self, rhs: Self) -> Self {
         Self::new(self.0[0] - rhs.0[0], self.0[1] - rhs.0[1])
+    }
+}
+
+/// A piece of rich text. What is not set here follows the text it is part of.
+#[derive(Debug, Clone)]
+pub struct Span {
+    pub text: String,
+    pub color: Option<Color>,
+    pub font: Option<Font>,
+    pub bold: bool,
+    pub italic: bool,
+}
+
+impl Span {
+    pub fn new(text: impl Into<String>) -> Self {
+        Self {
+            text: text.into(),
+            color: None,
+            font: None,
+            bold: false,
+            italic: false,
+        }
+    }
+
+    pub fn color(mut self, color: Color) -> Self {
+        self.color = Some(color);
+        self
+    }
+
+    pub fn font(mut self, font: Font) -> Self {
+        self.font = Some(font);
+        self
+    }
+
+    pub fn bold(mut self) -> Self {
+        self.bold = true;
+        self
+    }
+
+    pub fn italic(mut self) -> Self {
+        self.italic = true;
+        self
+    }
+}
+
+/// The style of a span, from where the one before it ends up to byte `end`.
+#[derive(Debug, PartialEq)]
+pub(crate) struct Run {
+    pub end: usize,
+    pub color: Option<[u8; 4]>,
+    pub font: Option<Font>,
+    pub bold: bool,
+    pub italic: bool,
+}
+
+/// The styles of a rich text. They belong to one string, and are ignored once the text they were
+/// made for has been replaced, as their positions would no longer mean anything.
+#[derive(Debug, PartialEq)]
+pub(crate) struct Spans {
+    pub text: Arc<String>,
+    pub runs: Vec<Run>,
+}
+
+impl Spans {
+    /// Joins the spans into one string and the styles over it.
+    pub fn new(spans: impl IntoIterator<Item = Span>) -> Self {
+        let mut text = String::new();
+        let runs = spans
+            .into_iter()
+            .map(|span| {
+                text.push_str(&span.text);
+                Run {
+                    end: text.len(),
+                    color: span
+                        .color
+                        .map(|c| c.get_color().map(|v| (v * 255.0).round() as u8)),
+                    font: span.font,
+                    bold: span.bold,
+                    italic: span.italic,
+                }
+            })
+            .collect();
+        Self {
+            text: Arc::new(text),
+            runs,
+        }
+    }
+}
+
+/// Everything besides size and box that decides how a text is shaped.
+#[derive(Clone, Copy)]
+pub(crate) struct Look<'a> {
+    pub font: Font,
+    pub bold: bool,
+    pub italic: bool,
+    pub spans: Option<&'a Spans>,
+}
+
+impl From<Font> for Look<'_> {
+    fn from(font: Font) -> Self {
+        Self {
+            font,
+            bold: false,
+            italic: false,
+            spans: None,
+        }
     }
 }
 
@@ -131,6 +270,8 @@ pub enum Size {
     Fill,
     /// As big as the content.
     Auto,
+    /// A share of the parent's inner size out of 100. Counts as nothing towards an `Auto` parent.
+    Percent(f32),
 }
 
 impl Size {
@@ -140,6 +281,15 @@ impl Size {
             Size::Px(v) => v,
             Size::Fill => parent,
             Size::Auto => auto,
+            Size::Percent(p) => (parent * p / 100.0).max(0.0),
+        }
+    }
+
+    /// `resolve` where `Fill` gets less than the whole parent, which `Percent` is still taken from.
+    pub(crate) fn resolve_in(self, parent: f32, fill: f32, auto: f32) -> f32 {
+        match self {
+            Size::Fill => fill,
+            _ => self.resolve(parent, auto),
         }
     }
 }

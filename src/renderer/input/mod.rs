@@ -23,7 +23,7 @@ enum Event {
 }
 
 /// The active drag: a scrollbar thumb (`grab` is where inside the thumb it was grabbed), a frame
-/// with an `on_drag` handler, or text being selected in a label.
+/// with an `on_drag` handler, or text being selected.
 pub enum Dragging {
     Thumb {
         id: NodeId,
@@ -60,22 +60,32 @@ impl RenderTree {
                 continue;
             };
             let element = &node.element;
-            if element.visible() && wanted(element) && target.contains(element.geometry(), cursor) {
+            if element.visible()
+                && wanted(element)
+                && target.contains(element.geometry(), cursor, &self.transforms)
+            {
                 best = Some((target.layer, id));
             }
         }
         best.map(|(_, id)| id)
     }
 
-    /// The last (topmost) target under the cursor whose geometry `pick` accepts.
-    fn find_top(&self, cursor: [f32; 2], pick: impl Fn(&Geometry) -> bool) -> Option<NodeId> {
+    /// The last (topmost) target under the cursor whose geometry `pick` accepts. `pick` gets the
+    /// cursor in the node's unrotated space.
+    fn find_top(
+        &self,
+        cursor: [f32; 2],
+        pick: impl Fn(&Geometry, [f32; 2]) -> bool,
+    ) -> Option<NodeId> {
         self.targets
             .iter()
             .rev()
             .find(|(id, target)| {
                 self.dynamic_tree.get(id).is_some_and(|n| {
                     let g = n.element.geometry();
-                    n.element.visible() && target.contains(g, cursor) && pick(g)
+                    n.element.visible()
+                        && target.contains(g, cursor, &self.transforms)
+                        && pick(g, self.transforms[target.transform as usize].invert(cursor))
                 })
             })
             .map(|(&id, _)| id)
@@ -133,10 +143,10 @@ impl RenderTree {
             }};
         }
 
-        // only frames and labels have handlers
+        // only frames and texts have handlers
         let frame = match &self.node(id).element {
             Element::Frame(_) => true,
-            Element::Label(_) => false,
+            Element::Text(_) => false,
             _ => return false,
         };
         match (frame, event) {
@@ -147,12 +157,12 @@ impl RenderTree {
             (true, Event::Blur) => fire!(Frame, on_blur),
             (true, Event::Drag(d)) => fire!(Frame, on_drag, &d),
             (true, Event::Move(p)) => fire!(Frame, on_move, &p),
-            (false, Event::Click) => fire!(Label, on_click),
-            (false, Event::Hover) => fire!(Label, on_hover),
-            (false, Event::Leave) => fire!(Label, on_leave),
-            (false, Event::Focus) => fire!(Label, on_focus),
-            (false, Event::Blur) => fire!(Label, on_blur),
-            (false, Event::Move(p)) => fire!(Label, on_move, &p),
+            (false, Event::Click) => fire!(Text, on_click),
+            (false, Event::Hover) => fire!(Text, on_hover),
+            (false, Event::Leave) => fire!(Text, on_leave),
+            (false, Event::Focus) => fire!(Text, on_focus),
+            (false, Event::Blur) => fire!(Text, on_blur),
+            (false, Event::Move(p)) => fire!(Text, on_move, &p),
             (false, Event::Drag(_)) => false,
         }
     }

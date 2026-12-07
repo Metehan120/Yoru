@@ -37,7 +37,7 @@ impl RenderTree {
     /// The cursor of the topmost target under the mouse, or of its closest ancestor that has one.
     fn cursor_at(&mut self, mouse: [f32; 2]) -> Option<Cursor> {
         if self
-            .find_top(mouse, |g| {
+            .find_top(mouse, |g, mouse| {
                 g.thumb().is_some_and(|[x, y, w, h]| {
                     mouse[0] >= x && mouse[0] < x + w && mouse[1] >= y && mouse[1] < y + h
                 })
@@ -50,8 +50,8 @@ impl RenderTree {
         while let Some(id) = at {
             let node = self.dynamic_tree.get(&id)?;
             let (parent, cursor) = (node.parent, node.element.cursor());
-            // a label's box can be much wider than its text, so the default I-beam needs a closer look
-            let blank = matches!(&node.element, Element::Label(l) if l.cursor.is_none())
+            // a text's box can be much wider than its text, so the default I-beam needs a closer look
+            let blank = matches!(&node.element, Element::Text(l) if l.cursor.is_none())
                 && !self.on_text(id, mouse);
             if cursor.is_some() && !blank {
                 return cursor;
@@ -94,13 +94,17 @@ impl RenderTree {
             return false;
         };
         let g = *node.element.geometry();
+        let [x, y] = self.local_cursor(id, cursor);
+        let Some(node) = self.dynamic_tree.get_mut(&id) else {
+            return false;
+        };
         let Some(mut f) = node.element.on_mouse_mut().and_then(|h| h.take()) else {
             return false;
         };
         let event = MouseEvent {
             kind,
             cursor: Vec2::new(cursor[0], cursor[1]),
-            local: Vec2::new(cursor[0] - g.pos.x(), cursor[1] - g.pos.y()),
+            local: Vec2::new(x - g.pos.x(), y - g.pos.y()),
             size: g.size,
         };
         f(
@@ -137,7 +141,7 @@ impl RenderTree {
     /// selection. The press is also a click.
     pub fn press(&mut self, cursor: [f32; 2]) -> bool {
         // thumbs are checked first so a scrollbar wins over what is under it; 4px of slack on the left makes it easier to grab
-        let thumb = self.find_top(cursor, |g| {
+        let thumb = self.find_top(cursor, |g, cursor| {
             g.thumb().is_some_and(|[x, y, w, h]| {
                 cursor[0] >= x - 4.0
                     && cursor[0] < x + w + 4.0
@@ -157,7 +161,7 @@ impl RenderTree {
             // `grab` is where inside the thumb it was grabbed, so it does not jump to the cursor
             self.dragging = Some(Dragging::Thumb {
                 id,
-                grab: cursor[1] - thumb_y,
+                grab: self.local_cursor(id, cursor)[1] - thumb_y,
             });
             return true;
         }
@@ -188,9 +192,11 @@ impl RenderTree {
         delta: [f32; 2],
         total: [f32; 2],
     ) -> bool {
+        // where on the node, while `delta` and `total` stay in window directions
+        let [x, y] = self.local_cursor(id, cursor);
         let drag = Drag {
             phase,
-            cursor: Vec2::new(cursor[0], cursor[1]),
+            cursor: Vec2::new(x, y),
             delta: Vec2::new(delta[0], delta[1]),
             total: Vec2::new(total[0], total[1]),
         };
@@ -204,6 +210,7 @@ impl RenderTree {
             None => false,
             Some(Dragging::Select { id, word }) => self.extend_selection(id, word, cursor),
             Some(Dragging::Thumb { id, grab }) => {
+                let y = self.local_cursor(id, cursor)[1];
                 let Some(node) = self.dynamic_tree.get_mut(&id) else {
                     self.dragging = None;
                     return false;
@@ -216,7 +223,7 @@ impl RenderTree {
                 // distance the thumb can travel
                 let free = (g.size.y() - 2.0 * BAR_MARGIN - h).max(1.0);
                 // 0..1 position of the thumb along its track
-                let t = ((cursor[1] - grab - g.pos.y() - BAR_MARGIN) / free).clamp(0.0, 1.0);
+                let t = ((y - grab - g.pos.y() - BAR_MARGIN) / free).clamp(0.0, 1.0);
                 let new = t * (g.content - g.size.y()).max(0.0);
                 let changed = new != g.scroll;
                 g.scroll = new;
@@ -276,10 +283,11 @@ impl RenderTree {
         }
 
         if let Some(id) = target {
+            let [x, y] = self.local_cursor(id, cursor);
             let g = self.node(id).element.geometry();
             let pointer = Pointer {
                 cursor: Vec2::new(cursor[0], cursor[1]),
-                local: Vec2::new(cursor[0] - g.pos.x(), cursor[1] - g.pos.y()),
+                local: Vec2::new(x - g.pos.x(), y - g.pos.y()),
                 size: g.size,
             };
             changed |= self.fire(id, Event::Move(pointer));
@@ -299,7 +307,7 @@ impl RenderTree {
             .filter(|(id, target)| {
                 self.dynamic_tree.get(id).is_some_and(|n| {
                     n.element.visible()
-                        && target.contains(n.element.geometry(), cursor)
+                        && target.contains(n.element.geometry(), cursor, &self.transforms)
                         && (n.element.wheel() || n.element.geometry().scrollable)
                 })
             })

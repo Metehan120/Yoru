@@ -5,7 +5,7 @@ use std::{
 
 use crate::{
     Ui,
-    elements::{NodeId, frame::Frame, text::Label},
+    elements::{NodeId, frame::Frame, text},
     utils::{Color, Cursor, Font, Size, TextAlign, Vec2},
 };
 
@@ -128,7 +128,7 @@ impl CheckboxHandle {
             f.style.color = color;
             f.style.border_color = edge;
             f.style.border = style.edge_width;
-            f.style.radius = style.radius as f32;
+            f.style.radius = (style.radius as f32).into();
             f.geometry.width = Size::Px(style.box_size);
             f.geometry.height = Size::Px(style.box_size);
             f.geometry.offset = Vec2::new(0.0, (row_h - style.box_size) / 2.0);
@@ -136,7 +136,7 @@ impl CheckboxHandle {
         if let Some(f) = ui.frame_mut(self.mark) {
             f.visible = checked;
             f.style.color = style.mark;
-            f.style.radius = style.mark_radius as f32;
+            f.style.radius = (style.mark_radius as f32).into();
             f.geometry.width = Size::Px(style.mark_size);
             f.geometry.height = Size::Px(style.mark_size);
             f.geometry.offset = Vec2::new(
@@ -236,7 +236,7 @@ impl Checkbox {
         ui.child_of(root, |ui| {
             outer = ui.frame(Frame::new(Size::Px(0.0), Size::Px(0.0), style.empty));
             mark = ui.frame(Frame::new(Size::Px(0.0), Size::Px(0.0), style.mark));
-            text = ui.text_label(Label::new(
+            text = ui.text(text::Text::new(
                 label,
                 Size::Fill,
                 Size::Px(0.0),

@@ -7,12 +7,31 @@ use crate::{
     },
     gpu::{FrameElementProperties, ImageHandle},
     ui::Ui,
-    utils::{Color, Cursor, Size, Vec2},
+    utils::{Color, Corners, Cursor, Size, Vec2},
 };
+
+/// How an image is sized into its frame.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Fit {
+    /// Fills the frame, whatever that does to the proportions.
+    #[default]
+    Stretch,
+    /// Fills the frame and keeps the proportions, cutting off what sticks out.
+    Cover,
+    /// Shows all of the image and keeps the proportions, which can leave room around it.
+    Contain,
+}
 
 pub struct Texture {
     pub texture: Arc<Vec<u8>>,
     pub size: Vec2,
+    pub fit: Fit,
+    /// The `[x, y, width, height]` in image pixels to show, or all of it.
+    pub source: Option<[f32; 4]>,
+    /// Multiplied with the image, so its alpha is the opacity.
+    pub tint: Color,
+    /// Keeps hard pixel edges instead of smoothing when scaled.
+    pub pixelated: bool,
     pub(crate) image: Option<ImageHandle>,
 }
 
@@ -25,17 +44,60 @@ impl Texture {
         Some(Self {
             texture: rgba,
             size: Vec2::new(width as f32, height as f32),
+            fit: Fit::Stretch,
+            source: None,
+            tint: Color::rgb(255, 255, 255),
+            pixelated: false,
             image: None,
         })
     }
+
+    /// The part of the image that is shown: `source` kept inside the image.
+    pub(crate) fn region(&self) -> [f32; 4] {
+        let (w, h) = (self.size.x(), self.size.y());
+        let [x, y, sw, sh] = self.source.unwrap_or([0.0, 0.0, w, h]);
+        let (left, top) = (x.clamp(0.0, w), y.clamp(0.0, h));
+        [
+            left,
+            top,
+            (x + sw).clamp(left, w) - left,
+            (y + sh).clamp(top, h) - top,
+        ]
+    }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Direction {
     Up,
     Right,
     Down,
     Left,
+}
+
+/// What a frame looks like. Only `Rect` uses the style's corner radius, and textures are only
+/// cut to the shape of `Rect` and `Circle`. Clicking and hovering use the whole box.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub enum Shape {
+    #[default]
+    Rect,
+    /// A rect rounded as far as it goes: a circle when square, a pill otherwise.
+    Circle,
+    Ellipse,
+    Triangle(Direction),
+    /// A regular polygon with this many sides and a corner at the top.
+    Polygon(u32),
+    /// `inner` is how far out the inner corners are, from 0 to 1.
+    Star {
+        points: u32,
+        inner: f32,
+    },
+    /// Part of a ring, in degrees clockwise from the top. A `thickness` of half the size or more
+    /// makes it a pie slice.
+    Arc {
+        start: f32,
+        sweep: f32,
+        thickness: f32,
+    },
 }
 
 #[derive(Clone, Copy)]
@@ -44,15 +106,24 @@ pub struct Gradient {
     pub angle: f32,
 }
 
+/// A soft copy of the frame's shape drawn under it.
+#[derive(Clone, Copy)]
+pub struct Shadow {
+    pub offset: Vec2,
+    /// How far the edge fades, to both sides of it.
+    pub blur: f32,
+    pub color: Color,
+}
+
 #[derive(Clone, Copy)]
 pub struct Style {
     pub color: Color,
     pub gradient: Option<Gradient>,
-    pub radius: f32,
-    pub circle: bool,
-    pub triangle: Option<Direction>,
+    pub radius: Corners,
+    pub shape: Shape,
     pub border: f32,
     pub border_color: Color,
+    pub shadow: Option<Shadow>,
 }
 
 pub struct Frame {
@@ -61,7 +132,8 @@ pub struct Frame {
     pub cursor: Option<Cursor>,
     pub geometry: Geometry,
     pub style: Style,
-    pub texture: Option<Texture>,
+    /// Boxed, so frames without an image stay small.
+    pub texture: Option<Box<Texture>>,
     pub(crate) on_click: Option<Handler<Style>>,
     pub(crate) on_mouse: Option<MouseHandler>,
     pub(crate) on_hover: Option<Handler<Style>>,
@@ -74,7 +146,8 @@ pub struct Frame {
     pub(crate) on_text: Option<TextHandler>,
     pub(crate) on_wheel: Option<WheelHandler>,
     pub(crate) on_update: Option<UpdateHandler>,
-    pub(crate) escape: bool,
+    /// Whether Escape takes the focus away.
+    pub escape: bool,
 }
 
 impl Frame {
@@ -100,11 +173,11 @@ impl Frame {
             style: Style {
                 color,
                 gradient: None,
-                radius: 0.0,
-                circle: false,
-                triangle: None,
+                radius: Corners::ZERO,
+                shape: Shape::Rect,
                 border: 0.0,
                 border_color: color,
+                shadow: None,
             },
         }
     }
@@ -120,24 +193,57 @@ impl Frame {
         self
     }
 
+    pub fn shadow(mut self, offset: Vec2, blur: f32, color: Color) -> Self {
+        self.style.shadow = Some(Shadow {
+            offset,
+            blur,
+            color,
+        });
+        self
+    }
+
     pub fn at(mut self, offset: Vec2) -> Self {
         self.geometry.offset = offset;
         self
     }
 
+    pub fn rotation(mut self, degrees: f32) -> Self {
+        self.geometry.rotation = degrees;
+        self
+    }
+
     pub fn radius(mut self, radius: u32) -> Self {
-        self.style.radius = radius as f32;
+        self.style.radius = Corners::all(radius as f32);
         self
     }
 
-    pub fn circle(mut self) -> Self {
-        self.style.circle = true;
+    pub fn corners(
+        mut self,
+        top_left: u32,
+        top_right: u32,
+        bottom_right: u32,
+        bottom_left: u32,
+    ) -> Self {
+        self.style.radius = Corners::new(
+            top_left as f32,
+            top_right as f32,
+            bottom_right as f32,
+            bottom_left as f32,
+        );
         self
     }
 
-    pub fn triangle(mut self, direction: Direction) -> Self {
-        self.style.triangle = Some(direction);
+    pub fn shape(mut self, shape: Shape) -> Self {
+        self.style.shape = shape;
         self
+    }
+
+    pub fn circle(self) -> Self {
+        self.shape(Shape::Circle)
+    }
+
+    pub fn triangle(self, direction: Direction) -> Self {
+        self.shape(Shape::Triangle(direction))
     }
 
     pub fn visible(mut self, visible: bool) -> Self {
@@ -149,7 +255,7 @@ impl Frame {
         let Some(texture) = Texture::new(rgba, width, height) else {
             return false;
         };
-        self.texture = Some(texture);
+        self.texture = Some(Box::new(texture));
         true
     }
 
@@ -158,7 +264,7 @@ impl Frame {
     }
 
     pub fn texture(mut self, rgba: Arc<Vec<u8>>, size: Vec2) -> Self {
-        self.texture = Texture::new(rgba, size.x() as u32, size.y() as u32);
+        self.texture = Texture::new(rgba, size.x() as u32, size.y() as u32).map(Box::new);
         self
     }
 
@@ -240,12 +346,65 @@ impl Frame {
         self.geometry.layer
     }
 
-    pub(crate) fn effective_radius(&self) -> f32 {
-        if self.style.circle {
-            self.geometry.size.x().min(self.geometry.size.y()) / 2.0
-        } else {
-            self.style.radius
+    pub(crate) fn effective_radius(&self) -> Corners {
+        match self.style.shape {
+            Shape::Rect => self.style.radius,
+            Shape::Circle => Corners::all(self.geometry.size.x().min(self.geometry.size.y()) / 2.0),
+            _ => Corners::ZERO,
         }
+    }
+
+    /// The number the shader knows the shape by, and its settings, which travel in the place of
+    /// the corner radius.
+    fn encoded_shape(&self) -> (f32, Corners) {
+        let settings = |a, b, c| Corners::new(a, b, c, 0.0);
+        match self.style.shape {
+            Shape::Rect | Shape::Circle => (0.0, self.effective_radius()),
+            Shape::Triangle(direction) => {
+                let shape = match direction {
+                    Direction::Up => 1.0,
+                    Direction::Right => 2.0,
+                    Direction::Down => 3.0,
+                    Direction::Left => 4.0,
+                };
+                (shape, Corners::ZERO)
+            }
+            Shape::Ellipse => (5.0, Corners::ZERO),
+            Shape::Polygon(sides) => (6.0, settings(sides.max(3) as f32, 0.0, 0.0)),
+            Shape::Star { points, inner } => (
+                7.0,
+                settings(points.max(2) as f32, inner.clamp(0.0, 1.0), 0.0),
+            ),
+            Shape::Arc {
+                start,
+                sweep,
+                thickness,
+            } => {
+                // sent as the middle angle and half the sweep
+                let middle = (start + sweep / 2.0).to_radians();
+                let half = (sweep.abs() / 2.0).min(180.0).to_radians();
+                (8.0, settings(middle, half, thickness.max(0.0)))
+            }
+        }
+    }
+
+    /// The rect that draws the shadow, if there is one. The shader knows it by a `shape` below
+    /// zero, and reads the blur from `border`.
+    pub(crate) fn to_shadow(&self) -> Option<FrameElementProperties> {
+        let shadow = self.style.shadow?;
+        let rect = self.to_rect();
+        Some(FrameElementProperties {
+            pos: Vec2::new(
+                rect.pos.x() + shadow.offset.x(),
+                rect.pos.y() + shadow.offset.y(),
+            ),
+            color: shadow.color,
+            color2: shadow.color,
+            grad_dir: Vec2::ZERO,
+            border: shadow.blur.max(0.0),
+            shape: -1.0 - rect.shape,
+            ..rect
+        })
     }
 
     pub(crate) fn to_rect(&self) -> FrameElementProperties {
@@ -256,13 +415,7 @@ impl Frame {
             }
             None => (self.style.color, Vec2::ZERO),
         };
-        let shape = match self.style.triangle {
-            None => 0.0,
-            Some(Direction::Up) => 1.0,
-            Some(Direction::Right) => 2.0,
-            Some(Direction::Down) => 3.0,
-            Some(Direction::Left) => 4.0,
-        };
+        let (shape, radius) = self.encoded_shape();
         FrameElementProperties {
             shape,
             color2,
@@ -270,10 +423,11 @@ impl Frame {
             pos: self.geometry.pos,
             size: self.geometry.size,
             color: self.style.color,
-            radius: self.effective_radius(),
+            radius,
             clip: [0.0; 4],
             border: self.style.border,
             border_color: self.style.border_color,
+            transform: 0,
         }
     }
 }

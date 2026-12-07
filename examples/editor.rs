@@ -16,7 +16,7 @@ use std::{
 use unicode_segmentation::UnicodeSegmentation;
 use yoru::{
     App, TaskId, Ui, clipboard,
-    elements::{DragPhase, NodeId, TextEvent, frame::Frame, text::Label},
+    elements::{DragPhase, NodeId, TextEvent, frame::Frame, text},
     input::{Key, NamedKey},
     utils::{Color, Cursor, Font, Size, TextAlign, TextLayout, TextLine, Vec2},
 };
@@ -641,7 +641,7 @@ impl Editor {
     }
 
     fn label(&mut self, ui: &mut Ui, text: &str, color: Color, at: Vec2, width: f32) {
-        let mut label = Label::new(
+        let mut label = text::Text::new(
             String::new(),
             Size::Px(width),
             Size::Px(LINE_H),
@@ -652,7 +652,7 @@ impl Editor {
         .font(Font::Monospace)
         .at(at);
         label.text = self.word(text);
-        ui.text_label(label);
+        ui.text(label);
     }
 
     fn draw(&mut self, ui: &mut Ui) {

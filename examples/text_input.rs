@@ -1,6 +1,6 @@
 use yoru::{
     App,
-    elements::{frame::Frame, text::Label},
+    elements::{frame::Frame, text},
     utils::{Color, Size, Vec2},
     widgets::{Button, TextInput},
 };
@@ -16,8 +16,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let root = ui.frame(Frame::new(Size::Fill, Size::Fill, BG));
 
         ui.child_of(root, |ui| {
-            let typed = ui.text_label(
-                Label::new(
+            let typed = ui.text(
+                text::Text::new(
                     "typed: ".to_string(),
                     Size::Px(420.0),
                     Size::Px(24.0),
@@ -26,8 +26,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 )
                 .at(Vec2::new(40.0, 100.0)),
             );
-            let submitted = ui.text_label(
-                Label::new(
+            let submitted = ui.text(
+                text::Text::new(
                     "submitted: ".to_string(),
                     Size::Px(420.0),
                     Size::Px(24.0),

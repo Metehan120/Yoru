@@ -1,6 +1,6 @@
 use crate::{
     Ui,
-    elements::{NodeId, frame::Frame, text::Label},
+    elements::{NodeId, frame::Frame, text},
     utils::{Color, Cursor, Font, Size, TextAlign, Vec2},
 };
 
@@ -59,7 +59,7 @@ impl ButtonHandle {
     pub fn set_style(&self, ui: &mut Ui, style: ButtonStyle) {
         if let Some(frame) = ui.frame_mut(self.root) {
             frame.style.color = style.background;
-            frame.style.radius = style.radius as f32;
+            frame.style.radius = (style.radius as f32).into();
             frame.style.border = style.border_width;
             frame.style.border_color = style.border_color;
             hover_colors(frame, style);
@@ -207,7 +207,7 @@ impl Button {
 
         let mut label_id = root;
         ui.child_of(root, |ui| {
-            label_id = ui.text_label(Label::new(
+            label_id = ui.text(text::Text::new(
                 label,
                 Size::Px(0.0),
                 Size::Px(0.0),

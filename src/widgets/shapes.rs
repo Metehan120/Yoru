@@ -2,7 +2,7 @@ use crate::{
     Ui,
     elements::{
         NodeId,
-        frame::{Direction, Frame},
+        frame::{Direction, Frame, Shape},
     },
     utils::{Color, Size},
 };
@@ -59,5 +59,108 @@ impl Triangle {
 
     pub fn build(self, ui: &mut Ui) -> NodeId {
         ui.frame(self.frame)
+    }
+}
+
+pub struct Ellipse {
+    frame: Frame,
+}
+
+impl Ellipse {
+    pub fn new(width: Size, height: Size, color: Color) -> Self {
+        Self {
+            frame: Frame::new(width, height, color).shape(Shape::Ellipse),
+        }
+    }
+
+    frame_methods!();
+
+    pub fn build(self, ui: &mut Ui) -> NodeId {
+        ui.frame(self.frame)
+    }
+}
+
+pub struct Polygon {
+    frame: Frame,
+}
+
+impl Polygon {
+    pub fn new(diameter: f32, sides: u32, color: Color) -> Self {
+        Self {
+            frame: Frame::new(Size::Px(diameter), Size::Px(diameter), color)
+                .shape(Shape::Polygon(sides)),
+        }
+    }
+
+    frame_methods!();
+
+    pub fn build(self, ui: &mut Ui) -> NodeId {
+        ui.frame(self.frame)
+    }
+}
+
+pub struct Star {
+    frame: Frame,
+}
+
+impl Star {
+    pub fn new(diameter: f32, points: u32, color: Color) -> Self {
+        Self {
+            frame: Frame::new(Size::Px(diameter), Size::Px(diameter), color)
+                .shape(Shape::Star { points, inner: 0.5 }),
+        }
+    }
+
+    pub fn inner(mut self, ratio: f32) -> Self {
+        if let Shape::Star { inner, .. } = &mut self.frame.style.shape {
+            *inner = ratio;
+        }
+        self
+    }
+
+    frame_methods!();
+
+    pub fn build(self, ui: &mut Ui) -> NodeId {
+        ui.frame(self.frame)
+    }
+}
+
+pub struct Ring {
+    frame: Frame,
+}
+
+impl Ring {
+    pub fn new(diameter: f32, thickness: f32, color: Color) -> Self {
+        Self {
+            frame: Frame::new(Size::Px(diameter), Size::Px(diameter), color).shape(Shape::Arc {
+                start: 0.0,
+                sweep: 360.0,
+                thickness,
+            }),
+        }
+    }
+
+    pub fn sweep(mut self, start: f32, sweep: f32) -> Self {
+        set_arc(&mut self.frame.style.shape, start, sweep);
+        self
+    }
+
+    pub fn set_sweep(ui: &mut Ui, id: NodeId, start: f32, sweep: f32) {
+        if let Some(f) = ui.frame_mut(id) {
+            set_arc(&mut f.style.shape, start, sweep);
+        }
+    }
+
+    frame_methods!();
+
+    pub fn build(self, ui: &mut Ui) -> NodeId {
+        ui.frame(self.frame)
+    }
+}
+
+fn set_arc(shape: &mut Shape, from: f32, by: f32) {
+    if let Shape::Arc { start, sweep, .. } = shape {
+        *start = from;
+        *sweep = by;
     }
 }

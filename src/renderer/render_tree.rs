@@ -5,7 +5,7 @@ use winit::{event::MouseButton, keyboard::ModifiersState, window::Window};
 
 use crate::{
     elements::{Element, Geometry, Node, NodeId, on_draw::OnDraw},
-    gpu::{FrameElementProperties, Gpu, Layer},
+    gpu::{FrameElementProperties, Gpu, Layer, Transform},
     gpu_config::WgpuConfig,
     renderer::{
         arena::Arena,
@@ -21,20 +21,28 @@ use crate::{
 pub struct Target {
     pub layer: u16,
     pub clip: [f32; 4],
+    /// Index into the tree's `transforms`. `clip` and the geometry are in its unrotated space.
+    pub transform: u32,
 }
 
 impl Target {
     /// True if the cursor is inside both the node's geometry and the clip its parents allow.
-    pub fn contains(&self, geometry: &Geometry, cursor: [f32; 2]) -> bool {
-        let [x, y] = cursor;
-        x >= self.clip[0]
-            && x < self.clip[2]
-            && y >= self.clip[1]
-            && y < self.clip[3]
-            && geometry.contains(cursor)
+    pub fn contains(
+        &self,
+        geometry: &Geometry,
+        cursor: [f32; 2],
+        transforms: &[Transform],
+    ) -> bool {
+        let t = &transforms[self.transform as usize];
+        let inside = |[x, y]: [f32; 2], clip: [f32; 4]| {
+            x >= clip[0] && x < clip[2] && y >= clip[1] && y < clip[3]
+        };
+        let local = t.invert(cursor);
+        inside(cursor, t.clip) && inside(local, self.clip) && geometry.contains(local)
     }
 }
 
+#[repr(align(64))]
 /// The retained UI tree. Nodes live in `dynamic_tree` and are linked by `NodeId`
 /// through each node's `parent`/`children`. Methods are spread over the sibling
 /// modules: `draw` (layout and drawing), `layout` (sizing), `input` (mouse and keyboard), `tasks` (timers).
@@ -84,7 +92,7 @@ pub struct RenderTree {
     /// The node that receives keys.
     pub focused: Option<NodeId>,
     /// The drag in progress, if any.
-    /// The label holding the text the user selected, if any. Only one can have a selection.
+    /// The text node holding what the user selected, if any. Only one can have a selection.
     pub selection: Option<NodeId>,
     pub dragging: Option<Dragging>,
     /// When and where the last press was, to tell a double click from two clicks.
@@ -101,6 +109,8 @@ pub struct RenderTree {
     pub again: bool,
     /// The last frame's layers, sent again on clean frames.
     pub cache: Vec<Layer>,
+    /// The rotations of that frame, indexed by its draw items and targets.
+    pub transforms: Vec<Transform>,
     /// The on-screen nodes that take input (handlers or scrolling), in paint order. Rebuilt by
     /// every layout, so input never walks the whole tree.
     pub targets: LinkedHashMap<NodeId, Target>,
@@ -143,6 +153,7 @@ impl RenderTree {
             modifiers: ModifiersState::empty(),
             again: false,
             cache: Vec::new(),
+            transforms: Vec::new(),
             thumbs: Vec::new(),
             targets: LinkedHashMap::new(),
         }
@@ -236,6 +247,14 @@ impl RenderTree {
             {
                 handler.get_or_insert(f);
             }
+        }
+    }
+
+    /// A window position in the unrotated space a node's geometry is in.
+    pub fn local_cursor(&self, id: NodeId, cursor: [f32; 2]) -> [f32; 2] {
+        match self.targets.get(&id) {
+            Some(target) => self.transforms[target.transform as usize].invert(cursor),
+            None => cursor,
         }
     }
 

@@ -1,27 +1,27 @@
 use winit::keyboard::Key;
 
 use crate::{
-    elements::{Element, Hit, NodeId, text::Label},
+    elements::{Element, Hit, NodeId, text::Text},
     renderer::{input::Dragging, render_tree::RenderTree},
     utils::{TextLayout, block_at, extend_words, word_at},
 };
 
 impl RenderTree {
-    /// The selectable label a press at the cursor should select in. A clickable node on a higher
-    /// layer covers the label, so it gets the press alone.
+    /// The selectable text a press at the cursor should select in. A clickable node on a higher
+    /// layer covers the text, so it gets the press alone.
     pub(super) fn selectable_at(&self, cursor: [f32; 2]) -> Option<NodeId> {
-        let label = self.top(cursor, Hit::Select)?;
-        let layer = self.targets.get(&label)?.layer;
+        let found = self.top(cursor, Hit::Select)?;
+        let layer = self.targets.get(&found)?.layer;
         let covered = self
             .top(cursor, Hit::Click)
             .and_then(|id| self.targets.get(&id))
             .is_some_and(|t| t.layer > layer);
-        (!covered).then_some(label)
+        (!covered).then_some(found)
     }
 
-    fn label(&self, id: NodeId) -> Option<&Label> {
+    fn text_of(&self, id: NodeId) -> Option<&Text> {
         match &self.dynamic_tree.get(&id)?.element {
-            Element::Label(l) => Some(l),
+            Element::Text(l) => Some(l),
             _ => None,
         }
     }
@@ -30,7 +30,7 @@ impl RenderTree {
         let Some(node) = self.dynamic_tree.get_mut(&id) else {
             return false;
         };
-        let Element::Label(l) = &mut node.element else {
+        let Element::Text(l) = &mut node.element else {
             return false;
         };
         if l.selection == selection {
@@ -41,25 +41,28 @@ impl RenderTree {
         true
     }
 
-    /// A label's text layout, and the cursor relative to the label.
+    /// A text's layout, and the cursor relative to its box.
     fn layout_under(&mut self, id: NodeId, cursor: [f32; 2]) -> Option<(TextLayout, f32, f32)> {
-        let l = self.label(id)?;
-        let (text, style, align) = (l.text.clone(), l.style, l.align);
+        let cursor = self.local_cursor(id, cursor);
+        let Element::Text(l) = &self.dynamic_tree.get(&id)?.element else {
+            return None;
+        };
         let (pos, width) = (l.geometry.pos, l.geometry.size.x());
+        // the node and the GPU are different fields, so the text can stay borrowed from the tree
         let layout =
             self.gpu
                 .as_mut()?
-                .text_layout(&text, style.font_size, width, align, style.font);
+                .text_layout(&l.text, l.style.font_size, width, l.align, l.look());
         Some((layout, cursor[0] - pos.x(), cursor[1] - pos.y()))
     }
 
-    /// The byte index in a label's text closest to the cursor.
+    /// The byte index in a text closest to the cursor.
     fn index_under(&mut self, id: NodeId, cursor: [f32; 2]) -> Option<usize> {
         let (layout, x, y) = self.layout_under(id, cursor)?;
         Some(layout.index_at(x, y))
     }
 
-    /// Whether the cursor is on a label's text.
+    /// Whether the cursor is on a text's glyphs.
     pub(super) fn on_text(&mut self, id: NodeId, cursor: [f32; 2]) -> bool {
         self.layout_under(id, cursor)
             .is_some_and(|(layout, x, y)| layout.covers(x, y))
@@ -71,7 +74,7 @@ impl RenderTree {
         let Some(at) = self.index_under(id, cursor) else {
             return false;
         };
-        let Some(text) = self.label(id).map(|l| l.text.clone()) else {
+        let Some(text) = self.text_of(id).map(|l| l.text.clone()) else {
             return false;
         };
         let range = match self.clicks {
@@ -92,7 +95,7 @@ impl RenderTree {
         word: (usize, usize),
         cursor: [f32; 2],
     ) -> bool {
-        let Some((anchor, _)) = self.label(id).and_then(|l| l.selection) else {
+        let Some((anchor, _)) = self.text_of(id).and_then(|l| l.selection) else {
             return false;
         };
         let Some(at) = self.index_under(id, cursor) else {
@@ -100,7 +103,7 @@ impl RenderTree {
         };
         let selection = match self.clicks {
             2 | 3 => {
-                let Some(text) = self.label(id).map(|l| l.text.clone()) else {
+                let Some(text) = self.text_of(id).map(|l| l.text.clone()) else {
                     return false;
                 };
                 let around = if self.clicks == 2 { word_at } else { block_at };
@@ -119,13 +122,13 @@ impl RenderTree {
     }
 
     pub fn selected_text(&self) -> Option<String> {
-        let l = self.label(self.selection?)?;
+        let l = self.text_of(self.selection?)?;
         let (from, to) = l.selected_range()?;
         // the text can have been replaced since, so the range is not trusted
         l.text.get(from..to).map(str::to_string)
     }
 
-    /// Copy, select all and Escape for selected label text. Returns true if the key was used.
+    /// Copy, select all and Escape for selected text. Returns true if the key was used.
     pub(super) fn selection_key(&mut self, key: &Key) -> bool {
         let Some(id) = self.selection else {
             return false;
@@ -145,7 +148,7 @@ impl RenderTree {
                 true
             }
             "a" => {
-                let Some(len) = self.label(id).map(|l| l.text.len()) else {
+                let Some(len) = self.text_of(id).map(|l| l.text.len()) else {
                     return false;
                 };
                 self.set_selection(id, Some((0, len)));

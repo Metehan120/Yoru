@@ -1,6 +1,6 @@
 use yoru::{
     App,
-    elements::{NodeId, frame::Frame, text::Label},
+    elements::{NodeId, frame::Frame, text},
     utils::{Color, Size, Vec2},
     widgets::{
         Button, ButtonStyle, Checkbox, CheckboxStyle, ProgressBar, Slider, Text, TextInput,
@@ -30,8 +30,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let root = ui.frame(Frame::new(Size::Fill, Size::Fill, BG));
 
         ui.child_of(root, |ui| {
-            let status = ui.text_label(
-                Label::new(
+            let status = ui.text(
+                text::Text::new(
                     "nothing yet".to_string(),
                     Size::Px(420.0),
                     Size::Px(24.0),
