@@ -55,16 +55,6 @@ const KEYWORDS: &[&str] = &[
     "unsafe", "use", "where", "while",
 ];
 
-const SAMPLE: &str = r#"fn main() {
-    let name = "yoru";
-    for i in 0..3 {
-        println!("{i}: hello from {name}");
-    }
-}
-
-// cargo run --release --example editor -- path/to/file.rs
-"#;
-
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 struct Pos {
     line: usize,
@@ -840,7 +830,7 @@ fn load() -> Result<Editor, Box<dyn std::error::Error>> {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
             Err(error) => return Err(format!("{}: {error}", path.display()).into()),
         },
-        None => SAMPLE.to_string(),
+        None => String::new(),
     };
     let crlf = text.contains("\r\n");
 
@@ -890,10 +880,10 @@ fn show_dialog(ui: &mut Ui, state: &Shared, e: &mut Editor, root: NodeId, kind: 
     if let Some(folder) = current.as_deref().and_then(|p| p.parent()) {
         dialog = dialog.set_directory(folder);
     }
-    if kind == Dialog::Save {
-        let name = current.as_deref().and_then(|p| p.file_name());
-        let name = name.map_or("untitled.rs".into(), |n| n.to_string_lossy().into_owned());
-        dialog = dialog.set_file_name(name);
+    if kind == Dialog::Save
+        && let Some(name) = current.as_deref().and_then(|p| p.file_name())
+    {
+        dialog = dialog.set_file_name(name.to_string_lossy());
     }
     let picked: Pin<Box<dyn Future<Output = Option<rfd::FileHandle>> + Send>> = match kind {
         Dialog::Open => Box::pin(dialog.pick_file()),
