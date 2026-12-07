@@ -12,7 +12,7 @@ cargo run --release --example duel
 
 A fanned hand that lifts under the pointer, cards that tilt as you drag them, attack lunges, screen shake, spell sparks and floating damage numbers, all out of frames, text and springs in a draw hook. Drag cards up to play them, drag a creature onto an enemy to attack, and put their lantern out before they put out yours.
 
-The whole game is about 1,500 lines ([`examples/duel`](examples/duel)), with the rules kept apart from the UI and tested on their own.
+The whole game is about 1,600 lines ([`examples/duel`](examples/duel)), with the rules kept apart from the UI and tested on their own.
 
 ## Features
 
@@ -28,7 +28,7 @@ The whole game is about 1,500 lines ([`examples/duel`](examples/duel)), with the
 - Scroll areas on one or both axes (`scrollable`, `scrollable_x`) with clipping and draggable scrollbars; Shift and the wheel scrolls sideways
 - Multiple windows (`ui.open_window`, `ui.in_window`, `ui.close_window`), each with its own tree and a shared GPU device; closing the main one quits
 - Rotation on any element, which carries its children, clipping and input along
-- Automatic layering: children draw above their parents, and visibility toggles on every element
+- Automatic layering: children draw above their parents (raise one further with `.layer(n)`), and visibility toggles on every element
 - HiDPI: sizes and input are in logical pixels and follow the display scale, with text and edges drawn at full resolution (`ui.scale_factor()` for sizing images)
 
 **Widgets**, each configurable, with nothing hard-coded
@@ -42,7 +42,8 @@ The whole game is about 1,500 lines ([`examples/duel`](examples/duel)), with the
 **Input and updates**
 
 - Click, hover, leave, move, drag, wheel, key, focus and blur callbacks that can edit any other element by `NodeId`
-- Raw mouse input on frames and text (`set_on_mouse`): every button, moves and both wheel axes
+- `Text`, `Panel`, `Image` and the shapes take `on_hover`, `on_leave`, `on_move`, `on_drag` and `on_wheel` as builders
+- Raw mouse input on every widget (`on_mouse`) and on raw frames and text (`set_on_mouse`): every button, moves and both wheel axes
 - Window-wide `ui.on_keyboard_event` and `ui.on_mouse_event`, whatever is focused or under the cursor
 - Clicking focuses text inputs (and any frame with `focus_on_click`); everything else with a key handler is focused from code with `ui.focus`, `ui.blur` and `ui.focused`, and Escape unfocuses
 - Mouse cursors: clickable widgets show a hand and text shows an I-beam
@@ -54,7 +55,7 @@ The whole game is about 1,500 lines ([`examples/duel`](examples/duel)), with the
 - Adding and removing elements at runtime
 - Redraws only when needed
 - A missing display or GPU is an error from `app.run()`, not a panic
-- Configurable present mode and frame latency (`WgpuConfig`), and window size, minimum size and resizable in the app builder
+- Configurable present mode and frame latency (`WgpuConfig`), and window size, minimum size, resizable and the app id (`set_app_id`, for the taskbar) in the app builder
 
 ## Architecture
 
@@ -115,6 +116,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     app.run()
 }
 ```
+
+Most of what you need is at `yoru::` (`App`, `Ui`, `NodeId`, windows), `yoru::widgets`, `yoru::layout` (stacks and grids), `yoru::input` (keys, mouse and drag events) and `yoru::utils` (colors, sizes, vectors, `Shape`, `Fit`). `yoru::raw_elements` is the layer the widgets are built from, for when you want to build your own.
 
 Widgets return a handle with mutators, so a callback can change a widget without knowing its inner parts:
 

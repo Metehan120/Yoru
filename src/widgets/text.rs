@@ -1,5 +1,7 @@
 use crate::{
     Ui,
+    input::Drag,
+    raw_elements::WheelHandler,
     raw_elements::{MouseEvent, MouseHandler, NodeId, Pointer, text},
     utils::{Color, Cursor, Font, Size, Span, TextAlign, Vec2},
     widgets::common::line_height,
@@ -26,6 +28,8 @@ pub struct Text {
     on_hover: Option<Box<dyn FnMut(&mut Ui)>>,
     on_leave: Option<Box<dyn FnMut(&mut Ui)>>,
     on_move: Option<Box<dyn FnMut(&mut Ui, &Pointer)>>,
+    on_drag: Option<Box<dyn FnMut(&mut Ui, &Drag)>>,
+    on_wheel: Option<WheelHandler>,
 }
 
 impl Text {
@@ -51,6 +55,8 @@ impl Text {
             on_hover: None,
             on_leave: None,
             on_move: None,
+            on_drag: None,
+            on_wheel: None,
         }
     }
 
@@ -155,6 +161,18 @@ impl Text {
         self
     }
 
+    /// A dragged text cannot be selected, as the drag takes the press.
+    pub fn on_drag<F: FnMut(&mut Ui, &Drag) + 'static>(mut self, f: F) -> Self {
+        self.on_drag = Some(Box::new(f));
+        self
+    }
+
+    /// Gets the wheel amount. Returning false passes it on to what is behind.
+    pub fn on_wheel<F: FnMut(&mut Ui, f32) -> bool + 'static>(mut self, f: F) -> Self {
+        self.on_wheel = Some(Box::new(f));
+        self
+    }
+
     pub fn set_text(ui: &mut Ui, id: NodeId, text: &str) {
         if let Some(l) = ui.text_mut(id) {
             l.text = text.to_string().into();
@@ -201,6 +219,12 @@ impl Text {
         }
         if let Some(mut f) = self.on_move {
             element.set_on_move(move |ui, _, pointer| f(ui, pointer));
+        }
+        if let Some(mut f) = self.on_drag {
+            element.set_on_drag(move |ui, _, drag| f(ui, drag));
+        }
+        if let Some(f) = self.on_wheel {
+            element.set_on_wheel(f);
         }
         element.cursor = self.cursor;
         if let Some(f) = self.on_mouse {

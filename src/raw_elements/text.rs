@@ -1,8 +1,9 @@
 use std::sync::Arc;
 
 use crate::{
+    Ui,
     gpu::TextItem,
-    raw_elements::{Geometry, events::Handlers},
+    raw_elements::{Drag, Geometry, events::Handlers},
     utils::{Bounds, Color, Cursor, Font, Look, Size, Span, Spans, TextAlign},
 };
 
@@ -59,6 +60,17 @@ impl Text {
 
     geometry_builders!();
     handler_setters!(Style);
+
+    pub fn set_on_drag<F>(&mut self, f: F)
+    where
+        F: FnMut(&mut Ui, (&mut Style, &mut Geometry), &Drag) + 'static,
+    {
+        self.handlers_mut().drag = Some(Box::new(f));
+    }
+
+    pub fn set_on_wheel<F: FnMut(&mut Ui, f32) -> bool + 'static>(&mut self, f: F) {
+        self.handlers_mut().input.wheel = Some(Box::new(f));
+    }
 
     pub fn centered(mut self, center: bool) -> Self {
         self.align = if center {
