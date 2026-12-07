@@ -334,7 +334,7 @@ impl Ui<'_> {
         })
     }
 
-    pub fn scroll_of(&self, id: NodeId) -> Option<f32> {
+    pub fn scroll_of(&self, id: NodeId) -> Option<Vec2> {
         Some(self.tree.nodes.get(id)?.element.geometry().scroll)
     }
 
@@ -343,11 +343,11 @@ impl Ui<'_> {
         Some(self.tree.nodes.wanted_of(node))
     }
 
-    pub fn set_scroll(&mut self, id: NodeId, scroll: f32) {
+    pub fn set_scroll(&mut self, id: NodeId, scroll: Vec2) {
         let Some(node) = self.tree.nodes.get_mut(id) else {
             return;
         };
-        node.element.geometry_mut().scroll = scroll.max(0.0);
+        node.element.geometry_mut().scroll = scroll.max(Vec2::ZERO);
         self.tree.nodes.repaint(id);
     }
 

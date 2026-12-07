@@ -5,6 +5,7 @@ use crate::{
     elements::{
         Element, Geometry, NodeId,
         frame::{Direction, Fit, Frame, Shape},
+        layout::Axis,
         text::Text,
     },
     gpu::{Gpu, ImageItem, Layer, RectInstance, TextItem, Transform},
@@ -246,7 +247,7 @@ impl Scene {
             Element::Text(text) if on_screen => paint_text(out, text, ctx, gpu),
             _ => {}
         }
-        if on_screen && (element.interactive() || element.geometry().scrollable) {
+        if on_screen && (element.interactive() || element.geometry().scrolls()) {
             self.targets.push(Target {
                 id,
                 layer: ctx.layer,
@@ -257,12 +258,13 @@ impl Scene {
     }
 
     pub fn push_thumb(&mut self, geometry: &Geometry, ctx: Context) {
-        let Some(thumb) = geometry.thumb() else {
-            return;
-        };
         let color = Color::rgba(255, 255, 255, 90);
-        self.thumbs
-            .push(solid(thumb, color, Corners::all(thumb.size.x() / 2.0), ctx));
+        for axis in [Axis::Vertical, Axis::Horizontal] {
+            if let Some(thumb) = geometry.thumb(axis) {
+                let radius = Corners::all(thumb.size.min_element() / 2.0);
+                self.thumbs.push(solid(thumb, color, radius, ctx));
+            }
+        }
     }
 }
 

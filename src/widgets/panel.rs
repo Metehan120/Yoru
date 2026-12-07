@@ -28,6 +28,11 @@ impl Panel {
         self
     }
 
+    pub fn scrollable_x(mut self, scrollable: bool) -> Self {
+        self.frame = self.frame.scrollable_x(scrollable);
+        self
+    }
+
     pub fn scroll_bar(mut self, scroll_bar: bool) -> Self {
         self.frame = self.frame.scroll_bar(scroll_bar);
         self

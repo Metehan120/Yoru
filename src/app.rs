@@ -262,7 +262,7 @@ impl ApplicationHandler for App {
                     }
                 };
                 let raw = screen.mouse(MouseKind::Wheel { dx, dy }, self.cursor);
-                let scrolled = screen.scroll(self.cursor, dy);
+                let scrolled = screen.scroll(self.cursor, Vec2::new(dx, dy));
                 if scrolled {
                     screen.hover(self.cursor);
                 }

@@ -4,6 +4,7 @@ use super::{Dragging, Event};
 use crate::{
     elements::{
         Drag, DragPhase, Element, MouseEvent, MouseKind, NodeId, Pointer, events::Interest,
+        layout::Axis,
     },
     renderer::render_tree::RenderTree,
     utils::{Cursor, Vec2},
@@ -118,17 +119,17 @@ impl RenderTree {
     /// A scrollbar wins over what is under it. Otherwise this starts a frame drag or a text
     /// selection, and is also a click.
     pub fn press(&mut self, cursor: Vec2) -> bool {
-        if let Some(id) = self.thumb_at(cursor, THUMB_SLACK) {
+        if let Some((id, axis)) = self.thumb_at(cursor, THUMB_SLACK) {
             self.input.last_press = None;
             let top = self
                 .nodes
                 .node(id)
                 .element
                 .geometry()
-                .thumb()
-                .map_or(0.0, |thumb| thumb.pos.y());
-            let grab = self.scene.local(id, cursor).y() - top;
-            self.input.dragging = Some(Dragging::Thumb { id, grab });
+                .thumb(axis)
+                .map_or(0.0, |thumb| axis.main(thumb.pos));
+            let grab = axis.main(self.scene.local(id, cursor)) - top;
+            self.input.dragging = Some(Dragging::Thumb { id, axis, grab });
             return true;
         }
 
@@ -170,7 +171,7 @@ impl RenderTree {
         match self.input.dragging {
             None => false,
             Some(Dragging::Select { id, word }) => self.extend_selection(id, word, cursor),
-            Some(Dragging::Thumb { id, grab }) => self.drag_thumb(id, grab, cursor),
+            Some(Dragging::Thumb { id, axis, grab }) => self.drag_thumb(id, axis, grab, cursor),
             Some(Dragging::Frame { id, start, last }) => {
                 if !self.nodes.contains(id) {
                     self.input.dragging = None;
@@ -191,14 +192,19 @@ impl RenderTree {
         }
     }
 
-    fn drag_thumb(&mut self, id: NodeId, grab: f32, cursor: Vec2) -> bool {
-        let y = self.scene.local(id, cursor).y();
+    fn drag_thumb(&mut self, id: NodeId, axis: Axis, grab: f32, cursor: Vec2) -> bool {
+        let at = axis.main(self.scene.local(id, cursor));
         let Some(node) = self.nodes.get_mut(id) else {
             self.input.dragging = None;
             return false;
         };
-        let Some(scroll) = node.element.geometry().scroll_for_thumb(y - grab) else {
+        let g = node.element.geometry();
+        let Some(to) = g.scroll_for_thumb(axis, at - grab) else {
             return false;
+        };
+        let scroll = match axis {
+            Axis::Horizontal => Vec2::new(to, g.scroll.y()),
+            Axis::Vertical => Vec2::new(g.scroll.x(), to),
         };
         self.scroll_to(id, scroll)
     }
@@ -234,35 +240,49 @@ impl RenderTree {
         changed
     }
 
-    /// Topmost first: a node with `on_wheel` can pass it on by returning false, and the first
-    /// scrollable node takes it, even at the end of its content.
-    pub fn scroll(&mut self, cursor: Vec2, dy: f32) -> bool {
+    /// Topmost first: a node with `on_wheel` can pass `dy` on by returning false, and each axis
+    /// goes to the first node that scrolls it, even at the end of its content.
+    pub fn scroll(&mut self, cursor: Vec2, wheel: Vec2) -> bool {
+        // Shift turns a vertical wheel sideways, unless the system already did
+        let shifted = self.input.modifiers.shift_key() && wheel.x() == 0.0;
+        let mut left = if shifted {
+            Vec2::new(wheel.y(), 0.0)
+        } else {
+            wheel
+        };
         let candidates: Vec<(NodeId, bool)> = self
             .under(cursor)
             .filter_map(|(target, element)| {
-                let wheel = element.listens(Interest::Wheel);
-                (wheel || element.geometry().scrollable).then_some((target.id, wheel))
+                let handles = element.listens(Interest::Wheel);
+                (handles || element.geometry().scrolls()).then_some((target.id, handles))
             })
             .collect();
 
-        for (id, wheel) in candidates {
-            if wheel {
-                if self.invoke(id, |h| &mut h.wheel, |ui, f| f(ui, dy)) == Some(true) {
-                    return true;
+        let mut changed = false;
+        for (id, handles) in candidates {
+            if left == Vec2::ZERO {
+                break;
+            }
+            if handles {
+                let dy = wheel.y();
+                let free = if shifted { left.x() } else { left.y() } != 0.0;
+                if free && self.invoke(id, |h| &mut h.wheel, |ui, f| f(ui, dy)) == Some(true) {
+                    changed = true;
+                    left = Vec2::new(if shifted { 0.0 } else { left.x() }, 0.0);
                 }
                 continue;
             }
             let Some(node) = self.nodes.get(id) else {
                 continue;
             };
-            let g = node.element.geometry();
-            let scroll = (g.scroll + dy).clamp(0.0, g.max_scroll());
-            return self.scroll_to(id, scroll);
+            let (scroll, rest) = node.element.geometry().scroll_by(left);
+            left = rest;
+            changed |= self.scroll_to(id, scroll);
         }
-        false
+        changed
     }
 
-    fn scroll_to(&mut self, id: NodeId, scroll: f32) -> bool {
+    fn scroll_to(&mut self, id: NodeId, scroll: Vec2) -> bool {
         let Some(node) = self.nodes.get_mut(id) else {
             return false;
         };

@@ -13,7 +13,7 @@ A small GPU-accelerated GUI framework in Rust, retained from the ground up with 
 - Right-to-left and mixed-direction text, with carets, selection and clicking that follow it (layouts are not mirrored)
 - Fonts per text or widget style (sans-serif, serif, monospace or by name), an app-wide default, and your own font files with `ui.load_font`
 - Images with stretch, cover and contain fitting, source rects, tint and pixelated scaling, batched through a texture atlas, freed when their node is removed or their pixels replaced (or by hand with `ui.load_texture` and `ui.unload_texture`)
-- Scroll areas with clipping and draggable scrollbars
+- Scroll areas on one or both axes (`scrollable`, `scrollable_x`) with clipping and draggable scrollbars; Shift and the wheel scrolls sideways
 - Rotation on any element, which carries its children, clipping and input along
 - Automatic layering: children draw above their parents, and visibility toggles on every element
 - HiDPI: sizes and input are in logical pixels and follow the display scale, with text and edges drawn at full resolution (`ui.scale_factor()` for sizing images)

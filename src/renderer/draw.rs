@@ -62,7 +62,8 @@ impl Flow {
 #[derive(Clone, Copy)]
 struct Parent {
     area: Area,
-    scroll: f32,
+    scroll: Vec2,
+    scrollable_x: bool,
     context: Context,
 }
 
@@ -126,8 +127,8 @@ impl Pass<'_> {
         // a grid measures itself from its previous size
         let regrid = is_grid && g.size != area.size;
         (g.pos, g.size) = (area.pos, area.size);
-        if g.scrollable {
-            g.scroll = g.scroll.min(g.content - area.size.y()).max(0.0);
+        if g.scrolls() {
+            g.scroll = g.clamped_scroll(g.scroll);
         }
         let g = *g;
 
@@ -145,12 +146,13 @@ impl Pass<'_> {
         let children = std::mem::take(&mut node.children);
 
         let mut inner = context;
-        if g.scrollable || g.clip {
+        if g.scrolls() || g.clip {
             inner.clip = context.clip.intersect(area.bounds());
         }
         let parent = Parent {
             area,
             scroll: g.scroll,
+            scrollable_x: g.scrollable_x,
             context: inner,
         };
         let content = match flow {
@@ -163,7 +165,7 @@ impl Pass<'_> {
             } => {
                 let content = self.grid(&children, columns, gap, padding, parent);
                 // an `Auto` grid sized itself from the last frame
-                if g.height == Size::Auto && (content - area.size.y()).abs() > 0.5 {
+                if g.height == Size::Auto && (content.y() - area.size.y()).abs() > 0.5 {
                     self.unsettled = true;
                 }
                 content
@@ -172,11 +174,12 @@ impl Pass<'_> {
 
         let node = self.nodes.node_mut(id);
         node.children = children;
-        if g.scrollable {
+        if g.scrolls() {
             let g = node.element.geometry_mut();
             g.content = content;
-            if g.scroll > g.max_scroll() {
-                g.scroll = g.max_scroll();
+            let scroll = g.clamped_scroll(g.scroll);
+            if scroll != g.scroll {
+                g.scroll = scroll;
                 self.unsettled = true;
             }
             self.scene.push_thumb(g, context);
@@ -190,23 +193,22 @@ impl Pass<'_> {
         }
     }
 
-    /// Returns the height of the content, as do `stack` and `grid`.
-    fn free(&mut self, children: &[NodeId], parent: Parent) -> f32 {
+    /// Returns the size of the content, as do `stack` and `grid`.
+    fn free(&mut self, children: &[NodeId], parent: Parent) -> Vec2 {
         let Area { pos, size } = parent.area;
-        let scrolled = Vec2::new(0.0, parent.scroll);
-        let mut bottom = 0.0f32;
+        let mut extent = Vec2::ZERO;
         for &id in children {
             let node = self.nodes.node(id);
             let g = node.element.geometry();
             let room = (size - g.offset).max(Vec2::ZERO);
             let child = Area::new(g.offset, g.resolve(size, room, self.nodes.wanted_of(node)));
-            bottom = bottom.max(child.end().y());
-            self.child(id, child.translate(pos - scrolled), parent.context);
+            extent = extent.max(child.end());
+            self.child(id, child.translate(pos - parent.scroll), parent.context);
         }
-        bottom.max(parent.scroll)
+        extent.max(parent.scroll)
     }
 
-    fn stack(&mut self, children: &[NodeId], stack: Stack, parent: Parent) -> f32 {
+    fn stack(&mut self, children: &[NodeId], stack: Stack, parent: Parent) -> Vec2 {
         let Stack {
             axis, gap, padding, ..
         } = stack;
@@ -223,7 +225,7 @@ impl Pass<'_> {
         };
         let (_, cross_size) = axis.split(size.x(), size.y());
 
-        let mut bottom = 0.0f32;
+        let mut extent = Vec2::ZERO;
         for &id in children {
             let node = self.nodes.node(id);
             let g = node.element.geometry();
@@ -240,17 +242,24 @@ impl Pass<'_> {
             };
             let main = main_asked.resolve_in(axis.main(size), fill, main_wanted);
             let cross = cross_asked.resolve(cross_size, cross_wanted);
-            let at = axis.join(cursor, (cross_size - cross) * stack.align.factor());
+            let mut room = cross_size - cross;
+            // a child wider than a sideways scrolling column starts where it can be reached
+            if axis == Axis::Vertical && parent.scrollable_x {
+                room = room.max(0.0);
+            }
+            let at = axis.join(cursor, room * stack.align.factor());
             let child = axis.join(main, cross);
+            // alignment across the stack does not count as content
+            extent = extent.max(axis.join(cursor + main, cross));
             cursor += main + gap + spread;
 
-            // alignment across a row does not count as content
-            let top = if axis == Axis::Vertical { at.y() } else { 0.0 };
-            bottom = bottom.max(top + child.y() - parent.scroll);
-            let at = pos + at - Vec2::new(0.0, parent.scroll);
-            self.child(id, Area::new(at, child), parent.context);
+            self.child(
+                id,
+                Area::new(pos + at - parent.scroll, child),
+                parent.context,
+            );
         }
-        bottom + parent.scroll + padding.total().y()
+        extent.max(parent.scroll) + padding.total()
     }
 
     fn grid(
@@ -260,10 +269,11 @@ impl Pass<'_> {
         gap: f32,
         padding: Padding,
         parent: Parent,
-    ) -> f32 {
+    ) -> Vec2 {
         let (pos, size) = padding.inside(parent.area.pos, parent.area.size);
         let cell = ((size.x() - gap * (columns - 1) as f32) / columns as f32).max(0.0);
         let mut y = 0.0;
+        let mut right = 0.0f32;
         for row in children.chunks(columns) {
             let height = row
                 .iter()
@@ -275,11 +285,13 @@ impl Pass<'_> {
                 let wanted = self.nodes.wanted_of(node);
                 let room = Vec2::new(cell, height);
                 let child = g.resolve(room, room, wanted);
-                let at = pos + Vec2::new(column as f32 * (cell + gap), y - parent.scroll);
+                let x = column as f32 * (cell + gap);
+                right = right.max(x + child.x());
+                let at = pos + Vec2::new(x, y) - parent.scroll;
                 self.child(id, Area::new(at, child), parent.context);
             }
             y += height + gap;
         }
-        (y - gap).max(0.0) + padding.total().y()
+        Vec2::new(right, (y - gap).max(0.0)) + padding.total()
     }
 }

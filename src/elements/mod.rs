@@ -29,6 +29,12 @@ macro_rules! geometry_builders {
             self
         }
 
+        /// Scrolls sideways, with the wheel, Shift and the wheel, or the bottom bar.
+        pub fn scrollable_x(mut self, scrollable: bool) -> Self {
+            self.geometry.scrollable_x = scrollable;
+            self
+        }
+
         pub fn scroll_bar(mut self, scroll_bar: bool) -> Self {
             self.geometry.scroll_bar = scroll_bar;
             self
@@ -75,10 +81,12 @@ pub struct Geometry {
     pub rotation: f32,
 
     pub clip: bool,
+    /// Vertically.
     pub scrollable: bool,
+    pub scrollable_x: bool,
     pub scroll_bar: bool,
-    pub scroll: f32,
-    pub content: f32,
+    pub scroll: Vec2,
+    pub content: Vec2,
 }
 
 impl Geometry {
@@ -93,9 +101,10 @@ impl Geometry {
             rotation: 0.0,
             clip: false,
             scrollable: false,
+            scrollable_x: false,
             scroll_bar: true,
-            scroll: 0.0,
-            content: 0.0,
+            scroll: Vec2::ZERO,
+            content: Vec2::ZERO,
         }
     }
 
@@ -120,9 +129,33 @@ impl Geometry {
         self.area().contains(point)
     }
 
+    pub(crate) fn scrolls(&self) -> bool {
+        self.scrollable || self.scrollable_x
+    }
+
     /// The furthest the content can be scrolled.
-    pub(crate) fn max_scroll(&self) -> f32 {
-        (self.content - self.size.y()).max(0.0)
+    pub(crate) fn max_scroll(&self) -> Vec2 {
+        (self.content - self.size).max(Vec2::ZERO)
+    }
+
+    /// `scroll` kept within the content, on the axes that scroll.
+    pub(crate) fn clamped_scroll(&self, scroll: Vec2) -> Vec2 {
+        let max = self.max_scroll();
+        let clamp = |on: bool, v: f32, max: f32| if on { v.min(max).max(0.0) } else { v };
+        Vec2::new(
+            clamp(self.scrollable_x, scroll.x(), max.x()),
+            clamp(self.scrollable, scroll.y(), max.y()),
+        )
+    }
+
+    /// Takes the axes of `delta` that scroll, even at the end of the content. Returns the new
+    /// scroll position and what is left for the elements behind.
+    pub(crate) fn scroll_by(&self, delta: Vec2) -> (Vec2, Vec2) {
+        let left = Vec2::new(
+            if self.scrollable_x { 0.0 } else { delta.x() },
+            if self.scrollable { 0.0 } else { delta.y() },
+        );
+        (self.clamped_scroll(self.scroll + (delta - left)), left)
     }
 }
 

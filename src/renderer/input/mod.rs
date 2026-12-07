@@ -14,6 +14,7 @@ use crate::{
         Drag, Element, Geometry, NodeId, Pointer, Styled,
         events::{Handlers, InputHandlers, Interest},
         frame::Frame,
+        layout::Axis,
         text::Text,
     },
     renderer::{paint::Target, render_tree::RenderTree},
@@ -76,7 +77,7 @@ impl Input {
 
 pub(crate) enum Dragging {
     /// A scrollbar, `grab` being where inside the thumb it was taken.
-    Thumb { id: NodeId, grab: f32 },
+    Thumb { id: NodeId, axis: Axis, grab: f32 },
     /// A frame with `on_drag`.
     Frame { id: NodeId, start: Vec2, last: Vec2 },
     /// Text being selected, `word` being what a double click started on.
@@ -132,16 +133,21 @@ impl RenderTree {
     }
 
     /// The scrollbar under the cursor, with `slack` extra pixels to each side.
-    fn thumb_at(&self, cursor: Vec2, slack: f32) -> Option<NodeId> {
-        self.under(cursor)
-            .find(|(target, element)| {
-                let local = self.scene.transforms[target.transform as usize].invert(cursor);
-                element.geometry().thumb().is_some_and(|thumb| {
-                    let slack = Vec2::new(slack, 0.0);
+    fn thumb_at(&self, cursor: Vec2, slack: f32) -> Option<(NodeId, Axis)> {
+        self.under(cursor).find_map(|(target, element)| {
+            let local = self.scene.transforms[target.transform as usize].invert(cursor);
+            let under = |axis: Axis| {
+                element.geometry().thumb(axis).is_some_and(|thumb| {
+                    // only across the bar
+                    let slack = axis.join(0.0, slack);
                     Area::new(thumb.pos - slack, thumb.size + slack * 2.0).contains(local)
                 })
-            })
-            .map(|(target, _)| target.id)
+            };
+            [Axis::Vertical, Axis::Horizontal]
+                .into_iter()
+                .find(|&axis| under(axis))
+                .map(|axis| (target.id, axis))
+        })
     }
 
     /// Runs one of the handlers every element has. It is taken out while it runs, so it can use

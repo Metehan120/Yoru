@@ -216,9 +216,10 @@ impl State {
     }
 
     fn sync(&mut self, ui: &mut Ui, handle: &VirtualHandle) {
-        let Some(mut scroll) = ui.scroll_of(self.viewport) else {
+        let Some(at) = ui.scroll_of(self.viewport) else {
             return;
         };
+        let mut scroll = at.y();
 
         for _ in 0..SETTLE_PASSES {
             let wanted = self.range(scroll);
@@ -252,7 +253,7 @@ impl State {
             let shift = self.offset(anchor) - before;
             if shift.abs() > 0.01 {
                 scroll = (scroll + shift).max(0.0);
-                ui.set_scroll(self.viewport, scroll);
+                ui.set_scroll(self.viewport, Vec2::new(at.x(), scroll));
             }
         }
     }
