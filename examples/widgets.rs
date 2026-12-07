@@ -24,10 +24,16 @@ fn counter(status: NodeId) -> Button {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let mut app = App::new().set_app_title("widgets".to_string());
+    let mut app = App::new()
+        .set_app_title("widgets")
+        .set_window_size(780.0, 520.0);
 
     app.setup(|ui| {
-        let root = ui.frame(Frame::new(Size::Fill, Size::Fill, BG));
+        let root = ui.frame(
+            Frame::new(Size::Fill, Size::Fill, BG)
+                .scrollable(true)
+                .scrollable_x(true),
+        );
 
         ui.child_of(root, |ui| {
             let status = ui.text(
