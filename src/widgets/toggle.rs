@@ -1,7 +1,4 @@
-use std::{
-    cell::{Cell, RefCell},
-    rc::Rc,
-};
+use std::{cell::Cell, rc::Rc};
 
 use crate::{
     Ui,
@@ -10,6 +7,7 @@ use crate::{
         frame::{Frame, Shape},
     },
     utils::{Color, Cursor, Size, Vec2},
+    widgets::common::{Callback, Placement, part},
 };
 
 #[derive(Clone, Copy)]
@@ -39,22 +37,16 @@ impl Default for ToggleStyle {
     }
 }
 
-type Change = Rc<RefCell<Option<Box<dyn FnMut(&mut Ui, bool)>>>>;
-
 #[derive(Clone)]
 pub struct ToggleHandle {
     pub root: NodeId,
     knob: NodeId,
     on: Rc<Cell<bool>>,
     style: Rc<Cell<ToggleStyle>>,
-    on_change: Change,
+    on_change: Callback<bool>,
 }
 
-impl From<ToggleHandle> for NodeId {
-    fn from(handle: ToggleHandle) -> NodeId {
-        handle.root
-    }
-}
+handle_methods!(ToggleHandle);
 
 impl ToggleHandle {
     pub fn is_on(&self) -> bool {
@@ -71,24 +63,12 @@ impl ToggleHandle {
         self.apply(ui);
     }
 
-    pub fn set_at(&self, ui: &mut Ui, offset: Vec2) {
-        if let Some(f) = ui.frame_mut(self.root) {
-            f.geometry.offset = offset;
-        }
-    }
-
     pub fn change_cursor(&self, ui: &mut Ui, cursor: Cursor) {
         ui.change_cursor(self.root, cursor);
     }
 
-    pub fn set_visible(&self, ui: &mut Ui, visible: bool) {
-        if let Some(f) = ui.frame_mut(self.root) {
-            f.visible = visible;
-        }
-    }
-
-    pub fn set_on_change<F: FnMut(&mut Ui, bool) + 'static>(&self, f: F) {
-        *self.on_change.borrow_mut() = Some(Box::new(f));
+    pub fn set_on_change<F: FnMut(&mut Ui, bool) + 'static>(&self, mut f: F) {
+        self.on_change.set(move |ui, &value| f(ui, value));
     }
 
     fn apply(&self, ui: &mut Ui) {
@@ -120,21 +100,17 @@ impl ToggleHandle {
 }
 
 pub struct Toggle {
-    cursor: Cursor,
     on: bool,
-    at: Vec2,
-    visible: bool,
     style: ToggleStyle,
     on_change: Option<Box<dyn FnMut(&mut Ui, bool)>>,
+    placement: Placement,
 }
 
 impl Toggle {
     pub fn new() -> Self {
         Self {
             on: false,
-            at: Vec2::ZERO,
-            cursor: Cursor::Click,
-            visible: true,
+            placement: Placement::new(Some(Cursor::Click)),
             style: ToggleStyle::default(),
             on_change: None,
         }
@@ -145,20 +121,7 @@ impl Toggle {
         self
     }
 
-    pub fn at(mut self, offset: Vec2) -> Self {
-        self.at = offset;
-        self
-    }
-
-    pub fn change_cursor(mut self, cursor: Cursor) -> Self {
-        self.cursor = cursor;
-        self
-    }
-
-    pub fn visible(mut self, visible: bool) -> Self {
-        self.visible = visible;
-        self
-    }
+    placement_builders!();
 
     pub fn style(mut self, style: ToggleStyle) -> Self {
         self.style = style;
@@ -176,13 +139,11 @@ impl Toggle {
         } else {
             self.style.off
         };
-        let track = Frame::new(
+        let track = self.placement.frame(
             Size::Px(self.style.width),
             Size::Px(self.style.height),
             paint,
-        )
-        .visible(self.visible)
-        .at(self.at);
+        );
         match self.style.radius {
             Some(radius) => track.radius(radius),
             None => track.circle(),
@@ -191,7 +152,6 @@ impl Toggle {
 
     pub fn build(self, ui: &mut Ui) -> ToggleHandle {
         let root = ui.frame(self.frame());
-        ui.change_cursor(root, self.cursor);
         let Toggle {
             on,
             style,
@@ -201,7 +161,7 @@ impl Toggle {
 
         let mut knob = root;
         ui.child_of(root, |ui| {
-            knob = ui.frame(Frame::new(Size::Px(0.0), Size::Px(0.0), style.knob));
+            knob = ui.frame(part(style.knob));
         });
 
         let handle = ToggleHandle {
@@ -209,19 +169,18 @@ impl Toggle {
             knob,
             on: Rc::new(Cell::new(on)),
             style: Rc::new(Cell::new(style)),
-            on_change: Rc::new(RefCell::new(on_change)),
+            on_change: Callback::default(),
         };
+        if let Some(mut f) = on_change {
+            handle.on_change.set(move |ui, &value| f(ui, value));
+        }
         handle.apply(ui);
 
         let inner = handle.clone();
         if let Some(frame) = ui.frame_mut(root) {
             frame.set_on_click(move |ui, _| {
                 inner.set_on(ui, !inner.on.get());
-                let callback = inner.on_change.borrow_mut().take();
-                if let Some(mut f) = callback {
-                    f(ui, inner.on.get());
-                    inner.on_change.borrow_mut().get_or_insert(f);
-                }
+                inner.on_change.call(ui, &inner.on.get());
             });
         }
         handle

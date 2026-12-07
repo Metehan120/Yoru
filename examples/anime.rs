@@ -17,8 +17,7 @@ use yoru::{
     Ui,
     elements::{
         NodeId,
-        layout::{GridLayout, HorizontalLayout, VerticalLayout},
-        on_draw::OnDraw,
+        layout::{GridLayout, StackLayout},
     },
     utils::{Color, Size, TextAlign, Vec2},
     widgets::{Button, ButtonHandle, ButtonStyle, Image, Panel, Rect, Text, TextInput},
@@ -466,8 +465,8 @@ fn page(ui: &mut Ui, b: &mut Built, content: impl FnOnce(&mut Ui, &mut Built)) {
         .scrollable(true)
         .visible(first)
         .build(ui, |ui| {
-            ui.vertical(
-                VerticalLayout::new(Size::Fill, Size::Auto).gap(12.0),
+            ui.stack(
+                StackLayout::vertical(Size::Fill, Size::Auto).gap(12.0),
                 |ui| {
                     Rect::new(Size::Fill, Size::Px(8.0), BG).build(ui);
                     content(ui, b);
@@ -488,14 +487,17 @@ fn sidebar(ui: &mut Ui, b: &mut Built) {
         Panel::new(Size::Px(196.0), Size::Px(190.0), SIDEBAR)
             .at(Vec2::new(12.0, 76.0))
             .build(ui, |ui| {
-                ui.vertical(VerticalLayout::new(Size::Fill, Size::Fill).gap(8.0), |ui| {
-                    for (i, name) in NAV.into_iter().enumerate() {
-                        let handle = Button::new(name, 196.0, 40.0)
-                            .style(nav_style(i == 0))
-                            .build(ui);
-                        b.nav.push(handle);
-                    }
-                });
+                ui.stack(
+                    StackLayout::vertical(Size::Fill, Size::Fill).gap(8.0),
+                    |ui| {
+                        for (i, name) in NAV.into_iter().enumerate() {
+                            let handle = Button::new(name, 196.0, 40.0)
+                                .style(nav_style(i == 0))
+                                .build(ui);
+                            b.nav.push(handle);
+                        }
+                    },
+                );
             });
 
         b.status = Some(
@@ -570,7 +572,7 @@ fn build(ui: &mut Ui, requests: Sender<Req>) -> Built {
     let mut b = Built::default();
 
     Panel::new(Size::Fill, Size::Fill, BG).build(ui, |ui| {
-        ui.horizontal(HorizontalLayout::new(Size::Fill, Size::Fill), |ui| {
+        ui.stack(StackLayout::horizontal(Size::Fill, Size::Fill), |ui| {
             sidebar(ui, &mut b);
             Rect::new(Size::Px(20.0), Size::Fill, BG).build(ui);
 
@@ -626,7 +628,7 @@ fn wire(ui: &mut Ui, cx: &Cx, messages: Receiver<Msg>) {
     cx.detail.close.set_on_click(ui, close_click(cx));
 
     let cx2 = cx.clone();
-    ui.add_on_draw(OnDraw::new(move |ui, _| {
+    ui.add_on_draw(move |ui| {
         while let Ok(msg) = messages.try_recv() {
             match msg {
                 Msg::Shows(dest, shows) => {
@@ -667,7 +669,7 @@ fn wire(ui: &mut Ui, cx: &Cx, messages: Receiver<Msg>) {
                 }
             }
         }
-    }));
+    });
 }
 
 fn main() -> Result<(), Box<dyn Error>> {

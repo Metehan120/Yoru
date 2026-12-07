@@ -1,12 +1,10 @@
-use std::{
-    cell::{Cell, RefCell},
-    rc::Rc,
-};
+use std::{cell::Cell, rc::Rc};
 
 use crate::{
     Ui,
     elements::{NodeId, frame::Frame, text},
     utils::{Color, Cursor, Font, Size, TextAlign, Vec2},
+    widgets::common::{Callback, Placement, line_height, part},
 };
 
 #[derive(Clone, Copy)]
@@ -50,8 +48,6 @@ impl Default for CheckboxStyle {
     }
 }
 
-type Change = Rc<RefCell<Option<Box<dyn FnMut(&mut Ui, bool)>>>>;
-
 #[derive(Clone)]
 pub struct CheckboxHandle {
     pub root: NodeId,
@@ -60,14 +56,10 @@ pub struct CheckboxHandle {
     label: NodeId,
     checked: Rc<Cell<bool>>,
     style: Rc<Cell<CheckboxStyle>>,
-    on_change: Change,
+    on_change: Callback<bool>,
 }
 
-impl From<CheckboxHandle> for NodeId {
-    fn from(handle: CheckboxHandle) -> NodeId {
-        handle.root
-    }
-}
+handle_methods!(CheckboxHandle);
 
 impl CheckboxHandle {
     pub fn is_checked(&self) -> bool {
@@ -90,30 +82,18 @@ impl CheckboxHandle {
         self.apply(ui);
     }
 
-    pub fn set_at(&self, ui: &mut Ui, offset: Vec2) {
-        if let Some(f) = ui.frame_mut(self.root) {
-            f.geometry.offset = offset;
-        }
-    }
-
     pub fn change_cursor(&self, ui: &mut Ui, cursor: Cursor) {
         ui.change_cursor(self.root, cursor);
     }
 
-    pub fn set_visible(&self, ui: &mut Ui, visible: bool) {
-        if let Some(f) = ui.frame_mut(self.root) {
-            f.visible = visible;
-        }
-    }
-
-    pub fn set_on_change<F: FnMut(&mut Ui, bool) + 'static>(&self, f: F) {
-        *self.on_change.borrow_mut() = Some(Box::new(f));
+    pub fn set_on_change<F: FnMut(&mut Ui, bool) + 'static>(&self, mut f: F) {
+        self.on_change.set(move |ui, &value| f(ui, value));
     }
 
     fn apply(&self, ui: &mut Ui) {
         let style = self.style.get();
         let checked = self.checked.get();
-        let line = style.font_size * 1.6;
+        let line = line_height(style.font_size);
         let row_h = style.box_size.max(line);
         let (color, edge) = if checked {
             (style.checked, style.checked_edge)
@@ -128,7 +108,7 @@ impl CheckboxHandle {
             f.style.color = color;
             f.style.border_color = edge;
             f.style.border = style.edge_width;
-            f.style.radius = (style.radius as f32).into();
+            f.style.radius = style.radius.into();
             f.geometry.width = Size::Px(style.box_size);
             f.geometry.height = Size::Px(style.box_size);
             f.geometry.offset = Vec2::new(0.0, (row_h - style.box_size) / 2.0);
@@ -136,7 +116,7 @@ impl CheckboxHandle {
         if let Some(f) = ui.frame_mut(self.mark) {
             f.visible = checked;
             f.style.color = style.mark;
-            f.style.radius = (style.mark_radius as f32).into();
+            f.style.radius = style.mark_radius.into();
             f.geometry.width = Size::Px(style.mark_size);
             f.geometry.height = Size::Px(style.mark_size);
             f.geometry.offset = Vec2::new(
@@ -156,14 +136,12 @@ impl CheckboxHandle {
 }
 
 pub struct Checkbox {
-    cursor: Cursor,
     label: String,
     width: f32,
     checked: bool,
-    at: Vec2,
-    visible: bool,
     style: CheckboxStyle,
     on_change: Option<Box<dyn FnMut(&mut Ui, bool)>>,
+    placement: Placement,
 }
 
 impl Checkbox {
@@ -172,9 +150,7 @@ impl Checkbox {
             label: label.to_string(),
             width,
             checked: false,
-            at: Vec2::ZERO,
-            cursor: Cursor::Click,
-            visible: true,
+            placement: Placement::new(Some(Cursor::Click)),
             style: CheckboxStyle::default(),
             on_change: None,
         }
@@ -185,20 +161,7 @@ impl Checkbox {
         self
     }
 
-    pub fn at(mut self, offset: Vec2) -> Self {
-        self.at = offset;
-        self
-    }
-
-    pub fn change_cursor(mut self, cursor: Cursor) -> Self {
-        self.cursor = cursor;
-        self
-    }
-
-    pub fn visible(mut self, visible: bool) -> Self {
-        self.visible = visible;
-        self
-    }
+    placement_builders!();
 
     pub fn style(mut self, style: CheckboxStyle) -> Self {
         self.style = style;
@@ -211,19 +174,16 @@ impl Checkbox {
     }
 
     fn frame(&self) -> Frame {
-        let row_h = self.style.box_size.max(self.style.font_size * 1.6);
-        Frame::new(
+        let row_h = self.style.box_size.max(line_height(self.style.font_size));
+        self.placement.frame(
             Size::Px(self.width),
             Size::Px(row_h),
             Color::rgba(0, 0, 0, 0),
         )
-        .visible(self.visible)
-        .at(self.at)
     }
 
     pub fn build(self, ui: &mut Ui) -> CheckboxHandle {
         let root = ui.frame(self.frame());
-        ui.change_cursor(root, self.cursor);
         let Checkbox {
             label,
             checked,
@@ -234,8 +194,8 @@ impl Checkbox {
 
         let (mut outer, mut mark, mut text) = (root, root, root);
         ui.child_of(root, |ui| {
-            outer = ui.frame(Frame::new(Size::Px(0.0), Size::Px(0.0), style.empty));
-            mark = ui.frame(Frame::new(Size::Px(0.0), Size::Px(0.0), style.mark));
+            outer = ui.frame(part(style.empty));
+            mark = ui.frame(part(style.mark));
             text = ui.text(text::Text::new(
                 label,
                 Size::Fill,
@@ -252,19 +212,18 @@ impl Checkbox {
             label: text,
             checked: Rc::new(Cell::new(checked)),
             style: Rc::new(Cell::new(style)),
-            on_change: Rc::new(RefCell::new(on_change)),
+            on_change: Callback::default(),
         };
+        if let Some(mut f) = on_change {
+            handle.on_change.set(move |ui, &value| f(ui, value));
+        }
         handle.apply(ui);
 
         let inner = handle.clone();
         if let Some(frame) = ui.frame_mut(root) {
             frame.set_on_click(move |ui, _| {
                 inner.set_checked(ui, !inner.checked.get());
-                let callback = inner.on_change.borrow_mut().take();
-                if let Some(mut f) = callback {
-                    f(ui, inner.checked.get());
-                    inner.on_change.borrow_mut().get_or_insert(f);
-                }
+                inner.on_change.call(ui, &inner.checked.get());
             });
         }
         handle

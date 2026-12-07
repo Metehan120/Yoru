@@ -2,6 +2,7 @@ use crate::{
     Ui,
     elements::{NodeId, frame::Frame, text},
     utils::{Color, Cursor, Font, Size, TextAlign, Vec2},
+    widgets::common::{Placement, line_height},
 };
 
 #[derive(Clone, Copy)]
@@ -43,11 +44,7 @@ pub struct ButtonHandle {
     height: f32,
 }
 
-impl From<ButtonHandle> for NodeId {
-    fn from(handle: ButtonHandle) -> NodeId {
-        handle.root
-    }
-}
+handle_methods!(ButtonHandle);
 
 impl ButtonHandle {
     pub fn set_text(&self, ui: &mut Ui, text: &str) {
@@ -59,7 +56,7 @@ impl ButtonHandle {
     pub fn set_style(&self, ui: &mut Ui, style: ButtonStyle) {
         if let Some(frame) = ui.frame_mut(self.root) {
             frame.style.color = style.background;
-            frame.style.radius = (style.radius as f32).into();
+            frame.style.radius = style.radius.into();
             frame.style.border = style.border_width;
             frame.style.border_color = style.border_color;
             hover_colors(frame, style);
@@ -80,20 +77,8 @@ impl ButtonHandle {
         .layout_label(ui, style);
     }
 
-    pub fn set_at(&self, ui: &mut Ui, offset: Vec2) {
-        if let Some(frame) = ui.frame_mut(self.root) {
-            frame.geometry.offset = offset;
-        }
-    }
-
     pub fn change_cursor(&self, ui: &mut Ui, cursor: Cursor) {
         ui.change_cursor(self.root, cursor);
-    }
-
-    pub fn set_visible(&self, ui: &mut Ui, visible: bool) {
-        if let Some(frame) = ui.frame_mut(self.root) {
-            frame.visible = visible;
-        }
     }
 
     pub fn set_on_click<F: FnMut(&mut Ui) + 'static>(&self, ui: &mut Ui, mut f: F) {
@@ -103,7 +88,7 @@ impl ButtonHandle {
     }
 
     fn layout_label(&self, ui: &mut Ui, style: ButtonStyle) {
-        let line = style.font_size * 1.6;
+        let line = line_height(style.font_size);
         if let Some(l) = ui.text_mut(self.label) {
             l.style.color = style.text;
             l.style.font_size = style.font_size;
@@ -123,14 +108,12 @@ fn hover_colors(frame: &mut Frame, style: ButtonStyle) {
 }
 
 pub struct Button {
-    cursor: Cursor,
     label: String,
     width: f32,
     height: f32,
-    at: Vec2,
-    visible: bool,
     style: ButtonStyle,
     on_click: Option<Box<dyn FnMut(&mut Ui)>>,
+    placement: Placement,
 }
 
 impl Button {
@@ -139,28 +122,13 @@ impl Button {
             label: label.to_string(),
             width,
             height,
-            at: Vec2::ZERO,
-            cursor: Cursor::Click,
-            visible: true,
+            placement: Placement::new(Some(Cursor::Click)),
             style: ButtonStyle::default(),
             on_click: None,
         }
     }
 
-    pub fn at(mut self, offset: Vec2) -> Self {
-        self.at = offset;
-        self
-    }
-
-    pub fn change_cursor(mut self, cursor: Cursor) -> Self {
-        self.cursor = cursor;
-        self
-    }
-
-    pub fn visible(mut self, visible: bool) -> Self {
-        self.visible = visible;
-        self
-    }
+    placement_builders!();
 
     pub fn style(mut self, style: ButtonStyle) -> Self {
         self.style = style;
@@ -173,20 +141,18 @@ impl Button {
     }
 
     fn frame(&self) -> Frame {
-        Frame::new(
-            Size::Px(self.width),
-            Size::Px(self.height),
-            self.style.background,
-        )
-        .radius(self.style.radius)
-        .border(self.style.border_width, self.style.border_color)
-        .visible(self.visible)
-        .at(self.at)
+        self.placement
+            .frame(
+                Size::Px(self.width),
+                Size::Px(self.height),
+                self.style.background,
+            )
+            .radius(self.style.radius)
+            .border(self.style.border_width, self.style.border_color)
     }
 
     pub fn build(self, ui: &mut Ui) -> ButtonHandle {
         let root = ui.frame(self.frame());
-        ui.change_cursor(root, self.cursor);
         let Button {
             label,
             width,

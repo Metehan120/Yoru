@@ -1,0 +1,297 @@
+mod editor;
+mod field;
+#[cfg(test)]
+mod test;
+
+use std::{cell::RefCell, rc::Rc, time::Duration};
+
+use crate::{
+    Ui, clipboard,
+    elements::NodeId,
+    utils::{Color, Cursor, Font, TextAlign},
+    widgets::common::{Callback, Placement},
+};
+use field::Field;
+
+#[derive(Clone, Copy)]
+pub struct TextInputStyle {
+    pub background: Color,
+    pub text: Color,
+    pub placeholder: Color,
+    pub caret: Color,
+    pub selection: Color,
+    pub focus: Color,
+    pub border_color: Color,
+    pub border_width: f32,
+    pub focus_width: f32,
+    pub radius: u32,
+    pub height: f32,
+    pub padding: f32,
+    pub font_size: f32,
+    pub font: Font,
+    pub caret_width: f32,
+    pub caret_height: f32,
+    pub align: TextAlign,
+    pub blink: Duration,
+}
+
+impl Default for TextInputStyle {
+    fn default() -> Self {
+        Self {
+            background: Color::hex(0x22242C),
+            text: Color::hex(0xFFFFFF),
+            placeholder: Color::hex(0x9A9DAA),
+            caret: Color::hex(0xFFFFFF),
+            selection: Color::rgba(124, 92, 255, 110),
+            focus: Color::hex(0x7C5CFF),
+            border_color: Color::hex(0x22242C),
+            border_width: 0.0,
+            focus_width: 2.0,
+            radius: 8,
+            height: 40.0,
+            padding: 12.0,
+            font_size: 15.0,
+            font: Font::Default,
+            caret_width: 1.5,
+            caret_height: 20.0,
+            align: TextAlign::Left,
+            blink: Duration::from_millis(530),
+        }
+    }
+}
+
+#[derive(Clone)]
+pub struct TextInputHandle {
+    pub root: NodeId,
+    field: Rc<RefCell<Field>>,
+    on_change: Callback<str>,
+    on_submit: Callback<str>,
+}
+
+handle_methods!(TextInputHandle);
+
+impl TextInputHandle {
+    pub fn focus(&self, ui: &mut Ui) -> bool {
+        ui.focus(self.root)
+    }
+
+    pub fn text(&self) -> String {
+        self.field.borrow().editor.text.clone()
+    }
+
+    pub fn set_text(&self, ui: &mut Ui, text: &str) {
+        let mut field = self.field.borrow_mut();
+        field.editor.set_text(text);
+        field.follow = true;
+        field.refresh(ui);
+    }
+
+    pub fn is_secret(&self) -> bool {
+        self.field.borrow().editor.secret
+    }
+
+    pub fn set_secret(&self, ui: &mut Ui, secret: bool) {
+        self.field.borrow_mut().set_secret(ui, secret);
+    }
+
+    pub fn set_placeholder(&self, ui: &mut Ui, text: &str) {
+        self.field.borrow().set_placeholder(ui, text);
+    }
+
+    pub fn set_style(&self, ui: &mut Ui, style: TextInputStyle) {
+        let mut field = self.field.borrow_mut();
+        field.style = style;
+        field.restyle(ui);
+    }
+
+    pub fn set_width(&self, ui: &mut Ui, width: f32) {
+        let mut field = self.field.borrow_mut();
+        field.width = width;
+        field.restyle(ui);
+    }
+
+    pub fn change_cursor(&self, ui: &mut Ui, cursor: Cursor) {
+        ui.change_cursor(self.root, cursor);
+    }
+
+    pub fn set_on_change<F: FnMut(&mut Ui, &str) + 'static>(&self, f: F) {
+        self.on_change.set(f);
+    }
+
+    pub fn set_on_submit<F: FnMut(&mut Ui, &str) + 'static>(&self, f: F) {
+        self.on_submit.set(f);
+    }
+}
+
+pub struct TextInput {
+    width: f32,
+    placeholder: String,
+    placement: Placement,
+    clear_on_submit: bool,
+    multiline: bool,
+    secret: bool,
+    style: TextInputStyle,
+    on_change: Callback<str>,
+    on_submit: Callback<str>,
+}
+
+impl TextInput {
+    pub fn new(width: f32) -> Self {
+        Self {
+            width,
+            placeholder: String::new(),
+            placement: Placement::new(Some(Cursor::Select)),
+            clear_on_submit: false,
+            multiline: false,
+            secret: false,
+            style: TextInputStyle::default(),
+            on_change: Callback::default(),
+            on_submit: Callback::default(),
+        }
+    }
+
+    placement_builders!();
+
+    pub fn placeholder(mut self, placeholder: &str) -> Self {
+        self.placeholder = placeholder.to_string();
+        self
+    }
+
+    pub fn clear_on_submit(mut self, clear: bool) -> Self {
+        self.clear_on_submit = clear;
+        self
+    }
+
+    pub fn secret(mut self, secret: bool) -> Self {
+        self.secret = secret;
+        self
+    }
+
+    pub fn multiline(mut self, multiline: bool) -> Self {
+        self.multiline = multiline;
+        self
+    }
+
+    pub fn style(mut self, style: TextInputStyle) -> Self {
+        self.style = style;
+        self
+    }
+
+    pub fn on_change<F: FnMut(&mut Ui, &str) + 'static>(self, f: F) -> Self {
+        self.on_change.set(f);
+        self
+    }
+
+    pub fn on_submit<F: FnMut(&mut Ui, &str) + 'static>(self, f: F) -> Self {
+        self.on_submit.set(f);
+        self
+    }
+
+    pub fn build(self, ui: &mut Ui) -> TextInputHandle {
+        let field = Field::build(
+            ui,
+            self.placement,
+            self.width,
+            self.style,
+            self.placeholder,
+            editor::Editor::new(self.multiline, self.secret),
+        );
+        let root = field.root();
+        let handle = TextInputHandle {
+            root,
+            field: Rc::new(RefCell::new(field)),
+            on_change: self.on_change,
+            on_submit: self.on_submit,
+        };
+
+        handle.field.borrow_mut().refresh(ui);
+        // again once there is a window, whose fonts measure the text
+        let field = handle.field.clone();
+        ui.after(root, Duration::ZERO, move |ui, _| {
+            field.borrow_mut().refresh(ui);
+        });
+        listen(ui, &handle, self.clear_on_submit, self.multiline);
+        handle
+    }
+}
+
+fn listen(ui: &mut Ui, handle: &TextInputHandle, clear_on_submit: bool, multiline: bool) {
+    let root = handle.root;
+    let Some(frame) = ui.frame_mut(root) else {
+        return;
+    };
+
+    let input = handle.clone();
+    frame.set_on_key(move |ui, _, event| {
+        let mut field = input.field.borrow_mut();
+        let key = field.key(ui, event);
+        let submitted = (key.submit && clear_on_submit).then(|| field.clear());
+        field.refresh(ui);
+        let text = submitted.unwrap_or_else(|| field.editor.text.clone());
+        drop(field);
+
+        if key.edited {
+            input.on_change.call(ui, &text);
+        }
+        if key.submit {
+            input.on_submit.call(ui, &text);
+        }
+    });
+
+    let input = handle.clone();
+    frame.set_on_text(move |ui, event| {
+        let mut field = input.field.borrow_mut();
+        let edited = field.compose(event);
+        field.refresh(ui);
+        let text = field.editor.text.clone();
+        drop(field);
+        if edited {
+            input.on_change.call(ui, &text);
+        }
+    });
+
+    let field = handle.field.clone();
+    frame.set_on_drag(move |ui, (_, geometry), drag| {
+        field.borrow_mut().drag(ui, geometry.pos, drag);
+    });
+
+    if multiline {
+        let field = handle.field.clone();
+        frame.set_on_wheel(move |ui, dy| field.borrow_mut().wheel(ui, dy));
+    }
+
+    let field = handle.field.clone();
+    frame.set_on_focus(move |ui, (style, _)| {
+        let blinking = field.clone();
+        let mut field = field.borrow_mut();
+        let period = field.focus(ui, style);
+        field.blinking = Some(ui.every(root, period, move |ui, _| {
+            blinking.borrow_mut().blink(ui);
+        }));
+    });
+
+    let field = handle.field.clone();
+    frame.set_on_blur(move |ui, (style, _)| field.borrow_mut().blur(ui, style));
+
+    let field = handle.field.clone();
+    ui.on_update(root, move |ui, _| field.borrow_mut().blink(ui));
+}
+
+/// Copy, cut, paste and select all. Returns true if the text changed.
+fn shortcut(editor: &mut editor::Editor, key: &str) -> bool {
+    match key {
+        "a" => editor.select_all(),
+        "c" | "x" => {
+            // a secret cannot be copied out
+            if let Some((from, to)) = editor.selection().filter(|_| !editor.secret) {
+                clipboard::set(&editor.text[from..to]);
+                if key == "x" {
+                    return editor.delete_selection();
+                }
+            }
+        }
+        "v" => return clipboard::get().is_some_and(|pasted| editor.insert(&pasted)),
+        _ => {}
+    }
+    false
+}

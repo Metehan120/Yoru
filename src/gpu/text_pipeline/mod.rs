@@ -38,7 +38,7 @@ pub struct TextItem {
     pub(crate) spans: Option<Arc<Spans>>,
     pub color: [f32; 4],
     /// `[left, top, right, bottom]` nothing is drawn outside of.
-    pub clip: [f32; 4],
+    pub clip: crate::utils::Bounds,
     pub align: TextAlign,
     /// Index into the frame's transforms, 0 for not rotated.
     pub transform: u32,

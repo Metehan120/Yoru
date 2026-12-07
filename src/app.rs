@@ -1,18 +1,22 @@
 use crate::{
-    elements::{FileDrop, MouseKind},
+    elements::{FileDrop, MouseKind, TextEvent},
     gpu_config::WgpuConfig,
     renderer::render_tree::RenderTree,
     ui::Ui,
+    utils::Vec2,
 };
 use std::{error::Error, sync::Arc, time::Instant};
 use winit::{
     application::ApplicationHandler,
     dpi::LogicalSize,
     error::EventLoopError,
-    event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent},
+    event::{ElementState, Ime, MouseButton, MouseScrollDelta, WindowEvent},
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy},
     window::{Window, WindowId},
 };
+
+/// Pixels per line of a wheel that scrolls in lines.
+const LINE_SCROLL: f32 = 40.0;
 
 #[derive(Clone)]
 pub struct Waker(Option<EventLoopProxy<()>>);
@@ -28,7 +32,7 @@ impl Waker {
 pub struct App {
     window: Option<Arc<Window>>,
     renderer: RenderTree,
-    cursor: [f32; 2],
+    cursor: Vec2,
     title: String,
     size: Option<LogicalSize<f32>>,
     min_size: Option<LogicalSize<f32>>,
@@ -41,14 +45,14 @@ pub struct App {
 
 impl App {
     pub fn new() -> Self {
-        // a failure is kept for `run` to return, so building the app cannot fail
+        // a failure is kept for `run` to return
         let el = EventLoop::new();
         let proxy = el.as_ref().ok().map(EventLoop::create_proxy);
 
         Self {
             window: None,
             renderer: RenderTree::new(),
-            cursor: [0.0, 0.0],
+            cursor: Vec2::ZERO,
             title: "".to_string(),
             size: None,
             min_size: None,
@@ -65,8 +69,8 @@ impl App {
         self
     }
 
-    pub fn set_app_title(mut self, title: String) -> Self {
-        self.title = title;
+    pub fn set_app_title(mut self, title: impl Into<String>) -> Self {
+        self.title = title.into();
         self
     }
 
@@ -93,10 +97,7 @@ impl App {
     }
 
     pub fn setup<F: FnOnce(&mut Ui)>(&mut self, f: F) {
-        f(&mut Ui {
-            tree: &mut self.renderer,
-            parent: None,
-        });
+        f(&mut self.renderer.ui());
     }
 
     pub fn waker(&self) -> Waker {
@@ -150,13 +151,13 @@ impl ApplicationHandler for App {
 
     fn about_to_wait(&mut self, el: &ActiveEventLoop) {
         let screen = &mut self.renderer;
-        if screen.run_tasks(Instant::now()) && screen.is_dirty() {
+        if screen.run_tasks(Instant::now()) && screen.nodes.is_dirty() {
             self.request_redraw();
         }
         if self.renderer.quit {
             el.exit();
         }
-        el.set_control_flow(match self.renderer.next_deadline() {
+        el.set_control_flow(match self.renderer.tasks.next_deadline() {
             Some(at) => ControlFlow::WaitUntil(at),
             None => ControlFlow::Wait,
         });
@@ -167,69 +168,63 @@ impl ApplicationHandler for App {
             return;
         };
 
-        match event {
+        let redraw = match event {
             WindowEvent::CloseRequested => {
-                if screen.close_requested() {
+                let close = screen.close_requested();
+                if close {
                     el.exit();
-                } else if screen.is_dirty() {
-                    window.request_redraw();
                 }
+                !close && screen.nodes.is_dirty()
             }
             WindowEvent::Resized(size) => {
                 screen.resize(size.width, size.height);
-                window.request_redraw();
+                true
             }
             WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
                 screen.rescale(scale_factor as f32);
-                window.request_redraw();
+                true
             }
             WindowEvent::RedrawRequested => {
-                if !screen.draw() {
-                    window.request_redraw();
-                }
+                let drawn = screen.draw();
                 screen.update_cursor(self.cursor);
+                !drawn
             }
-            WindowEvent::ModifiersChanged(modifiers) => screen.modifiers = modifiers.state(),
+            WindowEvent::ModifiersChanged(modifiers) => {
+                screen.input.modifiers = modifiers.state();
+                false
+            }
             WindowEvent::Ime(ime) => {
-                use crate::elements::TextEvent;
-                use winit::event::Ime;
                 let event = match ime {
                     Ime::Commit(text) => TextEvent::Commit(text),
                     Ime::Preedit(text, _) => TextEvent::Preedit(text),
                     Ime::Disabled => TextEvent::Preedit(String::new()),
                     Ime::Enabled => return,
                 };
-                if screen.text(&event) {
-                    window.request_redraw();
-                }
+                screen.text(&event)
             }
             WindowEvent::KeyboardInput { event, .. } => {
-                let focused = screen.focused;
+                let focused = screen.input.focused;
                 let seen = screen.global_key(&event);
                 // a global handler that moved focus used up the press, or the key that opened
                 // a text box would be typed into it
                 let handled = event.state == ElementState::Pressed
-                    && screen.focused == focused
+                    && screen.input.focused == focused
                     && screen.key(&event);
-                if seen || handled {
-                    window.request_redraw();
-                }
+                seen || handled
             }
             WindowEvent::CursorMoved { position, .. } => {
-                let position = position.to_logical::<f32>(screen.scale.into());
-                self.cursor = [position.x, position.y];
+                let position = position.to_logical::<f32>(screen.window.scale.into());
+                self.cursor = Vec2::new(position.x, position.y);
                 let raw = screen.mouse(MouseKind::Move, self.cursor);
-                if screen.drag(self.cursor) || screen.hover(self.cursor) || raw {
-                    window.request_redraw();
-                }
+                let changed = screen.drag(self.cursor) || screen.hover(self.cursor);
                 screen.update_cursor(self.cursor);
+                changed || raw
             }
             WindowEvent::CursorLeft { .. } => {
-                self.cursor = [-1.0, -1.0];
-                if screen.hover(self.cursor) {
-                    window.request_redraw();
-                }
+                self.cursor = Vec2::splat(-1.0);
+                let changed = screen.hover(self.cursor);
                 screen.update_cursor(self.cursor);
+                changed
             }
             WindowEvent::MouseInput { state, button, .. } => {
                 let pressed = state == ElementState::Pressed;
@@ -246,39 +241,23 @@ impl ApplicationHandler for App {
                         screen.release()
                     };
                 }
-                if changed {
-                    window.request_redraw();
-                }
                 screen.update_cursor(self.cursor);
+                changed
             }
             WindowEvent::Focused(focused) => {
                 if !focused {
                     screen.drop_mouse();
                 }
-                if screen.window_focus(focused) {
-                    window.request_redraw();
-                }
+                screen.window_focus(focused)
             }
-            WindowEvent::DroppedFile(path) => {
-                if screen.file_drop(FileDrop::Drop(path)) {
-                    window.request_redraw();
-                }
-            }
-            WindowEvent::HoveredFile(path) => {
-                if screen.file_drop(FileDrop::Hover(path)) {
-                    window.request_redraw();
-                }
-            }
-            WindowEvent::HoveredFileCancelled => {
-                if screen.file_drop(FileDrop::Cancel) {
-                    window.request_redraw();
-                }
-            }
+            WindowEvent::DroppedFile(path) => screen.file_drop(FileDrop::Drop(path)),
+            WindowEvent::HoveredFile(path) => screen.file_drop(FileDrop::Hover(path)),
+            WindowEvent::HoveredFileCancelled => screen.file_drop(FileDrop::Cancel),
             WindowEvent::MouseWheel { delta, .. } => {
                 let (dx, dy) = match delta {
-                    MouseScrollDelta::LineDelta(x, y) => (-x * 40.0, -y * 40.0),
+                    MouseScrollDelta::LineDelta(x, y) => (-x * LINE_SCROLL, -y * LINE_SCROLL),
                     MouseScrollDelta::PixelDelta(p) => {
-                        let p = p.to_logical::<f32>(screen.scale.into());
+                        let p = p.to_logical::<f32>(screen.window.scale.into());
                         (-p.x, -p.y)
                     }
                 };
@@ -287,12 +266,12 @@ impl ApplicationHandler for App {
                 if scrolled {
                     screen.hover(self.cursor);
                 }
-                if scrolled || raw {
-                    window.request_redraw();
-                }
+                scrolled || raw
             }
-
-            _ => {}
+            _ => false,
+        };
+        if redraw {
+            window.request_redraw();
         }
     }
 }

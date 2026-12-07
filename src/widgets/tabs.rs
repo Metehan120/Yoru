@@ -1,12 +1,10 @@
-use std::{
-    cell::{Cell, RefCell},
-    rc::Rc,
-};
+use std::{cell::Cell, rc::Rc};
 
 use crate::{
     Ui,
     elements::{NodeId, frame::Frame, text},
     utils::{Color, Cursor, Font, Size, TextAlign, Vec2},
+    widgets::common::{Callback, Placement, line_height, part},
 };
 
 #[derive(Clone, Copy)]
@@ -45,8 +43,6 @@ impl Default for TabsStyle {
 }
 
 type Content<'a> = Box<dyn FnOnce(&mut Ui) + 'a>;
-type Change = Rc<RefCell<Option<Box<dyn FnMut(&mut Ui, usize)>>>>;
-
 struct Parts {
     heads: Vec<NodeId>,
     labels: Vec<NodeId>,
@@ -61,14 +57,10 @@ pub struct TabsHandle {
     parts: Rc<Parts>,
     current: Rc<Cell<usize>>,
     style: Rc<Cell<TabsStyle>>,
-    on_change: Change,
+    on_change: Callback<usize>,
 }
 
-impl From<TabsHandle> for NodeId {
-    fn from(handle: TabsHandle) -> NodeId {
-        handle.root
-    }
-}
+handle_methods!(TabsHandle);
 
 impl TabsHandle {
     pub fn selected(&self) -> usize {
@@ -99,26 +91,14 @@ impl TabsHandle {
         self.apply(ui);
     }
 
-    pub fn set_at(&self, ui: &mut Ui, offset: Vec2) {
-        if let Some(f) = ui.frame_mut(self.root) {
-            f.geometry.offset = offset;
-        }
-    }
-
     pub fn change_cursor(&self, ui: &mut Ui, cursor: Cursor) {
         for &head in &self.parts.heads {
             ui.change_cursor(head, cursor);
         }
     }
 
-    pub fn set_visible(&self, ui: &mut Ui, visible: bool) {
-        if let Some(f) = ui.frame_mut(self.root) {
-            f.visible = visible;
-        }
-    }
-
-    pub fn set_on_change<F: FnMut(&mut Ui, usize) + 'static>(&self, f: F) {
-        *self.on_change.borrow_mut() = Some(Box::new(f));
+    pub fn set_on_change<F: FnMut(&mut Ui, usize) + 'static>(&self, mut f: F) {
+        self.on_change.set(move |ui, &value| f(ui, value));
     }
 
     fn apply(&self, ui: &mut Ui) {
@@ -133,14 +113,14 @@ impl TabsHandle {
         let count = heads.len();
         let gaps = style.gap * (count - 1) as f32;
         let tab_w = (width - gaps) / count as f32;
-        let line = style.font_size * 1.6;
+        let line = line_height(style.font_size);
         let page_h = (height - style.header_height).max(0.0);
 
         for n in 0..count {
             let on = n == self.current.get();
             if let Some(f) = ui.frame_mut(heads[n]) {
                 f.style.color = if on { style.active } else { style.idle };
-                f.style.radius = (style.radius as f32).into();
+                f.style.radius = style.radius.into();
                 f.geometry.width = Size::Px(tab_w);
                 f.geometry.height = Size::Px(style.header_height);
                 f.geometry.offset = Vec2::new(n as f32 * (tab_w + style.gap), 0.0);
@@ -164,15 +144,13 @@ impl TabsHandle {
 }
 
 pub struct Tabs<'a> {
-    cursor: Cursor,
     width: f32,
     height: f32,
     selected: usize,
-    at: Vec2,
-    visible: bool,
     style: TabsStyle,
     tabs: Vec<(String, Content<'a>)>,
     on_change: Option<Box<dyn FnMut(&mut Ui, usize)>>,
+    placement: Placement,
 }
 
 impl<'a> Tabs<'a> {
@@ -181,9 +159,7 @@ impl<'a> Tabs<'a> {
             width,
             height,
             selected: 0,
-            at: Vec2::ZERO,
-            cursor: Cursor::Click,
-            visible: true,
+            placement: Placement::new(Some(Cursor::Click)),
             style: TabsStyle::default(),
             tabs: Vec::new(),
             on_change: None,
@@ -200,20 +176,7 @@ impl<'a> Tabs<'a> {
         self
     }
 
-    pub fn at(mut self, offset: Vec2) -> Self {
-        self.at = offset;
-        self
-    }
-
-    pub fn change_cursor(mut self, cursor: Cursor) -> Self {
-        self.cursor = cursor;
-        self
-    }
-
-    pub fn visible(mut self, visible: bool) -> Self {
-        self.visible = visible;
-        self
-    }
+    placement_builders!();
 
     pub fn style(mut self, style: TabsStyle) -> Self {
         self.style = style;
@@ -226,13 +189,15 @@ impl<'a> Tabs<'a> {
     }
 
     fn frame(&self) -> Frame {
-        Frame::new(
+        Placement {
+            cursor: None,
+            ..self.placement
+        }
+        .frame(
             Size::Px(self.width),
             Size::Px(self.height),
             Color::rgba(0, 0, 0, 0),
         )
-        .visible(self.visible)
-        .at(self.at)
     }
 
     pub fn build(self, ui: &mut Ui) -> TabsHandle {
@@ -244,7 +209,7 @@ impl<'a> Tabs<'a> {
             style,
             tabs,
             on_change,
-            cursor,
+            placement,
             ..
         } = self;
 
@@ -254,7 +219,7 @@ impl<'a> Tabs<'a> {
         let mut pages = Vec::with_capacity(count);
         ui.child_of(root, |ui| {
             for (label, content) in tabs {
-                let head = ui.frame(Frame::new(Size::Px(0.0), Size::Px(0.0), style.idle));
+                let head = ui.frame(part(style.idle));
                 ui.child_of(head, |ui| {
                     labels.push(ui.text(text::Text::new(
                         label,
@@ -264,7 +229,9 @@ impl<'a> Tabs<'a> {
                         style.text,
                     )));
                 });
-                ui.change_cursor(head, cursor);
+                if let Some(cursor) = placement.cursor {
+                    ui.change_cursor(head, cursor);
+                }
                 heads.push(head);
 
                 let page = ui.frame(Frame::new(
@@ -288,8 +255,11 @@ impl<'a> Tabs<'a> {
             }),
             current: Rc::new(Cell::new(selected.min(count.saturating_sub(1)))),
             style: Rc::new(Cell::new(style)),
-            on_change: Rc::new(RefCell::new(on_change)),
+            on_change: Callback::default(),
         };
+        if let Some(mut f) = on_change {
+            handle.on_change.set(move |ui, &value| f(ui, value));
+        }
         if count == 0 {
             return handle;
         }
@@ -313,11 +283,7 @@ impl<'a> Tabs<'a> {
                         return;
                     }
                     click.select(ui, i);
-                    let callback = click.on_change.borrow_mut().take();
-                    if let Some(mut f) = callback {
-                        f(ui, i);
-                        click.on_change.borrow_mut().get_or_insert(f);
-                    }
+                    click.on_change.call(ui, &i);
                 });
             }
         }

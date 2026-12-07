@@ -1,33 +1,33 @@
 use winit::keyboard::Key;
 
 use crate::{
-    elements::{Element, Hit, NodeId, text::Text},
+    elements::{Element, NodeId, events::Interest, text::Text},
     renderer::{input::Dragging, render_tree::RenderTree},
-    utils::{TextLayout, block_at, extend_words, word_at},
+    utils::{TextLayout, Vec2, block_at, extend_words, word_at},
 };
 
 impl RenderTree {
     /// The selectable text a press at the cursor should select in. A clickable node on a higher
     /// layer covers the text, so it gets the press alone.
-    pub(super) fn selectable_at(&self, cursor: [f32; 2]) -> Option<NodeId> {
-        let found = self.top(cursor, Hit::Select)?;
-        let layer = self.targets.get(&found)?.layer;
+    pub(super) fn selectable_at(&self, cursor: Vec2) -> Option<NodeId> {
+        let found = self.top(cursor, Interest::Select)?;
+        let layer = self.scene.target(found)?.layer;
         let covered = self
-            .top(cursor, Hit::Click)
-            .and_then(|id| self.targets.get(&id))
+            .top(cursor, Interest::Click)
+            .and_then(|id| self.scene.target(id))
             .is_some_and(|t| t.layer > layer);
         (!covered).then_some(found)
     }
 
     fn text_of(&self, id: NodeId) -> Option<&Text> {
-        match &self.dynamic_tree.get(&id)?.element {
+        match &self.nodes.get(id)?.element {
             Element::Text(l) => Some(l),
             _ => None,
         }
     }
 
     fn set_selection(&mut self, id: NodeId, selection: Option<(usize, usize)>) -> bool {
-        let Some(node) = self.dynamic_tree.get_mut(&id) else {
+        let Some(node) = self.nodes.get_mut(id) else {
             return false;
         };
         let Element::Text(l) = &mut node.element else {
@@ -37,14 +37,14 @@ impl RenderTree {
             return false;
         }
         l.selection = selection;
-        self.touch(id);
+        self.nodes.repaint(id);
         true
     }
 
     /// A text's layout, and the cursor relative to its box.
-    fn layout_under(&mut self, id: NodeId, cursor: [f32; 2]) -> Option<(TextLayout, f32, f32)> {
-        let cursor = self.local_cursor(id, cursor);
-        let Element::Text(l) = &self.dynamic_tree.get(&id)?.element else {
+    fn layout_under(&mut self, id: NodeId, cursor: Vec2) -> Option<(TextLayout, Vec2)> {
+        let cursor = self.scene.local(id, cursor);
+        let Element::Text(l) = &self.nodes.get(id)?.element else {
             return None;
         };
         let (pos, width) = (l.geometry.pos, l.geometry.size.x());
@@ -53,37 +53,37 @@ impl RenderTree {
             self.gpu
                 .as_mut()?
                 .text_layout(&l.text, l.style.font_size, width, l.align, l.look());
-        Some((layout, cursor[0] - pos.x(), cursor[1] - pos.y()))
+        Some((layout, cursor - pos))
     }
 
     /// The byte index in a text closest to the cursor.
-    fn index_under(&mut self, id: NodeId, cursor: [f32; 2]) -> Option<usize> {
-        let (layout, x, y) = self.layout_under(id, cursor)?;
-        Some(layout.index_at(x, y))
+    fn index_under(&mut self, id: NodeId, cursor: Vec2) -> Option<usize> {
+        let (layout, at) = self.layout_under(id, cursor)?;
+        Some(layout.index_at(at.x(), at.y()))
     }
 
     /// Whether the cursor is on a text's glyphs.
-    pub(super) fn on_text(&mut self, id: NodeId, cursor: [f32; 2]) -> bool {
+    pub(super) fn on_text(&mut self, id: NodeId, cursor: Vec2) -> bool {
         self.layout_under(id, cursor)
-            .is_some_and(|(layout, x, y)| layout.covers(x, y))
+            .is_some_and(|(layout, at)| layout.covers(at.x(), at.y()))
     }
 
     /// Starts selecting under the cursor: a caret position, the word on a double click, or the
     /// block between blank lines on a triple click.
-    pub(super) fn start_selection(&mut self, id: NodeId, cursor: [f32; 2]) -> bool {
+    pub(super) fn start_selection(&mut self, id: NodeId, cursor: Vec2) -> bool {
         let Some(at) = self.index_under(id, cursor) else {
             return false;
         };
         let Some(text) = self.text_of(id).map(|l| l.text.clone()) else {
             return false;
         };
-        let range = match self.clicks {
+        let range = match self.input.clicks {
             2 => word_at(&text, at),
             3 => block_at(&text, at),
             _ => (at, at),
         };
-        self.selection = Some(id);
-        self.dragging = Some(Dragging::Select { id, word: range });
+        self.input.selection = Some(id);
+        self.input.dragging = Some(Dragging::Select { id, word: range });
         self.set_selection(id, Some(range))
     }
 
@@ -93,7 +93,7 @@ impl RenderTree {
         &mut self,
         id: NodeId,
         word: (usize, usize),
-        cursor: [f32; 2],
+        cursor: Vec2,
     ) -> bool {
         let Some((anchor, _)) = self.text_of(id).and_then(|l| l.selection) else {
             return false;
@@ -101,12 +101,16 @@ impl RenderTree {
         let Some(at) = self.index_under(id, cursor) else {
             return false;
         };
-        let selection = match self.clicks {
+        let selection = match self.input.clicks {
             2 | 3 => {
                 let Some(text) = self.text_of(id).map(|l| l.text.clone()) else {
                     return false;
                 };
-                let around = if self.clicks == 2 { word_at } else { block_at };
+                let around = if self.input.clicks == 2 {
+                    word_at
+                } else {
+                    block_at
+                };
                 extend_words(word, around(&text, at))
             }
             _ => (anchor, at),
@@ -115,14 +119,14 @@ impl RenderTree {
     }
 
     pub fn clear_selection(&mut self) -> bool {
-        match self.selection.take() {
+        match self.input.selection.take() {
             Some(id) => self.set_selection(id, None),
             None => false,
         }
     }
 
     pub fn selected_text(&self) -> Option<String> {
-        let l = self.text_of(self.selection?)?;
+        let l = self.text_of(self.input.selection?)?;
         let (from, to) = l.selected_range()?;
         // the text can have been replaced since, so the range is not trusted
         l.text.get(from..to).map(str::to_string)
@@ -130,13 +134,13 @@ impl RenderTree {
 
     /// Copy, select all and Escape for selected text. Returns true if the key was used.
     pub(super) fn selection_key(&mut self, key: &Key) -> bool {
-        let Some(id) = self.selection else {
+        let Some(id) = self.input.selection else {
             return false;
         };
         let Key::Character(c) = key else {
             return false;
         };
-        if !self.shortcut() {
+        if !self.input.shortcut() {
             return false;
         }
         match c.to_lowercase().as_str() {

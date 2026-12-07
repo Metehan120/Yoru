@@ -1,172 +1,111 @@
+//! Measuring: how big a node wants to be.
+
 use crate::{
     elements::{
         Element, NodeId,
-        layout::{Align, GridLayout, Justify, Padding},
+        layout::{Axis, GridLayout},
     },
-    renderer::render_tree::RenderTree,
+    renderer::nodes::{Node, Nodes},
     utils::{Size, Vec2},
 };
 
-#[derive(Clone, Copy)]
-/// How a node places its children. `Free` children sit at their own offset,
-/// `Stack` lays them out in a row or column, `Grid` in equal columns.
-pub(super) enum Flow {
-    Free,
-    Stack(Stack),
-    Grid {
-        cols: usize,
-        gap: f32,
-        padding: Padding,
-    },
+/// How the room along a stack is handed out.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(crate) struct Share {
+    /// What each `Fill` child gets.
+    pub per_fill: f32,
+    /// The room nobody takes, which is none if there is a `Fill` child.
+    pub spare: f32,
 }
 
-/// The settings of a row or column.
-#[derive(Clone, Copy)]
-pub(super) struct Stack {
-    pub vertical: bool,
-    pub gap: f32,
-    pub padding: Padding,
-    pub align: Align,
-    pub justify: Justify,
-}
-
-impl RenderTree {
-    /// The width, height and offset a node asks for. The offset only counts in a `Free` parent.
-    pub(super) fn sizes(&self, id: NodeId) -> (Size, Size, Vec2) {
-        let g = self.node(id).element.geometry();
-        (g.width, g.height, g.offset)
+impl Nodes {
+    /// The size a node asks for: `Px` as is, `Fill` and `Percent` count as 0, and `Auto` is
+    /// measured from the children.
+    pub fn wanted_size(&self, id: NodeId) -> Vec2 {
+        self.wanted_of(self.node(id))
     }
 
-    /// The size a node asks for: `Px` as is, `Fill` counts as 0 and `Auto` is measured from
-    /// the children. Cached on the node, the cache is cleared by `invalidate`.
-    pub(crate) fn want(&self, id: NodeId) -> (f32, f32) {
-        // cached by `mark`/`invalidate`
-        let node = self.node(id);
-        if let Some(cached) = node.want.get() {
+    /// `wanted_size` for a node already looked up.
+    pub fn wanted_of(&self, node: &Node) -> Vec2 {
+        if let Some(cached) = node.wanted.get() {
             return cached;
         }
-        let (w, h, _) = self.sizes(id);
+        let g = node.element.geometry();
         // children are only measured when something is `Auto`
-        let auto = if w == Size::Auto || h == Size::Auto {
-            self.content_size(id)
+        let content = if g.width == Size::Auto || g.height == Size::Auto {
+            self.content_size(node)
         } else {
             Vec2::ZERO
         };
-        let pick = |s: Size, a: f32| match s {
+        let pick = |size: Size, content: f32| match size {
             Size::Px(v) => v,
             Size::Fill | Size::Percent(_) => 0.0,
-            Size::Auto => a,
+            Size::Auto => content,
         };
-        let want = (pick(w, auto.x()), pick(h, auto.y()));
-        node.want.set(Some(want));
-        want
+        let wanted = Vec2::new(pick(g.width, content.x()), pick(g.height, content.y()));
+        node.wanted.set(Some(wanted));
+        wanted
     }
 
-    /// The size each `Fill` child gets along the stack direction: what is left after
-    /// the gaps and the sized (`Px`, `Auto` and `Percent`) children, split evenly. The second value is
-    /// the room nobody takes, which `Justify` places: none if there is a `Fill` child.
-    pub(super) fn share(
-        &self,
-        children: &[NodeId],
-        vertical: bool,
-        gap: f32,
-        size: Vec2,
-    ) -> (f32, f32) {
-        let total = if vertical { size.y() } else { size.x() };
-        let mut left = total;
-        // gaps come off first
-        left -= gap * children.len().saturating_sub(1) as f32;
+    pub fn share(&self, children: &[NodeId], axis: Axis, gap: f32, size: Vec2) -> Share {
+        let total = axis.main(size);
+        let mut left = total - gap * children.len().saturating_sub(1) as f32;
         let mut fills = 0;
-        for &c in children {
-            let (w, h, _) = self.sizes(c);
-            let (cw, ch) = self.want(c);
-            // only the size along the stack direction matters here
-            match if vertical { h } else { w } {
-                Size::Px(v) => left -= v,
-                Size::Auto => left -= if vertical { ch } else { cw },
+        for &child in children {
+            let node = self.node(child);
+            let g = node.element.geometry();
+            match axis.split(g.width, g.height).0 {
                 Size::Fill => fills += 1,
-                s @ Size::Percent(_) => left -= s.resolve(total, 0.0),
+                Size::Auto => left -= axis.main(self.wanted_of(node)),
+                sized => left -= sized.resolve(total, 0.0),
             }
         }
-        // never negative, and no divide by zero without `Fill` children
-        let share = (left / fills.max(1) as f32).max(0.0);
-        (share, if fills == 0 { left.max(0.0) } else { 0.0 })
+        Share {
+            per_fill: (left / fills.max(1) as f32).max(0.0),
+            spare: if fills == 0 { left.max(0.0) } else { 0.0 },
+        }
     }
 
-    /// The natural size of a grid: rows are as tall as their tallest cell and as wide as their cells plus gaps.
-    fn grid_size(&self, l: &GridLayout, children: &[NodeId]) -> Vec2 {
-        // a grid without a fixed width uses the size it got last frame to pick its column count
-        // (`columns_for` takes the padding off itself)
-        let width = match l.geometry.width {
-            Size::Px(v) => v,
-            _ => l.geometry.size.x(),
-        };
-        let cols = l.columns_for(width);
-
-        let (mut w, mut h, mut rows) = (0.0f32, 0.0f32, 0usize);
-        for row in children.chunks(cols) {
-            let (mut rw, mut rh) = (0.0f32, 0.0f32);
-            for &c in row {
-                let (cw, ch) = self.want(c);
-                rw += cw;
-                rh = rh.max(ch);
+    fn content_size(&self, node: &Node) -> Vec2 {
+        match &node.element {
+            Element::Grid(grid) => self.grid_size(grid, &node.children),
+            Element::Stack(stack) => {
+                let (mut main, mut cross) = (0.0f32, 0.0f32);
+                for &child in &node.children {
+                    let wanted = self.wanted_size(child);
+                    let (along, across) = stack.axis.split(wanted.x(), wanted.y());
+                    main += along;
+                    cross = cross.max(across);
+                }
+                main += stack.gap * node.children.len().saturating_sub(1) as f32;
+                stack.axis.join(main, cross) + stack.padding.total()
             }
-            rw += l.gap * row.len().saturating_sub(1) as f32;
-            w = w.max(rw);
-            h += rh;
+            _ => node.children.iter().fold(Vec2::ZERO, |size, &child| {
+                let child = self.node(child);
+                size.max(child.element.geometry().offset + self.wanted_of(child))
+            }),
+        }
+    }
+
+    fn grid_size(&self, grid: &GridLayout, children: &[NodeId]) -> Vec2 {
+        // without a fixed width, the last frame's size picks the column count
+        let width = match grid.geometry.width {
+            Size::Px(v) => v,
+            _ => grid.geometry.size.x(),
+        };
+        let (mut w, mut h, mut rows) = (0.0f32, 0.0f32, 0usize);
+        for row in children.chunks(grid.columns_for(width)) {
+            let (mut row_w, mut row_h) = (grid.gap * row.len().saturating_sub(1) as f32, 0.0f32);
+            for &child in row {
+                let wanted = self.wanted_size(child);
+                row_w += wanted.x();
+                row_h = row_h.max(wanted.y());
+            }
+            w = w.max(row_w);
+            h += row_h;
             rows += 1;
         }
-        h += l.gap * rows.saturating_sub(1) as f32;
-        let padding = l.padding.total();
-        Vec2::new(w + padding.x(), h + padding.y())
-    }
-
-    /// The size of a node's children, used to resolve `Auto`. A stack adds along its direction and takes the
-    /// largest across it. A free node takes the farthest `offset + size`.
-    fn content_size(&self, id: NodeId) -> Vec2 {
-        let node = self.node(id);
-
-        if let Element::Grid(l) = &node.element {
-            return self.grid_size(l, &node.children);
-        }
-
-        // stacks add up along their direction, everything else is free placement
-        let layout = match &node.element {
-            Element::Vertical(l) => Some((true, l.gap, l.padding)),
-            Element::Horizontal(l) => Some((false, l.gap, l.padding)),
-            _ => None,
-        };
-
-        let (mut w, mut h) = (0.0f32, 0.0f32);
-        for &c in &node.children {
-            let (cw, ch) = self.want(c);
-            match layout {
-                Some((true, ..)) => {
-                    h += ch;
-                    w = w.max(cw);
-                }
-                Some((false, ..)) => {
-                    w += cw;
-                    h = h.max(ch);
-                }
-                None => {
-                    let off = self.sizes(c).2;
-                    w = w.max(off.x() + cw);
-                    h = h.max(off.y() + ch);
-                }
-            }
-        }
-        if let Some((vertical, gap, padding)) = layout {
-            // gaps sit between children, so one less than the children
-            let gaps = gap * node.children.len().saturating_sub(1) as f32;
-            if vertical {
-                h += gaps;
-            } else {
-                w += gaps;
-            }
-            w += padding.total().x();
-            h += padding.total().y();
-        }
-        Vec2::new(w, h)
+        h += grid.gap * rows.saturating_sub(1) as f32;
+        Vec2::new(w, h) + grid.padding.total()
     }
 }

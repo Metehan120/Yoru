@@ -1,17 +1,17 @@
 use std::{cell::RefCell, rc::Rc, sync::Arc, time::Duration};
 
-pub use crate::renderer::{input::EventId, tasks::TaskId};
+pub use crate::renderer::{input::EventId, render_tree::HookId, tasks::TaskId};
 
 use crate::{
     elements::{
-        Element, FileDrop, MouseEvent, Node, NodeId,
+        Element, FileDrop, MouseEvent, NodeId,
+        events::Interest,
         frame::Frame,
-        layout::{GridLayout, HorizontalLayout, VerticalLayout},
-        on_draw::OnDraw,
+        layout::{GridLayout, StackLayout},
         text::Text,
     },
     renderer::render_tree::RenderTree,
-    utils::{Cursor, Font, SizePos, TextAlign, TextLayout, Vec2},
+    utils::{Area, Cursor, Font, TextAlign, TextLayout, Vec2},
 };
 
 pub struct Ui<'a> {
@@ -29,16 +29,15 @@ impl Ui<'_> {
     }
 
     fn add(&mut self, mut element: Element) -> NodeId {
-        if let Some(p) = self.parent {
-            let parent = &self.tree.node(p).element;
-            let bump = matches!(parent, Element::Frame(_)) as u16;
-            let base = parent.geometry().layer.saturating_add(bump);
-
+        // children draw above frames, and at least as high as any parent
+        if let Some(parent) = self.parent {
+            let parent = &self.tree.nodes.node(parent).element;
+            let above = matches!(parent, Element::Frame(_)) as u16;
+            let base = parent.geometry().layer.saturating_add(above);
             let g = element.geometry_mut();
             g.layer = g.layer.saturating_add(base);
         }
-        let node = Node::new_element(element, self.parent, None);
-        self.tree.insert(node)
+        self.tree.nodes.insert(element, self.parent)
     }
 
     pub fn child_of(&mut self, id: NodeId, f: impl FnOnce(&mut Ui)) {
@@ -46,16 +45,11 @@ impl Ui<'_> {
             tree: &mut *self.tree,
             parent: Some(id),
         });
-        self.tree.mark(id);
+        self.tree.nodes.relayout(id);
     }
 
-    pub fn parent_size_pos(&self) -> Option<SizePos> {
-        let parent = self.tree.node(self.parent?);
-        let geometry = parent.element.geometry();
-        Some(SizePos {
-            size: geometry.size,
-            pos: geometry.pos,
-        })
+    pub fn parent_area(&self) -> Option<Area> {
+        Some(self.tree.nodes.node(self.parent?).element.geometry().area())
     }
 
     pub fn load_font(&mut self, data: Vec<u8>) -> Option<Font> {
@@ -64,14 +58,12 @@ impl Ui<'_> {
         let font = Font::named(&found.faces().next()?.families.first()?.0);
         self.tree.new_fonts.push(data);
         self.tree.apply_fonts();
-        self.tree.dirty = true;
         Some(font)
     }
 
     pub fn set_default_font(&mut self, font: Font) {
         self.tree.new_default_font = Some(font);
         self.tree.apply_fonts();
-        self.tree.dirty = true;
     }
 
     pub fn text_width(&mut self, text: &str, font_size: f32, font: Font) -> Option<f32> {
@@ -95,11 +87,11 @@ impl Ui<'_> {
     }
 
     pub fn position_of(&self, id: NodeId) -> Option<Vec2> {
-        Some(self.tree.dynamic_tree.get(&id)?.element.geometry().pos)
+        Some(self.tree.nodes.get(id)?.element.geometry().pos)
     }
 
     pub fn set_ime_area(&self, pos: Vec2, size: Vec2) {
-        if let Some(w) = &self.tree.window_handle {
+        if let Some(w) = &self.tree.window.handle {
             w.set_ime_cursor_area(
                 winit::dpi::LogicalPosition::new(pos.x(), pos.y()),
                 winit::dpi::LogicalSize::new(size.x().max(1.0), size.y().max(1.0)),
@@ -108,16 +100,16 @@ impl Ui<'_> {
     }
 
     pub fn set_cursor(&mut self, cursor: Cursor) {
-        self.tree.cursor = cursor;
-        self.tree.apply_cursor();
+        self.tree.window.cursor = cursor;
+        self.tree.window.apply_cursor();
     }
 
     pub fn focus(&mut self, id: NodeId) -> bool {
-        if self.tree.focused == Some(id) {
-            return self.tree.dynamic_tree.contains_key(&id);
+        if self.tree.input.focused == Some(id) {
+            return self.tree.nodes.contains(id);
         }
-        let node = self.tree.dynamic_tree.get(&id);
-        if !node.is_some_and(|n| n.element.focusable()) {
+        let node = self.tree.nodes.get(id);
+        if !node.is_some_and(|n| n.element.listens(Interest::Focus)) {
             return false;
         }
         self.tree.set_focus(Some(id));
@@ -130,12 +122,13 @@ impl Ui<'_> {
 
     pub fn focused(&self) -> Option<NodeId> {
         self.tree
+            .input
             .focused
-            .filter(|id| self.tree.dynamic_tree.contains_key(id))
+            .filter(|&id| self.tree.nodes.contains(id))
     }
 
     pub fn change_cursor(&mut self, id: NodeId, cursor: Cursor) -> bool {
-        match self.tree.node_mut_for_ui(id).map(|n| &mut n.element) {
+        match self.tree.element_mut(id) {
             Some(Element::Frame(f)) => f.cursor = Some(cursor),
             Some(Element::Text(l)) => l.cursor = Some(cursor),
             _ => return false,
@@ -145,7 +138,7 @@ impl Ui<'_> {
 
     pub(crate) fn set_ime_password(&self, password: bool) {
         use winit::window::ImePurpose;
-        if let Some(w) = &self.tree.window_handle {
+        if let Some(w) = &self.tree.window.handle {
             w.set_ime_purpose(if password {
                 ImePurpose::Password
             } else {
@@ -155,15 +148,15 @@ impl Ui<'_> {
     }
 
     pub fn ctrl(&self) -> bool {
-        self.tree.modifiers.control_key()
+        self.tree.input.modifiers.control_key()
     }
 
     pub fn clicks(&self) -> u8 {
-        self.tree.clicks
+        self.tree.input.clicks
     }
 
     pub fn shortcut(&self) -> bool {
-        self.tree.shortcut()
+        self.tree.input.shortcut()
     }
 
     pub fn selected_text(&self) -> Option<String> {
@@ -173,24 +166,18 @@ impl Ui<'_> {
     /// The modifier for jumping by word: Option on macOS, Ctrl elsewhere.
     pub fn word_jump(&self) -> bool {
         if cfg!(target_os = "macos") {
-            self.tree.modifiers.alt_key()
+            self.tree.input.modifiers.alt_key()
         } else {
-            self.tree.modifiers.control_key()
+            self.tree.input.modifiers.control_key()
         }
     }
 
     pub fn shift(&self) -> bool {
-        self.tree.modifiers.shift_key()
+        self.tree.input.modifiers.shift_key()
     }
 
-    pub fn vertical(&mut self, layout: VerticalLayout, f: impl FnOnce(&mut Ui)) -> NodeId {
-        let id = self.add(Element::Vertical(layout));
-        self.child_of(id, f);
-        id
-    }
-
-    pub fn horizontal(&mut self, layout: HorizontalLayout, f: impl FnOnce(&mut Ui)) -> NodeId {
-        let id = self.add(Element::Horizontal(layout));
+    pub fn stack(&mut self, layout: StackLayout, f: impl FnOnce(&mut Ui)) -> NodeId {
+        let id = self.add(Element::Stack(layout));
         self.child_of(id, f);
         id
     }
@@ -202,36 +189,29 @@ impl Ui<'_> {
     }
 
     pub fn frame_mut(&mut self, id: NodeId) -> Option<&mut Frame> {
-        match &mut self.tree.node_mut_for_ui(id)?.element {
+        match self.tree.element_mut(id)? {
             Element::Frame(f) => Some(f),
             _ => None,
         }
     }
 
     pub fn text_mut(&mut self, id: NodeId) -> Option<&mut Text> {
-        match &mut self.tree.node_mut_for_ui(id)?.element {
-            Element::Text(f) => Some(f),
+        match self.tree.element_mut(id)? {
+            Element::Text(t) => Some(t),
             _ => None,
         }
     }
 
-    pub fn vertical_mut(&mut self, id: NodeId) -> Option<&mut VerticalLayout> {
-        match &mut self.tree.node_mut_for_ui(id)?.element {
-            Element::Vertical(f) => Some(f),
-            _ => None,
-        }
-    }
-
-    pub fn horizontal_mut(&mut self, id: NodeId) -> Option<&mut HorizontalLayout> {
-        match &mut self.tree.node_mut_for_ui(id)?.element {
-            Element::Horizontal(f) => Some(f),
+    pub fn stack_mut(&mut self, id: NodeId) -> Option<&mut StackLayout> {
+        match self.tree.element_mut(id)? {
+            Element::Stack(s) => Some(s),
             _ => None,
         }
     }
 
     pub fn grid_mut(&mut self, id: NodeId) -> Option<&mut GridLayout> {
-        match &mut self.tree.node_mut_for_ui(id)?.element {
-            Element::Grid(f) => Some(f),
+        match self.tree.element_mut(id)? {
+            Element::Grid(g) => Some(g),
             _ => None,
         }
     }
@@ -245,12 +225,12 @@ impl Ui<'_> {
             .is_some_and(|f| f.load_texture(Arc::new(rgba), width, height))
     }
 
-    pub fn add_on_draw(&mut self, f: OnDraw) -> NodeId {
-        self.tree.insert_on_draw(f)
+    pub fn add_on_draw<F: FnMut(&mut Ui) + 'static>(&mut self, f: F) -> HookId {
+        self.tree.hooks.add(Rc::new(RefCell::new(f)))
     }
 
-    pub fn remove_on_draw(&mut self, id: NodeId) {
-        self.tree.remove_on_draw(id);
+    pub fn remove_on_draw(&mut self, id: HookId) {
+        self.tree.hooks.remove(id);
     }
 
     pub fn remove_element(&mut self, id: NodeId) -> bool {
@@ -261,9 +241,9 @@ impl Ui<'_> {
         let Some(frame) = self.frame_mut(id) else {
             return false;
         };
-        frame.on_update = Some(Box::new(f));
-        if !self.tree.updates.contains(&id) {
-            self.tree.updates.push(id);
+        frame.handlers_mut().input.update = Some(Box::new(f));
+        if !self.tree.hooks.updates.contains(&id) {
+            self.tree.hooks.updates.push(id);
         }
         true
     }
@@ -280,7 +260,9 @@ impl Ui<'_> {
                 f(ui, id);
             }
         };
-        self.tree.schedule(id, delay, None, Box::new(once))
+        self.tree
+            .tasks
+            .schedule(&self.tree.nodes, id, delay, None, Box::new(once))
     }
 
     pub fn every<F: FnMut(&mut Ui, NodeId) + 'static>(
@@ -289,11 +271,13 @@ impl Ui<'_> {
         period: Duration,
         f: F,
     ) -> TaskId {
-        self.tree.schedule(id, period, Some(period), Box::new(f))
+        self.tree
+            .tasks
+            .schedule(&self.tree.nodes, id, period, Some(period), Box::new(f))
     }
 
     pub fn cancel(&mut self, task: TaskId) -> bool {
-        self.tree.cancel(task)
+        self.tree.tasks.cancel(task)
     }
 
     pub fn on_keyboard_event<F>(&mut self, f: F) -> EventId
@@ -332,46 +316,43 @@ impl Ui<'_> {
     }
 
     pub fn window_size(&self) -> Vec2 {
-        self.tree.size()
+        self.tree.window.size()
     }
 
     pub fn scale_factor(&self) -> f32 {
-        self.tree.scale
+        self.tree.window.scale
     }
 
-    pub fn on_resize<F: FnMut(&mut Ui, Vec2) + 'static>(&mut self, mut f: F) -> NodeId {
+    pub fn on_resize<F: FnMut(&mut Ui, Vec2) + 'static>(&mut self, mut f: F) -> HookId {
         let mut last = None;
-        self.add_on_draw(OnDraw::new(move |ui, _| {
+        self.add_on_draw(move |ui| {
             let window = ui.window_size();
-            if last == Some(window.get()) {
-                return;
+            if last != Some(window.get()) {
+                last = Some(window.get());
+                f(ui, window);
             }
-            last = Some(window.get());
-            f(ui, window);
-        }))
-    }
-
-    pub fn scroll_of(&self, id: NodeId) -> Option<f32> {
-        Some(self.tree.dynamic_tree.get(&id)?.element.geometry().scroll)
-    }
-
-    pub fn wanted_size(&self, id: NodeId) -> Option<Vec2> {
-        self.tree.dynamic_tree.contains_key(&id).then(|| {
-            let (w, h) = self.tree.want(id);
-            Vec2::new(w, h)
         })
     }
 
+    pub fn scroll_of(&self, id: NodeId) -> Option<f32> {
+        Some(self.tree.nodes.get(id)?.element.geometry().scroll)
+    }
+
+    pub fn wanted_size(&self, id: NodeId) -> Option<Vec2> {
+        let node = self.tree.nodes.get(id)?;
+        Some(self.tree.nodes.wanted_of(node))
+    }
+
     pub fn set_scroll(&mut self, id: NodeId, scroll: f32) {
-        let Some(node) = self.tree.dynamic_tree.get_mut(&id) else {
+        let Some(node) = self.tree.nodes.get_mut(id) else {
             return;
         };
         node.element.geometry_mut().scroll = scroll.max(0.0);
-        self.tree.touch(id);
+        self.tree.nodes.repaint(id);
     }
 
     pub fn shrink_memory(&mut self) -> usize {
-        self.tree.dynamic_tree.shrink()
+        self.tree.nodes.arena.shrink()
     }
 
     pub fn clear_children(&mut self, id: NodeId) -> bool {

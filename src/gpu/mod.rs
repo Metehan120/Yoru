@@ -5,12 +5,13 @@
 use std::{cell::RefCell, error::Error, rc::Rc};
 mod frame_pipeline;
 mod image_pipeline;
+mod instances;
 mod text_pipeline;
 mod transform;
 
 use transform::TransformBuffer;
 pub use {
-    frame_pipeline::FrameElementProperties, image_pipeline::ImageItem, text_pipeline::TextItem,
+    frame_pipeline::RectInstance, image_pipeline::ImageItem, text_pipeline::TextItem,
     transform::Transform,
 };
 
@@ -27,7 +28,7 @@ use crate::utils::{Font, Look, TextAlign, TextLayout};
 /// the next layer goes over all three.
 #[derive(Default)]
 pub struct Layer {
-    pub rects: Vec<FrameElementProperties>,
+    pub rects: Vec<RectInstance>,
     pub images: Vec<ImageItem>,
     pub texts: Vec<TextItem>,
 }
@@ -114,14 +115,13 @@ impl Gpu {
             .ok_or("the GPU cannot draw to this window")?;
 
         let modes = surface.get_capabilities(&adapter).present_modes;
-        config.present_mode = match desired.preffered_preset_mode {
+        config.present_mode = match desired.present_mode {
             m @ (PresentMode::AutoVsync | PresentMode::AutoNoVsync) => m,
             m if modes.contains(&m) => m,
             PresentMode::Mailbox | PresentMode::Immediate => PresentMode::AutoNoVsync,
             _ => PresentMode::AutoVsync,
         };
-        config.desired_maximum_frame_latency =
-            desired.desired_maximum_lattency.unwrap_or_else(|| 1);
+        config.desired_maximum_frame_latency = desired.max_frame_latency.unwrap_or(1);
 
         surface.configure(&device, &config);
         let screen = device.create_buffer(&wgpu::BufferDescriptor {
@@ -194,9 +194,10 @@ impl Gpu {
         })
     }
 
-    /// Uploads a frame and presents it: layer by layer, in one render pass.
+    /// Presents a frame: layer by layer, in one render pass. Unless `changed`, what was uploaded
+    /// last time is drawn again.
     /// Returns false if the frame was skipped and should be retried.
-    pub fn draw(&mut self, layers: &[Layer], transforms: &[Transform]) -> bool {
+    pub fn draw(&mut self, layers: &[Layer], transforms: &[Transform], changed: bool) -> bool {
         use wgpu::CurrentSurfaceTexture as Frame;
         let frame = match self.surface.get_current_texture() {
             Frame::Success(f) | Frame::Suboptimal(f) => f,
@@ -207,26 +208,9 @@ impl Gpu {
             _ => return false,
         };
 
-        self.transforms.upload(
-            &self.device,
-            &self.queue,
-            [
-                &self.rects.transforms,
-                &self.images.transforms,
-                self.text.transforms(),
-            ],
-            transforms,
-        );
-        self.rects.upload(&self.device, &self.queue, layers);
-        self.images.prepare(&self.device, &self.queue, layers);
-        self.text.prepare(
-            &self.device,
-            &self.queue,
-            self.config.width,
-            self.config.height,
-            self.scale,
-            layers,
-        );
+        if changed {
+            self.upload(layers, transforms);
+        }
 
         let view = frame.texture.create_view(&Default::default());
         let mut encoder = self.device.create_command_encoder(&Default::default());
@@ -262,6 +246,29 @@ impl Gpu {
         self.queue.submit([encoder.finish()]);
         self.queue.present(frame);
         true
+    }
+
+    fn upload(&mut self, layers: &[Layer], transforms: &[Transform]) {
+        self.transforms.upload(
+            &self.device,
+            &self.queue,
+            [
+                &self.rects.transforms,
+                &self.images.transforms,
+                self.text.transforms(),
+            ],
+            transforms,
+        );
+        self.rects.upload(&self.device, &self.queue, layers);
+        self.images.prepare(&self.device, &self.queue, layers);
+        self.text.prepare(
+            &self.device,
+            &self.queue,
+            self.config.width,
+            self.config.height,
+            self.scale,
+            layers,
+        );
     }
 
     /// Where the carets and lines of a text would be, see `TextPipeline::layout`.

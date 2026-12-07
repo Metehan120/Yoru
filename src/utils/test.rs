@@ -1,0 +1,41 @@
+use super::{Area, Bounds, Vec2};
+
+#[test]
+fn vec2_operators_are_component_wise() {
+    let (a, b) = (Vec2::new(6.0, 8.0), Vec2::new(2.0, 4.0));
+    assert_eq!(a + b, Vec2::new(8.0, 12.0));
+    assert_eq!(a - b, Vec2::new(4.0, 4.0));
+    assert_eq!(a * b, Vec2::new(12.0, 32.0));
+    assert_eq!(a / b, Vec2::new(3.0, 2.0));
+    assert_eq!(a * 2.0, 2.0 * a);
+    assert_eq!(a / 2.0, Vec2::new(3.0, 4.0));
+    assert_eq!(-a, Vec2::new(-6.0, -8.0));
+
+    let mut c = a;
+    c += b;
+    c -= 1.0;
+    c *= 2.0;
+    c /= b;
+    assert_eq!(c, Vec2::new(7.0, 5.5));
+}
+
+#[test]
+fn area_geometry() {
+    let area = Area::from([10.0, 20.0, 30.0, 40.0]);
+    assert_eq!(area.center(), Vec2::new(25.0, 40.0));
+    assert_eq!(area.expand(5.0), Area::from([5.0, 15.0, 40.0, 50.0]));
+    let moved = area.translate(Vec2::new(20.0, -10.0));
+    assert_eq!(area.union(moved), Area::from([10.0, 10.0, 50.0, 50.0]));
+}
+
+#[test]
+fn bounds_clip_and_hit() {
+    let a = Area::from([0.0, 0.0, 10.0, 10.0]).bounds();
+    let b = Area::from([5.0, 5.0, 10.0, 10.0]).bounds();
+    assert_eq!(
+        a.intersect(b),
+        Bounds::new(Vec2::splat(5.0), Vec2::splat(10.0))
+    );
+    assert!(a.overlaps(b));
+    assert!(a.contains(Vec2::ZERO) && !a.contains(Vec2::splat(10.0)));
+}

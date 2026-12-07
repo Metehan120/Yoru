@@ -1,0 +1,245 @@
+//! What input looks like, and where elements keep the handlers for it.
+
+use std::path::PathBuf;
+
+use winit::event::{KeyEvent, MouseButton};
+
+use crate::{
+    elements::{Geometry, NodeId},
+    ui::Ui,
+    utils::Vec2,
+};
+
+pub type Handler<S> = Box<dyn FnMut(&mut Ui, (&mut S, &mut Geometry))>;
+pub type MoveHandler<S> = Box<dyn FnMut(&mut Ui, (&mut S, &mut Geometry), &Pointer)>;
+pub type DragHandler<S> = Box<dyn FnMut(&mut Ui, (&mut S, &mut Geometry), &Drag)>;
+pub type UpdateHandler = Box<dyn FnMut(&mut Ui, NodeId)>;
+pub type TextHandler = Box<dyn FnMut(&mut Ui, &TextEvent)>;
+/// Gets the wheel amount (positive scrolls down). Returns false to pass the wheel on to what is behind.
+pub type WheelHandler = Box<dyn FnMut(&mut Ui, f32) -> bool>;
+pub type KeyHandler = Box<dyn FnMut(&mut Ui, NodeId, &KeyEvent)>;
+pub type MouseHandler = Box<dyn FnMut(&mut Ui, NodeId, &MouseEvent)>;
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum MouseKind {
+    Press(MouseButton),
+    Release(MouseButton),
+    Move,
+    /// In pixels, positive is right and down.
+    Wheel {
+        dx: f32,
+        dy: f32,
+    },
+}
+
+/// Raw mouse input for `set_on_mouse`. It is delivered alongside click, drag and the other
+/// handlers and takes nothing away from them. After a press, the same node gets the moves and
+/// releases until every button is up, even outside of it.
+#[derive(Clone, Copy, Debug)]
+pub struct MouseEvent {
+    pub kind: MouseKind,
+    /// In window coordinates.
+    pub cursor: Vec2,
+    /// Relative to the node's top left corner.
+    pub local: Vec2,
+    pub size: Vec2,
+}
+
+/// Files dragged from outside onto the window. Several files send one `Hover` or `Drop` each, and
+/// a single `Cancel` when they leave without being dropped.
+#[derive(Clone, Debug)]
+pub enum FileDrop {
+    Hover(PathBuf),
+    Drop(PathBuf),
+    Cancel,
+}
+
+/// Text from an input method (IME). `Preedit` is the text still being composed (empty when
+/// composing stops), `Commit` is the finished text.
+#[derive(Clone, Debug)]
+pub enum TextEvent {
+    Preedit(String),
+    Commit(String),
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Pointer {
+    pub cursor: Vec2,
+    pub local: Vec2,
+    pub size: Vec2,
+}
+
+impl Pointer {
+    pub fn normalized(&self) -> Vec2 {
+        let share = |at: f32, of: f32| if of > 0.0 { at / of } else { 0.0 };
+        Vec2::new(
+            share(self.local.x(), self.size.x()),
+            share(self.local.y(), self.size.y()),
+        )
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum DragPhase {
+    Start,
+    Move,
+    End,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Drag {
+    pub phase: DragPhase,
+    pub cursor: Vec2,
+    pub delta: Vec2,
+    pub total: Vec2,
+}
+
+/// What a hit test looks for.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Interest {
+    Click,
+    Drag,
+    Hover,
+    Focus,
+    Select,
+    Mouse,
+    Wheel,
+}
+
+/// Handlers that do not see the element's style, so they are the same for every element.
+#[derive(Default)]
+pub(crate) struct InputHandlers {
+    pub key: Option<KeyHandler>,
+    pub text: Option<TextHandler>,
+    pub wheel: Option<WheelHandler>,
+    pub mouse: Option<MouseHandler>,
+    pub update: Option<UpdateHandler>,
+}
+
+/// Every handler of an element with style `S`. Elements box this, so the many nodes without
+/// handlers stay small.
+pub(crate) struct Handlers<S> {
+    pub click: Option<Handler<S>>,
+    pub hover: Option<Handler<S>>,
+    pub leave: Option<Handler<S>>,
+    pub focus: Option<Handler<S>>,
+    pub blur: Option<Handler<S>>,
+    pub movement: Option<MoveHandler<S>>,
+    pub drag: Option<DragHandler<S>>,
+    pub input: InputHandlers,
+}
+
+impl<S> Default for Handlers<S> {
+    fn default() -> Self {
+        Self {
+            click: None,
+            hover: None,
+            leave: None,
+            focus: None,
+            blur: None,
+            movement: None,
+            drag: None,
+            input: InputHandlers::default(),
+        }
+    }
+}
+
+impl<S> Handlers<S> {
+    pub fn listens(&self, interest: Interest) -> bool {
+        match interest {
+            Interest::Click => self.click.is_some(),
+            Interest::Drag => self.drag.is_some(),
+            Interest::Hover => {
+                self.hover.is_some() || self.leave.is_some() || self.movement.is_some()
+            }
+            Interest::Focus => self.input.key.is_some(),
+            Interest::Mouse => self.input.mouse.is_some(),
+            Interest::Wheel => self.input.wheel.is_some(),
+            Interest::Select => false,
+        }
+    }
+
+    /// Whether any handler needs the node to be found under the cursor.
+    pub fn takes_input(&self) -> bool {
+        use Interest::*;
+        [Click, Drag, Hover, Focus, Mouse, Wheel]
+            .into_iter()
+            .any(|interest| self.listens(interest))
+    }
+}
+
+/// The `set_on_*` methods shared by the elements that take input.
+macro_rules! handler_setters {
+    ($style:ty) => {
+        pub(crate) fn handlers_mut(&mut self) -> &mut $crate::elements::events::Handlers<$style> {
+            self.handlers.get_or_insert_default()
+        }
+
+        pub fn set_on_click<F>(&mut self, f: F)
+        where
+            F: FnMut(&mut $crate::Ui, (&mut $style, &mut $crate::elements::Geometry)) + 'static,
+        {
+            self.handlers_mut().click = Some(Box::new(f));
+        }
+
+        pub fn set_on_hover<F>(&mut self, f: F)
+        where
+            F: FnMut(&mut $crate::Ui, (&mut $style, &mut $crate::elements::Geometry)) + 'static,
+        {
+            self.handlers_mut().hover = Some(Box::new(f));
+        }
+
+        pub fn set_on_leave<F>(&mut self, f: F)
+        where
+            F: FnMut(&mut $crate::Ui, (&mut $style, &mut $crate::elements::Geometry)) + 'static,
+        {
+            self.handlers_mut().leave = Some(Box::new(f));
+        }
+
+        pub fn set_on_focus<F>(&mut self, f: F)
+        where
+            F: FnMut(&mut $crate::Ui, (&mut $style, &mut $crate::elements::Geometry)) + 'static,
+        {
+            self.handlers_mut().focus = Some(Box::new(f));
+        }
+
+        pub fn set_on_blur<F>(&mut self, f: F)
+        where
+            F: FnMut(&mut $crate::Ui, (&mut $style, &mut $crate::elements::Geometry)) + 'static,
+        {
+            self.handlers_mut().blur = Some(Box::new(f));
+        }
+
+        pub fn set_on_move<F>(&mut self, f: F)
+        where
+            F: FnMut(
+                    &mut $crate::Ui,
+                    (&mut $style, &mut $crate::elements::Geometry),
+                    &$crate::elements::Pointer,
+                ) + 'static,
+        {
+            self.handlers_mut().movement = Some(Box::new(f));
+        }
+
+        pub fn set_on_key<F>(&mut self, f: F)
+        where
+            F: FnMut(&mut $crate::Ui, $crate::elements::NodeId, &$crate::input::KeyEvent) + 'static,
+        {
+            self.handlers_mut().input.key = Some(Box::new(f));
+        }
+
+        /// Raw presses, releases, moves and wheel, see `MouseEvent`.
+        pub fn set_on_mouse<F>(&mut self, f: F)
+        where
+            F: FnMut(&mut $crate::Ui, $crate::elements::NodeId, &$crate::elements::MouseEvent)
+                + 'static,
+        {
+            self.handlers_mut().input.mouse = Some(Box::new(f));
+        }
+
+        pub fn stay_focused_on_escape(mut self, focus: bool) -> Self {
+            self.escape = !focus;
+            self
+        }
+    };
+}

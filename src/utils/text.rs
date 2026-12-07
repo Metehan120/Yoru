@@ -1,104 +1,7 @@
-use std::{
-    ops::{Add, Sub},
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
-};
+use super::Area;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-#[repr(transparent)]
-#[derive(Debug, Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
-pub struct Color([f32; 4]);
-
-impl Color {
-    pub const fn rgba(r: u8, g: u8, b: u8, a: u8) -> Self {
-        Self([
-            r as f32 / 255.0,
-            g as f32 / 255.0,
-            b as f32 / 255.0,
-            a as f32 / 255.0,
-        ])
-    }
-
-    pub const fn rgb(r: u8, g: u8, b: u8) -> Self {
-        Self::rgba(r, g, b, 255)
-    }
-
-    pub const fn hex(v: u32) -> Self {
-        Self::rgb((v >> 16) as u8, (v >> 8) as u8, v as u8)
-    }
-    pub const fn get_color(&self) -> [f32; 4] {
-        self.0
-    }
-}
-
-/// A radius per corner.
-#[repr(C)]
-#[derive(Debug, Clone, Copy, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
-pub struct Corners {
-    pub top_left: f32,
-    pub top_right: f32,
-    pub bottom_right: f32,
-    pub bottom_left: f32,
-}
-
-impl Corners {
-    pub const ZERO: Corners = Corners::all(0.0);
-
-    pub const fn new(top_left: f32, top_right: f32, bottom_right: f32, bottom_left: f32) -> Self {
-        Self {
-            top_left,
-            top_right,
-            bottom_right,
-            bottom_left,
-        }
-    }
-
-    pub const fn all(radius: f32) -> Self {
-        Self::new(radius, radius, radius, radius)
-    }
-}
-
-impl From<f32> for Corners {
-    fn from(radius: f32) -> Self {
-        Self::all(radius)
-    }
-}
-
-#[repr(transparent)]
-#[derive(Debug, Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
-pub struct Vec2([f32; 2]);
-
-impl Vec2 {
-    pub const ZERO: Vec2 = Vec2::new(0.0, 0.0);
-
-    pub const fn new(x: f32, y: f32) -> Self {
-        Self([x, y])
-    }
-
-    pub const fn get(&self) -> [f32; 2] {
-        self.0
-    }
-
-    pub const fn x(&self) -> f32 {
-        self.0[0]
-    }
-
-    pub const fn y(&self) -> f32 {
-        self.0[1]
-    }
-}
-
-impl Add for Vec2 {
-    type Output = Self;
-    fn add(self, rhs: Self) -> Self::Output {
-        Vec2::new(self.0[0] + rhs.0[0], self.0[1] + rhs.0[1])
-    }
-}
-
-impl Sub for Vec2 {
-    type Output = Self;
-    fn sub(self, rhs: Self) -> Self {
-        Self::new(self.0[0] - rhs.0[0], self.0[1] - rhs.0[1])
-    }
-}
+use crate::utils::Color;
 
 /// A piece of rich text. What is not set here follows the text it is part of.
 #[derive(Debug, Clone)]
@@ -259,41 +162,6 @@ pub enum TextAlign {
     Right,
 }
 
-pub struct SizePos {
-    pub size: Vec2,
-    pub pos: Vec2,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum Size {
-    Px(f32),
-    Fill,
-    /// As big as the content.
-    Auto,
-    /// A share of the parent's inner size out of 100. Counts as nothing towards an `Auto` parent.
-    Percent(f32),
-}
-
-impl Size {
-    /// `auto` is the content size, only used for `Auto`.
-    pub fn resolve(self, parent: f32, auto: f32) -> f32 {
-        match self {
-            Size::Px(v) => v,
-            Size::Fill => parent,
-            Size::Auto => auto,
-            Size::Percent(p) => (parent * p / 100.0).max(0.0),
-        }
-    }
-
-    /// `resolve` where `Fill` gets less than the whole parent, which `Percent` is still taken from.
-    pub(crate) fn resolve_in(self, parent: f32, fill: f32, auto: f32) -> f32 {
-        match self {
-            Size::Fill => fill,
-            _ => self.resolve(parent, auto),
-        }
-    }
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct TextLine {
     pub top: f32,
@@ -395,14 +263,14 @@ impl TextLayout {
     }
 
     /// The areas covering a byte range. A line that mixes directions can need more than one.
-    pub fn rects(&self, from: usize, to: usize) -> Vec<[f32; 4]> {
+    pub fn rects(&self, from: usize, to: usize) -> Vec<Area> {
         let mut rects = Vec::new();
         for line in &self.lines {
             if line.cells.is_empty() {
                 let (a, b) = (from.max(line.start), to.min(line.end));
                 if a < b {
                     let x = local_x(line, a);
-                    rects.push([x, line.top, local_x(line, b) - x, line.height]);
+                    rects.push(Area::from([x, line.top, local_x(line, b) - x, line.height]));
                 }
                 continue;
             }
@@ -423,7 +291,7 @@ impl TextLayout {
             rects.extend(
                 spans
                     .into_iter()
-                    .map(|(a, b)| [a, line.top, b - a, line.height]),
+                    .map(|(a, b)| Area::from([a, line.top, b - a, line.height])),
             );
         }
         rects
@@ -450,25 +318,6 @@ fn nearest(line: &TextLine, x: f32) -> usize {
         .iter()
         .min_by(|a, b| (a.1 - x).abs().total_cmp(&(b.1 - x).abs()))
         .map_or(line.start, |p| p.0)
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub enum Cursor {
-    #[default]
-    Normal,
-    Click,
-    Select,
-}
-
-impl Cursor {
-    pub(crate) fn icon(self) -> winit::window::CursorIcon {
-        use winit::window::CursorIcon;
-        match self {
-            Cursor::Normal => CursorIcon::Default,
-            Cursor::Click => CursorIcon::Pointer,
-            Cursor::Select => CursorIcon::Text,
-        }
-    }
 }
 
 pub(crate) fn word_at(text: &str, at: usize) -> (usize, usize) {

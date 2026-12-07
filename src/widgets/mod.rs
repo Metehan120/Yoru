@@ -84,6 +84,8 @@ macro_rules! rounded_methods {
     };
 }
 
+#[macro_use]
+mod common;
 mod button;
 mod checkbox;
 mod hover_area;

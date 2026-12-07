@@ -1,6 +1,6 @@
 use yoru::{
     App,
-    elements::layout::{GridLayout, VerticalLayout},
+    elements::layout::{GridLayout, StackLayout},
     utils::{Color, Size, TextAlign, Vec2},
     widgets::{Button, ButtonStyle, Panel, Rect, Text},
 };
@@ -48,23 +48,26 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 Panel::new(Size::Px(196.0), Size::Px(130.0), SIDEBAR)
                     .at(Vec2::new(12.0, 76.0))
                     .build(ui, |ui| {
-                        ui.vertical(VerticalLayout::new(Size::Fill, Size::Fill).gap(8.0), |ui| {
-                            for (i, name) in
-                                ["Trending", "Popular", "Favorites"].into_iter().enumerate()
-                            {
-                                let active = i == 0;
-                                Button::new(name, 196.0, 40.0)
-                                    .style(ButtonStyle {
-                                        background: if active { ACTIVE } else { IDLE },
-                                        hover: if active { ACTIVE_HOVER } else { CARD_HOVER },
-                                        border_color: if active { ACTIVE } else { IDLE },
-                                        align: TextAlign::Left,
-                                        padding: 14.0,
-                                        ..ButtonStyle::default()
-                                    })
-                                    .build(ui);
-                            }
-                        });
+                        ui.stack(
+                            StackLayout::vertical(Size::Fill, Size::Fill).gap(8.0),
+                            |ui| {
+                                for (i, name) in
+                                    ["Trending", "Popular", "Favorites"].into_iter().enumerate()
+                                {
+                                    let active = i == 0;
+                                    Button::new(name, 196.0, 40.0)
+                                        .style(ButtonStyle {
+                                            background: if active { ACTIVE } else { IDLE },
+                                            hover: if active { ACTIVE_HOVER } else { CARD_HOVER },
+                                            border_color: if active { ACTIVE } else { IDLE },
+                                            align: TextAlign::Left,
+                                            padding: 14.0,
+                                            ..ButtonStyle::default()
+                                        })
+                                        .build(ui);
+                                }
+                            },
+                        );
                     });
             });
 

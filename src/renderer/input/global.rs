@@ -87,15 +87,9 @@ impl RenderTree {
             return false;
         }
         for (_, f) in handlers {
-            (&mut *f.borrow_mut())(
-                &mut Ui {
-                    tree: &mut *self,
-                    parent: None,
-                },
-                event,
-            );
+            (&mut *f.borrow_mut())(&mut self.ui(), event);
         }
-        self.is_dirty()
+        self.nodes.is_dirty()
     }
 
     /// Sends a key press or release to the global handlers.
@@ -104,13 +98,12 @@ impl RenderTree {
     }
 
     /// Like `global_key` for the mouse. `local` and `size` are those of the window.
-    pub fn global_mouse(&mut self, kind: MouseKind, cursor: [f32; 2]) -> bool {
-        let cursor = Vec2::new(cursor[0], cursor[1]);
+    pub fn global_mouse(&mut self, kind: MouseKind, cursor: Vec2) -> bool {
         let event = MouseEvent {
             kind,
             cursor,
             local: cursor,
-            size: self.size(),
+            size: self.window.size(),
         };
         self.broadcast(self.globals.mouse.clone(), &event)
     }
@@ -130,10 +123,7 @@ impl RenderTree {
     pub fn close_requested(&mut self) -> bool {
         let mut close = true;
         for (_, f) in self.globals.close.clone() {
-            close &= (&mut *f.borrow_mut())(&mut Ui {
-                tree: &mut *self,
-                parent: None,
-            });
+            close &= (&mut *f.borrow_mut())(&mut self.ui());
         }
         close
     }

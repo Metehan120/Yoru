@@ -3,10 +3,15 @@
 
 use std::collections::HashMap;
 
+use hashlink::DefaultHashBuilder;
+
 use etagere::{AllocId, AtlasAllocator, size2};
 
 use crate::{
-    gpu::{Bound, Layer},
+    gpu::{
+        Bound, Layer,
+        instances::{Instances, split},
+    },
     utils::{Color, Corners},
 };
 
@@ -22,7 +27,7 @@ struct Instance {
     radius: Corners,
     uv_pos: [f32; 2],
     uv_size: [f32; 2],
-    clip: [f32; 4],
+    clip: crate::utils::Bounds,
     tint: Color,
     transform: u32,
     pixelated: u32,
@@ -36,7 +41,7 @@ pub struct ImageItem {
     pub pos: [f32; 2],
     pub size: [f32; 2],
     pub radius: Corners,
-    pub clip: [f32; 4],
+    pub clip: crate::utils::Bounds,
     pub transform: u32,
     /// The `[x, y, width, height]` of the image to show, in its pixels.
     pub source: [f32; 4],
@@ -70,21 +75,10 @@ pub struct ImagePipeline {
     atlas: wgpu::Texture,
     allocator: AtlasAllocator,
     /// Per image id: its allocation, and the pixel in the atlas it starts at.
-    regions: HashMap<u64, (AllocId, [f32; 2])>,
-    instances: wgpu::Buffer,
-    capacity: usize,
-    /// Where each layer's instances end in the buffer.
-    ends: Vec<u32>,
+    regions: HashMap<u64, (AllocId, [f32; 2]), DefaultHashBuilder>,
+    instances: Instances<Instance>,
     scratch: Vec<Instance>,
-}
-
-fn instance_buffer(device: &wgpu::Device, capacity: usize) -> wgpu::Buffer {
-    device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some("image instances"),
-        size: (capacity * size_of::<Instance>()) as u64,
-        usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-        mapped_at_creation: false,
-    })
+    ends: Vec<usize>,
 }
 
 impl ImagePipeline {
@@ -162,16 +156,14 @@ impl ImagePipeline {
             ],
         });
 
-        let capacity = 64;
         Self {
             transforms: pipeline.get_bind_group_layout(1),
             pipeline,
             bind,
             atlas,
             allocator: AtlasAllocator::new(size2(ATLAS as i32, ATLAS as i32)),
-            regions: HashMap::new(),
-            instances: instance_buffer(device, capacity),
-            capacity,
+            regions: HashMap::default(),
+            instances: Instances::new(device, "image instances", 64),
             ends: Vec::new(),
             scratch: Vec::new(),
         }
@@ -254,17 +246,10 @@ impl ImagePipeline {
                     pixelated: i.pixelated.into(),
                 })
             }));
-            self.ends.push(data.len() as u32);
+            self.ends.push(data.len());
         }
-        if data.is_empty() {
-            return;
-        }
-
-        if data.len() > self.capacity {
-            self.capacity = data.len().next_power_of_two();
-            self.instances = instance_buffer(device, self.capacity);
-        }
-        queue.write_buffer(&self.instances, 0, bytemuck::cast_slice(data));
+        let layers = split(data, &self.ends);
+        self.instances.upload(device, queue, layers);
     }
 
     /// Draws one layer's images.
@@ -275,18 +260,16 @@ impl ImagePipeline {
         bound: &mut Bound,
         transforms: &wgpu::BindGroup,
     ) {
-        let start = if layer == 0 { 0 } else { self.ends[layer - 1] };
-        let end = self.ends[layer];
-        if start == end {
+        let Some(range) = self.instances.range(layer) else {
             return;
-        }
+        };
         if *bound != Bound::Images {
             pass.set_pipeline(&self.pipeline);
             pass.set_bind_group(0, &self.bind, &[]);
             pass.set_bind_group(1, transforms, &[]);
-            pass.set_vertex_buffer(0, self.instances.slice(..));
+            pass.set_vertex_buffer(0, self.instances.slice());
             *bound = Bound::Images;
         }
-        pass.draw(0..6, start..end);
+        pass.draw(0..6, range);
     }
 }

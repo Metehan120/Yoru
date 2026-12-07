@@ -6,6 +6,7 @@ use cosmic_text::{Buffer, FontSystem, SwashCache};
 
 use crate::gpu::{
     Bound, Layer, TextItem,
+    instances::{Instances, split},
     text_pipeline::atlas::{Atlas, Glyph},
 };
 
@@ -29,20 +30,9 @@ pub struct GlyphRenderer {
     screen: wgpu::Buffer,
     atlas: Atlas,
     bind: wgpu::BindGroup,
-    instances: wgpu::Buffer,
-    capacity: usize,
-    /// Where each layer's instances end in the buffer.
-    ends: Vec<u32>,
+    instances: Instances<Instance>,
     scratch: Vec<Instance>,
-}
-
-fn instance_buffer(device: &wgpu::Device, capacity: usize) -> wgpu::Buffer {
-    device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some("glyph instances"),
-        size: (capacity * size_of::<Instance>()) as u64,
-        usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-        mapped_at_creation: false,
-    })
+    ends: Vec<usize>,
 }
 
 fn bind_group(
@@ -111,15 +101,13 @@ impl GlyphRenderer {
         let atlas = Atlas::new(device);
         let bind = bind_group(device, &pipeline, screen, &atlas);
 
-        let capacity = 256;
         Self {
             transforms: pipeline.get_bind_group_layout(1),
             pipeline,
             screen: screen.clone(),
             atlas,
             bind,
-            instances: instance_buffer(device, capacity),
-            capacity,
+            instances: Instances::new(device, "glyph instances", 256),
             ends: Vec::new(),
             scratch: Vec::new(),
         }
@@ -148,10 +136,12 @@ impl GlyphRenderer {
                 let [x, y] = item.pos;
                 let [w, h] = item.size;
                 // the item's box inside its clip, as `[left, top, right, bottom]` pixels
-                let left = px(x).max(px(item.clip[0]));
-                let top = px(y).max(px(item.clip[1]));
-                let right = px(x + w).min(px(item.clip[2])).max(px(x));
-                let bottom = px(y + h).min(px(item.clip[3])).max(px(y));
+                let [clip_left, clip_top] = item.clip.start().get();
+                let [clip_right, clip_bottom] = item.clip.end().get();
+                let left = px(x).max(px(clip_left));
+                let top = px(y).max(px(clip_top));
+                let right = px(x + w).min(px(clip_right)).max(px(x));
+                let bottom = px(y + h).min(px(clip_bottom)).max(px(y));
                 // rotated text is laid out where it would be unrotated, which can be off the window
                 // even though it is seen
                 let (min, max) = if item.transform == 0 {
@@ -207,20 +197,14 @@ impl GlyphRenderer {
                     }
                 }
             }
-            self.ends.push(self.scratch.len() as u32);
+            self.ends.push(self.scratch.len());
         }
 
         if std::mem::take(&mut self.atlas.changed) {
             self.bind = bind_group(device, &self.pipeline, &self.screen, &self.atlas);
         }
-        if self.scratch.is_empty() {
-            return;
-        }
-        if self.scratch.len() > self.capacity {
-            self.capacity = self.scratch.len().next_power_of_two();
-            self.instances = instance_buffer(device, self.capacity);
-        }
-        queue.write_buffer(&self.instances, 0, bytemuck::cast_slice(&self.scratch));
+        let layers = split(&self.scratch, &self.ends);
+        self.instances.upload(device, queue, layers);
     }
 
     /// Draws one layer's glyphs.
@@ -231,19 +215,17 @@ impl GlyphRenderer {
         bound: &mut Bound,
         transforms: &wgpu::BindGroup,
     ) {
-        let start = if layer == 0 { 0 } else { self.ends[layer - 1] };
-        let end = self.ends[layer];
-        if start == end {
+        let Some(range) = self.instances.range(layer) else {
             return;
-        }
+        };
         if *bound != Bound::Text {
             pass.set_pipeline(&self.pipeline);
             pass.set_bind_group(0, &self.bind, &[]);
             pass.set_bind_group(1, transforms, &[]);
-            pass.set_vertex_buffer(0, self.instances.slice(..));
+            pass.set_vertex_buffer(0, self.instances.slice());
             *bound = Bound::Text;
         }
-        pass.draw(0..4, start..end);
+        pass.draw(0..4, range);
     }
 }
 

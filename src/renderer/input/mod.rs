@@ -3,15 +3,87 @@ mod keyboard;
 mod mouse;
 mod select;
 
+use std::time::Instant;
+
+use winit::{event::MouseButton, keyboard::ModifiersState};
+
 pub use global::{EventId, Globals};
 
 use crate::{
-    elements::{Drag, Element, Geometry, Hit, NodeId, Pointer},
-    renderer::render_tree::RenderTree,
+    elements::{
+        Drag, Element, Geometry, NodeId, Pointer, Styled,
+        events::{Handlers, InputHandlers, Interest},
+        frame::Frame,
+        text::Text,
+    },
+    renderer::{paint::Target, render_tree::RenderTree},
     ui::Ui,
+    utils::{Area, Vec2},
 };
 
-/// What `fire` delivers to a node. Move is sent on every cursor move over a hoverable node, Hover and Leave only when the topmost one changes.
+/// What the user is doing: where the mouse and keyboard point.
+pub(crate) struct Input {
+    /// The topmost hoverable node under the cursor.
+    pub hovered: Option<NodeId>,
+    /// The node that receives keys.
+    pub focused: Option<NodeId>,
+    /// The text holding what the user selected. Only one can have a selection.
+    pub selection: Option<NodeId>,
+    pub dragging: Option<Dragging>,
+    /// When and where the last press was.
+    pub last_press: Option<(Instant, Vec2)>,
+    /// 1, 2 or 3: how many quick presses in a row the last one was.
+    pub clicks: u8,
+    /// Mouse buttons that are down.
+    pub held: Vec<MouseButton>,
+    /// The `on_mouse` node under the first of them, which keeps the events until all are up.
+    pub captured: Option<NodeId>,
+    pub modifiers: ModifiersState,
+    /// The node whose styled handler is running.
+    pub firing: Option<NodeId>,
+    /// Set when that handler reached its own node through the `Ui`.
+    pub touched: bool,
+}
+
+impl Default for Input {
+    fn default() -> Self {
+        Self {
+            hovered: None,
+            focused: None,
+            selection: None,
+            dragging: None,
+            last_press: None,
+            clicks: 1,
+            held: Vec::new(),
+            captured: None,
+            modifiers: ModifiersState::empty(),
+            firing: None,
+            touched: false,
+        }
+    }
+}
+
+impl Input {
+    /// Cmd on macOS, Ctrl elsewhere.
+    pub fn shortcut(&self) -> bool {
+        if cfg!(target_os = "macos") {
+            self.modifiers.super_key()
+        } else {
+            self.modifiers.control_key()
+        }
+    }
+}
+
+pub(crate) enum Dragging {
+    /// A scrollbar, `grab` being where inside the thumb it was taken.
+    Thumb { id: NodeId, grab: f32 },
+    /// A frame with `on_drag`.
+    Frame { id: NodeId, start: Vec2, last: Vec2 },
+    /// Text being selected, `word` being what a double click started on.
+    Select { id: NodeId, word: (usize, usize) },
+}
+
+/// What `fire` delivers to a node.
 enum Event {
     Click,
     Hover,
@@ -22,148 +94,146 @@ enum Event {
     Move(Pointer),
 }
 
-/// The active drag: a scrollbar thumb (`grab` is where inside the thumb it was grabbed), a frame
-/// with an `on_drag` handler, or text being selected.
-pub enum Dragging {
-    Thumb {
-        id: NodeId,
-        grab: f32,
-    },
-    Frame {
-        id: NodeId,
-        start: [f32; 2],
-        last: [f32; 2],
-    },
-    Select {
-        id: NodeId,
-        /// The word a double click started on.
-        word: (usize, usize),
-    },
-}
-
 impl RenderTree {
-    /// The topmost node over the cursor that has the handler `kind` asks for. Only the targets from
-    /// the last layout are looked at, which are the visible nodes that take input. Higher layer wins,
-    /// and on a tie the later one, which is drawn on top. Targets removed since are skipped.
-    fn top(&self, cursor: [f32; 2], kind: Hit) -> Option<NodeId> {
-        self.top_where(cursor, |element| element.wants(kind))
+    /// The topmost node under the cursor that has what `interest` asks for.
+    fn top(&self, cursor: Vec2, interest: Interest) -> Option<NodeId> {
+        self.top_where(cursor, |element| element.listens(interest))
     }
 
-    /// Like `top`, for any condition on the element.
-    fn top_where(&self, cursor: [f32; 2], wanted: impl Fn(&Element) -> bool) -> Option<NodeId> {
-        let mut best: Option<(u16, NodeId)> = None;
-        for (&id, target) in &self.targets {
-            if best.is_some_and(|(layer, _)| target.layer < layer) {
+    /// A higher layer wins, and on a tie the later one, which is drawn on top.
+    fn top_where(&self, cursor: Vec2, wanted: impl Fn(&Element) -> bool) -> Option<NodeId> {
+        let mut best: Option<&Target> = None;
+        for target in &self.scene.targets {
+            if best.is_some_and(|best| target.layer < best.layer) {
                 continue;
             }
-            let Some(node) = self.dynamic_tree.get(&id) else {
+            // removed nodes are skipped
+            let Some(node) = self.nodes.get(target.id) else {
                 continue;
             };
             let element = &node.element;
             if element.visible()
                 && wanted(element)
-                && target.contains(element.geometry(), cursor, &self.transforms)
+                && self.scene.contains(target, element.geometry(), cursor)
             {
-                best = Some((target.layer, id));
+                best = Some(target);
             }
         }
-        best.map(|(_, id)| id)
+        best.map(|target| target.id)
     }
 
-    /// The last (topmost) target under the cursor whose geometry `pick` accepts. `pick` gets the
-    /// cursor in the node's unrotated space.
-    fn find_top(
-        &self,
-        cursor: [f32; 2],
-        pick: impl Fn(&Geometry, [f32; 2]) -> bool,
-    ) -> Option<NodeId> {
-        self.targets
-            .iter()
-            .rev()
-            .find(|(id, target)| {
-                self.dynamic_tree.get(id).is_some_and(|n| {
-                    let g = n.element.geometry();
-                    n.element.visible()
-                        && target.contains(g, cursor, &self.transforms)
-                        && pick(g, self.transforms[target.transform as usize].invert(cursor))
+    /// The targets under the cursor, last painted first.
+    fn under<'a>(&'a self, cursor: Vec2) -> impl Iterator<Item = (&'a Target, &'a Element)> {
+        self.scene.targets.iter().rev().filter_map(move |target| {
+            let element = &self.nodes.get(target.id)?.element;
+            (element.visible() && self.scene.contains(target, element.geometry(), cursor))
+                .then_some((target, element))
+        })
+    }
+
+    /// The scrollbar under the cursor, with `slack` extra pixels to each side.
+    fn thumb_at(&self, cursor: Vec2, slack: f32) -> Option<NodeId> {
+        self.under(cursor)
+            .find(|(target, element)| {
+                let local = self.scene.transforms[target.transform as usize].invert(cursor);
+                element.geometry().thumb().is_some_and(|thumb| {
+                    let slack = Vec2::new(slack, 0.0);
+                    Area::new(thumb.pos - slack, thumb.size + slack * 2.0).contains(local)
                 })
             })
-            .map(|(&id, _)| id)
+            .map(|(target, _)| target.id)
     }
 
-    /// Runs the handler for `event` on a node. The handler is taken out of the node while it runs (so it
-    /// can use the tree), and gets copies of the node's own style and geometry that are written back afterwards.
-    /// The write-back is skipped when the handler reached its own node through the `Ui`, so such an
-    /// edit is kept and changes made through the arguments are dropped. Returns true if a handler ran.
+    /// Runs one of the handlers every element has. It is taken out while it runs, so it can use
+    /// the tree, and put back unless it was replaced.
+    pub(crate) fn invoke<H, R>(
+        &mut self,
+        id: NodeId,
+        slot: fn(&mut InputHandlers) -> &mut Option<H>,
+        run: impl FnOnce(&mut Ui, &mut H) -> R,
+    ) -> Option<R> {
+        let mut handler = slot(self.nodes.get_mut(id)?.element.input_mut()?).take()?;
+        let result = run(&mut self.ui(), &mut handler);
+        if let Some(input) = self
+            .nodes
+            .get_mut(id)
+            .and_then(|node| node.element.input_mut())
+        {
+            slot(input).get_or_insert(handler);
+        }
+        Some(result)
+    }
+
+    /// Returns true if a handler ran.
     fn fire(&mut self, id: NodeId, event: Event) -> bool {
-        if !self.dynamic_tree.contains_key(&id) {
+        match self.nodes.get(id).map(|node| &node.element) {
+            Some(Element::Frame(_)) => self.fire_as::<Frame>(id, event),
+            Some(Element::Text(_)) => self.fire_as::<Text>(id, event),
+            _ => false,
+        }
+    }
+
+    fn fire_as<E: Styled>(&mut self, id: NodeId, event: Event) -> bool {
+        match event {
+            Event::Click => self.fire_on::<E, _>(id, |h| &mut h.click, |ui, f, own| f(ui, own)),
+            Event::Hover => self.fire_on::<E, _>(id, |h| &mut h.hover, |ui, f, own| f(ui, own)),
+            Event::Leave => self.fire_on::<E, _>(id, |h| &mut h.leave, |ui, f, own| f(ui, own)),
+            Event::Focus => self.fire_on::<E, _>(id, |h| &mut h.focus, |ui, f, own| f(ui, own)),
+            Event::Blur => self.fire_on::<E, _>(id, |h| &mut h.blur, |ui, f, own| f(ui, own)),
+            Event::Drag(drag) => {
+                self.fire_on::<E, _>(id, |h| &mut h.drag, |ui, f, own| f(ui, own, &drag))
+            }
+            Event::Move(pointer) => {
+                self.fire_on::<E, _>(id, |h| &mut h.movement, |ui, f, own| f(ui, own, &pointer))
+            }
+        }
+    }
+
+    /// The handler gets copies of the node's style and geometry, which are written back unless it
+    /// edited its own node through the `Ui`: that edit is kept instead.
+    fn fire_on<E: Styled, H>(
+        &mut self,
+        id: NodeId,
+        slot: fn(&mut Handlers<E::Style>) -> &mut Option<H>,
+        run: impl FnOnce(&mut Ui, &mut H, (&mut E::Style, &mut Geometry)),
+    ) -> bool {
+        let Some(element) = self
+            .nodes
+            .get_mut(id)
+            .and_then(|node| E::of(&mut node.element))
+        else {
             return false;
-        }
-
-        macro_rules! fire {
-            ($variant:ident, $field:ident $(, $arg:expr)?) => {{
-                let Element::$variant(e) = &mut self.node_mut(id).element else {
-                    return false;
-                };
-                let Some(mut f) = e.$field.take() else {
-                    return false;
-                };
-                // copies given to the handler, see the docs on `fire`
-                let (mut style, mut geometry) = (e.style, e.geometry);
-                // nested fires save and restore the outer handler's state
-                let outer = (self.firing.replace(id), std::mem::take(&mut self.touched));
-
-                f(
-                    &mut Ui {
-                        tree: &mut *self,
-                        parent: None,
-                    },
-                    (&mut style, &mut geometry)
-                    $(, $arg)?
-                );
-
-                let touched = self.touched;
-                (self.firing, self.touched) = outer;
-
-                // a handler that edited its own node through the `Ui` (a widget mutator) changed
-                // the real style and geometry, so the stale copies must not be written back over
-                // them. The handler itself is always put back unless it was replaced.
-                if let Some(node) = self.dynamic_tree.get_mut(&id) {
-                    if let Element::$variant(e) = &mut node.element {
-                        if !touched {
-                            e.style = style;
-                            e.geometry = geometry;
-                        }
-                        e.$field.get_or_insert(f);
-                    }
-                }
-                // handlers can change style or size, so the node is marked
-                self.mark(id);
-                true
-            }};
-        }
-
-        // only frames and texts have handlers
-        let frame = match &self.node(id).element {
-            Element::Frame(_) => true,
-            Element::Text(_) => false,
-            _ => return false,
         };
-        match (frame, event) {
-            (true, Event::Click) => fire!(Frame, on_click),
-            (true, Event::Hover) => fire!(Frame, on_hover),
-            (true, Event::Leave) => fire!(Frame, on_leave),
-            (true, Event::Focus) => fire!(Frame, on_focus),
-            (true, Event::Blur) => fire!(Frame, on_blur),
-            (true, Event::Drag(d)) => fire!(Frame, on_drag, &d),
-            (true, Event::Move(p)) => fire!(Frame, on_move, &p),
-            (false, Event::Click) => fire!(Text, on_click),
-            (false, Event::Hover) => fire!(Text, on_hover),
-            (false, Event::Leave) => fire!(Text, on_leave),
-            (false, Event::Focus) => fire!(Text, on_focus),
-            (false, Event::Blur) => fire!(Text, on_blur),
-            (false, Event::Move(p)) => fire!(Text, on_move, &p),
-            (false, Event::Drag(_)) => false,
+        let (style, geometry, handlers) = element.parts();
+        let Some(mut handler) = handlers.and_then(|h| slot(h).take()) else {
+            return false;
+        };
+        let (mut style, mut geometry) = (*style, *geometry);
+        // nested fires save and restore the outer handler's state
+        let outer = (
+            self.input.firing.replace(id),
+            std::mem::take(&mut self.input.touched),
+        );
+
+        run(&mut self.ui(), &mut handler, (&mut style, &mut geometry));
+
+        let touched = self.input.touched;
+        (self.input.firing, self.input.touched) = outer;
+        if let Some(element) = self
+            .nodes
+            .get_mut(id)
+            .and_then(|node| E::of(&mut node.element))
+        {
+            let (own_style, own_geometry, handlers) = element.parts();
+            if !touched {
+                *own_style = style;
+                *own_geometry = geometry;
+            }
+            if let Some(handlers) = handlers {
+                slot(handlers).get_or_insert(handler);
+            }
         }
+        self.nodes.relayout(id);
+        true
     }
 }

@@ -1,0 +1,335 @@
+//! What a layout produces: draw layers, rotations and hit targets, and the conversion of
+//! elements into draw items.
+
+use crate::{
+    elements::{
+        Element, Geometry, NodeId,
+        frame::{Direction, Fit, Frame, Shape},
+        text::Text,
+    },
+    gpu::{Gpu, ImageItem, Layer, RectInstance, TextItem, Transform},
+    utils::{Area, Bounds, Color, Corners, Vec2},
+};
+
+/// Where a node is drawn: nothing outside `clip`, in `layer`, rotated by `transform`.
+#[derive(Clone, Copy)]
+pub(crate) struct Context {
+    pub clip: Bounds,
+    pub layer: u16,
+    pub transform: u32,
+}
+
+/// Where an on-screen node takes input, as of the last layout.
+pub(crate) struct Target {
+    pub id: NodeId,
+    pub layer: u16,
+    pub clip: Bounds,
+    /// `clip` and the node's geometry are in the unrotated space of this transform.
+    pub transform: u32,
+}
+
+#[derive(Default)]
+pub(crate) struct Scene {
+    pub layers: Vec<Layer>,
+    pub transforms: Vec<Transform>,
+    /// In paint order.
+    pub targets: Vec<Target>,
+    /// Set by a layout, cleared once the GPU has the new layers.
+    pub fresh: bool,
+    thumbs: Vec<RectInstance>,
+    /// How many of `layers` this frame reached.
+    used: usize,
+}
+
+/// Whether anything of an element can be seen inside the clip, counting its shadow and rotation.
+pub(crate) fn reaches(element: &Element, clip: Bounds, area: Area) -> bool {
+    let mut seen = area;
+    if let Element::Frame(frame) = element
+        && let Some(shadow) = frame.style.shadow
+    {
+        seen = area.union(area.translate(shadow.offset).expand(shadow.blur.max(0.0)));
+    }
+    let mut extent = seen.bounds();
+    let rotation = element.geometry().rotation;
+    if rotation != 0.0 {
+        extent = Transform::IDENTITY
+            .rotated(area.center(), rotation)
+            .bounds(extent);
+    }
+    clip.overlaps(extent)
+}
+
+/// Where an image goes in its box, and what part of it is shown there.
+pub(crate) struct Fitted {
+    /// Relative to the box.
+    pub shown: Area,
+    /// In image pixels.
+    pub source: Area,
+}
+
+pub(crate) fn fit_image(fit: Fit, size: Vec2, source: Area) -> Fitted {
+    let whole = Area::new(Vec2::ZERO, size);
+    if fit == Fit::Stretch || source.size.min_element() <= 0.0 || size.min_element() <= 0.0 {
+        return Fitted {
+            shown: whole,
+            source,
+        };
+    }
+    let scale = size / source.size;
+    if fit == Fit::Contain {
+        let inner = source.size * scale.min_element();
+        return Fitted {
+            shown: Area::new((size - inner) * 0.5, inner),
+            source,
+        };
+    }
+    let seen = size / scale.max_element();
+    Fitted {
+        shown: whole,
+        source: Area::new(source.pos + (source.size - seen) * 0.5, seen),
+    }
+}
+
+/// A plain filled box.
+fn solid(area: Area, color: Color, radius: Corners, ctx: Context) -> RectInstance {
+    RectInstance {
+        pos: area.pos,
+        size: area.size,
+        color,
+        radius,
+        clip: ctx.clip,
+        border: 0.0,
+        border_color: color,
+        color2: color,
+        grad_dir: Vec2::ZERO,
+        shape: 0.0,
+        transform: ctx.transform,
+    }
+}
+
+/// The number the shader knows a shape by, and its settings, which travel in place of the
+/// corner radius.
+fn encode_shape(frame: &Frame) -> (f32, Corners) {
+    let settings = |a, b, c| Corners::new(a, b, c, 0.0);
+    match frame.style.shape {
+        Shape::Rect | Shape::Circle => (0.0, frame.effective_radius()),
+        Shape::Triangle(direction) => {
+            let shape = match direction {
+                Direction::Up => 1.0,
+                Direction::Right => 2.0,
+                Direction::Down => 3.0,
+                Direction::Left => 4.0,
+            };
+            (shape, Corners::ZERO)
+        }
+        Shape::Ellipse => (5.0, Corners::ZERO),
+        Shape::Polygon(sides) => (6.0, settings(sides.max(3) as f32, 0.0, 0.0)),
+        Shape::Star { points, inner } => (
+            7.0,
+            settings(points.max(2) as f32, inner.clamp(0.0, 1.0), 0.0),
+        ),
+        Shape::Arc {
+            start,
+            sweep,
+            thickness,
+        } => {
+            // as the middle angle and half the sweep
+            let middle = (start + sweep / 2.0).to_radians();
+            let half = (sweep.abs() / 2.0).min(180.0).to_radians();
+            (8.0, settings(middle, half, thickness.max(0.0)))
+        }
+    }
+}
+
+pub(crate) fn frame_rect(frame: &Frame, ctx: Context) -> RectInstance {
+    let style = &frame.style;
+    let (shape, radius) = encode_shape(frame);
+    let mut rect = solid(frame.geometry.area(), style.color, radius, ctx);
+    rect.shape = shape;
+    rect.border = style.border;
+    rect.border_color = style.border_color;
+    if let Some(gradient) = style.gradient {
+        let angle = gradient.angle.to_radians();
+        rect.color2 = gradient.to;
+        rect.grad_dir = Vec2::new(angle.sin(), -angle.cos());
+    }
+    rect
+}
+
+/// The shader knows a shadow by a `shape` below zero, and reads the blur from `border`.
+pub(crate) fn shadow_rect(frame: &Frame, ctx: Context) -> Option<RectInstance> {
+    let shadow = frame.style.shadow?;
+    let rect = frame_rect(frame, ctx);
+    Some(RectInstance {
+        pos: rect.pos + shadow.offset,
+        color: shadow.color,
+        color2: shadow.color,
+        grad_dir: Vec2::ZERO,
+        border: shadow.blur.max(0.0),
+        shape: -1.0 - rect.shape,
+        ..rect
+    })
+}
+
+impl Scene {
+    pub fn begin(&mut self) {
+        self.layers.iter_mut().for_each(Layer::clear);
+        self.targets.clear();
+        self.thumbs.clear();
+        self.transforms.clear();
+        self.transforms.push(Transform::IDENTITY);
+        self.used = 0;
+    }
+
+    /// Scrollbar thumbs go in a layer after all others, so no content can cover them.
+    pub fn finish(&mut self) {
+        if !self.thumbs.is_empty() {
+            if self.layers.len() == self.used {
+                self.layers.push(Layer::default());
+            }
+            // swapped, so both lists keep their room
+            std::mem::swap(&mut self.layers[self.used].rects, &mut self.thumbs);
+            self.used += 1;
+        }
+        self.layers.truncate(self.used);
+        self.fresh = true;
+    }
+
+    pub fn target(&self, id: NodeId) -> Option<&Target> {
+        self.targets.iter().find(|target| target.id == id)
+    }
+
+    /// A window position in the unrotated space a node's geometry is in.
+    pub fn local(&self, id: NodeId, cursor: Vec2) -> Vec2 {
+        match self.target(id) {
+            Some(target) => self.transforms[target.transform as usize].invert(cursor),
+            None => cursor,
+        }
+    }
+
+    pub fn contains(&self, target: &Target, geometry: &Geometry, cursor: Vec2) -> bool {
+        let transform = &self.transforms[target.transform as usize];
+        let local = transform.invert(cursor);
+        transform.clip.contains(cursor) && target.clip.contains(local) && geometry.contains(local)
+    }
+
+    /// Adds the transform of a node rotated around the middle of its box, and moves the context
+    /// into its unrotated space.
+    pub fn rotate(&mut self, ctx: &mut Context, area: Area, degrees: f32) {
+        let middle = area.center();
+        let mut own = self.transforms[ctx.transform as usize].rotated(middle, degrees);
+        if ctx.transform == 0 {
+            own.clip = ctx.clip;
+        }
+        ctx.clip = Transform::IDENTITY
+            .rotated(middle, degrees)
+            .local_bounds(ctx.clip);
+        ctx.transform = self.transforms.len() as u32;
+        self.transforms.push(own);
+    }
+
+    fn layer(&mut self, layer: u16) -> &mut Layer {
+        let count = layer as usize + 1;
+        if self.layers.len() < count {
+            self.layers.resize_with(count, Layer::default);
+        }
+        self.used = self.used.max(count);
+        &mut self.layers[layer as usize]
+    }
+
+    /// Pushes what an element draws and records it as a target. Its geometry is already set.
+    pub fn paint(&mut self, id: NodeId, element: &mut Element, ctx: Context, gpu: &mut Gpu) {
+        let on_screen = ctx.clip.overlaps(element.geometry().area().bounds());
+        let out = self.layer(ctx.layer);
+        match element {
+            Element::Frame(frame) => paint_frame(out, frame, ctx, on_screen, gpu),
+            Element::Text(text) if on_screen => paint_text(out, text, ctx, gpu),
+            _ => {}
+        }
+        if on_screen && (element.interactive() || element.geometry().scrollable) {
+            self.targets.push(Target {
+                id,
+                layer: ctx.layer,
+                clip: ctx.clip,
+                transform: ctx.transform,
+            });
+        }
+    }
+
+    pub fn push_thumb(&mut self, geometry: &Geometry, ctx: Context) {
+        let Some(thumb) = geometry.thumb() else {
+            return;
+        };
+        let color = Color::rgba(255, 255, 255, 90);
+        self.thumbs
+            .push(solid(thumb, color, Corners::all(thumb.size.x() / 2.0), ctx));
+    }
+}
+
+fn paint_frame(out: &mut Layer, frame: &mut Frame, ctx: Context, on_screen: bool, gpu: &mut Gpu) {
+    // the shadow can be on screen while the frame is not, and goes first to be under it
+    if let Some(shadow) = shadow_rect(frame, ctx) {
+        let area = Area::new(shadow.pos, shadow.size).expand(shadow.border);
+        if ctx.clip.overlaps(area.bounds()) {
+            out.rects.push(shadow);
+        }
+    }
+    if !on_screen {
+        return;
+    }
+    out.rects.push(frame_rect(frame, ctx));
+
+    let radius = frame.effective_radius();
+    let area = frame.geometry.area();
+    let Some(texture) = &mut frame.texture else {
+        return;
+    };
+    // uploaded on first use
+    if texture.image.is_none() {
+        let (w, h) = (texture.size.x() as u32, texture.size.y() as u32);
+        texture.image = gpu.load_image(&texture.texture, w, h);
+    }
+    let Some(image) = &texture.image else {
+        return;
+    };
+    let Fitted { shown, source } = fit_image(texture.fit, area.size, texture.region());
+    out.images.push(ImageItem {
+        id: image.id.0,
+        pos: (area.pos + shown.pos).get(),
+        size: shown.size.get(),
+        source: source.into(),
+        tint: texture.tint,
+        pixelated: texture.pixelated,
+        radius,
+        clip: ctx.clip,
+        transform: ctx.transform,
+    });
+}
+
+fn paint_text(out: &mut Layer, text: &Text, ctx: Context, gpu: &mut Gpu) {
+    let area = text.geometry.area();
+    // the selection is rects of the same layer, which draw under its text
+    if let Some((from, to)) = text.selected_range() {
+        let layout = gpu.text_layout(
+            &text.text,
+            text.style.font_size,
+            area.size.x(),
+            text.align,
+            text.look(),
+        );
+        let clipped = Context {
+            clip: ctx.clip.intersect(area.bounds()),
+            ..ctx
+        };
+        for rect in layout.rects(from, to) {
+            let mark = rect.translate(area.pos);
+            out.rects
+                .push(solid(mark, text.selection_color, Corners::ZERO, clipped));
+        }
+    }
+    out.texts.push(TextItem {
+        clip: ctx.clip,
+        transform: ctx.transform,
+        ..text.to_item()
+    });
+}

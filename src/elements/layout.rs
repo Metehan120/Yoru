@@ -36,11 +36,8 @@ impl Padding {
     pub(crate) fn inside(&self, pos: Vec2, size: Vec2) -> (Vec2, Vec2) {
         let total = self.total();
         (
-            Vec2::new(pos.x() + self.left, pos.y() + self.top),
-            Vec2::new(
-                (size.x() - total.x()).max(0.0),
-                (size.y() - total.y()).max(0.0),
-            ),
+            pos + Vec2::new(self.left, self.top),
+            (size - total).max(Vec2::ZERO),
         )
     }
 }
@@ -60,6 +57,17 @@ pub enum Align {
     End,
 }
 
+impl Align {
+    /// How much of the leftover room goes before the child.
+    pub(crate) fn factor(self) -> f32 {
+        match self {
+            Align::Start => 0.0,
+            Align::Center => 0.5,
+            Align::End => 1.0,
+        }
+    }
+}
+
 /// Where children sit along a stack when they leave room over. A `Fill` child takes all of it,
 /// so this has no effect next to one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -72,17 +80,36 @@ pub enum Justify {
     SpaceBetween,
 }
 
-/// The builders every layout has.
-macro_rules! common {
-    () => {
-        pub const fn current_layer(&self) -> u16 {
-            self.geometry.layer
-        }
+/// The direction a stack places its children in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Axis {
+    Horizontal,
+    Vertical,
+}
 
-        pub fn visible(mut self, visible: bool) -> Self {
-            self.visible = visible;
-            self
+impl Axis {
+    /// The two values as `(along the axis, across it)`.
+    pub(crate) fn split<T>(self, width: T, height: T) -> (T, T) {
+        match self {
+            Axis::Horizontal => (width, height),
+            Axis::Vertical => (height, width),
         }
+    }
+
+    pub(crate) fn main(self, v: Vec2) -> f32 {
+        self.split(v.x(), v.y()).0
+    }
+
+    pub(crate) fn join(self, main: f32, cross: f32) -> Vec2 {
+        let (x, y) = self.split(main, cross);
+        Vec2::new(x, y)
+    }
+}
+
+/// The builders every layout has.
+macro_rules! layout_builders {
+    () => {
+        geometry_builders!();
 
         pub fn gap(mut self, gap: f32) -> Self {
             self.gap = gap;
@@ -93,75 +120,53 @@ macro_rules! common {
             self.padding = padding.into();
             self
         }
-
-        /// The offset inside a parent frame. Parent layouts place their children themselves.
-        pub fn at(mut self, offset: Vec2) -> Self {
-            self.geometry.offset = offset;
-            self
-        }
-
-        pub fn rotation(mut self, degrees: f32) -> Self {
-            self.geometry.rotation = degrees;
-            self
-        }
-
-        pub fn clip(mut self, clip: bool) -> Self {
-            self.geometry.clip = clip;
-            self
-        }
-
-        pub fn scrollable(mut self, scrollable: bool) -> Self {
-            self.geometry.scrollable = scrollable;
-            self
-        }
-
-        pub fn scroll_bar(mut self, scroll_bar: bool) -> Self {
-            self.geometry.scroll_bar = scroll_bar;
-            self
-        }
     };
 }
 
-macro_rules! stack {
-    ($name:ident) => {
-        pub struct $name {
-            pub geometry: Geometry,
-            pub gap: f32,
-            pub visible: bool,
-            pub padding: Padding,
-            pub align: Align,
-            pub justify: Justify,
-        }
-
-        impl $name {
-            pub const fn new(width: Size, height: Size) -> Self {
-                Self {
-                    geometry: Geometry::new(width, height),
-                    gap: 0.0,
-                    visible: true,
-                    padding: Padding::ZERO,
-                    align: Align::Start,
-                    justify: Justify::Start,
-                }
-            }
-
-            common!();
-
-            pub fn align(mut self, align: Align) -> Self {
-                self.align = align;
-                self
-            }
-
-            pub fn justify(mut self, justify: Justify) -> Self {
-                self.justify = justify;
-                self
-            }
-        }
-    };
+/// A row or a column.
+pub struct StackLayout {
+    pub geometry: Geometry,
+    pub axis: Axis,
+    pub gap: f32,
+    pub visible: bool,
+    pub padding: Padding,
+    pub align: Align,
+    pub justify: Justify,
 }
 
-stack!(VerticalLayout);
-stack!(HorizontalLayout);
+impl StackLayout {
+    pub const fn new(axis: Axis, width: Size, height: Size) -> Self {
+        Self {
+            geometry: Geometry::new(width, height),
+            axis,
+            gap: 0.0,
+            visible: true,
+            padding: Padding::ZERO,
+            align: Align::Start,
+            justify: Justify::Start,
+        }
+    }
+
+    pub const fn vertical(width: Size, height: Size) -> Self {
+        Self::new(Axis::Vertical, width, height)
+    }
+
+    pub const fn horizontal(width: Size, height: Size) -> Self {
+        Self::new(Axis::Horizontal, width, height)
+    }
+
+    layout_builders!();
+
+    pub fn align(mut self, align: Align) -> Self {
+        self.align = align;
+        self
+    }
+
+    pub fn justify(mut self, justify: Justify) -> Self {
+        self.justify = justify;
+        self
+    }
+}
 
 pub struct GridLayout {
     pub geometry: Geometry,
@@ -184,7 +189,7 @@ impl GridLayout {
         }
     }
 
-    common!();
+    layout_builders!();
 
     pub fn columns(mut self, columns: usize) -> Self {
         self.columns = columns.max(1);

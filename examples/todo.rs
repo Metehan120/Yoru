@@ -6,7 +6,7 @@ use std::{
 
 use yoru::{
     App, Ui,
-    elements::{NodeId, layout::VerticalLayout},
+    elements::{NodeId, layout::StackLayout},
     utils::{Color, Size, Vec2},
     widgets::{
         Button, ButtonStyle, Checkbox, CheckboxStyle, Panel, Tabs, Text, TextInput, TextInputStyle,
@@ -189,8 +189,8 @@ fn plain_list(ui: &mut Ui, cx: &Cx) -> NodeId {
         .scrollable(true)
         .at(Vec2::new(40.0, 210.0))
         .build(ui, |ui| {
-            let column = ui.vertical(
-                VerticalLayout::new(Size::Px(WIDTH), Size::Auto).gap(GAP),
+            let column = ui.stack(
+                StackLayout::vertical(Size::Px(WIDTH), Size::Auto).gap(GAP),
                 |_| {},
             );
             cx.column.set(Some(column));
