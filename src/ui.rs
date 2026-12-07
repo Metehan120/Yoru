@@ -1,10 +1,10 @@
-use std::{sync::Arc, time::Duration};
+use std::{cell::RefCell, rc::Rc, sync::Arc, time::Duration};
 
-pub use crate::renderer::tasks::TaskId;
+pub use crate::renderer::{input::EventId, tasks::TaskId};
 
 use crate::{
     elements::{
-        Element, Node, NodeId,
+        Element, MouseEvent, Node, NodeId,
         frame::Frame,
         layout::{GridLayout, HorizontalLayout, VerticalLayout},
         on_draw::OnDraw,
@@ -255,6 +255,24 @@ impl Ui<'_> {
 
     pub fn cancel(&mut self, task: TaskId) -> bool {
         self.tree.cancel(task)
+    }
+
+    pub fn on_keyboard_event<F>(&mut self, f: F) -> EventId
+    where
+        F: FnMut(&mut Ui, &crate::input::KeyEvent) + 'static,
+    {
+        self.tree.globals.add_key(Rc::new(RefCell::new(f)))
+    }
+
+    pub fn on_mouse_event<F>(&mut self, f: F) -> EventId
+    where
+        F: FnMut(&mut Ui, &MouseEvent) + 'static,
+    {
+        self.tree.globals.add_mouse(Rc::new(RefCell::new(f)))
+    }
+
+    pub fn remove_event(&mut self, id: EventId) -> bool {
+        self.tree.globals.remove(id)
     }
 
     pub fn window_size(&self) -> Vec2 {

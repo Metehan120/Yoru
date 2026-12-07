@@ -9,7 +9,7 @@ use crate::{
     gpu_config::WgpuConfig,
     renderer::{
         arena::Arena,
-        input::Dragging,
+        input::{Dragging, Globals},
         tasks::{Task, TaskId},
     },
     ui::Ui,
@@ -45,6 +45,8 @@ pub struct RenderTree {
     pub dynamic_tree: Arena,
     /// Nodes with an `on_update` handler, run before each layout. A node that is gone is dropped.
     pub updates: Vec<NodeId>,
+    /// Window-wide input handlers, see `input::global`.
+    pub globals: Globals,
     /// Scheduled work, see `tasks`.
     pub tasks: LinkedHashMap<TaskId, Task>,
     /// The next free `TaskId`.
@@ -108,6 +110,7 @@ impl RenderTree {
             firing: None,
             touched: false,
             updates: Vec::new(),
+            globals: Globals::default(),
             tasks: LinkedHashMap::new(),
             next_task: 0,
             hovered: None,

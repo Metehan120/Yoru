@@ -1,6 +1,9 @@
+mod global;
 mod keyboard;
 mod mouse;
 mod select;
+
+pub use global::{EventId, Globals};
 
 use crate::{
     elements::{Drag, Element, Geometry, Hit, NodeId, Pointer},

@@ -64,6 +64,7 @@ impl RenderTree {
     /// Sends raw input to `on_mouse`: to the captured node while a button is down, otherwise to
     /// the topmost one under the cursor. Returns true if a handler ran.
     pub fn mouse(&mut self, kind: MouseKind, cursor: [f32; 2]) -> bool {
+        let seen = self.global_mouse(kind, cursor);
         if let MouseKind::Press(button) = kind {
             if self.held.is_empty() {
                 self.captured = self.top(cursor, Hit::Mouse);
@@ -78,7 +79,7 @@ impl RenderTree {
         if let MouseKind::Release(button) = kind {
             self.held.retain(|&b| b != button);
         }
-        target.is_some_and(|id| self.fire_mouse(id, kind, cursor))
+        target.is_some_and(|id| self.fire_mouse(id, kind, cursor)) || seen
     }
 
     /// Forgets held buttons, for when their release will never arrive.

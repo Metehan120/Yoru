@@ -8,8 +8,7 @@ mod ui;
 pub use ui::*;
 pub mod utils;
 pub mod input {
-    pub(crate) use winit::event::KeyEvent;
-    pub use winit::event::MouseButton;
+    pub use winit::event::{ElementState, KeyEvent, MouseButton};
     pub use winit::keyboard::{Key, NamedKey};
 }
 mod gpu_config;

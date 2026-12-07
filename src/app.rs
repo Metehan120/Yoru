@@ -174,7 +174,9 @@ impl ApplicationHandler for App {
                 }
             }
             WindowEvent::KeyboardInput { event, .. } => {
-                if event.state == ElementState::Pressed && screen.key(&event) {
+                let seen = screen.global_key(&event);
+                let handled = event.state == ElementState::Pressed && screen.key(&event);
+                if seen || handled {
                     window.request_redraw();
                 }
             }

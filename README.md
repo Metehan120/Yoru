@@ -26,6 +26,7 @@ A small GPU-accelerated GUI framework in Rust, retained from the ground up with 
 
 - Click, hover, leave, move, drag, wheel, key, focus and blur callbacks that can edit any other element by `NodeId`
 - Raw mouse input on frames and text (`set_on_mouse`): every button, moves and both wheel axes
+- Window-wide `ui.on_keyboard_event` and `ui.on_mouse_event`, whatever is focused or under the cursor
 - Click-to-focus, with Escape to unfocus
 - Mouse cursors: clickable widgets show a hand and text shows an I-beam
 - Timed tasks on the UI thread that sleep without a thread and go away with their node
@@ -124,6 +125,19 @@ Panel::new(Size::Px(300.0), Size::Px(200.0), Color::hex(0x181A20))
         }
     })
     .build(ui, |_| {});
+```
+
+Window-wide input, for things like shortcuts. These see everything and take nothing away from other handlers:
+
+```rust
+ui.on_keyboard_event(|ui, event| {
+    if event.state == ElementState::Pressed && ui.shortcut() && event.logical_key == Key::Character("k".into()) {
+        println!("command palette");
+    }
+});
+
+let tracker = ui.on_mouse_event(|_, event| println!("{:?} at {:?}", event.kind, event.cursor.get()));
+ui.remove_event(tracker);
 ```
 
 Textures on any frame, as RGBA pixels:
