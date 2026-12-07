@@ -15,9 +15,13 @@ use std::{
 use yoru::{
     App, Ui, Waker,
     input::MouseButton,
-    raw_elements::{MouseEvent, MouseKind, NodeId, frame::Frame},
+    raw_elements::{
+        MouseEvent, MouseKind, NodeId,
+        frame::Frame,
+        layout::{Align, Justify, StackLayout},
+    },
     utils::{Color, Size, TextAlign, Vec2},
-    widgets::{Button, ButtonHandle, Panel, Text},
+    widgets::{Button, ButtonHandle, ButtonStyle, Circle, Panel, Text},
 };
 
 use rules::{Event, Game, Side, Target};
@@ -42,7 +46,8 @@ enum Grab {
 /// What the button is for.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Phase {
-    Start,
+    /// On the welcome screen.
+    Waiting,
     Yours,
     Theirs,
     Over,
@@ -86,6 +91,7 @@ struct Table {
     button_shown: Option<(Phase, Vec2)>,
     started: bool,
     overlay: Option<NodeId>,
+    menu: Option<NodeId>,
     hover: Option<u32>,
     grab: Option<(Grab, Vec2)>,
     cursor: Vec2,
@@ -183,7 +189,7 @@ impl Table {
     fn phase(&self) -> Phase {
         match (self.game.winner, self.started, self.game.turn) {
             (Some(_), ..) => Phase::Over,
-            (None, false, _) => Phase::Start,
+            (None, false, _) => Phase::Waiting,
             (None, true, Side::You) => Phase::Yours,
             (None, true, Side::Foe) => Phase::Theirs,
         }
@@ -195,14 +201,13 @@ impl Table {
 
     fn press_button(&mut self, ui: &mut Ui) {
         match self.phase() {
-            Phase::Start => self.started = true,
             Phase::Yours => {
                 self.grab = None;
                 self.game.end_turn();
                 self.react(ui);
             }
             Phase::Over => self.rematch(ui),
-            Phase::Theirs => {}
+            Phase::Waiting | Phase::Theirs => {}
         }
     }
 
@@ -216,13 +221,13 @@ impl Table {
         let window = self.window;
         let side = Vec2::new(window.x() - 150.0, window.y() / 2.0 - 36.0);
         let (label, at) = match shown.0 {
-            Phase::Start => ("Start turn", side),
             Phase::Over => ("Play again", window / 2.0 + Vec2::new(-60.0, 8.0)),
             _ => ("End turn", side),
         };
         self.button.set_text(ui, label);
         self.button.set_at(ui, at);
-        self.button.set_visible(ui, shown.0 != Phase::Theirs);
+        let hidden = matches!(shown.0, Phase::Waiting | Phase::Theirs);
+        self.button.set_visible(ui, !hidden);
         // over the shade once the game has ended
         if let Some(f) = ui.frame_mut(self.button.root) {
             f.geometry.layer = if shown.0 == Phase::Over { 210 } else { 2 };
@@ -689,6 +694,77 @@ fn lantern(ui: &mut Ui, color: Color) -> Lantern {
 
 type Shared = Rc<RefCell<Option<Table>>>;
 
+/// The welcome screen, over the table until Play is pressed.
+fn welcome(ui: &mut Ui, table: &Shared, waker: &Waker) -> NodeId {
+    let mut shade =
+        Frame::new(Size::Fill, Size::Fill, Color::rgba(10, 11, 15, 238)).block_input(true);
+    shade.geometry.layer = 220;
+    let shade = ui.frame(shade);
+
+    let line = |ui: &mut Ui, text: &str, size: f32, color: Color| {
+        Text::new(text)
+            .font_size(size)
+            .color(color)
+            .width(Size::Px(600.0))
+            .align(TextAlign::Center)
+            .selectable(false)
+            .build(ui);
+    };
+    let (table, waker) = (table.clone(), waker.clone());
+    ui.child_of(shade, |ui| {
+        let column = StackLayout::vertical(Size::Fill, Size::Fill)
+            .gap(14.0)
+            .align(Align::Center)
+            .justify(Justify::Center);
+        ui.stack(column, |ui| {
+            Circle::new(72.0, Color::hex(0xD9480F))
+                .border(4.0, Color::hex(0xFFD8A8))
+                .shadow(Vec2::ZERO, 44.0, Color::rgba(255, 170, 60, 150))
+                .build(ui);
+            line(ui, "Lantern Duel", 52.0, Color::hex(0xFFFFFF));
+            line(
+                ui,
+                "Put out their lantern before they put out yours.",
+                18.0,
+                MUTED,
+            );
+            line(
+                ui,
+                "Drag a card up to play it, or a burn onto an enemy.",
+                14.0,
+                MUTED,
+            );
+            line(
+                ui,
+                "Drag a green creature onto an enemy to attack.",
+                14.0,
+                MUTED,
+            );
+            line(ui, "Guards must be attacked first.", 14.0, MUTED);
+
+            Button::new("Play", 180.0, 44.0)
+                .on_click(move |ui| {
+                    with(&table, &waker, |t| {
+                        if let Some(menu) = t.menu.take() {
+                            ui.remove_element(menu);
+                            t.started = true;
+                        }
+                    });
+                })
+                .build(ui);
+            Button::new("Quit", 180.0, 44.0)
+                .style(ButtonStyle {
+                    background: Color::hex(0x22242C),
+                    hover: Color::hex(0x2E313B),
+                    ..ButtonStyle::default()
+                })
+                .on_click(|ui| ui.close())
+                .build(ui);
+        });
+    });
+    shade
+}
+
 fn with(table: &Shared, waker: &Waker, f: impl FnOnce(&mut Table)) {
     if let Some(table) = table.borrow_mut().as_mut() {
         f(table);
@@ -730,7 +806,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     .build(ui);
 
                 let (state, wake) = (table.clone(), waker.clone());
-                let button = Button::new("Start turn", 120.0, 40.0)
+                let button = Button::new("End turn", 120.0, 40.0)
                     .on_click(move |ui| {
                         with(&state, &wake, |t| t.press_button(ui));
                     })
@@ -772,6 +848,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     button_shown: None,
                     started: false,
                     overlay: None,
+                    menu: None,
                     hover: None,
                     grab: None,
                     cursor: Vec2::ZERO,
@@ -783,11 +860,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             });
         });
         *table.borrow_mut() = built;
+        let menu = welcome(ui, &table, &waker);
+        if let Some(t) = table.borrow_mut().as_mut() {
+            t.menu = Some(menu);
+        }
 
         let (state, wake) = (table.clone(), waker.clone());
         ui.on_mouse_event(move |ui, event| {
             with(&state, &wake, |t| {
-                if t.overlay.is_none() {
+                if t.overlay.is_none() && t.menu.is_none() {
                     t.mouse(ui, event);
                 }
             });
