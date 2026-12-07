@@ -1,0 +1,334 @@
+use std::{cell::RefCell, rc::Rc};
+
+use crate::{
+    Ui,
+    elements::{
+        NodeId,
+        frame::{Direction, Frame},
+        text,
+    },
+    input::{ElementState, Key, NamedKey},
+    ui::EventId,
+    utils::{Color, Cursor, Font, Size, Vec2},
+    widgets::common::{Callback, Placement, line_height},
+};
+
+/// Above everything an app is likely to stack.
+const LAYER: u16 = 256;
+/// How many options show before the list scrolls.
+const VISIBLE: usize = 8;
+const PADDING: f32 = 12.0;
+const CHEVRON: f32 = 10.0;
+
+#[derive(Clone, Copy)]
+pub struct DropdownStyle {
+    pub background: Color,
+    pub hover: Color,
+    pub list: Color,
+    pub selected: Color,
+    pub text: Color,
+    pub placeholder: Color,
+    pub border_color: Color,
+    pub border_width: f32,
+    pub radius: u32,
+    pub font_size: f32,
+    pub font: Font,
+    pub height: f32,
+}
+
+impl Default for DropdownStyle {
+    fn default() -> Self {
+        Self {
+            background: Color::hex(0x22242C),
+            hover: Color::hex(0x2E313B),
+            list: Color::hex(0x1B1D24),
+            selected: Color::hex(0x7C5CFF),
+            text: Color::hex(0xFFFFFF),
+            placeholder: Color::hex(0x9A9DAA),
+            border_color: Color::hex(0x3A3D48),
+            border_width: 1.0,
+            radius: 8,
+            font_size: 15.0,
+            font: Font::Default,
+            height: 36.0,
+        }
+    }
+}
+
+struct State {
+    options: Vec<String>,
+    selected: Option<usize>,
+    placeholder: String,
+    width: f32,
+    style: DropdownStyle,
+    /// The backdrop that holds the list, and the handler for Escape.
+    open: Option<(NodeId, EventId)>,
+}
+
+#[derive(Clone)]
+pub struct DropdownHandle {
+    pub root: NodeId,
+    label: NodeId,
+    state: Rc<RefCell<State>>,
+    on_change: Callback<usize>,
+}
+
+handle_methods!(DropdownHandle);
+
+impl DropdownHandle {
+    pub fn selected(&self) -> Option<usize> {
+        self.state.borrow().selected
+    }
+
+    pub fn set_selected(&self, ui: &mut Ui, selected: Option<usize>) {
+        {
+            let mut state = self.state.borrow_mut();
+            state.selected = selected.filter(|&i| i < state.options.len());
+        }
+        self.show_selected(ui);
+    }
+
+    pub fn set_options<S: Into<String>>(&self, ui: &mut Ui, options: impl IntoIterator<Item = S>) {
+        self.close(ui);
+        {
+            let mut state = self.state.borrow_mut();
+            state.options = options.into_iter().map(Into::into).collect();
+            state.selected = None;
+        }
+        self.show_selected(ui);
+    }
+
+    pub fn set_on_change<F: FnMut(&mut Ui, usize) + 'static>(&self, mut f: F) {
+        self.on_change.set(move |ui, &index| f(ui, index));
+    }
+
+    pub fn is_open(&self) -> bool {
+        self.state.borrow().open.is_some()
+    }
+
+    pub fn open(&self, ui: &mut Ui) {
+        if self.is_open() || self.state.borrow().options.is_empty() {
+            return;
+        }
+        let Some(anchor) = ui.position_of(self.root) else {
+            return;
+        };
+        let backdrop = self.build_list(ui, anchor);
+        let handle = self.clone();
+        let escape = ui.on_keyboard_event(move |ui, event| {
+            if event.state == ElementState::Pressed
+                && event.logical_key == Key::Named(NamedKey::Escape)
+            {
+                handle.close(ui);
+            }
+        });
+        self.state.borrow_mut().open = Some((backdrop, escape));
+    }
+
+    pub fn close(&self, ui: &mut Ui) {
+        let open = self.state.borrow_mut().open.take();
+        if let Some((backdrop, escape)) = open {
+            ui.remove_element(backdrop);
+            ui.remove_event(escape);
+        }
+    }
+
+    fn pick(&self, ui: &mut Ui, index: usize) {
+        self.close(ui);
+        if self.selected() != Some(index) {
+            self.set_selected(ui, Some(index));
+            self.on_change.call(ui, &index);
+        }
+    }
+
+    fn show_selected(&self, ui: &mut Ui) {
+        let state = self.state.borrow();
+        let (label, color) = match state.selected {
+            Some(i) => (&state.options[i], state.style.text),
+            None => (&state.placeholder, state.style.placeholder),
+        };
+        if let Some(l) = ui.text_mut(self.label) {
+            l.text = label.clone().into();
+            l.style.color = color;
+        }
+    }
+
+    /// The list goes in a root of its own, so no parent clips it, over a backdrop that closes it
+    /// and keeps the input from what is behind.
+    fn build_list(&self, ui: &mut Ui, anchor: Vec2) -> NodeId {
+        let state = self.state.borrow();
+        let (style, width) = (state.style, state.width);
+        let row = style.height;
+        let height = row * state.options.len().min(VISIBLE) as f32;
+        let at = place(anchor, row, Vec2::new(width, height), ui.window_size());
+
+        let mut backdrop =
+            Frame::new(Size::Fill, Size::Fill, Color::rgba(0, 0, 0, 0)).block_input(true);
+        backdrop.geometry.layer = LAYER;
+        let handle = self.clone();
+        backdrop.set_on_click(move |ui, _| handle.close(ui));
+
+        let ui = &mut Ui {
+            tree: &mut *ui.tree,
+            parent: None,
+        };
+        let backdrop = ui.frame(backdrop);
+        ui.child_of(backdrop, |ui| {
+            let list = Frame::new(Size::Px(width), Size::Px(height), style.list)
+                .at(at)
+                .radius(style.radius)
+                .border(style.border_width, style.border_color)
+                .shadow(Vec2::new(0.0, 8.0), 18.0, Color::rgba(0, 0, 0, 140))
+                .scrollable(state.options.len() > VISIBLE)
+                .block_input(true);
+            let list = ui.frame(list);
+            ui.child_of(list, |ui| {
+                for (i, option) in state.options.iter().enumerate() {
+                    let rest = if state.selected == Some(i) {
+                        style.selected
+                    } else {
+                        style.list
+                    };
+                    let mut item = Frame::new(Size::Px(width), Size::Px(row), rest)
+                        .at(Vec2::new(0.0, i as f32 * row))
+                        .radius(style.radius);
+                    item.cursor = Some(Cursor::Click);
+                    item.set_on_hover(move |_, (s, _)| s.color = style.hover);
+                    item.set_on_leave(move |_, (s, _)| s.color = rest);
+                    let handle = self.clone();
+                    item.set_on_click(move |ui, _| handle.pick(ui, i));
+                    let item = ui.frame(item);
+                    ui.child_of(item, |ui| {
+                        ui.text(line(option.clone(), width - 2.0 * PADDING, &style));
+                    });
+                }
+            });
+        });
+        backdrop
+    }
+}
+
+/// A line of text centered in a row of the style's height.
+fn line(text: String, width: f32, style: &DropdownStyle) -> text::Text {
+    let height = line_height(style.font_size);
+    text::Text::new(
+        text,
+        Size::Px(width.max(0.0)),
+        Size::Px(height),
+        style.font_size,
+        style.text,
+    )
+    .font(style.font)
+    .at(Vec2::new(PADDING, (style.height - height) / 2.0))
+}
+
+/// Below the button, or above it when only that fits, and inside the window.
+pub(crate) fn place(anchor: Vec2, button: f32, list: Vec2, window: Vec2) -> Vec2 {
+    let below = anchor.y() + button + 4.0;
+    let above = anchor.y() - list.y() - 4.0;
+    let y = if below + list.y() > window.y() && above >= 0.0 {
+        above
+    } else {
+        below
+    };
+    Vec2::new(anchor.x().min(window.x() - list.x()).max(0.0), y)
+}
+
+pub struct Dropdown {
+    options: Vec<String>,
+    selected: Option<usize>,
+    placeholder: String,
+    width: f32,
+    style: DropdownStyle,
+    on_change: Option<Box<dyn FnMut(&mut Ui, usize)>>,
+    placement: Placement,
+}
+
+impl Dropdown {
+    pub fn new<S: Into<String>>(options: impl IntoIterator<Item = S>, width: f32) -> Self {
+        Self {
+            options: options.into_iter().map(Into::into).collect(),
+            selected: None,
+            placeholder: "Select…".to_string(),
+            width,
+            style: DropdownStyle::default(),
+            on_change: None,
+            placement: Placement::new(Some(Cursor::Click)),
+        }
+    }
+
+    placement_builders!();
+
+    pub fn selected(mut self, index: usize) -> Self {
+        self.selected = Some(index);
+        self
+    }
+
+    pub fn placeholder(mut self, placeholder: impl Into<String>) -> Self {
+        self.placeholder = placeholder.into();
+        self
+    }
+
+    pub fn style(mut self, style: DropdownStyle) -> Self {
+        self.style = style;
+        self
+    }
+
+    pub fn on_change<F: FnMut(&mut Ui, usize) + 'static>(mut self, f: F) -> Self {
+        self.on_change = Some(Box::new(f));
+        self
+    }
+
+    pub fn build(self, ui: &mut Ui) -> DropdownHandle {
+        let (style, width) = (self.style, self.width);
+        let root = ui.frame(
+            self.placement
+                .frame(Size::Px(width), Size::Px(style.height), style.background)
+                .radius(style.radius)
+                .border(style.border_width, style.border_color),
+        );
+
+        let mut label = root;
+        ui.child_of(root, |ui| {
+            label = ui.text(line(String::new(), width - 3.0 * PADDING - CHEVRON, &style));
+            ui.frame(
+                Frame::new(
+                    Size::Px(CHEVRON),
+                    Size::Px(CHEVRON * 0.6),
+                    style.placeholder,
+                )
+                .triangle(Direction::Down)
+                .at(Vec2::new(
+                    width - PADDING - CHEVRON,
+                    (style.height - CHEVRON * 0.6) / 2.0,
+                )),
+            );
+        });
+
+        let handle = DropdownHandle {
+            root,
+            label,
+            state: Rc::new(RefCell::new(State {
+                selected: self.selected.filter(|&i| i < self.options.len()),
+                options: self.options,
+                placeholder: self.placeholder,
+                width,
+                style,
+                open: None,
+            })),
+            on_change: Callback::default(),
+        };
+        if let Some(mut f) = self.on_change {
+            handle.on_change.set(move |ui, &index| f(ui, index));
+        }
+        handle.show_selected(ui);
+
+        let inner = handle.clone();
+        if let Some(frame) = ui.frame_mut(root) {
+            frame.set_on_hover(move |_, (s, _)| s.color = style.hover);
+            frame.set_on_leave(move |_, (s, _)| s.color = style.background);
+            frame.set_on_click(move |ui, _| inner.open(ui));
+        }
+        handle
+    }
+}

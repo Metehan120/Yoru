@@ -222,6 +222,7 @@ fn listen(ui: &mut Ui, handle: &TextInputHandle, clear_on_submit: bool, multilin
     };
 
     let input = handle.clone();
+    frame.focus_on_click = true;
     frame.set_on_key(move |ui, _, event| {
         let mut field = input.field.borrow_mut();
         let key = field.key(ui, event);

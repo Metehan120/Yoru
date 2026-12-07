@@ -88,6 +88,7 @@ macro_rules! rounded_methods {
 mod common;
 mod button;
 mod checkbox;
+mod dropdown;
 mod hover_area;
 mod image;
 mod panel;
@@ -100,6 +101,18 @@ mod text_input;
 mod toggle;
 mod virtual_list;
 pub use {
-    button::*, checkbox::*, hover_area::*, image::*, panel::*, progress_bar::*, shapes::*,
-    slider::*, tabs::*, text::*, text_input::*, toggle::*, virtual_list::*,
+    button::*,
+    checkbox::*,
+    dropdown::{Dropdown, DropdownHandle, DropdownStyle},
+    hover_area::*,
+    image::*,
+    panel::*,
+    progress_bar::*,
+    shapes::*,
+    slider::*,
+    tabs::*,
+    text::*,
+    text_input::*,
+    toggle::*,
+    virtual_list::*,
 };

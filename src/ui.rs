@@ -12,6 +12,7 @@ use crate::{
     },
     renderer::render_tree::RenderTree,
     utils::{Area, Cursor, Font, TextAlign, TextLayout, Vec2},
+    window::{Request, WindowId, WindowOptions},
 };
 
 pub struct Ui<'a> {
@@ -56,12 +57,14 @@ impl Ui<'_> {
         let mut found = cosmic_text::fontdb::Database::new();
         found.load_font_data(data.clone());
         let font = Font::named(&found.faces().next()?.families.first()?.0);
+        self.tree.requests.push(Request::Font(data.clone()));
         self.tree.new_fonts.push(data);
         self.tree.apply_fonts();
         Some(font)
     }
 
     pub fn set_default_font(&mut self, font: Font) {
+        self.tree.requests.push(Request::DefaultFont(font));
         self.tree.new_default_font = Some(font);
         self.tree.apply_fonts();
     }
@@ -305,6 +308,28 @@ impl Ui<'_> {
 
     pub fn on_close<F: FnMut(&mut Ui) -> bool + 'static>(&mut self, f: F) -> EventId {
         self.tree.globals.add_close(Rc::new(RefCell::new(f)))
+    }
+
+    pub fn window_id(&self) -> WindowId {
+        self.tree.id
+    }
+
+    pub fn open_window(&mut self, options: WindowOptions, f: impl FnOnce(&mut Ui)) -> WindowId {
+        let id = WindowId::next();
+        let mut tree = RenderTree::for_window(id);
+        f(&mut tree.ui());
+        self.tree
+            .requests
+            .push(Request::Open(Box::new(tree), options));
+        id
+    }
+
+    pub fn in_window(&mut self, id: WindowId, f: impl FnOnce(&mut Ui) + 'static) {
+        self.tree.requests.push(Request::Run(id, Box::new(f)));
+    }
+
+    pub fn close_window(&mut self, id: WindowId) {
+        self.tree.requests.push(Request::Close(id));
     }
 
     pub fn close(&mut self) {

@@ -130,6 +130,10 @@ pub struct Frame {
     pub(crate) handlers: Option<Box<Handlers<Style>>>,
     /// Whether Escape takes the focus away.
     pub escape: bool,
+    /// Nothing behind the frame gets clicks, hover, drags, selection or the wheel.
+    pub blocks_input: bool,
+    /// Whether a click gives it the focus. Without this only `Ui::focus` does.
+    pub focus_on_click: bool,
 }
 
 impl Frame {
@@ -141,6 +145,8 @@ impl Frame {
             texture: None,
             handlers: None,
             escape: true,
+            blocks_input: false,
+            focus_on_click: false,
             style: Style {
                 color,
                 gradient: None,
@@ -155,6 +161,16 @@ impl Frame {
 
     geometry_builders!();
     handler_setters!(Style);
+
+    pub fn block_input(mut self, block: bool) -> Self {
+        self.blocks_input = block;
+        self
+    }
+
+    pub fn focus_on_click(mut self, focus: bool) -> Self {
+        self.focus_on_click = focus;
+        self
+    }
 
     pub fn border(mut self, width: f32, color: Color) -> Self {
         self.style.border = width;

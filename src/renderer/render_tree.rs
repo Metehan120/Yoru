@@ -6,17 +6,20 @@ use winit::window::Window;
 
 use crate::{
     elements::{Element, NodeId},
-    gpu::Gpu,
+    gpu::{Gpu, Shared},
     gpu_config::WgpuConfig,
     renderer::{
+        arena::Arena,
         draw,
         input::{Globals, Input},
+        next_id,
         nodes::Nodes,
         paint::Scene,
         tasks::Scheduler,
     },
     ui::Ui,
     utils::{Cursor, Font, Vec2},
+    window::{Request, WindowId},
 };
 
 /// Names a draw hook, to remove it.
@@ -28,16 +31,15 @@ type DrawHook = Rc<RefCell<dyn FnMut(&mut Ui)>>;
 #[derive(Default)]
 pub(crate) struct Hooks {
     draw: Vec<(HookId, DrawHook)>,
-    next: u64,
     /// Nodes with an `on_update` handler.
     pub updates: Vec<NodeId>,
 }
 
 impl Hooks {
     pub fn add(&mut self, hook: DrawHook) -> HookId {
-        self.next += 1;
-        self.draw.push((HookId(self.next), hook));
-        HookId(self.next)
+        let id = HookId(next_id());
+        self.draw.push((id, hook));
+        id
     }
 
     pub fn remove(&mut self, id: HookId) {
@@ -91,6 +93,9 @@ impl WindowState {
 
 #[derive(Default)]
 pub(crate) struct RenderTree {
+    pub id: WindowId,
+    /// Waiting for the app.
+    pub requests: Vec<Request>,
     pub nodes: Nodes,
     pub scene: Scene,
     pub input: Input,
@@ -111,6 +116,13 @@ impl RenderTree {
         Self::default()
     }
 
+    pub fn for_window(id: WindowId) -> Self {
+        let mut tree = Self::new();
+        tree.id = id;
+        tree.nodes.arena = Arena::starting_at(id.generations());
+        tree
+    }
+
     pub fn ui(&mut self) -> Ui<'_> {
         Ui {
             tree: self,
@@ -119,8 +131,13 @@ impl RenderTree {
     }
 
     /// Creates the GPU state for the window. Until this is called `draw` does nothing.
-    pub fn run(&mut self, window: Arc<Window>, config: &WgpuConfig) -> Result<(), Box<dyn Error>> {
-        self.gpu = Some(Gpu::new(window.clone(), config)?);
+    pub fn run(
+        &mut self,
+        window: Arc<Window>,
+        config: &WgpuConfig,
+        shared: Option<&Shared>,
+    ) -> Result<(), Box<dyn Error>> {
+        self.gpu = Some(Gpu::new(window.clone(), config, shared)?);
         let size = window.inner_size();
         self.window.physical = [size.width, size.height];
         self.window.scale = window.scale_factor() as f32;

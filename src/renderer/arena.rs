@@ -19,6 +19,14 @@ pub struct Arena {
 }
 
 impl Arena {
+    /// An arena whose ids start at `generation`.
+    pub fn starting_at(generation: u32) -> Self {
+        Self {
+            floor: generation,
+            ..Self::default()
+        }
+    }
+
     pub fn insert(&mut self, node: Node) -> NodeId {
         let index = self.free.pop().unwrap_or_else(|| {
             let index = u32::try_from(self.slots.len()).expect("too many nodes");

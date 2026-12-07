@@ -18,6 +18,11 @@ impl Panel {
     frame_methods!();
     rounded_methods!();
 
+    pub fn block_input(mut self, block: bool) -> Self {
+        self.frame = self.frame.block_input(block);
+        self
+    }
+
     pub fn clip(mut self, clip: bool) -> Self {
         self.frame = self.frame.clip(clip);
         self

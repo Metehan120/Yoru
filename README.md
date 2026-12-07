@@ -14,6 +14,7 @@ A small GPU-accelerated GUI framework in Rust, retained from the ground up with 
 - Fonts per text or widget style (sans-serif, serif, monospace or by name), an app-wide default, and your own font files with `ui.load_font`
 - Images with stretch, cover and contain fitting, source rects, tint and pixelated scaling, batched through a texture atlas, freed when their node is removed or their pixels replaced (or by hand with `ui.load_texture` and `ui.unload_texture`)
 - Scroll areas on one or both axes (`scrollable`, `scrollable_x`) with clipping and draggable scrollbars; Shift and the wheel scrolls sideways
+- Multiple windows (`ui.open_window`, `ui.in_window`, `ui.close_window`), each with its own tree and a shared GPU device; closing the main one quits
 - Rotation on any element, which carries its children, clipping and input along
 - Automatic layering: children draw above their parents, and visibility toggles on every element
 - HiDPI: sizes and input are in logical pixels and follow the display scale, with text and edges drawn at full resolution (`ui.scale_factor()` for sizing images)
@@ -21,7 +22,7 @@ A small GPU-accelerated GUI framework in Rust, retained from the ground up with 
 **Widgets**, each configurable, with nothing hard-coded
 
 - Basics: `Text`, `Rect`, `Circle`, `Ellipse`, `Triangle`, `Polygon`, `Star`, `Ring`, `Image` and `Panel` (a frame that takes children)
-- Controls: `Button`, `Checkbox`, `Toggle`, `Slider`, `ProgressBar`, `Tabs` and `HoverArea`
+- Controls: `Button`, `Checkbox`, `Toggle`, `Dropdown`, `Slider`, `ProgressBar`, `Tabs` and `HoverArea`; any frame can block input to what is behind it (`block_input`), for popups and modals
 - `VirtualList`: builds only the visible rows, which can differ in height, and follows the window size
 - `TextInput`: single or multi-line, selection, word jumps, copy/cut/paste, IME composition for CJK, alignment, and a `secret` mode for passwords; combined emoji and accents are edited as one character
 - `Text` can be selected and copied unless `.selectable(false)`; double click takes a word, triple click everything up to the blank lines around it
@@ -31,7 +32,7 @@ A small GPU-accelerated GUI framework in Rust, retained from the ground up with 
 - Click, hover, leave, move, drag, wheel, key, focus and blur callbacks that can edit any other element by `NodeId`
 - Raw mouse input on frames and text (`set_on_mouse`): every button, moves and both wheel axes
 - Window-wide `ui.on_keyboard_event` and `ui.on_mouse_event`, whatever is focused or under the cursor
-- Click-to-focus, with Escape to unfocus, or from code with `ui.focus`, `ui.blur` and `ui.focused`
+- Clicking focuses text inputs (and any frame with `focus_on_click`); everything else with a key handler is focused from code with `ui.focus`, `ui.blur` and `ui.focused`, and Escape unfocuses
 - Mouse cursors: clickable widgets show a hand and text shows an I-beam
 - Timed tasks on the UI thread that sleep without a thread and go away with their node
 - Draw hooks (`ui.add_on_draw`), per-node `on_update` handlers, and `on_resize` for reacting to the window size
@@ -237,6 +238,32 @@ ui.grid(
 );
 ```
 
+A dropdown, a panel that scrolls both ways, and a second window that reports back to the first:
+
+```rust
+Dropdown::new(["Low", "Medium", "High"], 200.0)
+    .selected(1)
+    .on_change(|_, index| println!("picked {index}"))
+    .build(ui);
+
+Panel::new(Size::Px(400.0), Size::Px(300.0), Color::hex(0x181A20))
+    .scrollable(true)
+    .scrollable_x(true)
+    .build(ui, |ui| {
+        Rect::new(Size::Px(900.0), Size::Px(700.0), Color::hex(0x7C5CFF)).build(ui);
+    });
+
+let status = Text::new("waiting").build(ui);
+ui.open_window(WindowOptions::new("Settings").size(320.0, 200.0), |ui| {
+    Button::new("Done", 120.0, 36.0)
+        .on_click(move |ui| {
+            ui.in_window(WindowId::MAIN, move |ui| Text::set_text(ui, status, "done"));
+            ui.close();
+        })
+        .build(ui);
+});
+```
+
 ## Running
 
 ```sh
@@ -262,7 +289,19 @@ cargo run --release --example todo -- --help
 cargo run --release --example widgets
 ```
 
-Most of the widgets on one screen, including a multi-line text input.
+Most of the widgets on one screen, including a multi-line text input and a dropdown.
+
+```sh
+cargo run --release --example cards
+```
+
+An animated hand of cards: a rotated fan that lifts on hover, drag to play, and springs driven by a draw hook.
+
+```sh
+cargo run --release --example windows
+```
+
+Opens more windows, which send messages back to the first.
 
 ```sh
 cargo run --release --example editor -- src/ui.rs
@@ -300,6 +339,9 @@ Built on [winit](https://github.com/rust-windowing/winit), [wgpu](https://github
 - [x] HiDPI scaling
 - [x] Custom fonts
 - [x] Right-to-left text
+- [x] Rotation and shadows
+- [x] Two-axis scrolling
+- [x] Multiple windows
 - [ ] Animation helpers (not a priority, since `on_draw`/`on_update` already covers it)
 - [ ] Accessibility (not in the near future, but still dont trust me)
 

@@ -114,13 +114,15 @@ impl RenderTree {
             };
             let element = &node.element;
             if element.visible()
-                && wanted(element)
+                && (wanted(element) || element.blocks_input())
                 && self.scene.contains(target, element.geometry(), cursor)
             {
                 best = Some(target);
             }
         }
+        // a blocker that does not want it hides what is behind
         best.map(|target| target.id)
+            .filter(|&id| wanted(&self.nodes.node(id).element))
     }
 
     /// The targets under the cursor, last painted first.
@@ -132,9 +134,19 @@ impl RenderTree {
         })
     }
 
+    /// `under`, down to the first element that blocks input.
+    fn reachable<'a>(&'a self, cursor: Vec2) -> impl Iterator<Item = (&'a Target, &'a Element)> {
+        let mut blocked = false;
+        self.under(cursor).take_while(move |(_, element)| {
+            let was = blocked;
+            blocked |= element.blocks_input();
+            !was
+        })
+    }
+
     /// The scrollbar under the cursor, with `slack` extra pixels to each side.
     fn thumb_at(&self, cursor: Vec2, slack: f32) -> Option<(NodeId, Axis)> {
-        self.under(cursor).find_map(|(target, element)| {
+        self.reachable(cursor).find_map(|(target, element)| {
             let local = self.scene.transforms[target.transform as usize].invert(cursor);
             let under = |axis: Axis| {
                 element.geometry().thumb(axis).is_some_and(|thumb| {

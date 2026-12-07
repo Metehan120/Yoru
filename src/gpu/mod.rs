@@ -72,8 +72,36 @@ impl Drop for ImageHandle {
     }
 }
 
+/// What every window's `Gpu` has in common. The handles are reference counted.
+#[derive(Clone)]
+pub struct Shared {
+    instance: wgpu::Instance,
+    adapter: wgpu::Adapter,
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+}
+
+impl Shared {
+    fn open(instance: wgpu::Instance, surface: &wgpu::Surface) -> Result<Self, Box<dyn Error>> {
+        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+            compatible_surface: Some(surface),
+            ..Default::default()
+        }))
+        .map_err(|e| format!("no usable GPU: {e}"))?;
+        let (device, queue) = pollster::block_on(adapter.request_device(&Default::default()))
+            .map_err(|e| format!("could not open the GPU: {e}"))?;
+        Ok(Self {
+            instance,
+            adapter,
+            device,
+            queue,
+        })
+    }
+}
+
 /// The window's surface and device, with the pipelines that draw to it.
 pub struct Gpu {
+    shared: Shared,
     surface: wgpu::Surface<'static>,
     device: wgpu::Device,
     queue: wgpu::Queue,
@@ -95,21 +123,27 @@ pub struct Gpu {
 impl Gpu {
     /// Opens a device for the window and builds the pipelines. A missing GPU or surface is an
     /// error, not a panic.
-    pub fn new(window: Arc<Window>, desired: &WgpuConfig) -> Result<Self, Box<dyn Error>> {
+    pub fn new(
+        window: Arc<Window>,
+        desired: &WgpuConfig,
+        shared: Option<&Shared>,
+    ) -> Result<Self, Box<dyn Error>> {
         let size = window.inner_size();
         let scale = window.scale_factor() as f32;
-        let instance = wgpu::Instance::default();
+        let instance = shared.map_or_else(wgpu::Instance::default, |s| s.instance.clone());
         let surface = instance
             .create_surface(window)
             .map_err(|e| format!("could not create a surface for the window: {e}"))?;
-        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-            compatible_surface: Some(&surface),
-            ..Default::default()
-        }))
-        .map_err(|e| format!("no usable GPU: {e}"))?;
-
-        let (device, queue) = pollster::block_on(adapter.request_device(&Default::default()))
-            .map_err(|e| format!("could not open the GPU: {e}"))?;
+        let shared = match shared {
+            Some(shared) => shared.clone(),
+            None => Shared::open(instance, &surface)?,
+        };
+        let Shared {
+            adapter,
+            device,
+            queue,
+            ..
+        } = shared.clone();
         let mut config = surface
             .get_default_config(&adapter, size.width.max(1), size.height.max(1))
             .ok_or("the GPU cannot draw to this window")?;
@@ -143,6 +177,7 @@ impl Gpu {
         );
 
         Ok(Self {
+            shared,
             transforms,
             surface,
             device,
@@ -184,7 +219,10 @@ impl Gpu {
             self.images.unload(id.0);
         }
         let id = ImageId(self.next);
-        if !self.images.load(&self.queue, id.0, rgba, w, h) {
+        if !self
+            .images
+            .load(&self.device, &self.queue, id.0, rgba, w, h)
+        {
             return None;
         }
         self.next += 1;
@@ -289,6 +327,10 @@ impl Gpu {
     }
 
     /// Adds the faces in a font file.
+    pub fn shared(&self) -> Shared {
+        self.shared.clone()
+    }
+
     pub fn load_font(&mut self, data: Vec<u8>) {
         self.text.load_font(data);
     }

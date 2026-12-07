@@ -209,7 +209,15 @@ impl Element {
             Element::Text(t) => t.handlers.as_ref().is_some_and(|h| h.takes_input()),
             _ => false,
         };
-        takes_input || self.cursor().is_some()
+        takes_input || self.cursor().is_some() || self.blocks_input()
+    }
+
+    pub fn focus_on_click(&self) -> bool {
+        matches!(self, Element::Frame(f) if f.focus_on_click)
+    }
+
+    pub fn blocks_input(&self) -> bool {
+        matches!(self, Element::Frame(f) if f.blocks_input)
     }
 
     pub fn input_mut(&mut self) -> Option<&mut InputHandlers> {

@@ -944,6 +944,7 @@ fn build(ui: &mut Ui, editor: Shared) {
     };
 
     let state = editor.clone();
+    frame.focus_on_click = true;
     frame.set_on_key(move |ui, root, event| {
         let command = ui.shortcut();
         let word = ui.word_jump();

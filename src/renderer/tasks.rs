@@ -7,7 +7,7 @@ use hashlink::LinkedHashMap;
 
 use crate::{
     elements::{NodeId, UpdateHandler},
-    renderer::{nodes::Nodes, render_tree::RenderTree},
+    renderer::{next_id, nodes::Nodes, render_tree::RenderTree},
 };
 
 /// The shortest period of a repeating task. A zero period would keep the event loop from sleeping.
@@ -31,7 +31,6 @@ struct Task {
 #[derive(Default)]
 pub(crate) struct Scheduler {
     tasks: LinkedHashMap<TaskId, Task>,
-    next: u64,
 }
 
 impl Scheduler {
@@ -45,8 +44,7 @@ impl Scheduler {
         period: Option<Duration>,
         f: UpdateHandler,
     ) -> TaskId {
-        let id = TaskId(self.next);
-        self.next += 1;
+        let id = TaskId(next_id());
         if nodes.contains(owner) {
             let task = Task {
                 owner,

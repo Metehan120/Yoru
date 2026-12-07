@@ -2,7 +2,7 @@ use std::{cell::RefCell, rc::Rc};
 
 use crate::{
     elements::{FileDrop, MouseEvent, MouseKind},
-    renderer::render_tree::RenderTree,
+    renderer::{next_id, render_tree::RenderTree},
     ui::Ui,
     utils::Vec2,
 };
@@ -25,13 +25,11 @@ pub struct Globals {
     files: List<Handler<FileDrop>>,
     focus: List<Handler<bool>>,
     close: List<CloseHandler>,
-    next: u64,
 }
 
 impl Globals {
     fn id(&mut self) -> EventId {
-        self.next += 1;
-        EventId(self.next)
+        EventId(next_id())
     }
 
     pub fn add_key(&mut self, f: Handler<crate::input::KeyEvent>) -> EventId {

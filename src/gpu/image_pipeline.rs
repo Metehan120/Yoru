@@ -66,13 +66,64 @@ pub(super) fn uv(
     )
 }
 
+struct Atlas {
+    texture: wgpu::Texture,
+    bind: wgpu::BindGroup,
+}
+
+impl Atlas {
+    fn new(device: &wgpu::Device, pipeline: &wgpu::RenderPipeline, screen: &wgpu::Buffer) -> Self {
+        let texture = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("image atlas"),
+            size: wgpu::Extent3d {
+                width: ATLAS,
+                height: ATLAS,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8UnormSrgb,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        let view = texture.create_view(&Default::default());
+        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            ..Default::default()
+        });
+        let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: None,
+            layout: &pipeline.get_bind_group_layout(0),
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: screen.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(&view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::Sampler(&sampler),
+                },
+            ],
+        });
+
+        Self { texture, bind }
+    }
+}
+
 /// Owns the image atlas and draws from it.
 pub struct ImagePipeline {
     pipeline: wgpu::RenderPipeline,
-    bind: wgpu::BindGroup,
+    screen: wgpu::Buffer,
     /// How the pipeline reads the transform list, see `TransformBuffer`.
     pub transforms: wgpu::BindGroupLayout,
-    atlas: wgpu::Texture,
+    /// Created with the first image, as it is large.
+    atlas: Option<Atlas>,
     allocator: AtlasAllocator,
     /// Per image id: its allocation, and the pixel in the atlas it starts at.
     regions: HashMap<u64, (AllocId, [f32; 2]), DefaultHashBuilder>,
@@ -117,50 +168,11 @@ impl ImagePipeline {
             cache: None,
         });
 
-        let atlas = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("image atlas"),
-            size: wgpu::Extent3d {
-                width: ATLAS,
-                height: ATLAS,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8UnormSrgb,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-            view_formats: &[],
-        });
-        let view = atlas.create_view(&Default::default());
-        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
-            mag_filter: wgpu::FilterMode::Linear,
-            min_filter: wgpu::FilterMode::Linear,
-            ..Default::default()
-        });
-        let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: None,
-            layout: &pipeline.get_bind_group_layout(0),
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: screen.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::TextureView(&view),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 2,
-                    resource: wgpu::BindingResource::Sampler(&sampler),
-                },
-            ],
-        });
-
         Self {
             transforms: pipeline.get_bind_group_layout(1),
             pipeline,
-            bind,
-            atlas,
+            screen: screen.clone(),
+            atlas: None,
             allocator: AtlasAllocator::new(size2(ATLAS as i32, ATLAS as i32)),
             regions: HashMap::default(),
             instances: Instances::new(device, "image instances", 64),
@@ -174,6 +186,7 @@ impl ImagePipeline {
     /// Each image gets a pixel of space around it, so filtering does not pick up a neighbor.
     pub fn load(
         &mut self,
+        device: &wgpu::Device,
         queue: &wgpu::Queue,
         id: u64,
         rgba: &[u8],
@@ -194,9 +207,12 @@ impl ImagePipeline {
             slot.rectangle.min.y as u32 + 1,
         );
 
+        let atlas = self
+            .atlas
+            .get_or_insert_with(|| Atlas::new(device, &self.pipeline, &self.screen));
         queue.write_texture(
             wgpu::TexelCopyTextureInfo {
-                texture: &self.atlas,
+                texture: &atlas.texture,
                 mip_level: 0,
                 origin: wgpu::Origin3d { x, y, z: 0 },
                 aspect: wgpu::TextureAspect::All,
@@ -260,12 +276,12 @@ impl ImagePipeline {
         bound: &mut Bound,
         transforms: &wgpu::BindGroup,
     ) {
-        let Some(range) = self.instances.range(layer) else {
+        let (Some(range), Some(atlas)) = (self.instances.range(layer), &self.atlas) else {
             return;
         };
         if *bound != Bound::Images {
             pass.set_pipeline(&self.pipeline);
-            pass.set_bind_group(0, &self.bind, &[]);
+            pass.set_bind_group(0, &atlas.bind, &[]);
             pass.set_bind_group(1, transforms, &[]);
             pass.set_vertex_buffer(0, self.instances.slice());
             *bound = Bound::Images;

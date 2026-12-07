@@ -5,7 +5,9 @@ pub mod elements;
 mod gpu;
 mod renderer;
 mod ui;
+mod window;
 pub use ui::*;
+pub use window::{WindowId, WindowOptions};
 pub mod utils;
 pub mod input {
     pub use winit::event::{ElementState, KeyEvent, MouseButton};

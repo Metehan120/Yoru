@@ -4,12 +4,15 @@ use crate::{
         frame::{Fit, Frame, Shape},
         layout::{Axis, StackLayout},
     },
+    gpu::Transform,
     renderer::{
         layout::Share,
-        paint::{Context, Fitted, fit_image, frame_rect, shadow_rect},
+        paint::{Context, Fitted, Target, fit_image, frame_rect, shadow_rect},
         render_tree::RenderTree,
     },
     utils::{Area, Bounds, Color, Size, Vec2},
+    widgets::Dropdown,
+    window::{Request, WindowOptions},
 };
 
 const BLACK: Color = Color::rgb(0, 0, 0);
@@ -105,4 +108,84 @@ fn images_fit_their_box() {
     let Fitted { shown, source } = fit_image(Fit::Cover, square, region);
     assert_eq!(shown, whole);
     assert_eq!(source, Area::from([50.0, 0.0, 100.0, 100.0]));
+}
+
+#[test]
+fn a_new_window_is_built_at_once_and_its_ids_stay_its_own() {
+    let mut main = RenderTree::new();
+    let frame = || Frame::new(Size::Fill, Size::Fill, Color::rgb(0, 0, 0));
+    let here = main.ui().frame(frame());
+    let mut there = None;
+    let id = main.ui().open_window(WindowOptions::new("other"), |ui| {
+        there = Some(ui.frame(frame()))
+    });
+
+    let Some(Request::Open(other, _)) = main.requests.pop() else {
+        panic!("no window was asked for");
+    };
+    let there = there.unwrap();
+    assert_eq!(other.id, id);
+    assert!(other.nodes.contains(there) && !other.nodes.contains(here));
+    assert!(!main.nodes.contains(there));
+}
+
+#[test]
+fn a_blocker_hides_what_is_behind_it() {
+    let mut tree = RenderTree::new();
+    let mut button = Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK);
+    button.set_on_click(|_, _| {});
+    let behind = tree.ui().frame(button);
+    let blocker = Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK).block_input(true);
+    let blocker = tree.ui().frame(blocker);
+    tree.scene.transforms.push(Transform::IDENTITY);
+    for id in [behind, blocker] {
+        tree.nodes.node_mut(id).element.geometry_mut().size = Vec2::splat(10.0);
+        tree.scene.targets.push(Target {
+            id,
+            layer: 0,
+            clip: Bounds::EVERYTHING,
+            transform: 0,
+        });
+    }
+
+    assert!(!tree.click(Vec2::splat(5.0)));
+    tree.scene.targets.pop();
+    assert!(tree.click(Vec2::splat(5.0)));
+}
+
+#[test]
+fn a_dropdown_adds_and_removes_its_list() {
+    let mut tree = RenderTree::new();
+    let dropdown = Dropdown::new(["a", "b"], 100.0).build(&mut tree.ui());
+    dropdown.open(&mut tree.ui());
+    assert!(dropdown.is_open() && tree.nodes.roots.len() == 2);
+    dropdown.close(&mut tree.ui());
+    assert!(!dropdown.is_open() && tree.nodes.roots.len() == 1);
+}
+
+#[test]
+fn a_click_focuses_only_what_asks_for_it() {
+    let mut tree = RenderTree::new();
+    let mut frame = Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK);
+    frame.set_on_key(|_, _, _| {});
+    let id = tree.ui().frame(frame);
+    tree.scene.transforms.push(Transform::IDENTITY);
+    tree.nodes.node_mut(id).element.geometry_mut().size = Vec2::splat(10.0);
+    tree.scene.targets.push(Target {
+        id,
+        layer: 0,
+        clip: Bounds::EVERYTHING,
+        transform: 0,
+    });
+    let click = |tree: &mut RenderTree| {
+        tree.click(Vec2::splat(5.0));
+        tree.ui().focused()
+    };
+
+    assert_eq!(click(&mut tree), None);
+    assert!(tree.ui().focus(id));
+    assert_eq!(click(&mut tree), Some(id));
+    tree.ui().blur();
+    tree.ui().frame_mut(id).unwrap().focus_on_click = true;
+    assert_eq!(click(&mut tree), Some(id));
 }

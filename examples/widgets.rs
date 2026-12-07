@@ -3,8 +3,8 @@ use yoru::{
     elements::{NodeId, frame::Frame, text},
     utils::{Color, Size, Vec2},
     widgets::{
-        Button, ButtonStyle, Checkbox, CheckboxStyle, ProgressBar, Slider, Text, TextInput,
-        TextInputStyle, Toggle,
+        Button, ButtonStyle, Checkbox, CheckboxStyle, Dropdown, ProgressBar, Slider, Text,
+        TextInput, TextInputStyle, Toggle,
     },
 };
 
@@ -142,6 +142,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .at(Vec2::new(480.0, 360.0))
                 .width(Size::Px(260.0))
                 .height(Size::Px(120.0))
+                .build(ui);
+
+            let fruits = ["Apple", "Banana", "Cherry", "Date", "Elderberry", "Fig"];
+            let more = ["Grape", "Honeydew", "Kiwi", "Lemon", "Mango"];
+            Dropdown::new(fruits.into_iter().chain(more), 200.0)
+                .at(Vec2::new(480.0, 40.0))
+                .placeholder("Pick a fruit")
+                .on_change(move |ui, index| {
+                    Text::set_text(ui, status, &format!("picked option {}", index + 1));
+                })
                 .build(ui);
 
             Toggle::new()

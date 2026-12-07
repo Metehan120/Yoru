@@ -108,7 +108,10 @@ impl RenderTree {
     }
 
     pub fn click(&mut self, cursor: Vec2) -> bool {
-        let focus = self.top(cursor, Interest::Focus);
+        // clicking what already has the focus keeps it
+        let focus = self.top(cursor, Interest::Focus).filter(|&id| {
+            self.input.focused == Some(id) || self.nodes.node(id).element.focus_on_click()
+        });
         let focus_changed = self.set_focus(focus);
         let Some(id) = self.top(cursor, Interest::Click) else {
             return focus_changed;
@@ -251,7 +254,7 @@ impl RenderTree {
             wheel
         };
         let candidates: Vec<(NodeId, bool)> = self
-            .under(cursor)
+            .reachable(cursor)
             .filter_map(|(target, element)| {
                 let handles = element.listens(Interest::Wheel);
                 (handles || element.geometry().scrolls()).then_some((target.id, handles))

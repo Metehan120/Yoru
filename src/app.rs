@@ -1,9 +1,11 @@
 use crate::{
     elements::{FileDrop, MouseKind, TextEvent},
+    gpu::{Gpu, Shared},
     gpu_config::WgpuConfig,
     renderer::render_tree::RenderTree,
     ui::Ui,
-    utils::Vec2,
+    utils::{Font, Vec2},
+    window::{Request, WindowId, WindowOptions},
 };
 use std::{error::Error, sync::Arc, time::Instant};
 use winit::{
@@ -12,7 +14,7 @@ use winit::{
     error::EventLoopError,
     event::{ElementState, Ime, MouseButton, MouseScrollDelta, WindowEvent},
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy},
-    window::{Window, WindowId},
+    window::Window,
 };
 
 /// Pixels per line of a wheel that scrolls in lines.
@@ -29,14 +31,62 @@ impl Waker {
     }
 }
 
-pub struct App {
-    window: Option<Arc<Window>>,
-    renderer: RenderTree,
+struct Screen {
+    tree: Box<RenderTree>,
+    options: WindowOptions,
     cursor: Vec2,
-    title: String,
-    size: Option<LogicalSize<f32>>,
-    min_size: Option<LogicalSize<f32>>,
-    resizable: bool,
+}
+
+impl Screen {
+    fn new(tree: Box<RenderTree>, options: WindowOptions) -> Self {
+        Self {
+            tree,
+            options,
+            cursor: Vec2::ZERO,
+        }
+    }
+
+    fn request_redraw(&self) {
+        if let Some(window) = &self.tree.window.handle {
+            window.request_redraw();
+        }
+    }
+
+    /// Creates the OS window, if there is none yet.
+    fn open(
+        &mut self,
+        el: &ActiveEventLoop,
+        wgpu: &WgpuConfig,
+        shared: Option<&Shared>,
+    ) -> Result<(), Box<dyn Error>> {
+        if self.tree.window.handle.is_some() {
+            return Ok(());
+        }
+
+        let options = &self.options;
+        let logical = |size: Vec2| LogicalSize::new(size.x(), size.y());
+        let mut attributes = Window::default_attributes()
+            .with_title(options.title.clone())
+            .with_resizable(options.resizable);
+        if let Some(size) = options.size {
+            attributes = attributes.with_inner_size(logical(size));
+        }
+        if let Some(size) = options.min_size {
+            attributes = attributes.with_min_inner_size(logical(size));
+        }
+        let window = Arc::new(el.create_window(attributes)?);
+        window.request_redraw();
+
+        self.tree.run(window, wgpu, shared)
+    }
+}
+
+pub struct App {
+    /// The main window is first and stays until the app quits.
+    screens: Vec<Screen>,
+    /// Loaded fonts, for windows opened later.
+    fonts: Vec<Vec<u8>>,
+    default_font: Option<Font>,
     el: Option<Result<EventLoop<()>, EventLoopError>>,
     proxy: Option<EventLoopProxy<()>>,
     wgpu: WgpuConfig,
@@ -50,13 +100,9 @@ impl App {
         let proxy = el.as_ref().ok().map(EventLoop::create_proxy);
 
         Self {
-            window: None,
-            renderer: RenderTree::new(),
-            cursor: Vec2::ZERO,
-            title: "".to_string(),
-            size: None,
-            min_size: None,
-            resizable: true,
+            screens: vec![Screen::new(Box::default(), WindowOptions::default())],
+            fonts: Vec::new(),
+            default_font: None,
             el: Some(el),
             proxy,
             wgpu: WgpuConfig::LOW_LATENCY,
@@ -70,34 +116,31 @@ impl App {
     }
 
     pub fn set_app_title(mut self, title: impl Into<String>) -> Self {
-        self.title = title.into();
+        self.screens[0].options.title = title.into();
         self
     }
 
     pub fn set_window_size(mut self, width: f32, height: f32) -> Self {
-        self.size = Some(LogicalSize::new(width, height));
+        self.screens[0].options.size = Some(Vec2::new(width, height));
         self
     }
 
     pub fn set_min_window_size(mut self, width: f32, height: f32) -> Self {
-        self.min_size = Some(LogicalSize::new(width, height));
+        self.screens[0].options.min_size = Some(Vec2::new(width, height));
         self
     }
 
     pub fn set_resizable(mut self, resizable: bool) -> Self {
-        self.resizable = resizable;
+        self.screens[0].options.resizable = resizable;
         self
     }
 
     pub fn request_redraw(&mut self) {
-        let Some(window) = &self.window else {
-            return;
-        };
-        window.request_redraw();
+        self.screens.iter().for_each(Screen::request_redraw);
     }
 
     pub fn setup<F: FnOnce(&mut Ui)>(&mut self, f: F) {
-        f(&mut self.renderer.ui());
+        f(&mut self.screens[0].tree.ui());
     }
 
     pub fn waker(&self) -> Waker {
@@ -114,34 +157,76 @@ impl App {
         }
     }
 
-    fn open(&mut self, el: &ActiveEventLoop) -> Result<(), Box<dyn Error>> {
-        if self.window.is_some() {
-            return Ok(());
-        }
-
-        let mut attributes = Window::default_attributes()
-            .with_title(self.title.clone())
-            .with_resizable(self.resizable);
-        if let Some(size) = self.size {
-            attributes = attributes.with_inner_size(size);
-        }
-        if let Some(size) = self.min_size {
-            attributes = attributes.with_min_inner_size(size);
-        }
-        let window = Arc::new(el.create_window(attributes)?);
-        window.request_redraw();
-
-        self.renderer.run(window.clone(), &self.wgpu)?;
-        self.window = Some(window);
+    fn open(&mut self, el: &ActiveEventLoop, mut screen: Screen) -> Result<(), Box<dyn Error>> {
+        let shared = self.screens.first().and_then(|main| main.tree.gpu.as_ref());
+        screen.open(el, &self.wgpu, shared.map(Gpu::shared).as_ref())?;
+        self.screens.push(screen);
         Ok(())
+    }
+
+    fn fail(&mut self, el: &ActiveEventLoop, error: Box<dyn Error>) {
+        self.error = Some(error);
+        el.exit();
+    }
+
+    /// Does what the windows asked for. What that asks for in turn waits for the next pass.
+    fn serve(&mut self, el: &ActiveEventLoop) {
+        let requests: Vec<(WindowId, Request)> = self
+            .screens
+            .iter_mut()
+            .flat_map(|screen| {
+                let from = screen.tree.id;
+                screen.tree.requests.drain(..).map(move |r| (from, r))
+            })
+            .collect();
+
+        for (from, request) in requests {
+            match request {
+                Request::Open(mut tree, options) => {
+                    tree.new_fonts.extend(self.fonts.iter().cloned());
+                    tree.new_default_font = tree.new_default_font.or(self.default_font);
+                    if let Err(error) = self.open(el, Screen::new(tree, options)) {
+                        return self.fail(el, error);
+                    }
+                }
+                Request::Run(id, f) => {
+                    if let Some(screen) = self.screens.iter_mut().find(|s| s.tree.id == id) {
+                        f(&mut screen.tree.ui());
+                        if screen.tree.nodes.is_dirty() {
+                            screen.request_redraw();
+                        }
+                    }
+                }
+                Request::Close(id) => {
+                    if let Some(screen) = self.screens.iter_mut().find(|s| s.tree.id == id) {
+                        screen.tree.quit = true;
+                    }
+                }
+                Request::Font(data) => {
+                    for screen in self.screens.iter_mut().filter(|s| s.tree.id != from) {
+                        screen.tree.new_fonts.push(data.clone());
+                        screen.tree.apply_fonts();
+                        screen.request_redraw();
+                    }
+                    self.fonts.push(data);
+                }
+                Request::DefaultFont(font) => {
+                    for screen in self.screens.iter_mut().filter(|s| s.tree.id != from) {
+                        screen.tree.new_default_font = Some(font);
+                        screen.tree.apply_fonts();
+                        screen.request_redraw();
+                    }
+                    self.default_font = Some(font);
+                }
+            }
+        }
     }
 }
 
 impl ApplicationHandler for App {
     fn resumed(&mut self, el: &ActiveEventLoop) {
-        if let Err(error) = self.open(el) {
-            self.error = Some(error);
-            el.exit();
+        if let Err(error) = self.screens[0].open(el, &self.wgpu, None) {
+            self.fail(el, error);
         }
     }
 
@@ -150,30 +235,51 @@ impl ApplicationHandler for App {
     }
 
     fn about_to_wait(&mut self, el: &ActiveEventLoop) {
-        let screen = &mut self.renderer;
-        if screen.run_tasks(Instant::now()) && screen.nodes.is_dirty() {
-            self.request_redraw();
+        let now = Instant::now();
+        for screen in &mut self.screens {
+            if screen.tree.run_tasks(now) && screen.tree.nodes.is_dirty() {
+                screen.request_redraw();
+            }
         }
-        if self.renderer.quit {
+        self.serve(el);
+
+        if self.screens[0].tree.quit {
             el.exit();
         }
-        el.set_control_flow(match self.renderer.tasks.next_deadline() {
+        // a closing window is kept until its last requests are served
+        self.screens
+            .retain(|s| s.tree.id == WindowId::MAIN || !s.tree.quit || !s.tree.requests.is_empty());
+
+        let pending = self.screens.iter().any(|s| !s.tree.requests.is_empty());
+        let next = self
+            .screens
+            .iter()
+            .filter_map(|s| s.tree.tasks.next_deadline());
+        el.set_control_flow(match next.min() {
+            _ if pending => ControlFlow::Poll,
             Some(at) => ControlFlow::WaitUntil(at),
             None => ControlFlow::Wait,
         });
     }
 
-    fn window_event(&mut self, el: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
-        let (Some(window), screen) = (&self.window, &mut self.renderer) else {
+    fn window_event(
+        &mut self,
+        _: &ActiveEventLoop,
+        id: winit::window::WindowId,
+        event: WindowEvent,
+    ) {
+        let found = self.screens.iter_mut().find_map(|s| {
+            let window = s.tree.window.handle.clone().filter(|w| w.id() == id)?;
+            Some((window, &mut s.tree, &mut s.cursor))
+        });
+        let Some((window, screen, at)) = found else {
             return;
         };
 
         let redraw = match event {
             WindowEvent::CloseRequested => {
                 let close = screen.close_requested();
-                if close {
-                    el.exit();
-                }
+                screen.quit |= close;
                 !close && screen.nodes.is_dirty()
             }
             WindowEvent::Resized(size) => {
@@ -186,7 +292,7 @@ impl ApplicationHandler for App {
             }
             WindowEvent::RedrawRequested => {
                 let drawn = screen.draw();
-                screen.update_cursor(self.cursor);
+                screen.update_cursor(*at);
                 !drawn
             }
             WindowEvent::ModifiersChanged(modifiers) => {
@@ -214,16 +320,16 @@ impl ApplicationHandler for App {
             }
             WindowEvent::CursorMoved { position, .. } => {
                 let position = position.to_logical::<f32>(screen.window.scale.into());
-                self.cursor = Vec2::new(position.x, position.y);
-                let raw = screen.mouse(MouseKind::Move, self.cursor);
-                let changed = screen.drag(self.cursor) || screen.hover(self.cursor);
-                screen.update_cursor(self.cursor);
+                *at = Vec2::new(position.x, position.y);
+                let raw = screen.mouse(MouseKind::Move, *at);
+                let changed = screen.drag(*at) || screen.hover(*at);
+                screen.update_cursor(*at);
                 changed || raw
             }
             WindowEvent::CursorLeft { .. } => {
-                self.cursor = Vec2::splat(-1.0);
-                let changed = screen.hover(self.cursor);
-                screen.update_cursor(self.cursor);
+                *at = Vec2::splat(-1.0);
+                let changed = screen.hover(*at);
+                screen.update_cursor(*at);
                 changed
             }
             WindowEvent::MouseInput { state, button, .. } => {
@@ -233,15 +339,15 @@ impl ApplicationHandler for App {
                 } else {
                     MouseKind::Release(button)
                 };
-                let mut changed = screen.mouse(kind, self.cursor);
+                let mut changed = screen.mouse(kind, *at);
                 if button == MouseButton::Left {
                     changed |= if pressed {
-                        screen.press(self.cursor)
+                        screen.press(*at)
                     } else {
                         screen.release()
                     };
                 }
-                screen.update_cursor(self.cursor);
+                screen.update_cursor(*at);
                 changed
             }
             WindowEvent::Focused(focused) => {
@@ -261,10 +367,10 @@ impl ApplicationHandler for App {
                         (-p.x, -p.y)
                     }
                 };
-                let raw = screen.mouse(MouseKind::Wheel { dx, dy }, self.cursor);
-                let scrolled = screen.scroll(self.cursor, Vec2::new(dx, dy));
+                let raw = screen.mouse(MouseKind::Wheel { dx, dy }, *at);
+                let scrolled = screen.scroll(*at, Vec2::new(dx, dy));
                 if scrolled {
-                    screen.hover(self.cursor);
+                    screen.hover(*at);
                 }
                 scrolled || raw
             }
