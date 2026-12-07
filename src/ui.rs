@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
 pub use crate::renderer::tasks::TaskId;
 
@@ -195,6 +195,15 @@ impl Ui<'_> {
             Element::Grid(f) => Some(f),
             _ => None,
         }
+    }
+
+    pub fn unload_texture(&mut self, id: NodeId) -> bool {
+        self.frame_mut(id).is_some_and(|f| f.unload_texture())
+    }
+
+    pub fn load_texture(&mut self, id: NodeId, rgba: Vec<u8>, width: u32, height: u32) -> bool {
+        self.frame_mut(id)
+            .is_some_and(|f| f.load_texture(Arc::new(rgba), width, height))
     }
 
     pub fn add_on_draw(&mut self, f: OnDraw) -> NodeId {

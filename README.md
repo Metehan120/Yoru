@@ -10,7 +10,7 @@ A small GPU-accelerated GUI framework in Rust, retained from the ground up with 
 - `Fill`, `Px` and `Auto` (as big as the content) sizing
 - Vertical, horizontal and grid layouts with gaps; grids wrap to fit by minimum cell width or use a fixed column count
 - Text labels with alignment and wrapping (shaped with glyphon, Turkish and CJK glyphs work)
-- Images, batched through a texture atlas
+- Images, batched through a texture atlas, freed when their node is removed or their pixels replaced (or by hand with `ui.load_texture` and `ui.unload_texture`)
 - Scroll areas with clipping and draggable scrollbars
 - Automatic layering: children draw above their parents, and visibility toggles on every element
 
@@ -115,6 +115,15 @@ Panel::new(Size::Px(300.0), Size::Px(200.0), Color::hex(0x181A20))
     .build(ui, |_| {});
 ```
 
+Textures on any frame, as RGBA pixels:
+
+```rust
+let frame = ui.frame(Frame::new(Size::Px(64.0), Size::Px(64.0), Color::hex(0x181A20)));
+
+ui.load_texture(frame, vec![255; 64 * 64 * 4], 64, 64);
+ui.unload_texture(frame);
+```
+
 A grid that fits as many 150px cells as the width allows, and wraps on resize:
 
 ```rust
@@ -177,9 +186,12 @@ Built on [winit](https://github.com/rust-windowing/winit), [wgpu](https://github
 - [x] Multi-line text input
 - [x] Timed tasks
 - [x] Mouse cursors
+- [x] Raw mouse input
+- [x] Password text input
+- [x] Loading and unloading textures
 - [ ] Animation helpers (not a priority, since `on_draw`/`on_update` already covers it)
 - [ ] Accessibility (not in the near future, but still dont trust me)
 
 ## AI use
 
-Yoru is built collaboratively with AI, and the widgets are written by AI. AI was also used for learning, examples, math and review. The UI math, wgpu render path, dirty-state tracking, hit targets, renderer split, text selection and input, clipboard, timed tasks, cursors and mouse input are AI-assisted. Design direction, testing and benchmarking are mine.
+Yoru is built collaboratively with AI, and the widgets are written by AI. AI was also used for learning, examples, math and review. The UI math, wgpu render path, dirty-state tracking, hit targets, renderer split, text selection and input, clipboard, timed tasks, cursors, mouse input and texture unloading are AI-assisted. Design direction, testing and benchmarking are mine.

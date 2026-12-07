@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use etagere::{AtlasAllocator, size2};
+use etagere::{AllocId, AtlasAllocator, size2};
 
 use crate::gpu::{Bound, Layer};
 
@@ -31,7 +31,7 @@ pub struct ImagePipeline {
     bind: wgpu::BindGroup,
     atlas: wgpu::Texture,
     allocator: AtlasAllocator,
-    regions: HashMap<u64, ([f32; 2], [f32; 2])>,
+    regions: HashMap<u64, (AllocId, [f32; 2], [f32; 2])>,
     instances: wgpu::Buffer,
     capacity: usize,
     ends: Vec<u32>,
@@ -182,11 +182,19 @@ impl ImagePipeline {
         self.regions.insert(
             id,
             (
+                slot.id,
                 [(x as f32 + 0.5) / s, (y as f32 + 0.5) / s],
                 [(width as f32 - 1.0) / s, (height as f32 - 1.0) / s],
             ),
         );
         true
+    }
+
+    /// Gives an image's space in the atlas back.
+    pub fn unload(&mut self, id: u64) {
+        if let Some((slot, ..)) = self.regions.remove(&id) {
+            self.allocator.deallocate(slot);
+        }
     }
 
     pub fn prepare(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, layers: &[Layer]) {
@@ -195,7 +203,7 @@ impl ImagePipeline {
         self.ends.clear();
         for layer in layers {
             data.extend(layer.images.iter().filter_map(|i| {
-                let &(uv_pos, uv_size) = self.regions.get(&i.id)?;
+                let &(_, uv_pos, uv_size) = self.regions.get(&i.id)?;
                 Some(Instance {
                     pos: i.pos,
                     size: i.size,

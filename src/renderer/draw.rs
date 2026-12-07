@@ -136,16 +136,16 @@ impl RenderTree {
                     let radius = f.effective_radius();
                     if let Some(t) = &mut f.texture {
                         // images are uploaded to the atlas on first use, then referenced by id
-                        if t.id.is_none() {
-                            t.id = canvas.gpu.load_image(
+                        if t.image.is_none() {
+                            t.image = canvas.gpu.load_image(
                                 &t.texture,
                                 t.size.x() as u32,
                                 t.size.y() as u32,
                             );
                         }
-                        if let Some(image) = t.id {
+                        if let Some(image) = &t.image {
                             out.images.push(ImageItem {
-                                id: image.0,
+                                id: image.id.0,
                                 pos: pos.get(),
                                 size: size.get(),
                                 radius,

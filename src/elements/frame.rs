@@ -5,7 +5,7 @@ use crate::{
         Drag, DragHandler, Geometry, Handler, KeyHandler, MouseEvent, MouseHandler, MoveHandler,
         NodeId, Pointer, TextHandler, UpdateHandler, WheelHandler,
     },
-    gpu::{FrameElementProperties, ImageId},
+    gpu::{FrameElementProperties, ImageHandle},
     ui::Ui,
     utils::{Color, Cursor, Size, Vec2},
 };
@@ -13,7 +13,7 @@ use crate::{
 pub struct Texture {
     pub texture: Arc<Vec<u8>>,
     pub size: Vec2,
-    pub id: Option<ImageId>,
+    pub(crate) image: Option<ImageHandle>,
 }
 
 impl Texture {
@@ -25,7 +25,7 @@ impl Texture {
         Some(Self {
             texture: rgba,
             size: Vec2::new(width as f32, height as f32),
-            id: None,
+            image: None,
         })
     }
 }
@@ -143,6 +143,18 @@ impl Frame {
     pub fn visible(mut self, visible: bool) -> Self {
         self.visible = visible;
         self
+    }
+
+    pub fn load_texture(&mut self, rgba: Arc<Vec<u8>>, width: u32, height: u32) -> bool {
+        let Some(texture) = Texture::new(rgba, width, height) else {
+            return false;
+        };
+        self.texture = Some(texture);
+        true
+    }
+
+    pub fn unload_texture(&mut self) -> bool {
+        self.texture.take().is_some()
     }
 
     pub fn texture(mut self, rgba: Arc<Vec<u8>>, size: Vec2) -> Self {

@@ -1,3 +1,4 @@
+use std::{cell::RefCell, rc::Rc};
 mod frame_pipeline;
 mod image_pipeline;
 mod text_pipeline;
@@ -34,6 +35,22 @@ pub(crate) enum Bound {
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ImageId(pub(crate) u64);
 
+/// Ids of images nobody holds any more, waiting for the GPU to free their atlas space.
+type Freed = Rc<RefCell<Vec<ImageId>>>;
+
+/// Owns an image's space in the atlas: dropping it frees the space. It lives in the node's
+/// `Texture`, so removing the node or replacing its pixels is enough.
+pub struct ImageHandle {
+    pub(crate) id: ImageId,
+    freed: Freed,
+}
+
+impl Drop for ImageHandle {
+    fn drop(&mut self) {
+        self.freed.borrow_mut().push(self.id);
+    }
+}
+
 pub struct Gpu {
     surface: wgpu::Surface<'static>,
     device: wgpu::Device,
@@ -43,6 +60,7 @@ pub struct Gpu {
     rects: RectPipeline,
     text: TextPipeline,
     images: ImagePipeline,
+    freed: Freed,
     next: u64,
 }
 
@@ -95,6 +113,7 @@ impl Gpu {
             rects,
             text,
             images,
+            freed: Freed::default(),
             next: 0,
         }
     }
@@ -109,13 +128,20 @@ impl Gpu {
         write_screen(&self.queue, &self.screen, &self.config);
     }
 
-    pub fn load_image(&mut self, rgba: &[u8], w: u32, h: u32) -> Option<ImageId> {
+    pub fn load_image(&mut self, rgba: &[u8], w: u32, h: u32) -> Option<ImageHandle> {
+        // freed space is reclaimed first, so replacing an image can reuse it
+        for id in self.freed.borrow_mut().drain(..) {
+            self.images.unload(id.0);
+        }
         let id = ImageId(self.next);
         if !self.images.load(&self.queue, id.0, rgba, w, h) {
             return None;
         }
         self.next += 1;
-        Some(id)
+        Some(ImageHandle {
+            id,
+            freed: self.freed.clone(),
+        })
     }
 
     /// Returns false if the frame was skipped and should be retried.
