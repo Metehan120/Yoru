@@ -1,7 +1,9 @@
 use std::{
     cell::RefCell,
     collections::HashMap,
+    future::Future,
     path::PathBuf,
+    pin::Pin,
     rc::Rc,
     sync::{
         Arc,
@@ -597,10 +599,16 @@ impl Editor {
         };
     }
 
-    fn save(&mut self) {
+    fn save_as(&mut self, path: PathBuf) {
+        let old = self.path.replace(path);
+        if !self.save() {
+            self.path = old;
+        }
+    }
+
+    fn save(&mut self) -> bool {
         let Some(path) = &self.path else {
-            self.message = "no file to save to, pass a path on the command line".to_string();
-            return;
+            return false;
         };
         let text = self
             .buffer
@@ -610,8 +618,12 @@ impl Editor {
             Ok(()) => {
                 self.buffer.modified = false;
                 self.message = "saved".to_string();
+                true
             }
-            Err(error) => self.message = format!("could not save: {error}"),
+            Err(error) => {
+                self.message = format!("could not save: {error}");
+                false
+            }
         }
     }
 
@@ -855,20 +867,38 @@ fn load() -> Result<Editor, Box<dyn std::error::Error>> {
     })
 }
 
-fn pick_file(ui: &mut Ui, state: &Shared, e: &mut Editor, root: NodeId) {
-    if e.buffer.modified && !e.discard {
+#[derive(Clone, Copy, PartialEq)]
+enum Dialog {
+    Open,
+    Save,
+}
+
+fn show_dialog(ui: &mut Ui, state: &Shared, e: &mut Editor, root: NodeId, kind: Dialog) {
+    if kind == Dialog::Open && e.buffer.modified && !e.discard {
         e.discard = true;
         e.message = "unsaved changes, press Ctrl+O again to discard them".to_string();
         return;
     }
     e.discard = false;
 
-    let mut dialog = rfd::AsyncFileDialog::new().set_title("Open file");
+    let title = match kind {
+        Dialog::Open => "Open file",
+        Dialog::Save => "Save file as",
+    };
+    let mut dialog = rfd::AsyncFileDialog::new().set_title(title);
     let current = e.path.as_ref().and_then(|p| std::path::absolute(p).ok());
     if let Some(folder) = current.as_deref().and_then(|p| p.parent()) {
         dialog = dialog.set_directory(folder);
     }
-    let picked = dialog.pick_file();
+    if kind == Dialog::Save {
+        let name = current.as_deref().and_then(|p| p.file_name());
+        let name = name.map_or("untitled.rs".into(), |n| n.to_string_lossy().into_owned());
+        dialog = dialog.set_file_name(name);
+    }
+    let picked: Pin<Box<dyn Future<Output = Option<rfd::FileHandle>> + Send>> = match kind {
+        Dialog::Open => Box::pin(dialog.pick_file()),
+        Dialog::Save => Box::pin(dialog.save_file()),
+    };
 
     let (sender, receiver) = mpsc::channel();
     thread::spawn(move || {
@@ -891,7 +921,10 @@ fn pick_file(ui: &mut Ui, state: &Shared, e: &mut Editor, root: NodeId) {
         ui.cancel(task);
         e.dialog = None;
         if let Some(path) = picked {
-            e.open(path);
+            match kind {
+                Dialog::Open => e.open(path),
+                Dialog::Save => e.save_as(path),
+            }
             e.draw(ui);
         }
     });
@@ -931,8 +964,13 @@ fn build(ui: &mut Ui, editor: Shared) {
 
         match &event.logical_key {
             Key::Character(c) if command => match c.to_lowercase().as_str() {
-                "o" => pick_file(ui, &state, &mut e, root),
-                "s" => e.save(),
+                "o" => show_dialog(ui, &state, &mut e, root, Dialog::Open),
+                "s" if shift || e.path.is_none() => {
+                    show_dialog(ui, &state, &mut e, root, Dialog::Save)
+                }
+                "s" => {
+                    e.save();
+                }
                 "z" if shift => e.buffer.redo(),
                 "z" => e.buffer.undo(),
                 "y" => e.buffer.redo(),

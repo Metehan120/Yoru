@@ -179,7 +179,7 @@ Most of the widgets on one screen, including a multi-line text input.
 cargo run --release --example editor -- src/ui.rs
 ```
 
-A small code editor: Rust highlighting, line numbers, soft wrap, a scrollbar, selection, clipboard, undo/redo, Ctrl+O to open with the system file dialog and Ctrl+S to save.
+A small code editor: Rust highlighting, line numbers, soft wrap, a scrollbar, selection, clipboard, undo/redo, Ctrl+O to open and Ctrl+Shift+S to save as with the system file dialog, and Ctrl+S to save.
 
 Built on [winit](https://github.com/rust-windowing/winit), [wgpu](https://github.com/gfx-rs/wgpu) and [glyphon](https://github.com/grovesNL/glyphon). Developed on Linux (Wayland).
 
