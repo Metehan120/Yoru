@@ -101,7 +101,8 @@ struct Table {
     /// The phase and window size the button was last set up for.
     button_shown: Option<(Phase, Vec2)>,
     started: bool,
-    overlay: Option<NodeId>,
+    /// The end screen and the line on it.
+    overlay: Option<(NodeId, NodeId)>,
     menu: Option<NodeId>,
     hover: Option<u32>,
     /// Timer ticks spent with nothing you can do.
@@ -341,25 +342,33 @@ impl Table {
         }
     }
 
-    fn game_over(&self, ui: &mut Ui, text: &str) -> NodeId {
-        let window = self.window;
-        Panel::new(Size::Fill, Size::Fill, Color::rgba(0, 0, 0, 170))
+    fn end_line_at(&self) -> Vec2 {
+        Vec2::new(0.0, self.window.y() / 2.0 - 70.0)
+    }
+
+    fn game_over(&self, ui: &mut Ui, text: &str) -> (NodeId, NodeId) {
+        let at = self.end_line_at();
+        let mut line = None;
+        let shade = Panel::new(Size::Fill, Size::Fill, Color::rgba(0, 0, 0, 170))
             .block_input(true)
             .layer(200)
             .build(ui, |ui| {
-                Text::new(text)
-                    .font_size(32.0)
-                    .width(Size::Px(window.x()))
-                    .height(Size::Px(48.0))
-                    .align(TextAlign::Center)
-                    .selectable(false)
-                    .at(Vec2::new(0.0, window.y() / 2.0 - 70.0))
-                    .build(ui);
-            })
+                line = Some(
+                    Text::new(text)
+                        .font_size(32.0)
+                        .width(Size::Fill)
+                        .height(Size::Px(48.0))
+                        .align(TextAlign::Center)
+                        .selectable(false)
+                        .at(at)
+                        .build(ui),
+                );
+            });
+        (shade, line.unwrap_or(shade))
     }
 
     fn rematch(&mut self, ui: &mut Ui) {
-        if let Some(overlay) = self.overlay.take() {
+        if let Some((overlay, _)) = self.overlay.take() {
             ui.remove_element(overlay);
         }
         for (_, sprite) in self.sprites.drain() {
@@ -440,6 +449,12 @@ impl Table {
     }
 
     fn arrange(&mut self, ui: &mut Ui) {
+        if let Some((_, line)) = self.overlay {
+            let at = self.end_line_at();
+            if let Some(t) = ui.text_mut(line) {
+                t.geometry.offset = at;
+            }
+        }
         for side in [Side::You, Side::Foe] {
             let at = self.lantern_center(side) - Vec2::splat(LANTERN / 2.0);
             if let Some(f) = ui.frame_mut(self.lanterns[side as usize].frame) {
