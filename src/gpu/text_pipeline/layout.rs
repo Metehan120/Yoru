@@ -25,9 +25,8 @@ pub fn layout_text(
     set_text(&mut buffer, text, look, default, align_of(align));
     buffer.shape_until_scroll(fonts, false);
 
-    // `line_i` counts paragraphs (split at '\n'), so glyph offsets are relative to where each starts
-    let mut paragraphs = vec![0];
-    paragraphs.extend(text.match_indices('\n').map(|(i, _)| i + 1));
+    // `line_i` counts paragraphs, so glyph offsets are relative to where each starts
+    let paragraphs = paragraph_starts(text, buffer.lines.iter().map(|line| line.text()));
 
     let lines = buffer
         .layout_runs()
@@ -57,6 +56,34 @@ pub fn layout_text(
         })
         .collect();
     TextLayout { lines }
+}
+
+/// Where each paragraph of the shaped text begins. cosmic-text also breaks at a lone `\r` and,
+/// for rich text, at other separators, so they are found from what it made of the text.
+fn paragraph_starts<'a>(text: &str, paragraphs: impl Iterator<Item = &'a str>) -> Vec<usize> {
+    let mut at = 0;
+    paragraphs
+        .enumerate()
+        .map(|(i, paragraph)| {
+            if i > 0 {
+                let rest = &text[at..];
+                at += if rest.starts_with("\r\n") || rest.starts_with("\n\r") {
+                    2
+                } else {
+                    rest.chars().next().map_or(0, char::len_utf8)
+                };
+            }
+            // almost always right here, and `find` costs far more than checking that
+            let rest = &text[at..];
+            let start = if rest.starts_with(paragraph) {
+                at
+            } else {
+                at + rest.find(paragraph).unwrap_or(0)
+            };
+            at = start + paragraph.len();
+            start
+        })
+        .collect()
 }
 
 type Positions = (Vec<(usize, usize, f32, f32)>, Vec<(usize, f32)>);

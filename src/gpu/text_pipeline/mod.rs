@@ -220,3 +220,6 @@ impl TextPipeline {
             .fold(0.0, f32::max)
     }
 }
+
+#[cfg(test)]
+mod test;
