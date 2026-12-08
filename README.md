@@ -333,6 +333,59 @@ cargo run --release --features profile --example duel
 
 Built on [winit](https://github.com/rust-windowing/winit), [wgpu](https://github.com/gfx-rs/wgpu) and [cosmic-text](https://github.com/pop-os/cosmic-text). Developed on Linux (Wayland).
 
+## Benchmarks
+
+The same todo app in yoru, [iced](https://github.com/iced-rs/iced) 0.14 and [libcosmic](https://github.com/pop-os/libcosmic), on a Ryzen 5 5600X and RX 6600 XT, Linux (Wayland), 180 Hz, so 180 FPS is the cap. Release builds with fat LTO and one codegen unit, 10 seconds measured after 3 of warmup.
+
+- **Scroll** moves the list every frame; **toggle** ticks or unticks one todo near the top every frame
+- **yoru virtual** uses `VirtualList`; **yoru plain** builds every row, as the iced and libcosmic versions do, so it is the like-for-like comparison
+
+**4 todos**, toggle
+
+| | FPS | CPU ms/frame | Core | p99 frame gap (ms) | Memory (MiB) | First frame (ms) |
+|---|--:|--:|--:|--:|--:|--:|
+| yoru | 180.0 | 0.328 | 5.9% | 7.11 | 89.4 | 76 |
+| iced | 180.0 | 0.322 | 5.8% | 7.10 | 90.2 | 105 |
+| libcosmic | 179.6 | 0.479 | 8.6% | 6.99 | 88.9 | 96 |
+
+**5,150 todos (about 36k elements)**, scroll
+
+| | FPS | CPU ms/frame | Core | p99 frame gap (ms) | Memory (MiB) | First frame (ms) |
+|---|--:|--:|--:|--:|--:|--:|
+| yoru virtual | 180.0 | 0.256 | 4.6% | 7.09 | 89.9 | 78 |
+| yoru plain | 180.0 | 0.333 | 6.0% | 7.10 | 105.9 | 89 |
+| iced | 180.0 | 4.956 | 89.2% | 7.28 | 164.0 | 179 |
+| libcosmic | 54.7 | 18.391 | 100.6% | 21.84 | 181.7 | 283 |
+
+**5,150 todos (about 36k elements)**, toggle
+
+| | FPS | CPU ms/frame | Core | p99 frame gap (ms) | Memory (MiB) | First frame (ms) |
+|---|--:|--:|--:|--:|--:|--:|
+| yoru virtual | 180.0 | 0.389 | 7.0% | 7.13 | 90.1 | 75 |
+| yoru plain | 179.9 | 5.042 | 90.7% | 7.47 | 106.1 | 103 |
+| iced | 180.0 | 4.672 | 84.1% | 7.37 | 164.1 | 182 |
+| libcosmic | 56.1 | 17.918 | 100.6% | 21.94 | 181.8 | 287 |
+
+**36,000 todos (about 250k elements)**, scroll
+
+| | FPS | CPU ms/frame | Core | p99 frame gap (ms) | Memory (MiB) | First frame (ms) |
+|---|--:|--:|--:|--:|--:|--:|
+| yoru virtual | 180.0 | 0.255 | 4.6% | 7.07 | 93.2 | 81 |
+| yoru plain | 180.0 | 0.838 | 15.1% | 7.04 | 204.4 | 153 |
+| iced | 14.8 | 67.905 | 100.2% | 73.38 | 614.8 | 836 |
+| libcosmic | 4.2 | 235.581 | 100.0% | 249.05 | 736.2 | 1816 |
+
+**36,000 todos (about 250k elements)**, toggle
+
+| | FPS | CPU ms/frame | Core | p99 frame gap (ms) | Memory (MiB) | First frame (ms) |
+|---|--:|--:|--:|--:|--:|--:|
+| yoru virtual | 180.0 | 0.450 | 8.1% | 7.03 | 94.6 | 80 |
+| yoru plain | 19.6 | 51.020 | 99.8% | 60.66 | 205.8 | 265 |
+| iced | 16.1 | 62.298 | 100.0% | 69.00 | 614.9 | 825 |
+| libcosmic | 4.6 | 217.021 | 99.9% | 226.66 | 735.9 | 1825 |
+
+Run it with `sh benchmarks/todo/run.sh` (add `36000` for the larger list).
+
 ## Roadmap
 
 - [x] Relative positioning and layout
