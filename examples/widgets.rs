@@ -4,7 +4,7 @@ use yoru::{
     utils::{Color, Size, Vec2},
     widgets::{
         Button, ButtonStyle, Checkbox, CheckboxStyle, Dropdown, ProgressBar, Slider, Text,
-        TextInput, TextInputStyle, Toggle,
+        TextInput, TextInputStyle, Toggle, Tooltip,
     },
 };
 
@@ -58,6 +58,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .build(ui);
 
             let counter_button = counter(status).build(ui);
+            Tooltip::new("Counts your clicks").attach(ui, counter_button.root);
 
             let mut restyled = false;
             Button::new("Restyle", 140.0, 40.0)

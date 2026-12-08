@@ -155,6 +155,7 @@ mod tabs;
 mod text;
 mod text_input;
 mod toggle;
+pub(crate) mod tooltip;
 mod virtual_list;
 pub use {
     button::*,
@@ -170,5 +171,6 @@ pub use {
     text::*,
     text_input::*,
     toggle::*,
+    tooltip::{Tooltip, TooltipHandle, TooltipStyle},
     virtual_list::*,
 };

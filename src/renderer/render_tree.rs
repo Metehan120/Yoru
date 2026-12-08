@@ -179,7 +179,7 @@ impl RenderTree {
         }
     }
 
-    fn run_updates(&mut self) {
+    pub(crate) fn run_updates(&mut self) {
         self.hooks.updates.retain(|&id| self.nodes.contains(id));
         // handlers only ever add to the list
         for i in 0..self.hooks.updates.len() {

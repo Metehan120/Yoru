@@ -1,4 +1,8 @@
-use std::{cell::Cell, rc::Rc};
+use std::{
+    cell::Cell,
+    rc::Rc,
+    time::{Duration, Instant},
+};
 
 use crate::{
     gpu::Transform,
@@ -13,8 +17,8 @@ use crate::{
         paint::{Context, Fitted, Target, fit_image, frame_rect, shadow_rect},
         render_tree::RenderTree,
     },
-    utils::{Area, Bounds, Color, Fit, Shape, Size, Vec2},
-    widgets::{Button, Dropdown, Panel},
+    utils::{Area, Bounds, Color, Direction, Fit, Shape, Size, Vec2},
+    widgets::{Button, Dropdown, Panel, Tooltip, tooltip::place},
     window::{Request, WindowOptions},
 };
 
@@ -235,4 +239,63 @@ fn widgets_pass_on_raw_mouse_events() {
 
     tree.mouse(MouseKind::Press(MouseButton::Right), Vec2::splat(5.0));
     assert!(seen.get());
+}
+
+#[test]
+fn a_tooltip_waits_then_shows_until_hidden() {
+    let mut tree = RenderTree::new();
+    let target = tree
+        .ui()
+        .frame(Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK));
+    let tooltip = Tooltip::new("help").attach(&mut tree.ui(), target);
+    let later = || Instant::now() + Duration::from_secs(1);
+
+    tooltip.enter(&mut tree.ui());
+    tree.run_tasks(Instant::now());
+    assert!(!tooltip.is_shown());
+    tree.run_tasks(later());
+    assert!(tooltip.is_shown() && tree.nodes.roots.len() == 2);
+    tooltip.hide(&mut tree.ui());
+    assert!(!tooltip.is_shown() && tree.nodes.roots.len() == 1);
+
+    // leaving before the delay is over
+    tooltip.enter(&mut tree.ui());
+    tooltip.hide(&mut tree.ui());
+    tree.run_tasks(later());
+    assert!(!tooltip.is_shown());
+}
+
+#[test]
+fn a_tooltip_goes_with_its_target() {
+    let mut tree = RenderTree::new();
+    let target = tree
+        .ui()
+        .frame(Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK));
+    let tooltip = Tooltip::new("help")
+        .delay(Duration::ZERO)
+        .attach(&mut tree.ui(), target);
+    tooltip.enter(&mut tree.ui());
+    tree.run_tasks(Instant::now());
+    tree.ui().remove_element(target);
+    tree.run_updates();
+    assert!(!tooltip.is_shown() && tree.nodes.roots.is_empty());
+}
+
+#[test]
+fn a_tooltip_takes_the_side_asked_for_when_it_fits() {
+    let window = Vec2::new(300.0, 200.0);
+    let (size, tip) = (Vec2::new(20.0, 20.0), Vec2::new(80.0, 24.0));
+    let at = |side, x, y| place(side, Vec2::new(x, y), size, tip, window).get();
+
+    assert_eq!(at(Direction::Up, 100.0, 60.0), [70.0, 30.0]);
+    assert_eq!(at(Direction::Down, 100.0, 60.0), [70.0, 86.0]);
+    assert_eq!(at(Direction::Left, 100.0, 60.0), [14.0, 58.0]);
+    assert_eq!(at(Direction::Right, 100.0, 60.0), [126.0, 58.0]);
+    // no room, so the other side
+    assert_eq!(at(Direction::Up, 100.0, 0.0), [70.0, 26.0]);
+    assert_eq!(at(Direction::Down, 100.0, 180.0), [70.0, 150.0]);
+    assert_eq!(at(Direction::Left, 0.0, 60.0), [26.0, 58.0]);
+    assert_eq!(at(Direction::Right, 280.0, 60.0), [194.0, 58.0]);
+    // and kept inside along the other axis
+    assert_eq!(at(Direction::Up, 280.0, 60.0), [220.0, 30.0]);
 }
