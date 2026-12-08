@@ -169,6 +169,11 @@ impl GlyphRenderer {
                 for run in runs {
                     let line = (run.line_y * scale).round() as i32;
                     for glyph in run.glyphs {
+                        let start = (x + glyph.x) * scale;
+                        let end = start + glyph.w * scale;
+                        if outside(start, end, glyph.font_size * scale, min[0], max[0]) {
+                            continue;
+                        }
                         // text is shaped in logical pixels, so wrapping does not depend on the
                         // scale, and glyphs are rasterized at the physical size
                         let physical = glyph.physical((x * scale, y * scale), scale);
@@ -227,6 +232,12 @@ impl GlyphRenderer {
         }
         pass.draw(0..4, range);
     }
+}
+
+/// Whether a glyph advancing from `start` to `end` cannot show between `min` and `max`. Its
+/// bitmap can overhang the advance, which `margin` allows for.
+pub(crate) fn outside(start: f32, end: f32, margin: f32, min: i32, max: i32) -> bool {
+    end + margin < min as f32 || start - margin > max as f32
 }
 
 /// The quad of a glyph whose pen is at `pen`, cut to the area from `min` to `max`.
