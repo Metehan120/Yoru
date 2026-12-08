@@ -64,3 +64,22 @@ fn games_played_by_the_computer_end() {
         assert!(game.winner.is_some(), "seed {seed}");
     }
 }
+
+#[test]
+fn a_turn_with_nothing_to_do_is_noticed() {
+    let mut game = late_game();
+    assert!(!game.can_move());
+    give(&mut game, 100, "Soft Rain");
+    assert!(!game.can_move(), "nothing to heal");
+    game.hurt(Side::You, 5);
+    assert!(game.can_move());
+    game.empty_hands();
+
+    give(&mut game, 101, "Ember Fox");
+    assert!(game.can_move());
+    assert!(game.play(101, None));
+    // swift, so it can still attack
+    assert!(game.can_move());
+    assert!(game.attack(101, Target::Face(Side::Foe)));
+    assert!(!game.can_move());
+}

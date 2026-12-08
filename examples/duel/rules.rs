@@ -345,6 +345,23 @@ impl Game {
         }
     }
 
+    /// Whether whoever's turn it is can still do something that matters.
+    pub fn can_move(&self) -> bool {
+        let player = self.player(self.turn);
+        let useful = |held: &Held| {
+            let card = &CARDS[held.card];
+            card.cost <= player.energy
+                && match card.kind {
+                    Kind::Creature { .. } => player.board.len() < BOARD_MAX,
+                    Kind::Burn(_) => true,
+                    // nothing to heal at full health
+                    Kind::Heal(_) => player.health < HEALTH,
+                }
+        };
+        self.winner.is_none()
+            && (player.board.iter().any(|c| c.ready) || player.hand.iter().any(useful))
+    }
+
     /// Does one thing for whoever's turn it is. False when there is nothing left to do.
     pub fn act(&mut self) -> bool {
         if self.winner.is_some() {

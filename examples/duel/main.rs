@@ -21,7 +21,7 @@ use yoru::{
     widgets::{Button, ButtonHandle, ButtonStyle, Circle, Panel, Rect, Text},
 };
 
-use rules::{Event, Game, Side, Target};
+use rules::{Event, Game, MAX_ENERGY, Side, Target};
 use view::{CARD, Pose, Sprite, color_of};
 
 const BG: Color = Color::hex(0x0F1014);
@@ -31,6 +31,13 @@ const HEAL: Color = Color::hex(0x69DB7C);
 const AIM: Color = Color::hex(0xFFD43B);
 const LIFT: f32 = 60.0;
 const LANTERN: f32 = 96.0;
+const ENERGY: Color = Color::hex(0x3FA9FF);
+const SPENT: Color = Color::hex(0x2A3342);
+const ENERGY_SIZE: Vec2 = Vec2::new(136.0, 48.0);
+const DOT: f32 = 10.0;
+const DOT_GAP: f32 = 5.0;
+/// Kept free on both sides of your hand, for the lantern and the energy.
+const HAND_MARGIN: f32 = 190.0;
 
 #[derive(Clone, Copy)]
 enum Grab {
@@ -48,6 +55,13 @@ enum Phase {
     Yours,
     Theirs,
     Over,
+}
+
+/// Your energy: the numbers, and a dot for each point you have at most.
+struct Energy {
+    panel: NodeId,
+    label: NodeId,
+    dots: Vec<NodeId>,
 }
 
 struct Lantern {
@@ -80,7 +94,7 @@ struct Table {
     aim: NodeId,
     banner: NodeId,
     banner_time: f32,
-    energy: NodeId,
+    energy: Energy,
     shown_energy: Option<(i32, i32)>,
     aiming: bool,
     button: ButtonHandle,
@@ -90,6 +104,8 @@ struct Table {
     overlay: Option<NodeId>,
     menu: Option<NodeId>,
     hover: Option<u32>,
+    /// Timer ticks spent with nothing you can do.
+    stuck: u8,
     grab: Option<(Grab, Vec2)>,
     cursor: Vec2,
     window: Vec2,
@@ -101,8 +117,8 @@ struct Table {
 impl Table {
     fn lantern_center(&self, side: Side) -> Vec2 {
         let y = match side {
-            Side::You => 0.68,
-            Side::Foe => 0.24,
+            Side::You => 0.66,
+            Side::Foe => 0.26,
         };
         Vec2::new(96.0, self.window.y() * y)
     }
@@ -118,8 +134,11 @@ impl Table {
     fn rest(&self, side: Side, i: usize) -> Pose {
         let len = self.game.player(side).hand.len();
         let k = i as f32 - (len as f32 - 1.0) / 2.0;
+        // cards close up when there is no room to spread them
+        let room = self.window.x() - 2.0 * HAND_MARGIN - CARD.x();
+        let spread = (room / (len.max(2) - 1) as f32).clamp(40.0, 94.0);
         let (step, y, tilt) = match side {
-            Side::You => (80.0, self.window.y() - 92.0 + k * k * 5.0, 5.0),
+            Side::You => (spread, self.window.y() - 92.0 + k * k * 5.0, 5.0),
             Side::Foe => (56.0, 36.0 - k * k * 3.0, -4.0),
         };
         Pose {
@@ -216,7 +235,8 @@ impl Table {
         self.button_shown = Some(shown);
 
         let window = self.window;
-        let side = Vec2::new(window.x() - 150.0, window.y() / 2.0 - 36.0);
+        // across from the lanterns, halfway between them
+        let side = Vec2::new(window.x() - 156.0, window.y() * 0.46 - 20.0);
         let (label, at) = match shown.0 {
             Phase::Over => ("Play again", window / 2.0 + Vec2::new(-60.0, 8.0)),
             _ => ("End turn", side),
@@ -426,8 +446,9 @@ impl Table {
                 f.geometry.offset = at;
             }
         }
-        if let Some(t) = ui.text_mut(self.energy) {
-            t.geometry.offset = self.lantern_center(Side::You) + Vec2::new(-80.0, 60.0);
+        if let Some(f) = ui.frame_mut(self.energy.panel) {
+            f.geometry.offset =
+                self.lantern_center(Side::You) + Vec2::new(-ENERGY_SIZE.x() / 2.0, 82.0);
         }
     }
 
@@ -630,13 +651,51 @@ impl Table {
         if self.shown_energy != Some(energy) {
             self.shown_energy = Some(energy);
             let text = format!("Energy {} / {}", energy.0, energy.1);
-            Text::set_text(ui, self.energy, &text);
+            Text::set_text(ui, self.energy.label, &text);
+            // the ones you have, centered
+            let row = energy.1 as f32 * (DOT + DOT_GAP) - DOT_GAP;
+            let left = (ENERGY_SIZE.x() - row) / 2.0;
+            for (i, &dot) in self.energy.dots.iter().enumerate() {
+                if let Some(f) = ui.frame_mut(dot) {
+                    let color = if (i as i32) < energy.0 { ENERGY } else { SPENT };
+                    f.visible = (i as i32) < energy.1;
+                    f.geometry.offset = Vec2::new(left + i as f32 * (DOT + DOT_GAP), 30.0);
+                    f.style.color = color;
+                    f.style.border_color = color;
+                }
+            }
+        }
+    }
+
+    /// Ends your turn for you when there is nothing you can do, after saying so.
+    fn pass_if_stuck(&mut self, ui: &mut Ui) -> bool {
+        if !self.your_turn() || self.game.can_move() {
+            self.stuck = 0;
+            return false;
+        }
+        self.stuck += 1;
+        match self.stuck {
+            // time to see what the last move did
+            1 => false,
+            2 => {
+                Text::set_text(ui, self.banner, "No moves");
+                self.banner_time = 1.1;
+                true
+            }
+            _ => {
+                self.stuck = 0;
+                self.press_button(ui);
+                true
+            }
         }
     }
 
     /// The computer's move, one thing at a time so it can be followed.
     fn think(&mut self, ui: &mut Ui) -> bool {
-        if self.game.turn != Side::Foe || self.game.winner.is_some() {
+        if self.game.turn == Side::You {
+            return self.pass_if_stuck(ui);
+        }
+        if self.game.winner.is_some() {
             return false;
         }
         if !self.game.act() {
@@ -655,6 +714,37 @@ fn seed() -> u64 {
     SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
         .map_or(1, |d| d.as_nanos() as u64)
+}
+
+fn energy(ui: &mut Ui) -> Energy {
+    let (mut label, mut dots) = (None, Vec::new());
+    let panel = Panel::new(
+        Size::Px(ENERGY_SIZE.x()),
+        Size::Px(ENERGY_SIZE.y()),
+        Color::hex(0x181A22),
+    )
+    .radius(14)
+    .border(1.0, SPENT)
+    .build(ui, |ui| {
+        label = Some(
+            Text::new("")
+                .font_size(14.0)
+                .color(ENERGY)
+                .width(Size::Px(ENERGY_SIZE.x()))
+                .align(TextAlign::Center)
+                .selectable(false)
+                .at(Vec2::new(0.0, 6.0))
+                .build(ui),
+        );
+        dots = (0..MAX_ENERGY)
+            .map(|_| Circle::new(DOT, SPENT).at(Vec2::new(0.0, 30.0)).build(ui))
+            .collect();
+    });
+    Energy {
+        panel,
+        label: label.unwrap_or(panel),
+        dots,
+    }
 }
 
 fn lantern(ui: &mut Ui, color: Color) -> Lantern {
@@ -785,13 +875,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     lantern(ui, Color::hex(0xD9480F)),
                     lantern(ui, Color::hex(0x5F3DC4)),
                 ];
-                let energy = Text::new("")
-                    .font_size(18.0)
-                    .color(Color::hex(0x3FA9FF))
-                    .width(Size::Px(160.0))
-                    .align(TextAlign::Center)
-                    .selectable(false)
-                    .build(ui);
+                let energy = energy(ui);
 
                 let (state, wake) = (table.clone(), waker.clone());
                 let button = Button::new("End turn", 120.0, 40.0)
@@ -838,6 +922,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     overlay: None,
                     menu: None,
                     hover: None,
+                    stuck: 0,
                     grab: None,
                     cursor: Vec2::ZERO,
                     window: Vec2::ZERO,
