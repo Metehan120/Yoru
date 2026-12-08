@@ -55,6 +55,7 @@ The whole game is about 1,600 lines ([`examples/duel`](examples/duel)), with the
 - Window focus (`ui.on_window_focus`) and dropped files (`ui.on_file_drop`, not on Wayland, since winit does not support it there)
 - Adding and removing elements at runtime
 - Redraws only when needed
+- Frame profiling behind the `profile` feature: CPU time per stage (average, 1% low and max), printed on exit and read with `ui.get_recordings()`; without it nothing is compiled in
 - A missing display or GPU is an error from `app.run()`, not a panic
 - Configurable present mode and frame latency (`WgpuConfig`), and window size, minimum size, resizable and the app id (`set_app_id`, for the taskbar) in the app builder
 
