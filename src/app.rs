@@ -7,7 +7,7 @@ use crate::{
     utils::{Font, Vec2},
     window::{Request, WindowId, WindowOptions},
 };
-use std::{error::Error, sync::Arc, time::Instant};
+use std::{cell::RefCell, error::Error, rc::Rc, sync::Arc, time::Instant};
 use winit::{
     application::ApplicationHandler,
     dpi::LogicalSize,
@@ -182,8 +182,36 @@ impl App {
     }
 
     /// Builds the main window.
-    pub fn setup<F: FnOnce(&mut Ui)>(&mut self, f: F) {
+    pub fn setup<F>(&mut self, f: F)
+    where
+        F: FnOnce(&mut Ui),
+    {
         f(&mut self.screens[0].tree.ui());
+    }
+
+    /// [`App::setup`] with state for the handlers to share. `state` is moved into an
+    /// `Rc<RefCell<T>>` and handed to `f`; clone it once for each handler that needs it. It lives as
+    /// long as the last handler holding it.
+    ///
+    /// Release a borrow before calling anything that runs a handler borrowing the same state, or the
+    /// `RefCell` panics.
+    ///
+    /// ```no_run
+    /// use yoru::{App, widgets::Button};
+    ///
+    /// let mut app = App::new();
+    /// app.setup_with(0, |ui, count| {
+    ///     Button::new("Count", 120.0, 40.0)
+    ///         .on_click(move |_| *count.borrow_mut() += 1)
+    ///         .build(ui);
+    /// });
+    /// app.run().unwrap();
+    /// ```
+    pub fn setup_with<T, F>(&mut self, state: T, f: F)
+    where
+        F: FnOnce(&mut Ui, Rc<RefCell<T>>),
+    {
+        f(&mut self.screens[0].tree.ui(), Rc::new(RefCell::new(state)));
     }
 
     /// For threads that have something to show.

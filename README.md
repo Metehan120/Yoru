@@ -119,6 +119,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
+For state that several handlers share, `setup_with` wraps it in an `Rc<RefCell<_>>`:
+
+```rust
+app.setup_with(Vec::new(), |ui, todos| {
+    let list = todos.clone();
+    Button::new("Add", 120.0, 36.0)
+        .on_click(move |_| list.borrow_mut().push("milk"))
+        .build(ui);
+    Button::new("Count", 120.0, 36.0)
+        .at(Vec2::new(0.0, 44.0))
+        .on_click(move |_| println!("{}", todos.borrow().len()))
+        .build(ui);
+});
+```
+
+Designing setup_with somehow took a while... Deciding on RefCell use was hard because borrow_mut isn’t convenient and rust changed over updates, so as I said adding this took a while thanks to my boomer brain.
+
 Most of what you need is at `yoru::` (`App`, `Ui`, `NodeId`, windows), `yoru::widgets`, `yoru::layout` (stacks and grids), `yoru::input` (keys, mouse and drag events) and `yoru::utils` (colors, sizes, vectors, `Shape`, `Fit`). `yoru::raw_elements` is the layer the widgets are built from, for when you want to build your own.
 
 Widgets return a handle with mutators, so a callback can change a widget without knowing its inner parts:

@@ -1,5 +1,3 @@
-use std::{cell::Cell, rc::Rc};
-
 use yoru::{
     App, Ui, WindowId, WindowOptions,
     utils::{Color, Size, Vec2},
@@ -13,8 +11,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .set_app_title("windows")
         .set_window_size(420.0, 220.0);
 
-    app.setup(|ui| {
-        let count = Rc::new(Cell::new(0));
+    app.setup_with(0, |ui, count| {
         Panel::new(Size::Fill, Size::Fill, BG).build(ui, |ui| {
             let readout = Text::new("No window has reported yet")
                 .at(Vec2::new(24.0, 24.0))
@@ -22,8 +19,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             Button::new("Open a window", 160.0, 40.0)
                 .at(Vec2::new(24.0, 72.0))
                 .on_click(move |ui| {
-                    count.set(count.get() + 1);
-                    open(ui, count.get(), readout);
+                    *count.borrow_mut() += 1;
+                    open(ui, *count.borrow(), readout);
                 })
                 .build(ui);
         });

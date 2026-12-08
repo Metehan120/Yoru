@@ -849,8 +849,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let waker = app.waker();
 
-    app.setup(|ui| {
-        let table: Shared = Rc::default();
+    app.setup_with(None, |ui, table| {
         let root = Panel::new(Size::Fill, Size::Fill, BG).build(ui, |_| {});
         let mut built = None;
 

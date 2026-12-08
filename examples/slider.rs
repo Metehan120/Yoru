@@ -1,5 +1,3 @@
-use std::{cell::Cell, rc::Rc};
-
 use yoru::{
     App,
     raw_elements::{frame::Frame, text},
@@ -22,14 +20,12 @@ fn rgb(c: [f32; 3]) -> Color {
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut app = App::new().set_app_title("slider".to_string());
 
-    app.setup(|ui| {
+    app.setup_with([0.49, 0.36, 1.0], |ui, channels| {
         let root = ui.frame(Frame::new(Size::Fill, Size::Fill, BG));
 
         ui.child_of(root, |ui| {
-            let channels = Rc::new(Cell::new([0.49, 0.36, 1.0]));
-
             let swatch = ui.frame(
-                Frame::new(Size::Px(380.0), Size::Px(100.0), rgb(channels.get()))
+                Frame::new(Size::Px(380.0), Size::Px(100.0), rgb(*channels.borrow()))
                     .radius(14)
                     .at(Vec2::new(40.0, 40.0)),
             );
@@ -41,6 +37,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             ];
             for (i, (name, tint)) in tints.into_iter().enumerate() {
                 let y = 170.0 + i as f32 * 44.0;
+                let initial = channels.borrow()[i];
                 ui.text(
                     text::Text::new(
                         name.to_string(),
@@ -53,7 +50,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 );
                 let value = ui.text(
                     text::Text::new(
-                        ((channels.get()[i] * 255.0) as u8).to_string(),
+                        ((initial * 255.0) as u8).to_string(),
                         Size::Px(40.0),
                         Size::Px(24.0),
                         16.0,
@@ -65,17 +62,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let channels = channels.clone();
                 Slider::new(280.0)
                     .at(Vec2::new(70.0, y))
-                    .value(channels.get()[i])
+                    .value(initial)
                     .style(SliderStyle {
                         fill: tint,
                         ..SliderStyle::default()
                     })
                     .on_change(move |ui, t| {
-                        let mut c = channels.get();
+                        let mut c = channels.borrow_mut();
                         c[i] = t;
-                        channels.set(c);
                         if let Some(f) = ui.frame_mut(swatch) {
-                            f.style.color = rgb(c);
+                            f.style.color = rgb(*c);
                         }
                         if let Some(l) = ui.text_mut(value) {
                             l.text = ((t * 255.0) as u8).to_string().into();

@@ -1276,12 +1276,12 @@ fn build(ui: &mut Ui, editor: Shared) {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let editor = Rc::new(RefCell::new(load()?));
+    let editor = load()?;
     let mut app = App::new()
         .set_app_title("yoru editor".to_string())
         .set_window_size(1000.0, 700.0)
         .set_min_window_size(480.0, 240.0);
 
-    app.setup(|ui| build(ui, editor));
+    app.setup_with(editor, build);
     app.run()
 }
