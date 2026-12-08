@@ -108,6 +108,21 @@ macro_rules! placement_builders {
         }
 
         /// Raw presses, releases, moves and wheel on the widget, see `MouseEvent`.
+        ///
+        /// Raw input, alongside the other handlers:
+        ///
+        /// ```
+        /// # use yoru::{widgets::Button, input::{MouseButton, MouseKind}};
+        /// # fn demo(ui: &mut yoru::Ui) {
+        /// Button::new("File", 80.0, 32.0)
+        ///     .on_mouse(|_, _, event| {
+        ///         if event.kind == MouseKind::Press(MouseButton::Right) {
+        ///             println!("context menu");
+        ///         }
+        ///     })
+        ///     .build(ui);
+        /// # }
+        /// ```
         pub fn on_mouse<F>(mut self, f: F) -> Self
         where
             F: FnMut(&mut $crate::Ui, $crate::NodeId, &$crate::input::MouseEvent) + 'static,
@@ -129,6 +144,22 @@ macro_rules! placement_builders {
         }
 
         /// Key events while it has the focus.
+        ///
+        /// Keys arrive while it has the focus:
+        ///
+        /// ```
+        /// # use yoru::{widgets::Button, input::{ElementState, Key, NamedKey}};
+        /// # fn demo(ui: &mut yoru::Ui) {
+        /// Button::new("Play", 80.0, 32.0)
+        ///     .focus_on_click(true)
+        ///     .on_key(|_, _, event| {
+        ///         if event.state == ElementState::Pressed && event.logical_key == Key::Named(NamedKey::Space) {
+        ///             println!("play");
+        ///         }
+        ///     })
+        ///     .build(ui);
+        /// # }
+        /// ```
         pub fn on_key<F>(mut self, f: F) -> Self
         where
             F: FnMut(&mut $crate::Ui, $crate::NodeId, &$crate::input::KeyEvent) + 'static,

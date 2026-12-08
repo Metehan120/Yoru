@@ -66,6 +66,14 @@ impl Text {
     geometry_builders!();
     handler_setters!(Style);
 
+    /// ```
+    /// # use yoru::{raw_elements::text::Text, utils::{Color, Size}};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let mut label = Text::new("42".into(), Size::Px(80.0), Size::Px(24.0), 16.0, Color::hex(0xFFFFFF));
+    /// label.set_on_drag(|_, _, drag| println!("{}", drag.delta.x()));
+    /// ui.text(label);
+    /// # }
+    /// ```
     pub fn set_on_drag<F>(&mut self, f: F)
     where
         F: FnMut(&mut Ui, (&mut Style, &mut Geometry), &Drag) + 'static,
@@ -73,6 +81,17 @@ impl Text {
         self.handlers_mut().drag = Some(Box::new(f));
     }
 
+    /// ```
+    /// # use yoru::{raw_elements::text::Text, utils::{Color, Size}};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let mut label = Text::new("42".into(), Size::Px(80.0), Size::Px(24.0), 16.0, Color::hex(0xFFFFFF));
+    /// label.set_on_wheel(|_, dy| {
+    ///     println!("{dy}");
+    ///     true
+    /// });
+    /// ui.text(label);
+    /// # }
+    /// ```
     pub fn set_on_wheel<F: FnMut(&mut Ui, f32) -> bool + 'static>(&mut self, f: F) {
         self.handlers_mut().input.wheel = Some(Box::new(f));
     }

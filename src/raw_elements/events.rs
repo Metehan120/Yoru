@@ -38,6 +38,19 @@ pub enum MouseKind {
 /// Raw mouse input for `set_on_mouse`. It is delivered alongside click, drag and the other
 /// handlers and takes nothing away from them. After a press, the same node gets the moves and
 /// releases until every button is up, even outside of it.
+///
+/// ```
+/// # use yoru::{widgets::Panel, utils::{Color, Size}, input::{MouseButton, MouseKind}};
+/// # fn demo(ui: &mut yoru::Ui) {
+/// Panel::new(Size::Px(300.0), Size::Px(200.0), Color::hex(0x181A20))
+///     .on_mouse(|_, _, event| {
+///         if let MouseKind::Press(MouseButton::Right) = event.kind {
+///             println!("right click at {:?}", event.local.get());
+///         }
+///     })
+///     .build(ui, |_| {});
+/// # }
+/// ```
 #[derive(Clone, Copy, Debug)]
 pub struct MouseEvent {
     pub kind: MouseKind,
@@ -185,6 +198,17 @@ macro_rules! handler_setters {
         }
 
         /// Replaces any click handler.
+        ///
+        /// The handler gets the element's own style and geometry to change:
+        ///
+        /// ```
+        /// # use yoru::{raw_elements::frame::Frame, utils::{Color, Size}};
+        /// # fn demo(ui: &mut yoru::Ui) {
+        /// let mut card = Frame::new(Size::Px(100.0), Size::Px(100.0), Color::hex(0x181A20));
+        /// card.set_on_click(|_, (style, _)| style.color = Color::hex(0x7C5CFF));
+        /// ui.frame(card);
+        /// # }
+        /// ```
         pub fn set_on_click<F>(&mut self, f: F)
         where
             F: FnMut(&mut $crate::Ui, (&mut $style, &mut $crate::raw_elements::Geometry)) + 'static,
@@ -193,6 +217,15 @@ macro_rules! handler_setters {
         }
 
         /// The mouse came over it.
+        ///
+        /// ```
+        /// # use yoru::{raw_elements::frame::Frame, utils::{Color, Size}};
+        /// # fn demo(ui: &mut yoru::Ui) {
+        /// let mut card = Frame::new(Size::Px(100.0), Size::Px(100.0), Color::hex(0x181A20));
+        /// card.set_on_hover(|_, (style, _)| style.color = Color::hex(0x2E313B));
+        /// ui.frame(card);
+        /// # }
+        /// ```
         pub fn set_on_hover<F>(&mut self, f: F)
         where
             F: FnMut(&mut $crate::Ui, (&mut $style, &mut $crate::raw_elements::Geometry)) + 'static,
@@ -201,6 +234,15 @@ macro_rules! handler_setters {
         }
 
         /// The mouse left it.
+        ///
+        /// ```
+        /// # use yoru::{raw_elements::frame::Frame, utils::{Color, Size}};
+        /// # fn demo(ui: &mut yoru::Ui) {
+        /// let mut card = Frame::new(Size::Px(100.0), Size::Px(100.0), Color::hex(0x181A20));
+        /// card.set_on_leave(|_, (style, _)| style.color = Color::hex(0x181A20));
+        /// ui.frame(card);
+        /// # }
+        /// ```
         pub fn set_on_leave<F>(&mut self, f: F)
         where
             F: FnMut(&mut $crate::Ui, (&mut $style, &mut $crate::raw_elements::Geometry)) + 'static,
@@ -209,6 +251,19 @@ macro_rules! handler_setters {
         }
 
         /// It got the focus.
+        ///
+        /// Only elements with a key handler can be focused:
+        ///
+        /// ```
+        /// # use yoru::{raw_elements::frame::Frame, utils::{Color, Size}};
+        /// # fn demo(ui: &mut yoru::Ui) {
+        /// let mut card = Frame::new(Size::Px(100.0), Size::Px(100.0), Color::hex(0x181A20));
+        /// card.focus_on_click = true;
+        /// card.set_on_key(|_, _, _| {});
+        /// card.set_on_focus(|_, (style, _)| style.border = 2.0);
+        /// ui.frame(card);
+        /// # }
+        /// ```
         pub fn set_on_focus<F>(&mut self, f: F)
         where
             F: FnMut(&mut $crate::Ui, (&mut $style, &mut $crate::raw_elements::Geometry)) + 'static,
@@ -217,6 +272,17 @@ macro_rules! handler_setters {
         }
 
         /// It lost the focus.
+        ///
+        /// ```
+        /// # use yoru::{raw_elements::frame::Frame, utils::{Color, Size}};
+        /// # fn demo(ui: &mut yoru::Ui) {
+        /// let mut card = Frame::new(Size::Px(100.0), Size::Px(100.0), Color::hex(0x181A20));
+        /// card.focus_on_click = true;
+        /// card.set_on_key(|_, _, _| {});
+        /// card.set_on_blur(|_, (style, _)| style.border = 0.0);
+        /// ui.frame(card);
+        /// # }
+        /// ```
         pub fn set_on_blur<F>(&mut self, f: F)
         where
             F: FnMut(&mut $crate::Ui, (&mut $style, &mut $crate::raw_elements::Geometry)) + 'static,
@@ -225,6 +291,15 @@ macro_rules! handler_setters {
         }
 
         /// The mouse moved over it.
+        ///
+        /// ```
+        /// # use yoru::{raw_elements::frame::Frame, utils::{Color, Size}};
+        /// # fn demo(ui: &mut yoru::Ui) {
+        /// let mut card = Frame::new(Size::Px(100.0), Size::Px(100.0), Color::hex(0x181A20));
+        /// card.set_on_move(|_, _, pointer| println!("{:?}", pointer.local.get()));
+        /// ui.frame(card);
+        /// # }
+        /// ```
         pub fn set_on_move<F>(&mut self, f: F)
         where
             F: FnMut(
@@ -237,6 +312,18 @@ macro_rules! handler_setters {
         }
 
         /// Key events while it has the focus.
+        ///
+        /// ```
+        /// # use yoru::{raw_elements::frame::Frame, utils::{Color, Size}};
+        /// # fn demo(ui: &mut yoru::Ui) {
+        /// let mut card = Frame::new(Size::Px(100.0), Size::Px(100.0), Color::hex(0x181A20));
+        /// card.focus_on_click = true;
+        /// card.set_on_key(|ui, id, event| {
+        ///     println!("{:?} on a frame at {:?}", event.logical_key, ui.position_of(id).map(|p| p.get()));
+        /// });
+        /// ui.frame(card);
+        /// # }
+        /// ```
         pub fn set_on_key<F>(&mut self, f: F)
         where
             F: FnMut(&mut $crate::Ui, $crate::NodeId, &$crate::input::KeyEvent) + 'static,
@@ -245,6 +332,15 @@ macro_rules! handler_setters {
         }
 
         /// Raw presses, releases, moves and wheel, see `MouseEvent`.
+        ///
+        /// ```
+        /// # use yoru::{raw_elements::frame::Frame, utils::{Color, Size}};
+        /// # fn demo(ui: &mut yoru::Ui) {
+        /// let mut card = Frame::new(Size::Px(100.0), Size::Px(100.0), Color::hex(0x181A20));
+        /// card.set_on_mouse(|_, _, event| println!("{:?}", event.kind));
+        /// ui.frame(card);
+        /// # }
+        /// ```
         pub fn set_on_mouse<F>(&mut self, f: F)
         where
             F: FnMut(&mut $crate::Ui, $crate::NodeId, &$crate::input::MouseEvent) + 'static,

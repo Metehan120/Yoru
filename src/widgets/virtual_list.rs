@@ -294,6 +294,31 @@ impl VirtualHandle {
     }
 
     /// Sets how many rows there are and builds the visible ones again.
+    ///
+    /// Release the borrow of your data first, as the rows are built right away:
+    ///
+    /// ```
+    /// # use yoru::{widgets::{Button, Text, VirtualList}};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// # use std::{cell::RefCell, rc::Rc};
+    /// let items = Rc::new(RefCell::new(vec!["first".to_string()]));
+    /// let rows = items.clone();
+    /// let list = VirtualList::new(320.0, 240.0)
+    ///     .count(1)
+    ///     .row(move |ui, i, _| {
+    ///         Text::new(&rows.borrow()[i]).build(ui);
+    ///     })
+    ///     .build(ui);
+    ///
+    /// Button::new("Add", 80.0, 32.0)
+    ///     .on_click(move |ui| {
+    ///         items.borrow_mut().push("more".to_string());
+    ///         let count = items.borrow().len();
+    ///         list.set_count(ui, count);
+    ///     })
+    ///     .build(ui);
+    /// # }
+    /// ```
     pub fn set_count(&self, ui: &mut Ui, count: usize) {
         self.state.borrow_mut().reset(ui, count);
         self.sync(ui);
@@ -319,13 +344,17 @@ impl VirtualHandle {
 /// - A row that leaves the view is destroyed, so keep what has to survive in your data, not in the
 ///   row's widgets.
 ///
-/// ```ignore
+/// ```
+/// # use yoru::widgets::{Text, VirtualList};
+/// # fn demo(ui: &mut yoru::Ui) {
+/// let items: Vec<String> = (0..100_000).map(|i| format!("item {i}")).collect();
 /// let list = VirtualList::new(560.0, 470.0)
 ///     .count(items.len())
 ///     .row(move |ui, i, _| {
 ///         Text::new(&items[i]).build(ui);
 ///     })
 ///     .build(ui);
+/// # }
 /// ```
 pub struct VirtualList {
     width: f32,
@@ -387,6 +416,22 @@ impl VirtualList {
     }
 
     /// Key events while it has the focus.
+    ///
+    /// Keys arrive while it has the focus:
+    ///
+    /// ```
+    /// # use yoru::{widgets::VirtualList, input::{ElementState, Key, NamedKey}};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// VirtualList::new(320.0, 240.0)
+    ///     .focus_on_click(true)
+    ///     .on_key(|_, _, event| {
+    ///         if event.state == ElementState::Pressed && event.logical_key == Key::Named(NamedKey::Home) {
+    ///             println!("home");
+    ///         }
+    ///     })
+    ///     .build(ui);
+    /// # }
+    /// ```
     pub fn on_key<F>(mut self, f: F) -> Self
     where
         F: FnMut(&mut Ui, NodeId, &KeyEvent) + 'static,
@@ -395,6 +440,14 @@ impl VirtualList {
         self
     }
 
+    /// ```
+    /// # use yoru::{widgets::VirtualList};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// VirtualList::new(320.0, 240.0)
+    ///     .on_mouse(|_, _, event| println!("{:?}", event.kind))
+    ///     .build(ui);
+    /// # }
+    /// ```
     pub fn on_mouse<F>(mut self, f: F) -> Self
     where
         F: FnMut(&mut Ui, NodeId, &MouseEvent) + 'static,
@@ -409,6 +462,17 @@ impl VirtualList {
     }
 
     /// The list's size for a window size, applied when the window is resized.
+    ///
+    /// A list as tall as the window, less 80 px:
+    ///
+    /// ```
+    /// # use yoru::{widgets::VirtualList, utils::Vec2};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// VirtualList::new(320.0, 240.0)
+    ///     .fit(|window| Vec2::new(320.0, window.y() - 80.0))
+    ///     .build(ui);
+    /// # }
+    /// ```
     pub fn fit<F: Fn(Vec2) -> Vec2 + 'static>(mut self, f: F) -> Self {
         self.fit = Some(Box::new(f));
         self

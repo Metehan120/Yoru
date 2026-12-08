@@ -11,7 +11,7 @@ categories = ["gui", "rendering"]
 
 [dependencies]
 wgpu = "=30"
-winit = { version = "0.30", features = ["wayland", "x11"] }
+winit = "0.30"
 bytemuck = "1"
 pollster = "1.0.3"
 hashlink = "0.12.2"

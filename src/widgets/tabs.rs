@@ -70,6 +70,18 @@ impl TabsHandle {
     }
 
     /// The node holding a tab's content, to add to it later.
+    ///
+    /// ```
+    /// # use yoru::{widgets::{Tabs, Text}};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let tabs = Tabs::new(320.0, 36.0).tab("Log", |_| {}).build(ui);
+    /// if let Some(page) = tabs.page(0) {
+    ///     ui.child_of(page, |ui| {
+    ///         Text::new("added later").build(ui);
+    ///     });
+    /// }
+    /// # }
+    /// ```
     pub fn page(&self, index: usize) -> Option<NodeId> {
         self.parts.pages.get(index).copied()
     }
@@ -101,6 +113,15 @@ impl TabsHandle {
         }
     }
 
+    /// Replaces the handler:
+    ///
+    /// ```
+    /// # use yoru::{widgets::Tabs};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let tabs = Tabs::new(320.0, 36.0).tab("A", |_| {}).tab("B", |_| {}).build(ui);
+    /// tabs.set_on_change(|_, index| println!("tab {index}"));
+    /// # }
+    /// ```
     pub fn set_on_change<F: FnMut(&mut Ui, usize) + 'static>(&self, mut f: F) {
         self.on_change.set(move |ui, &value| f(ui, value));
     }
@@ -148,6 +169,23 @@ impl TabsHandle {
 }
 
 /// Headers in a row, showing the content of the selected one.
+///
+/// ```
+/// # use yoru::{widgets::{Tabs, Text}};
+/// # fn demo(ui: &mut yoru::Ui) {
+/// let tabs = Tabs::new(320.0, 36.0)
+///     .tab("General", |ui| {
+///         Text::new("General settings").build(ui);
+///     })
+///     .tab("About", |ui| {
+///         Text::new("Yoru").build(ui);
+///     })
+///     .on_change(|_, index| println!("tab {index}"))
+///     .build(ui);
+///
+/// tabs.select(ui, 1);
+/// # }
+/// ```
 pub struct Tabs<'a> {
     width: f32,
     height: f32,
@@ -190,6 +228,16 @@ impl<'a> Tabs<'a> {
         self
     }
 
+    /// ```
+    /// # use yoru::{widgets::Tabs};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// Tabs::new(320.0, 36.0)
+    ///     .tab("All", |_| {})
+    ///     .tab("Done", |_| {})
+    ///     .on_change(|_, index| println!("filter {index}"))
+    ///     .build(ui);
+    /// # }
+    /// ```
     pub fn on_change<F: FnMut(&mut Ui, usize) + 'static>(mut self, f: F) -> Self {
         self.on_change = Some(Box::new(f));
         self

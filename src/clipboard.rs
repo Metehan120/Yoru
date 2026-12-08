@@ -25,6 +25,13 @@ pub fn get() -> Option<String> {
 }
 
 /// Puts text on the clipboard. False if there is no clipboard to use.
+///
+/// ```no_run
+/// # use yoru::clipboard;
+/// if clipboard::set("copied") {
+///     println!("{:?}", clipboard::get());
+/// }
+/// ```
 pub fn set(text: &str) -> bool {
     with(|c| c.set_text(text.to_string()).ok()).is_some()
 }

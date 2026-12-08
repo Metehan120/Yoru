@@ -36,11 +36,26 @@ pub struct Ui<'a> {
 
 impl Ui<'_> {
     /// Adds a frame under the current parent, drawn above it.
+    ///
+    /// ```
+    /// # use yoru::{raw_elements::frame::Frame, utils::{Color, Size}};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let card = ui.frame(Frame::new(Size::Px(200.0), Size::Px(120.0), Color::hex(0x181A20)));
+    /// # }
+    /// ```
     pub fn frame(&mut self, frame: Frame) -> NodeId {
         self.add(Element::Frame(frame))
     }
 
     /// Adds a text under the current parent.
+    ///
+    /// ```
+    /// # use yoru::{raw_elements::text::Text, utils::{Color, Size}};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let label = Text::new("hi".into(), Size::Px(80.0), Size::Px(24.0), 16.0, Color::hex(0xFFFFFF));
+    /// let label = ui.text(label);
+    /// # }
+    /// ```
     pub fn text(&mut self, text: Text) -> NodeId {
         self.add(Element::Text(text))
     }
@@ -58,6 +73,16 @@ impl Ui<'_> {
     }
 
     /// Runs `f` with `id` as the parent, so what it adds becomes children of `id`.
+    ///
+    /// ```
+    /// # use yoru::{widgets::{Rect, Text}, utils::{Color, Size}};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let list = Rect::new(Size::Px(200.0), Size::Px(120.0), Color::hex(0x181A20)).build(ui);
+    /// ui.child_of(list, |ui| {
+    ///     Text::new("added later").build(ui);
+    /// });
+    /// # }
+    /// ```
     pub fn child_of(&mut self, id: NodeId, f: impl FnOnce(&mut Ui)) {
         f(&mut Ui {
             tree: &mut *self.tree,
@@ -73,6 +98,22 @@ impl Ui<'_> {
 
     /// Adds the faces of a font file, for all windows. Returns the family of the first one, or `None`
     /// if the data is not a font.
+    ///
+    /// ```
+    /// # use yoru::{widgets::{Button, ButtonStyle, Text}, utils::Font};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// if let Ok(data) = std::fs::read("Inter.ttf")
+    ///     && let Some(inter) = ui.load_font(data)
+    /// {
+    ///     ui.set_default_font(inter);
+    /// }
+    ///
+    /// Text::new("let x = 1;").font(Font::Monospace).build(ui);
+    /// Button::new("Save", 120.0, 36.0)
+    ///     .style(ButtonStyle { font: Font::named("DejaVu Serif"), ..ButtonStyle::default() })
+    ///     .build(ui);
+    /// # }
+    /// ```
     pub fn load_font(&mut self, data: Vec<u8>) -> Option<Font> {
         let mut found = cosmic_text::fontdb::Database::new();
         found.load_font_data(data.clone());
@@ -91,12 +132,33 @@ impl Ui<'_> {
     }
 
     /// The width of a text on one line. `None` until there is a window, whose fonts measure it.
+    ///
+    /// There is no GPU while the main window is being built, so this is `None` in `setup`.
+    ///
+    /// ```
+    /// # use yoru::{utils::Font};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// if let Some(width) = ui.text_width("Save", 15.0, Font::Default) {
+    ///     println!("a button needs {} px", width + 32.0);
+    /// }
+    /// # }
+    /// ```
     pub fn text_width(&mut self, text: &str, font_size: f32, font: Font) -> Option<f32> {
         Some(self.tree.gpu.as_mut()?.measure_text(text, font_size, font))
     }
 
     /// Where the lines and carets of a text wrapped at `width` would be. `None` until there is a
     /// window.
+    ///
+    /// ```
+    /// # use yoru::{utils::{Font, TextAlign}};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let text = "a long line that wraps";
+    /// if let Some(layout) = ui.text_layout(text, 15.0, 100.0, TextAlign::Left, Font::Default) {
+    ///     println!("{} px tall, caret at {:?}", layout.height(), layout.caret(text.len()));
+    /// }
+    /// # }
+    /// ```
     pub fn text_layout(
         &mut self,
         text: &str,
@@ -136,6 +198,21 @@ impl Ui<'_> {
 
     /// Gives a node the focus, which key events go to. False if it does not exist or has no key
     /// handler.
+    ///
+    /// Keys go to the focused element:
+    ///
+    /// ```
+    /// # use yoru::{widgets::HoverArea, utils::Size};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let board = HoverArea::new(Size::Fill, Size::Fill)
+    ///     .on_key(|_, _, event| println!("{:?}", event.logical_key))
+    ///     .build(ui, |_| {});
+    ///
+    /// ui.focus(board);
+    /// assert_eq!(ui.focused(), Some(board));
+    /// ui.blur();
+    /// # }
+    /// ```
     pub fn focus(&mut self, id: NodeId) -> bool {
         if self.tree.input.focused == Some(id) {
             return self.tree.nodes.contains(id);
@@ -162,6 +239,14 @@ impl Ui<'_> {
     }
 
     /// The mouse cursor over a frame or text and its children.
+    ///
+    /// ```
+    /// # use yoru::{widgets::Button, utils::Cursor};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let save = Button::new("Save", 120.0, 36.0).build(ui);
+    /// ui.change_cursor(save.root, Cursor::Normal);
+    /// # }
+    /// ```
     pub fn change_cursor(&mut self, id: NodeId, cursor: Cursor) -> bool {
         match self.tree.element_mut(id) {
             Some(Element::Frame(f)) => f.cursor = Some(cursor),
@@ -188,6 +273,19 @@ impl Ui<'_> {
     }
 
     /// How many clicks in a row the last press was: 1, 2 or 3, then 1 again.
+    ///
+    /// ```
+    /// # use yoru::{widgets::Text};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// Text::new("double click me")
+    ///     .on_click(|ui| {
+    ///         if ui.clicks() == 2 {
+    ///             println!("twice");
+    ///         }
+    ///     })
+    ///     .build(ui);
+    /// # }
+    /// ```
     pub fn clicks(&self) -> u8 {
         self.tree.input.clicks
     }
@@ -198,6 +296,20 @@ impl Ui<'_> {
     }
 
     /// What is selected in a `Text`.
+    ///
+    /// ```
+    /// # use yoru::{clipboard, input::{ElementState, Key}};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// ui.on_keyboard_event(|ui, event| {
+    ///     let c = event.logical_key == Key::Character("c".into());
+    ///     if c && ui.shortcut() && event.state == ElementState::Pressed {
+    ///         if let Some(text) = ui.selected_text() {
+    ///             clipboard::set(&text);
+    ///         }
+    ///     }
+    /// });
+    /// # }
+    /// ```
     pub fn selected_text(&self) -> Option<String> {
         self.tree.selected_text()
     }
@@ -217,6 +329,19 @@ impl Ui<'_> {
     }
 
     /// Adds a row or column, with the children `f` adds.
+    ///
+    /// ```
+    /// # use yoru::{widgets::Button, utils::Size, layout::StackLayout};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// ui.stack(
+    ///     StackLayout::horizontal(Size::Fill, Size::Px(48.0)).gap(8.0).padding(8.0),
+    ///     |ui| {
+    ///         Button::new("Open", 100.0, 32.0).build(ui);
+    ///         Button::new("Save", 100.0, 32.0).build(ui);
+    ///     },
+    /// );
+    /// # }
+    /// ```
     pub fn stack(&mut self, layout: StackLayout, f: impl FnOnce(&mut Ui)) -> NodeId {
         let id = self.add(Element::Stack(layout));
         self.child_of(id, f);
@@ -224,6 +349,22 @@ impl Ui<'_> {
     }
 
     /// Adds a grid, with the children `f` adds.
+    ///
+    /// As many 150px cells as the width allows, wrapping on resize:
+    ///
+    /// ```
+    /// # use yoru::{raw_elements::frame::Frame, utils::{Color, Size}, layout::GridLayout};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// ui.grid(
+    ///     GridLayout::new(Size::Fill, Size::Auto).min_cell(150.0).gap(16.0),
+    ///     |ui| {
+    ///         for _ in 0..12 {
+    ///             ui.frame(Frame::new(Size::Px(150.0), Size::Px(200.0), Color::hex(0x7C5CFF)).radius(10));
+    ///         }
+    ///     },
+    /// );
+    /// # }
+    /// ```
     pub fn grid(&mut self, layout: GridLayout, f: impl FnOnce(&mut Ui)) -> NodeId {
         let id = self.add(Element::Grid(layout));
         self.child_of(id, f);
@@ -232,6 +373,17 @@ impl Ui<'_> {
 
     /// A frame to change, which marks it to be laid out and drawn again. `None` if `id` is not a
     /// frame.
+    ///
+    /// ```
+    /// # use yoru::{widgets::Rect, utils::{Color, Size}};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let card = Rect::new(Size::Px(100.0), Size::Px(100.0), Color::hex(0x181A20)).build(ui);
+    /// if let Some(frame) = ui.frame_mut(card) {
+    ///     frame.style.color = Color::hex(0x7C5CFF);
+    ///     frame.geometry.width = Size::Px(160.0);
+    /// }
+    /// # }
+    /// ```
     pub fn frame_mut(&mut self, id: NodeId) -> Option<&mut Frame> {
         match self.tree.element_mut(id)? {
             Element::Frame(f) => Some(f),
@@ -240,6 +392,16 @@ impl Ui<'_> {
     }
 
     /// `frame_mut` for a text.
+    ///
+    /// ```
+    /// # use yoru::{widgets::Text};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let label = Text::new("quiet").build(ui);
+    /// if let Some(text) = ui.text_mut(label) {
+    ///     text.style.font_size = 24.0;
+    /// }
+    /// # }
+    /// ```
     pub fn text_mut(&mut self, id: NodeId) -> Option<&mut Text> {
         match self.tree.element_mut(id)? {
             Element::Text(t) => Some(t),
@@ -248,6 +410,16 @@ impl Ui<'_> {
     }
 
     /// `frame_mut` for a row or column.
+    ///
+    /// ```
+    /// # use yoru::{layout::StackLayout, utils::Size};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let row = ui.stack(StackLayout::horizontal(Size::Fill, Size::Px(48.0)), |_| {});
+    /// if let Some(stack) = ui.stack_mut(row) {
+    ///     stack.gap = 16.0;
+    /// }
+    /// # }
+    /// ```
     pub fn stack_mut(&mut self, id: NodeId) -> Option<&mut StackLayout> {
         match self.tree.element_mut(id)? {
             Element::Stack(s) => Some(s),
@@ -270,6 +442,16 @@ impl Ui<'_> {
 
     /// Gives a frame an image of RGBA pixels, replacing any it had. False if the length does not match
     /// the size.
+    ///
+    /// ```
+    /// # use yoru::{raw_elements::frame::Frame, utils::{Color, Size}};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let frame = ui.frame(Frame::new(Size::Px(64.0), Size::Px(64.0), Color::hex(0x181A20)));
+    ///
+    /// ui.load_texture(frame, vec![255; 64 * 64 * 4], 64, 64);
+    /// ui.unload_texture(frame);
+    /// # }
+    /// ```
     pub fn load_texture(&mut self, id: NodeId, rgba: Vec<u8>, width: u32, height: u32) -> bool {
         self.frame_mut(id)
             .is_some_and(|f| f.load_texture(Arc::new(rgba), width, height))
@@ -277,6 +459,13 @@ impl Ui<'_> {
 
     /// Runs `f` before every frame that is drawn. It does not cause frames: for continuous motion,
     /// ask for the next one with a `Waker`, or use `animate`.
+    ///
+    /// ```
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let hook = ui.add_on_draw(|ui| println!("drawing at {:?}", ui.window_size().get()));
+    /// ui.remove_on_draw(hook);
+    /// # }
+    /// ```
     pub fn add_on_draw<F: FnMut(&mut Ui) + 'static>(&mut self, f: F) -> HookId {
         self.tree.hooks.add(Rc::new(RefCell::new(f)))
     }
@@ -286,12 +475,37 @@ impl Ui<'_> {
     }
 
     /// Removes a node and everything under it.
+    ///
+    /// An element can remove itself:
+    ///
+    /// ```
+    /// # use yoru::{widgets::Button};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let banner = Button::new("Dismiss", 120.0, 36.0).build(ui);
+    /// banner.set_on_click(ui, move |ui| {
+    ///     ui.remove_element(banner.root);
+    /// });
+    /// # }
+    /// ```
     pub fn remove_element(&mut self, id: NodeId) -> bool {
         self.tree.remove_element(id)
     }
 
     /// Runs `f` before every drawn frame for as long as the frame exists. False if `id` is not a
     /// frame.
+    ///
+    /// ```
+    /// # use yoru::{widgets::Rect, utils::{Color, Size}};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let dot = Rect::new(Size::Px(8.0), Size::Px(8.0), Color::hex(0x7C5CFF)).build(ui);
+    /// ui.on_update(dot, |ui, id| {
+    ///     let wide = ui.window_size().x() > 600.0;
+    ///     if let Some(frame) = ui.frame_mut(id) {
+    ///         frame.visible = wide;
+    ///     }
+    /// });
+    /// # }
+    /// ```
     pub fn on_update<F: FnMut(&mut Ui, NodeId) + 'static>(&mut self, id: NodeId, f: F) -> bool {
         let Some(frame) = self.frame_mut(id) else {
             return false;
@@ -305,6 +519,15 @@ impl Ui<'_> {
 
     /// Runs `f` once, after `delay`, on the UI thread. The task belongs to the node `id` and is dropped
     /// with it.
+    ///
+    /// ```
+    /// # use yoru::{widgets::Button, *};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// # use std::time::Duration;
+    /// let save = Button::new("Saved", 120.0, 36.0).build(ui);
+    /// ui.after(save.root, Duration::from_secs(2), move |ui, _| save.set_text(ui, "Save"));
+    /// # }
+    /// ```
     pub fn after<F: FnOnce(&mut Ui, NodeId) + 'static>(
         &mut self,
         id: NodeId,
@@ -324,6 +547,16 @@ impl Ui<'_> {
 
     /// Runs `f` every `period`, at least a millisecond, until cancelled or the node `id` is removed.
     /// The next run is timed from the last one, so after a stall it runs once instead of catching up.
+    ///
+    /// ```
+    /// # use yoru::{widgets::Button, *};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// # use std::time::Duration;
+    /// # let save = Button::new("Save", 120.0, 36.0).build(ui);
+    /// let blink = ui.every(save.root, Duration::from_millis(500), |_, _| {});
+    /// ui.cancel(blink);
+    /// # }
+    /// ```
     pub fn every<F: FnMut(&mut Ui, NodeId) + 'static>(
         &mut self,
         id: NodeId,
@@ -338,6 +571,19 @@ impl Ui<'_> {
     /// Calls `f` once per frame for `duration`, with the progress from 0 to 1 shaped by `ease`. The
     /// last call gets the end. Frames are drawn as long as it runs. It belongs to the node `id` and is
     /// dropped with it.
+    ///
+    /// ```
+    /// # use yoru::{widgets::Rect, utils::{Color, Ease, Size, Vec2}};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// # use std::time::Duration;
+    /// let card = Rect::new(Size::Px(100.0), Size::Px(100.0), Color::hex(0x7C5CFF)).build(ui);
+    /// ui.animate(card, Duration::from_millis(300), Ease::Out, |ui, id, t| {
+    ///     if let Some(frame) = ui.frame_mut(id) {
+    ///         frame.geometry.offset = Vec2::ZERO.lerp(Vec2::new(200.0, 0.0), t);
+    ///     }
+    /// });
+    /// # }
+    /// ```
     pub fn animate<F: FnMut(&mut Ui, NodeId, f32) + 'static>(
         &mut self,
         id: NodeId,
@@ -357,6 +603,22 @@ impl Ui<'_> {
     }
 
     /// Every key event of the window, whatever has the focus.
+    ///
+    /// It takes nothing away from other handlers, except that a key press which moved focus stops here.
+    ///
+    /// ```
+    /// # use yoru::{widgets::TextInput, input::{ElementState, Key}};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let search = TextInput::new(240.0).build(ui);
+    ///
+    /// ui.on_keyboard_event(move |ui, event| {
+    ///     let k = event.logical_key == Key::Character("k".into());
+    ///     if k && ui.shortcut() && event.state == ElementState::Pressed {
+    ///         search.focus(ui);
+    ///     }
+    /// });
+    /// # }
+    /// ```
     pub fn on_keyboard_event<F>(&mut self, f: F) -> EventId
     where
         F: FnMut(&mut Ui, &crate::input::KeyEvent) + 'static,
@@ -365,6 +627,13 @@ impl Ui<'_> {
     }
 
     /// Every mouse event of the window, whatever is under the cursor.
+    ///
+    /// ```
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let tracker = ui.on_mouse_event(|_, event| println!("{:?} at {:?}", event.kind, event.cursor.get()));
+    /// ui.remove_event(tracker);
+    /// # }
+    /// ```
     pub fn on_mouse_event<F>(&mut self, f: F) -> EventId
     where
         F: FnMut(&mut Ui, &MouseEvent) + 'static,
@@ -373,11 +642,28 @@ impl Ui<'_> {
     }
 
     /// Files dragged onto the window. winit does not report them on Wayland.
+    ///
+    /// ```
+    /// # use yoru::{input::FileDrop};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// ui.on_file_drop(|_, drop| {
+    ///     if let FileDrop::Drop(path) = drop {
+    ///         println!("{}", path.display());
+    ///     }
+    /// });
+    /// # }
+    /// ```
     pub fn on_file_drop<F: FnMut(&mut Ui, &FileDrop) + 'static>(&mut self, f: F) -> EventId {
         self.tree.globals.add_file(Rc::new(RefCell::new(f)))
     }
 
     /// Called with whether the window has the focus, when that changes.
+    ///
+    /// ```
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// ui.on_window_focus(|_, focused| println!("focused: {focused}"));
+    /// # }
+    /// ```
     pub fn on_window_focus<F: FnMut(&mut Ui, bool) + 'static>(&mut self, mut f: F) -> EventId {
         let f = move |ui: &mut Ui, &focused: &bool| f(ui, focused);
         self.tree.globals.add_focus(Rc::new(RefCell::new(f)))
@@ -385,6 +671,14 @@ impl Ui<'_> {
 
     /// Asked when the window is about to be closed by the desktop. Returning false keeps it open.
     /// All close handlers are asked.
+    ///
+    /// ```
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// // the first close request is ignored and the second one closes
+    /// let mut warned = false;
+    /// ui.on_close(move |_| std::mem::replace(&mut warned, true));
+    /// # }
+    /// ```
     pub fn on_close<F: FnMut(&mut Ui) -> bool + 'static>(&mut self, f: F) -> EventId {
         self.tree.globals.add_close(Rc::new(RefCell::new(f)))
     }
@@ -396,6 +690,23 @@ impl Ui<'_> {
 
     /// Opens another window. `f` builds it right away, and it appears after the current handler. Each
     /// window has its own tree, so ids from one mean nothing in another.
+    ///
+    /// A second window that reports back to the first:
+    ///
+    /// ```
+    /// # use yoru::{widgets::{Button, Text}, WindowId, WindowOptions};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let status = Text::new("waiting").build(ui);
+    /// ui.open_window(WindowOptions::new("Settings").size(320.0, 200.0), move |ui| {
+    ///     Button::new("Done", 120.0, 36.0)
+    ///         .on_click(move |ui| {
+    ///             ui.in_window(WindowId::MAIN, move |ui| Text::set_text(ui, status, "done"));
+    ///             ui.close();
+    ///         })
+    ///         .build(ui);
+    /// });
+    /// # }
+    /// ```
     pub fn open_window(&mut self, options: WindowOptions, f: impl FnOnce(&mut Ui)) -> WindowId {
         let id = WindowId::next();
         let mut tree = RenderTree::for_window(id);
@@ -413,11 +724,30 @@ impl Ui<'_> {
     }
 
     /// Closes a window without asking its close handlers.
+    ///
+    /// ```
+    /// # use yoru::{widgets::Button, WindowOptions};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let id = ui.open_window(WindowOptions::new("Help"), |_| {});
+    /// Button::new("Close help", 140.0, 36.0)
+    ///     .on_click(move |ui| ui.close_window(id))
+    ///     .build(ui);
+    /// # }
+    /// ```
     pub fn close_window(&mut self, id: WindowId) {
         self.tree.requests.push(Request::Close(id));
     }
 
     /// Closes this window without asking its close handlers. Closing the main one quits.
+    ///
+    /// ```
+    /// # use yoru::{widgets::Button};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// Button::new("Quit", 120.0, 36.0)
+    ///     .on_click(|ui| ui.close())
+    ///     .build(ui);
+    /// # }
+    /// ```
     pub fn close(&mut self) {
         self.tree.quit = true;
     }
@@ -446,6 +776,18 @@ impl Ui<'_> {
 
     /// Calls `f` with the window size before the first frame and after each change. It is a draw hook,
     /// removed with `remove_on_draw`.
+    ///
+    /// ```
+    /// # use yoru::{widgets::Rect, utils::{Color, Size}};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let sidebar = Rect::new(Size::Px(240.0), Size::Fill, Color::hex(0x181A20)).build(ui);
+    /// ui.on_resize(move |ui, window| {
+    ///     if let Some(frame) = ui.frame_mut(sidebar) {
+    ///         frame.visible = window.x() > 600.0;
+    ///     }
+    /// });
+    /// # }
+    /// ```
     pub fn on_resize<F: FnMut(&mut Ui, Vec2) + 'static>(&mut self, mut f: F) -> HookId {
         let mut last = None;
         self.add_on_draw(move |ui| {
@@ -470,6 +812,21 @@ impl Ui<'_> {
 
     /// Scrolls a node without measuring it again. The next frame keeps the position inside the
     /// content.
+    ///
+    /// Layout keeps it within the content, so a huge value goes to the end:
+    ///
+    /// ```
+    /// # use yoru::{widgets::{Panel, Rect}, utils::{Color, Size, Vec2}};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let page = Panel::new(Size::Px(200.0), Size::Px(200.0), Color::hex(0x181A20))
+    ///     .scrollable(true)
+    ///     .build(ui, |ui| {
+    ///         Rect::new(Size::Fill, Size::Px(900.0), Color::hex(0x7C5CFF)).build(ui);
+    ///     });
+    ///
+    /// ui.set_scroll(page, Vec2::new(0.0, f32::MAX));
+    /// # }
+    /// ```
     pub fn set_scroll(&mut self, id: NodeId, scroll: Vec2) {
         let Some(node) = self.tree.nodes.get_mut(id) else {
             return;
@@ -485,6 +842,22 @@ impl Ui<'_> {
     }
 
     /// Removes everything under a node.
+    ///
+    /// Rebuilding a list after its data changed:
+    ///
+    /// ```
+    /// # use yoru::{layout::StackLayout, widgets::Text, utils::Size};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let rows = ui.stack(StackLayout::vertical(Size::Fill, Size::Auto), |_| {});
+    ///
+    /// ui.clear_children(rows);
+    /// ui.child_of(rows, |ui| {
+    ///     for name in ["milk", "eggs"] {
+    ///         Text::new(name).build(ui);
+    ///     }
+    /// });
+    /// # }
+    /// ```
     pub fn clear_children(&mut self, id: NodeId) -> bool {
         self.tree.clear_children(id)
     }

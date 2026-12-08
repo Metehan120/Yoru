@@ -38,6 +38,16 @@ impl Default for ButtonStyle {
 }
 
 /// Changes a built `Button`.
+///
+/// ```
+/// # use yoru::{widgets::{Button, ButtonStyle}};
+/// # fn demo(ui: &mut yoru::Ui) {
+/// let save = Button::new("Save", 120.0, 36.0).build(ui);
+///
+/// save.set_text(ui, "Saved");
+/// save.set_style(ui, ButtonStyle { radius: 20, ..ButtonStyle::default() });
+/// # }
+/// ```
 #[derive(Clone, Copy)]
 pub struct ButtonHandle {
     pub root: NodeId,
@@ -84,6 +94,13 @@ impl ButtonHandle {
         ui.change_cursor(self.root, cursor);
     }
 
+    /// ```
+    /// # use yoru::{widgets::Button};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let play = Button::new("Play", 120.0, 36.0).build(ui);
+    /// play.set_on_click(ui, move |ui| play.set_text(ui, "Pause"));
+    /// # }
+    /// ```
     pub fn set_on_click<F: FnMut(&mut Ui) + 'static>(&self, ui: &mut Ui, mut f: F) {
         if let Some(frame) = ui.frame_mut(self.root) {
             frame.set_on_click(move |ui, _| f(ui));
@@ -111,6 +128,15 @@ fn hover_colors(frame: &mut Frame, style: ButtonStyle) {
 }
 
 /// A clickable box with a centered label that changes color on hover.
+///
+/// ```
+/// # use yoru::{widgets::Button};
+/// # fn demo(ui: &mut yoru::Ui) {
+/// let save = Button::new("Save", 120.0, 36.0)
+///     .on_click(|_| println!("saving"))
+///     .build(ui);
+/// # }
+/// ```
 pub struct Button {
     label: String,
     width: f32,
@@ -139,6 +165,21 @@ impl Button {
         self
     }
 
+    /// The handler can keep its own state:
+    ///
+    /// ```
+    /// # use yoru::{widgets::{Button, Text}};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let status = Text::new("idle").build(ui);
+    /// let mut clicks = 0;
+    /// Button::new("Click me", 120.0, 36.0)
+    ///     .on_click(move |ui| {
+    ///         clicks += 1;
+    ///         Text::set_text(ui, status, &format!("clicked {clicks} times"));
+    ///     })
+    ///     .build(ui);
+    /// # }
+    /// ```
     pub fn on_click<F: FnMut(&mut Ui) + 'static>(mut self, f: F) -> Self {
         self.on_click = Some(Box::new(f));
         self

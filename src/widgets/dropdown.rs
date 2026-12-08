@@ -98,6 +98,15 @@ impl DropdownHandle {
         self.show_selected(ui);
     }
 
+    /// Replaces the handler:
+    ///
+    /// ```
+    /// # use yoru::{widgets::Dropdown};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let priority = Dropdown::new(["Low", "High"], 200.0).build(ui);
+    /// priority.set_on_change(|_, index| println!("priority {index}"));
+    /// # }
+    /// ```
     pub fn set_on_change<F: FnMut(&mut Ui, usize) + 'static>(&self, mut f: F) {
         self.on_change.set(move |ui, &index| f(ui, index));
     }
@@ -236,6 +245,16 @@ pub(crate) fn place(anchor: Vec2, button: f32, list: Vec2, window: Vec2) -> Vec2
 }
 
 /// A button that opens a list to pick one option from. Long lists scroll.
+///
+/// ```
+/// # use yoru::{widgets::Dropdown};
+/// # fn demo(ui: &mut yoru::Ui) {
+/// Dropdown::new(["Low", "Medium", "High"], 200.0)
+///     .selected(1)
+///     .on_change(|_, index| println!("picked {index}"))
+///     .build(ui);
+/// # }
+/// ```
 pub struct Dropdown {
     options: Vec<String>,
     selected: Option<usize>,
@@ -277,6 +296,16 @@ impl Dropdown {
     }
 
     /// Called with the index when another option is picked.
+    ///
+    /// ```
+    /// # use yoru::{widgets::Dropdown};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let sizes = ["Small", "Large"];
+    /// Dropdown::new(sizes, 200.0)
+    ///     .on_change(move |_, index| println!("{}", sizes[index]))
+    ///     .build(ui);
+    /// # }
+    /// ```
     pub fn on_change<F: FnMut(&mut Ui, usize) + 'static>(mut self, f: F) -> Self {
         self.on_change = Some(Box::new(f));
         self

@@ -236,6 +236,16 @@ pub(crate) fn place(
 }
 
 /// A line of help that shows when the mouse rests on an element.
+///
+/// ```
+/// # use yoru::{widgets::{Button, Tooltip}, utils::Direction};
+/// # fn demo(ui: &mut yoru::Ui) {
+/// let save = Button::new("Save", 120.0, 36.0).build(ui);
+/// Tooltip::new("Writes the file to disk")
+///     .side(Direction::Right)
+///     .attach(ui, save);
+/// # }
+/// ```
 pub struct Tooltip {
     text: String,
     delay: Duration,

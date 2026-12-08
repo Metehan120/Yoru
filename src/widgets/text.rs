@@ -8,6 +8,20 @@ use crate::{
 };
 
 /// A piece of text, selectable by default.
+///
+/// ```
+/// # use yoru::{widgets::Text, utils::{Color, Size}};
+/// # fn demo(ui: &mut yoru::Ui) {
+/// let title = Text::new("Settings")
+///     .font_size(28.0)
+///     .bold()
+///     .color(Color::hex(0xFFFFFF))
+///     .width(Size::Px(240.0))
+///     .build(ui);
+///
+/// Text::set_text(ui, title, "Preferences");
+/// # }
+/// ```
 pub struct Text {
     cursor: Option<Cursor>,
     text: String,
@@ -69,6 +83,18 @@ impl Text {
     }
 
     /// Pieces of text, each in its own style.
+    ///
+    /// ```
+    /// # use yoru::{widgets::Text, utils::{Color, Font, Span}};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// Text::rich([
+    ///     Span::new("error: ").bold().color(Color::hex(0xFF5C5C)),
+    ///     Span::new("expected "),
+    ///     Span::new("u32").font(Font::Monospace).italic(),
+    /// ])
+    /// .build(ui);
+    /// # }
+    /// ```
     pub fn rich(spans: impl IntoIterator<Item = Span>) -> Self {
         Self {
             spans: Some(spans.into_iter().collect()),
@@ -151,33 +177,90 @@ impl Text {
         self
     }
 
+    /// A text that works as a link:
+    ///
+    /// ```
+    /// # use yoru::{widgets::Text};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// Text::new("details")
+    ///     .selectable(false)
+    ///     .on_click(|_| println!("clicked"))
+    ///     .build(ui);
+    /// # }
+    /// ```
     pub fn on_click<F: FnMut(&mut Ui) + 'static>(mut self, f: F) -> Self {
         self.on_click = Some(Box::new(f));
         self
     }
 
+    /// ```
+    /// # use yoru::{widgets::Text};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// Text::new("details")
+    ///     .on_hover(|_| println!("over"))
+    ///     .build(ui);
+    /// # }
+    /// ```
     pub fn on_hover<F: FnMut(&mut Ui) + 'static>(mut self, f: F) -> Self {
         self.on_hover = Some(Box::new(f));
         self
     }
 
+    /// ```
+    /// # use yoru::{widgets::Text};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// Text::new("details")
+    ///     .on_leave(|_| println!("gone"))
+    ///     .build(ui);
+    /// # }
+    /// ```
     pub fn on_leave<F: FnMut(&mut Ui) + 'static>(mut self, f: F) -> Self {
         self.on_leave = Some(Box::new(f));
         self
     }
 
+    /// ```
+    /// # use yoru::{widgets::Text};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// Text::new("details")
+    ///     .on_move(|_, pointer| println!("{:?}", pointer.local.get()))
+    ///     .build(ui);
+    /// # }
+    /// ```
     pub fn on_move<F: FnMut(&mut Ui, &Pointer) + 'static>(mut self, f: F) -> Self {
         self.on_move = Some(Box::new(f));
         self
     }
 
     /// A dragged text cannot be selected, as the drag takes the press.
+    ///
+    /// ```
+    /// # use yoru::{widgets::Text};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// Text::new("details")
+    ///     .selectable(false)
+    ///     .on_drag(|_, drag| println!("{:?}", drag.total.get()))
+    ///     .build(ui);
+    /// # }
+    /// ```
     pub fn on_drag<F: FnMut(&mut Ui, &Drag) + 'static>(mut self, f: F) -> Self {
         self.on_drag = Some(Box::new(f));
         self
     }
 
     /// Gets the wheel amount. Returning false passes it on to what is behind.
+    ///
+    /// ```
+    /// # use yoru::{widgets::Text};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// Text::new("details")
+    ///     .on_wheel(|_, dy| {
+    ///         println!("{dy}");
+    ///         true
+    ///     })
+    ///     .build(ui);
+    /// # }
+    /// ```
     pub fn on_wheel<F: FnMut(&mut Ui, f32) -> bool + 'static>(mut self, f: F) -> Self {
         self.on_wheel = Some(Box::new(f));
         self
@@ -192,6 +275,17 @@ impl Text {
     }
 
     /// Replaces the text of a built `Text` with styled pieces.
+    ///
+    /// ```
+    /// # use yoru::{widgets::Text, utils::{Color, Span}};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let status = Text::new("building").build(ui);
+    /// Text::set_rich(ui, status, [
+    ///     Span::new("ok ").color(Color::hex(0x30A46C)).bold(),
+    ///     Span::new("build finished"),
+    /// ]);
+    /// # }
+    /// ```
     pub fn set_rich(ui: &mut Ui, id: NodeId, spans: impl IntoIterator<Item = Span>) {
         if let Some(l) = ui.text_mut(id) {
             l.set_spans(spans);
@@ -210,6 +304,16 @@ impl Text {
     }
 
     /// Key events while it has the focus.
+    ///
+    /// ```
+    /// # use yoru::{widgets::Text};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// Text::new("details")
+    ///     .focus_on_click(true)
+    ///     .on_key(|_, _, event| println!("{:?}", event.logical_key))
+    ///     .build(ui);
+    /// # }
+    /// ```
     pub fn on_key<F>(mut self, f: F) -> Self
     where
         F: FnMut(&mut Ui, NodeId, &KeyEvent) + 'static,
@@ -218,6 +322,14 @@ impl Text {
         self
     }
 
+    /// ```
+    /// # use yoru::{widgets::Text};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// Text::new("details")
+    ///     .on_mouse(|_, _, event| println!("{:?}", event.kind))
+    ///     .build(ui);
+    /// # }
+    /// ```
     pub fn on_mouse<F: FnMut(&mut Ui, NodeId, &MouseEvent) + 'static>(mut self, f: F) -> Self {
         self.on_mouse = Some(Box::new(f));
         self

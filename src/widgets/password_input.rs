@@ -8,6 +8,16 @@ use crate::{
 /// method that it is a password.
 ///
 /// The handle is that of a `TextInput`, so `set_secret(ui, false)` can reveal what was typed.
+///
+/// ```
+/// # use yoru::{widgets::PasswordInput};
+/// # fn demo(ui: &mut yoru::Ui) {
+/// PasswordInput::new(240.0)
+///     .placeholder("Password")
+///     .on_submit(|_, password| println!("{} characters", password.chars().count()))
+///     .build(ui);
+/// # }
+/// ```
 pub struct PasswordInput {
     input: TextInput,
     placement: Placement,
@@ -39,12 +49,35 @@ impl PasswordInput {
     }
 
     /// Called with the whole password after each edit.
+    ///
+    /// ```
+    /// # use yoru::{widgets::{PasswordInput, Text}};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let hint = Text::new("").build(ui);
+    /// PasswordInput::new(240.0)
+    ///     .on_change(move |ui, password| {
+    ///         let short = password.chars().count() < 8;
+    ///         Text::set_text(ui, hint, if short { "too short" } else { "ok" });
+    ///     })
+    ///     .build(ui);
+    /// # }
+    /// ```
     pub fn on_change<F: FnMut(&mut Ui, &str) + 'static>(mut self, f: F) -> Self {
         self.input = self.input.on_change(f);
         self
     }
 
     /// Called with the password on Enter.
+    ///
+    /// ```
+    /// # use yoru::{widgets::PasswordInput};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// PasswordInput::new(240.0)
+    ///     .clear_on_submit(true)
+    ///     .on_submit(|_, password| println!("got {} bytes", password.len()))
+    ///     .build(ui);
+    /// # }
+    /// ```
     pub fn on_submit<F: FnMut(&mut Ui, &str) + 'static>(mut self, f: F) -> Self {
         self.input = self.input.on_submit(f);
         self

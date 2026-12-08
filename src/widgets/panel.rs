@@ -6,6 +6,20 @@ use crate::{
 };
 
 /// A frame that takes children.
+///
+/// One that scrolls both ways:
+///
+/// ```
+/// # use yoru::{widgets::{Panel, Rect}, utils::{Color, Size}};
+/// # fn demo(ui: &mut yoru::Ui) {
+/// Panel::new(Size::Px(400.0), Size::Px(300.0), Color::hex(0x181A20))
+///     .scrollable(true)
+///     .scrollable_x(true)
+///     .build(ui, |ui| {
+///         Rect::new(Size::Px(900.0), Size::Px(700.0), Color::hex(0x7C5CFF)).build(ui);
+///     });
+/// # }
+/// ```
 pub struct Panel {
     frame: Frame,
 }
@@ -21,6 +35,18 @@ impl Panel {
     rounded_methods!();
 
     /// Nothing behind it gets input, for popups and modals.
+    ///
+    /// The shade behind a modal:
+    ///
+    /// ```
+    /// # use yoru::{widgets::Panel, utils::{Color, Size}};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// Panel::new(Size::Fill, Size::Fill, Color::rgba(0, 0, 0, 160))
+    ///     .block_input(true)
+    ///     .layer(100)
+    ///     .build(ui, |_| {});
+    /// # }
+    /// ```
     pub fn block_input(mut self, block: bool) -> Self {
         self.frame = self.frame.block_input(block);
         self

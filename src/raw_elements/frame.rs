@@ -78,6 +78,19 @@ pub struct Style {
 }
 
 /// The element behind every box and shape: one filled, bordered, shadowed or textured rect.
+///
+/// A custom control starts here:
+///
+/// ```
+/// # use yoru::{raw_elements::frame::Frame, utils::{Color, Size, Vec2}};
+/// # fn demo(ui: &mut yoru::Ui) {
+/// let mut card = Frame::new(Size::Px(200.0), Size::Px(120.0), Color::hex(0x181A20))
+///     .radius(12)
+///     .at(Vec2::new(24.0, 24.0));
+/// card.set_on_click(|_, (style, _)| style.color = Color::hex(0x2E313B));
+/// let card = ui.frame(card);
+/// # }
+/// ```
 pub struct Frame {
     pub visible: bool,
     /// The mouse cursor shown over this element and its children.
@@ -147,6 +160,16 @@ impl Frame {
     }
 
     /// Another color on the way, `at` from 0 (the frame's color) to 1 (the gradient's end).
+    ///
+    /// ```
+    /// # use yoru::{raw_elements::frame::Frame, utils::{Color, Size}};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let sunset = Frame::new(Size::Px(200.0), Size::Px(80.0), Color::hex(0x7C5CFF))
+    ///     .gradient(Color::hex(0xFFD43B), 90.0)
+    ///     .gradient_stop(0.5, Color::hex(0xE5484D));
+    /// ui.frame(sunset);
+    /// # }
+    /// ```
     pub fn gradient_stop(mut self, at: f32, color: Color) -> Self {
         let at = at.clamp(0.0, 1.0);
         let stops = self.stops.get_or_insert_default();
@@ -219,6 +242,19 @@ impl Frame {
     }
 
     /// Pressing and moving, see `Drag`.
+    ///
+    /// Something that can be moved around:
+    ///
+    /// ```
+    /// # use yoru::{raw_elements::frame::Frame, utils::{Color, Size}};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let mut knob = Frame::new(Size::Px(40.0), Size::Px(40.0), Color::hex(0x7C5CFF)).circle();
+    /// knob.set_on_drag(|_, (_, geometry), drag| {
+    ///     geometry.offset = geometry.offset + drag.delta;
+    /// });
+    /// ui.frame(knob);
+    /// # }
+    /// ```
     pub fn set_on_drag<F>(&mut self, f: F)
     where
         F: FnMut(&mut Ui, (&mut Style, &mut Geometry), &Drag) + 'static,
@@ -227,11 +263,41 @@ impl Frame {
     }
 
     /// See `WheelHandler`.
+    ///
+    /// ```
+    /// # use yoru::{raw_elements::frame::Frame, utils::{Color, Size}};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let mut dial = Frame::new(Size::Px(40.0), Size::Px(40.0), Color::hex(0x7C5CFF));
+    /// let mut value = 0.0;
+    /// dial.set_on_wheel(move |_, dy| {
+    ///     value += dy;
+    ///     println!("{value}");
+    ///     true
+    /// });
+    /// ui.frame(dial);
+    /// # }
+    /// ```
     pub fn set_on_wheel<F: FnMut(&mut Ui, f32) -> bool + 'static>(&mut self, f: F) {
         self.handlers_mut().input.wheel = Some(Box::new(f));
     }
 
     /// Text from an input method while focused.
+    ///
+    /// Text from an input method, while it has the focus:
+    ///
+    /// ```
+    /// # use yoru::{raw_elements::frame::Frame, utils::{Color, Size}, input::TextEvent};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let mut card = Frame::new(Size::Px(100.0), Size::Px(100.0), Color::hex(0x181A20));
+    /// card.focus_on_click = true;
+    /// card.set_on_key(|_, _, _| {});
+    /// card.set_on_text(|_, event| match event {
+    ///     TextEvent::Preedit(text) => println!("composing {text}"),
+    ///     TextEvent::Commit(text) => println!("typed {text}"),
+    /// });
+    /// ui.frame(card);
+    /// # }
+    /// ```
     pub fn set_on_text<F: FnMut(&mut Ui, &TextEvent) + 'static>(&mut self, f: F) {
         self.handlers_mut().input.text = Some(Box::new(f));
     }

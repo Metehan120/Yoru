@@ -37,6 +37,18 @@ impl Default for HoverAreaStyle {
 }
 
 /// A box with children that highlights under the mouse and reports it entering, moving and leaving.
+///
+/// ```
+/// # use yoru::{widgets::{HoverArea, Text}, utils::Size};
+/// # fn demo(ui: &mut yoru::Ui) {
+/// HoverArea::new(Size::Px(200.0), Size::Px(80.0))
+///     .on_enter(|_| println!("in"))
+///     .on_leave(|_| println!("out"))
+///     .build(ui, |ui| {
+///         Text::new("Hover me").build(ui);
+///     });
+/// # }
+/// ```
 pub struct HoverArea {
     cursor: Option<Cursor>,
     width: Size,
@@ -99,6 +111,16 @@ impl HoverArea {
     }
 
     /// Key events while it has the focus.
+    ///
+    /// ```
+    /// # use yoru::{widgets::HoverArea, utils::Size};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// HoverArea::new(Size::Px(200.0), Size::Px(80.0))
+    ///     .focus_on_click(true)
+    ///     .on_key(|_, _, event| println!("{:?}", event.logical_key))
+    ///     .build(ui, |_| {});
+    /// # }
+    /// ```
     pub fn on_key<F>(mut self, f: F) -> Self
     where
         F: FnMut(&mut Ui, NodeId, &KeyEvent) + 'static,
@@ -107,6 +129,14 @@ impl HoverArea {
         self
     }
 
+    /// ```
+    /// # use yoru::{widgets::HoverArea, utils::Size};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// HoverArea::new(Size::Px(200.0), Size::Px(80.0))
+    ///     .on_mouse(|_, _, event| println!("{:?}", event.kind))
+    ///     .build(ui, |_| {});
+    /// # }
+    /// ```
     pub fn on_mouse<F>(mut self, f: F) -> Self
     where
         F: FnMut(&mut Ui, NodeId, &MouseEvent) + 'static,
@@ -120,16 +150,40 @@ impl HoverArea {
         self
     }
 
+    /// ```
+    /// # use yoru::{widgets::HoverArea, utils::Size};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// HoverArea::new(Size::Px(200.0), Size::Px(80.0))
+    ///     .on_enter(|_| println!("in"))
+    ///     .build(ui, |_| {});
+    /// # }
+    /// ```
     pub fn on_enter<F: FnMut(&mut Ui) + 'static>(mut self, f: F) -> Self {
         self.on_enter = Some(Box::new(f));
         self
     }
 
+    /// ```
+    /// # use yoru::{widgets::HoverArea, utils::Size};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// HoverArea::new(Size::Px(200.0), Size::Px(80.0))
+    ///     .on_leave(|_| println!("out"))
+    ///     .build(ui, |_| {});
+    /// # }
+    /// ```
     pub fn on_leave<F: FnMut(&mut Ui) + 'static>(mut self, f: F) -> Self {
         self.on_leave = Some(Box::new(f));
         self
     }
 
+    /// ```
+    /// # use yoru::{widgets::HoverArea, utils::Size};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// HoverArea::new(Size::Px(200.0), Size::Px(80.0))
+    ///     .on_move(|_, pointer| println!("{:?}", pointer.normalized().get()))
+    ///     .build(ui, |_| {});
+    /// # }
+    /// ```
     pub fn on_move<F: FnMut(&mut Ui, &Pointer) + 'static>(mut self, f: F) -> Self {
         self.on_move = Some(Box::new(f));
         self

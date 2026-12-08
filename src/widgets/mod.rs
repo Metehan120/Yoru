@@ -65,6 +65,14 @@ macro_rules! frame_methods {
             self
         }
 
+        /// ```
+        /// # use yoru::{widgets::Rect, utils::{Color, Size}};
+        /// # fn demo(ui: &mut yoru::Ui) {
+        /// Rect::new(Size::Px(100.0), Size::Px(100.0), Color::hex(0x7C5CFF))
+        ///     .on_click(|_| println!("clicked"))
+        ///     .build(ui);
+        /// # }
+        /// ```
         pub fn on_click<F: FnMut(&mut $crate::Ui) + 'static>(mut self, mut f: F) -> Self {
             self.frame.set_on_click(move |ui, _| f(ui));
             self
@@ -76,12 +84,32 @@ macro_rules! frame_methods {
             self
         }
 
+        /// The mouse came over it:
+        ///
+        /// ```
+        /// # use yoru::{widgets::Rect, utils::{Color, Size}};
+        /// # fn demo(ui: &mut yoru::Ui) {
+        /// Rect::new(Size::Px(100.0), Size::Px(100.0), Color::hex(0x7C5CFF))
+        ///     .on_hover(|_| println!("over"))
+        ///     .build(ui);
+        /// # }
+        /// ```
         pub fn on_hover<F: FnMut(&mut $crate::Ui) + 'static>(mut self, mut f: F) -> Self {
             let slot = &mut self.frame.handlers_mut().hover;
             $crate::widgets::chain(slot, move |ui, _| f(ui));
             self
         }
 
+        /// The mouse left it:
+        ///
+        /// ```
+        /// # use yoru::{widgets::Rect, utils::{Color, Size}};
+        /// # fn demo(ui: &mut yoru::Ui) {
+        /// Rect::new(Size::Px(100.0), Size::Px(100.0), Color::hex(0x7C5CFF))
+        ///     .on_leave(|_| println!("gone"))
+        ///     .build(ui);
+        /// # }
+        /// ```
         pub fn on_leave<F: FnMut(&mut $crate::Ui) + 'static>(mut self, mut f: F) -> Self {
             let slot = &mut self.frame.handlers_mut().leave;
             $crate::widgets::chain(slot, move |ui, _| f(ui));
@@ -89,6 +117,17 @@ macro_rules! frame_methods {
         }
 
         /// Mouse movement over it.
+        ///
+        /// Where the mouse is, as a share of the size:
+        ///
+        /// ```
+        /// # use yoru::{widgets::Rect, utils::{Color, Size}};
+        /// # fn demo(ui: &mut yoru::Ui) {
+        /// Rect::new(Size::Px(100.0), Size::Px(100.0), Color::hex(0x7C5CFF))
+        ///     .on_move(|_, pointer| println!("{:?}", pointer.normalized().get()))
+        ///     .build(ui);
+        /// # }
+        /// ```
         pub fn on_move<F>(mut self, mut f: F) -> Self
         where
             F: FnMut(&mut $crate::Ui, &$crate::input::Pointer) + 'static,
@@ -97,6 +136,18 @@ macro_rules! frame_methods {
             self
         }
 
+        /// ```
+        /// # use yoru::{widgets::Rect, utils::{Color, Size}, input::DragPhase};
+        /// # fn demo(ui: &mut yoru::Ui) {
+        /// Rect::new(Size::Px(100.0), Size::Px(100.0), Color::hex(0x7C5CFF))
+        ///     .on_drag(|_, drag| {
+        ///         if drag.phase == DragPhase::End {
+        ///             println!("moved by {:?}", drag.total.get());
+        ///         }
+        ///     })
+        ///     .build(ui);
+        /// # }
+        /// ```
         pub fn on_drag<F>(mut self, mut f: F) -> Self
         where
             F: FnMut(&mut $crate::Ui, &$crate::input::Drag) + 'static,
@@ -106,12 +157,41 @@ macro_rules! frame_methods {
         }
 
         /// Gets the wheel amount. Returning false passes it on to what is behind.
+        ///
+        /// Return false to pass the wheel on to what is behind:
+        ///
+        /// ```
+        /// # use yoru::{widgets::Rect, utils::{Color, Size}};
+        /// # fn demo(ui: &mut yoru::Ui) {
+        /// Rect::new(Size::Px(100.0), Size::Px(100.0), Color::hex(0x7C5CFF))
+        ///     .on_wheel(|_, dy| {
+        ///         println!("{dy}");
+        ///         true
+        ///     })
+        ///     .build(ui);
+        /// # }
+        /// ```
         pub fn on_wheel<F: FnMut(&mut $crate::Ui, f32) -> bool + 'static>(mut self, f: F) -> Self {
             self.frame.set_on_wheel(f);
             self
         }
 
         /// Raw presses, releases, moves and wheel, see `MouseEvent`.
+        ///
+        /// Every button, moves and the wheel:
+        ///
+        /// ```
+        /// # use yoru::{widgets::Rect, utils::{Color, Size}, input::MouseKind};
+        /// # fn demo(ui: &mut yoru::Ui) {
+        /// Rect::new(Size::Px(100.0), Size::Px(100.0), Color::hex(0x7C5CFF))
+        ///     .on_mouse(|_, _, event| {
+        ///         if let MouseKind::Press(button) = event.kind {
+        ///             println!("{button:?} at {:?}", event.local.get());
+        ///         }
+        ///     })
+        ///     .build(ui);
+        /// # }
+        /// ```
         pub fn on_mouse<
             F: FnMut(&mut $crate::Ui, $crate::NodeId, &$crate::input::MouseEvent) + 'static,
         >(
@@ -134,6 +214,22 @@ macro_rules! frame_methods {
         }
 
         /// Key events while it has the focus.
+        ///
+        /// Keys arrive while it has the focus:
+        ///
+        /// ```
+        /// # use yoru::{widgets::Rect, utils::{Color, Size}, input::{ElementState, Key, NamedKey}};
+        /// # fn demo(ui: &mut yoru::Ui) {
+        /// Rect::new(Size::Px(100.0), Size::Px(100.0), Color::hex(0x7C5CFF))
+        ///     .focus_on_click(true)
+        ///     .on_key(|_, _, event| {
+        ///         if event.state == ElementState::Pressed && event.logical_key == Key::Named(NamedKey::Enter) {
+        ///             println!("enter");
+        ///         }
+        ///     })
+        ///     .build(ui);
+        /// # }
+        /// ```
         pub fn on_key<F>(mut self, f: F) -> Self
         where
             F: FnMut(&mut $crate::Ui, $crate::NodeId, &$crate::input::KeyEvent) + 'static,

@@ -58,6 +58,16 @@ impl SliderHandle {
     }
 
     /// Clamped to 0..1. Does not call `on_change`.
+    ///
+    /// ```
+    /// # use yoru::{widgets::{Button, Slider}};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let volume = Slider::new(240.0).value(0.8).build(ui);
+    /// Button::new("Mute", 80.0, 32.0)
+    ///     .on_click(move |ui| volume.set_value(ui, 0.0))
+    ///     .build(ui);
+    /// # }
+    /// ```
     pub fn set_value(&self, ui: &mut Ui, value: f32) {
         self.value.set(value.clamp(0.0, 1.0));
         self.apply(ui);
@@ -78,6 +88,15 @@ impl SliderHandle {
         ui.change_cursor(self.root, cursor);
     }
 
+    /// Replaces the handler:
+    ///
+    /// ```
+    /// # use yoru::{widgets::Slider};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let volume = Slider::new(240.0).build(ui);
+    /// volume.set_on_change(|_, value| println!("volume: {value}"));
+    /// # }
+    /// ```
     pub fn set_on_change<F: FnMut(&mut Ui, f32) + 'static>(&self, mut f: F) {
         self.on_change.set(move |ui, &value| f(ui, value));
     }
@@ -125,6 +144,21 @@ impl SliderHandle {
 }
 
 /// A value from 0 to 1, set by clicking or dragging.
+///
+/// The value goes from 0 to 1:
+///
+/// ```
+/// # use yoru::{widgets::{Slider, Text}};
+/// # fn demo(ui: &mut yoru::Ui) {
+/// let label = Text::new("50%").build(ui);
+/// Slider::new(240.0)
+///     .value(0.5)
+///     .on_change(move |ui, value| {
+///         Text::set_text(ui, label, &format!("{:.0}%", value * 100.0));
+///     })
+///     .build(ui);
+/// # }
+/// ```
 pub struct Slider {
     width: f32,
     value: f32,
@@ -157,6 +191,17 @@ impl Slider {
         self
     }
 
+    /// One widget driving another:
+    ///
+    /// ```
+    /// # use yoru::{widgets::{ProgressBar, Slider}};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let bar = ProgressBar::new(240.0).build(ui);
+    /// Slider::new(240.0)
+    ///     .on_change(move |ui, value| bar.set(ui, value))
+    ///     .build(ui);
+    /// # }
+    /// ```
     pub fn on_change<F: FnMut(&mut Ui, f32) + 'static>(mut self, f: F) -> Self {
         self.on_change = Some(Box::new(f));
         self

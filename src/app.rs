@@ -93,12 +93,16 @@ impl Screen {
 
 /// The event loop and its windows. Configure it, build the main window in `setup`, then `run`.
 ///
-/// ```ignore
-/// let mut app = App::new().set_app_title("Hello");
+/// ```no_run
+/// use yoru::{App, widgets::Text};
+///
+/// let mut app = App::new()
+///     .set_app_title("Hello")
+///     .set_window_size(800.0, 600.0);
 /// app.setup(|ui| {
 ///     Text::new("Hello").build(ui);
 /// });
-/// app.run()
+/// app.run().unwrap();
 /// ```
 pub struct App {
     /// The main window is first and stays until the app quits.
@@ -215,6 +219,27 @@ impl App {
     }
 
     /// For threads that have something to show.
+    ///
+    /// ```no_run
+    /// # use std::{sync::mpsc, thread};
+    /// # use yoru::{App, widgets::Text};
+    /// let mut app = App::new();
+    /// let waker = app.waker();
+    /// let (send, receive) = mpsc::channel::<String>();
+    /// thread::spawn(move || {
+    ///     send.send("done".to_string()).ok();
+    ///     waker.request_redraw();
+    /// });
+    ///
+    /// app.setup(|ui| {
+    ///     let status = Text::new("working").build(ui);
+    ///     ui.add_on_draw(move |ui| {
+    ///         if let Ok(message) = receive.try_recv() {
+    ///             Text::set_text(ui, status, &message);
+    ///         }
+    ///     });
+    /// });
+    /// ```
     pub fn waker(&self) -> Waker {
         Waker(self.proxy.clone())
     }

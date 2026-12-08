@@ -10,6 +10,18 @@ use crate::{
 };
 
 /// RGBA pixels in a box.
+///
+/// ```
+/// # use yoru::{widgets::Image, utils::{Fit, Size}};
+/// # fn demo(ui: &mut yoru::Ui) {
+/// # let pixels = std::sync::Arc::new(vec![0; 640 * 360 * 4]);
+/// Image::new(pixels, 640, 360)
+///     .size(Size::Px(96.0), Size::Px(96.0))
+///     .fit(Fit::Cover)
+///     .corners(16, 16, 0, 0)
+///     .build(ui);
+/// # }
+/// ```
 pub struct Image {
     frame: Frame,
 }

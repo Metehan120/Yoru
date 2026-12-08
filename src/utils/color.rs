@@ -22,6 +22,13 @@ impl Color {
         Self::rgb((v >> 16) as u8, (v >> 8) as u8, v as u8)
     }
     /// The color `t` of the way to `to`.
+    ///
+    /// ```
+    /// # use yoru::{utils::Color};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let half = Color::hex(0x000000).lerp(Color::hex(0xFFFFFF), 0.5);
+    /// # }
+    /// ```
     pub fn lerp(self, to: Self, t: f32) -> Self {
         Self(std::array::from_fn(|i| {
             self.0[i] + (to.0[i] - self.0[i]) * t

@@ -5,6 +5,17 @@ use crate::{
 };
 
 /// A box without children. `shape` can turn it into any `Shape`.
+///
+/// ```
+/// # use yoru::{widgets::Rect, utils::{Color, Size, Vec2}};
+/// # fn demo(ui: &mut yoru::Ui) {
+/// Rect::new(Size::Px(200.0), Size::Px(120.0), Color::hex(0x7C5CFF))
+///     .radius(12)
+///     .gradient(Color::hex(0x3E63DD), 90.0)
+///     .shadow(Vec2::new(0.0, 4.0), 16.0, Color::rgba(0, 0, 0, 120))
+///     .build(ui);
+/// # }
+/// ```
 pub struct Rect {
     frame: Frame,
 }
@@ -107,6 +118,13 @@ impl Polygon {
 }
 
 /// A star with a point at the top.
+///
+/// ```
+/// # use yoru::{widgets::Star, utils::Color};
+/// # fn demo(ui: &mut yoru::Ui) {
+/// Star::new(48.0, 5, Color::hex(0xFFD43B)).inner(0.45).build(ui);
+/// # }
+/// ```
 pub struct Star {
     frame: Frame,
 }
@@ -135,6 +153,14 @@ impl Star {
 }
 
 /// A ring, or part of one.
+///
+/// ```
+/// # use yoru::{widgets::Ring, utils::Color};
+/// # fn demo(ui: &mut yoru::Ui) {
+/// let progress = Ring::new(64.0, 8.0, Color::hex(0x7C5CFF)).sweep(0.0, 90.0).build(ui);
+/// Ring::set_sweep(ui, progress, 0.0, 180.0);
+/// # }
+/// ```
 pub struct Ring {
     frame: Frame,
 }
@@ -157,6 +183,17 @@ impl Ring {
     }
 
     /// `sweep` for a built ring.
+    ///
+    /// ```
+    /// # use yoru::{widgets::Ring, utils::{Color, Ease}};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// # use std::time::Duration;
+    /// let spinner = Ring::new(48.0, 6.0, Color::hex(0x7C5CFF)).build(ui);
+    /// ui.animate(spinner, Duration::from_secs(1), Ease::Out, |ui, id, t| {
+    ///     Ring::set_sweep(ui, id, 0.0, 360.0 * t);
+    /// });
+    /// # }
+    /// ```
     pub fn set_sweep(ui: &mut Ui, id: NodeId, start: f32, sweep: f32) {
         if let Some(f) = ui.frame_mut(id) {
             set_arc(&mut f.style.shape, start, sweep);

@@ -32,6 +32,14 @@ impl ScrollAreaHandle {
     }
 
     /// Kept inside the content by the next frame.
+    ///
+    /// ```
+    /// # use yoru::{widgets::ScrollArea, utils::{Size, Vec2}};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let log = ScrollArea::new(Size::Px(320.0), Size::Px(200.0)).build(ui, |_| {});
+    /// log.scroll_to(ui, Vec2::ZERO);
+    /// # }
+    /// ```
     pub fn scroll_to(&self, ui: &mut Ui, scroll: Vec2) {
         if let Some(f) = ui.frame_mut(self.root) {
             f.geometry.scroll = scroll;
@@ -40,6 +48,23 @@ impl ScrollAreaHandle {
 }
 
 /// A column, or a row, of children that scrolls when it does not fit.
+///
+/// ```
+/// # use yoru::{widgets::{ScrollArea, Text}, utils::Size};
+/// # fn demo(ui: &mut yoru::Ui) {
+/// let log = ScrollArea::new(Size::Px(320.0), Size::Px(200.0))
+///     .gap(4.0)
+///     .padding(8.0)
+///     .build(ui, |ui| {
+///         Text::new("started").build(ui);
+///     });
+///
+/// log.add(ui, |ui| {
+///     Text::new("another line").build(ui);
+/// });
+/// log.clear(ui);
+/// # }
+/// ```
 pub struct ScrollArea {
     frame: Frame,
     horizontal: bool,

@@ -2,6 +2,14 @@ use crate::raw_elements::Geometry;
 use crate::utils::{Size, Vec2};
 
 /// Space kept free inside a layout's edges.
+///
+/// ```
+/// # use yoru::{layout::{Padding, StackLayout}, utils::Size};
+/// # fn demo(ui: &mut yoru::Ui) {
+/// let column = StackLayout::vertical(Size::Fill, Size::Fill).padding(8.0);
+/// let wide = StackLayout::vertical(Size::Fill, Size::Fill).padding(Padding::symmetric(24.0, 8.0));
+/// # }
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Padding {
     pub left: f32,
@@ -166,6 +174,21 @@ impl StackLayout {
     }
 
     /// See `Justify`.
+    ///
+    /// One button at each end, both centered vertically:
+    ///
+    /// ```
+    /// # use yoru::{layout::{Align, Justify, StackLayout}, utils::Size, widgets::Button};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let toolbar = StackLayout::horizontal(Size::Fill, Size::Px(48.0))
+    ///     .align(Align::Center)
+    ///     .justify(Justify::SpaceBetween);
+    /// ui.stack(toolbar, |ui| {
+    ///     Button::new("Back", 80.0, 32.0).build(ui);
+    ///     Button::new("Next", 80.0, 32.0).build(ui);
+    /// });
+    /// # }
+    /// ```
     pub fn justify(mut self, justify: Justify) -> Self {
         self.justify = justify;
         self
@@ -197,6 +220,13 @@ impl GridLayout {
     layout_builders!();
 
     /// A fixed number of columns, at least one.
+    ///
+    /// ```
+    /// # use yoru::{layout::GridLayout, utils::Size};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// ui.grid(GridLayout::new(Size::Fill, Size::Auto).columns(3), |_| {});
+    /// # }
+    /// ```
     pub fn columns(mut self, columns: usize) -> Self {
         self.columns = columns.max(1);
         self

@@ -2,6 +2,14 @@
 
 A small GPU-accelerated GUI framework in Rust, retained from the ground up with immediate-style capabilities.
 
+You describe the UI once, in plain Rust that reads like a declaration, and Yoru keeps it as a tree. From then on you change the nodes you care about. There is no markup language, view function, diffing, message type or reactive system between your code and what is on screen.
+
+- [F.R.A.M.E.](#frame), the architecture
+- [Example](#example) and [features](#features)
+- [How Yoru works](#how-yoru-works)
+- [Compared to other toolkits](#compared-to-other-toolkits)
+- [Performance](#performance) and [benchmarks](#benchmarks)
+
 ## Lantern Duel
 
 A playable card battle against the computer, built with nothing but Yoru's public API:
@@ -13,76 +21,6 @@ cargo run --release --example duel
 A fanned hand that lifts under the pointer, cards that tilt as you drag them, attack lunges, screen shake, spell sparks and floating damage numbers, all out of frames, text and springs in a draw hook. Drag cards up to play them, drag a creature onto an enemy to attack, and put their lantern out before they put out yours.
 
 The whole game is about 1,600 lines ([`examples/duel`](examples/duel)), with the rules kept apart from the UI and tested on their own.
-
-## Features
-
-**Drawing and layout**
-
-- Frames with rounded corners (each its own radius), borders, multi-stop linear gradients and drop shadows, as rects, circles, ellipses, triangles, polygons, stars, rings and pie slices, drawn with SDF instancing
-- `Fill`, `Px`, `Percent` and `Auto` (as big as the content) sizing
-- Vertical, horizontal and grid layouts with gaps and padding, which can scroll and clip; rows and columns also align and justify their children, and grids wrap to fit by minimum cell width or use a fixed column count
-- Text with alignment and wrapping (shaped with cosmic-text, Turkish, CJK and emoji work), bold, italic and rich text with per-span color and font
-- Right-to-left and mixed-direction text, with carets, selection and clicking that follow it (layouts are not mirrored)
-- Fonts per text or widget style (sans-serif, serif, monospace or by name), an app-wide default, and your own font files with `ui.load_font`
-- Images with stretch, cover and contain fitting, source rects, tint and pixelated scaling, batched through a texture atlas, freed when their node is removed or their pixels replaced (or by hand with `ui.load_texture` and `ui.unload_texture`)
-- Scroll areas on one or both axes (`scrollable`, `scrollable_x`) with clipping and draggable scrollbars; Shift and the wheel scrolls sideways
-- Multiple windows (`ui.open_window`, `ui.in_window`, `ui.close_window`), each with its own tree and a shared GPU device; closing the main one quits
-- Rotation on any element, which carries its children, clipping and input along
-- Automatic layering: children draw above their parents (raise one further with `.layer(n)`), and visibility toggles on every element
-- HiDPI: sizes and input are in logical pixels and follow the display scale, with text and edges drawn at full resolution (`ui.scale_factor()` for sizing images)
-
-**Widgets**, each configurable, with nothing hard-coded
-
-- Basics: `Text`, `Rect`, `Circle`, `Ellipse`, `Triangle`, `Polygon`, `Star`, `Ring`, `Image`, `Panel` (a frame that takes children) and `ScrollArea` (a column or row that scrolls)
-- Controls: `Button`, `Checkbox`, `Toggle`, `Dropdown`, `Slider`, `ProgressBar`, `Tabs` and `HoverArea`, plus a `Tooltip` for any frame or text; any frame can block input to what is behind it (`block_input`), for popups and modals
-- `VirtualList`: builds only the visible rows, which can differ in height, and follows the window size
-- `TextInput`: single or multi-line, selection, word jumps, copy/cut/paste, IME composition for CJK and alignment, with `PasswordInput` for passwords; combined emoji and accents are edited as one character
-- `Text` can be selected and copied unless `.selectable(false)`; double click takes a word, triple click everything up to the blank lines around it
-
-**Input and updates**
-
-- Click, hover, leave, move, drag, wheel, key, focus and blur callbacks that can edit any other element by `NodeId`
-- `Text`, `Panel`, `Image` and the shapes take `on_hover`, `on_leave`, `on_move`, `on_drag` and `on_wheel` as builders
-- Raw mouse input on every widget (`on_mouse`) and on raw frames and text (`set_on_mouse`): every button, moves and both wheel axes
-- Window-wide `ui.on_keyboard_event` and `ui.on_mouse_event`, whatever is focused or under the cursor
-- Clicking focuses text inputs (and anything marked `focus_on_click`, which widgets can be, with `on_key` for its key events); everything else with a key handler is focused from code with `ui.focus`, `ui.blur` and `ui.focused`, and Escape unfocuses (unless `stay_focused_on_escape`)
-- Mouse cursors: clickable widgets show a hand and text shows an I-beam
-- Timed tasks on the UI thread that sleep without a thread and go away with their node
-- Animations (`ui.animate(id, duration, Ease::Out, |ui, id, t| ..)`) that run once per frame, stop with `ui.cancel` and go away with their node, with `lerp` on `Color` and `Vec2`
-- Draw hooks (`ui.add_on_draw`), per-node `on_update` handlers, and `on_resize` for reacting to the window size
-- Waking the UI from other threads
-- A close handler that can keep the window open (`ui.on_close`), and `ui.close()`
-- Window focus (`ui.on_window_focus`) and dropped files (`ui.on_file_drop`, not on Wayland, since winit does not support it there)
-- Adding and removing elements at runtime
-- Redraws only when needed
-- Frame profiling behind the `profile` feature: CPU time per stage (average, 1% low and max), printed on exit and read with `ui.get_recordings()`; without it nothing is compiled in
-- A missing display or GPU is an error from `app.run()`, not a panic
-- Configurable present mode and frame latency (`WgpuConfig`), and window size, minimum size, resizable and the app id (`set_app_id`, for the taskbar) in the app builder
-
-## Architecture
-
-Yoru is built on **F.R.A.M.E.** architecture (named by me shush)
-
-- **Framed**: every element has a frame, a box with size, offset, layer and clip, which is what gets laid out and hit-tested
-- **Retained**: a tree of nodes that keeps its sizes until something changes, skips what is off screen, and draws an idle frame from the last frame's cached layers
-- **Adaptive**: `Fill`, `Px`, `Percent` and `Auto` sizing, grids that wrap to the width, `on_resize`, and lists that follow the window
-- **Mutable**: widgets return handles with mutators (`set_text`, `set_style`, `set_on_click`...), so callbacks change a widget without knowing its parts
-- **Elements**: everything is built from a small set of elements (frames, texts and layouts), and widgets are made of those
-
-On a Ryzen 5 5600X, in a release build, an idle frame takes about 0.2 ms and a scrolling frame about 1.7 ms with 252k elements and no virtualization (see [`examples/todo.rs`](examples/todo.rs), run with `cargo run --release --example todo -- 250k plain`). Hover, click and scroll lookups take about a microsecond, because hit targets are rebuilt only when the tree changes, so a lookup never walks the tree.
-
-Rebuilding 10,000 visible elements costs about 0.65 ms of CPU for rects, 1 ms for rects with a radius, border, gradient and shadow, and 2.7 ms for two-letter texts (layout and upload, GPU time not included). Off-screen elements cost about 15 ns each.
-
-Nodes live in a generational arena, so a `NodeId` is an array index instead of a hash lookup, and an id of a removed node finds nothing. At 250k elements this removed an insane amount of time:
-
-| | before | after |
-|---|---|---|
-| `frame_mut` on random nodes | ~280 ns | ~35 ns |
-| Full rebuild | 162 ms | 62 ms |
-| First build | 141 ms | 77 ms |
-| Peak memory | 153 MB | 135 MB |
-
-The arena keeps its slots for reuse. After removing a lot of nodes, `ui.shrink_memory()` gives back the empty ones at the end and returns the bytes freed.
 
 ## Example
 
@@ -138,170 +76,186 @@ Designing setup_with somehow took a while... Deciding on RefCell use was hard be
 
 Most of what you need is at `yoru::` (`App`, `Ui`, `NodeId`, windows), `yoru::widgets`, `yoru::layout` (stacks and grids), `yoru::input` (keys, mouse and drag events) and `yoru::utils` (colors, sizes, vectors, `Shape`, `Fit`). `yoru::raw_elements` is the layer the widgets are built from, for when you want to build your own.
 
-Widgets return a handle with mutators, so a callback can change a widget without knowing its inner parts:
+Widgets return a handle with mutators (`save.set_text(ui, "Saved")`), so a callback can change a widget without knowing its inner parts. Everything else, from timed tasks to fonts and extra windows, has examples in the API docs:
 
-```rust
-let save = Button::new("Save", 120.0, 36.0).build(ui);
-
-save.set_text(ui, "Saved");
-save.set_style(ui, ButtonStyle { radius: 20, ..ButtonStyle::default() });
+```sh
+cargo doc --open
 ```
 
-Timed tasks and cursors:
+## Features
+
+**Drawing and layout**
+
+- Frames with rounded corners (each its own radius), borders, multi-stop linear gradients and drop shadows, as rects, circles, ellipses, triangles, polygons, stars, rings and pie slices, drawn with SDF instancing
+- `Fill`, `Px`, `Percent` and `Auto` (as big as the content) sizing
+- Vertical, horizontal and grid layouts with gaps and padding, which can scroll and clip; rows and columns also align and justify their children, and grids wrap to fit by minimum cell width or use a fixed column count
+- Text with alignment and wrapping (shaped with cosmic-text, Turkish, CJK and emoji work), bold, italic and rich text with per-span color and font
+- Right-to-left and mixed-direction text, with carets, selection and clicking that follow it (layouts are not mirrored)
+- Fonts per text or widget style (sans-serif, serif, monospace or by name), an app-wide default, and your own font files with `ui.load_font`
+- Images with stretch, cover and contain fitting, source rects, tint and pixelated scaling, batched through a texture atlas, freed when their node is removed or their pixels replaced (or by hand with `ui.load_texture` and `ui.unload_texture`)
+- Scroll areas on one or both axes (`scrollable`, `scrollable_x`) with clipping and draggable scrollbars; Shift and the wheel scrolls sideways
+- Multiple windows (`ui.open_window`, `ui.in_window`, `ui.close_window`), each with its own tree and a shared GPU device; closing the main one quits
+- Rotation on any element, which carries its children, clipping and input along
+- Automatic layering: children draw above their parents (raise one further with `.layer(n)`), and visibility toggles on every element
+- HiDPI: sizes and input are in logical pixels and follow the display scale, with text and edges drawn at full resolution (`ui.scale_factor()` for sizing images)
+
+**Widgets**, each configurable, with nothing hard-coded
+
+- Basics: `Text`, `Rect`, `Circle`, `Ellipse`, `Triangle`, `Polygon`, `Star`, `Ring`, `Image`, `Panel` (a frame that takes children) and `ScrollArea` (a column or row that scrolls)
+- Controls: `Button`, `Checkbox`, `Toggle`, `Dropdown`, `Slider`, `ProgressBar`, `Tabs` and `HoverArea`, plus a `Tooltip` for any frame or text; any frame can block input to what is behind it (`block_input`), for popups and modals
+- `VirtualList`: builds only the visible rows, which can differ in height, and follows the window size
+- `TextInput`: single or multi-line, selection, word jumps, copy/cut/paste, IME composition for CJK and alignment, with `PasswordInput` for passwords; combined emoji and accents are edited as one character
+- `Text` can be selected and copied unless `.selectable(false)`; double click takes a word, triple click everything up to the blank lines around it
+
+**Input and updates**
+
+- Click, hover, leave, move, drag, wheel, key, focus and blur callbacks that can edit any other element by `NodeId`
+- `Text`, `Panel`, `Image` and the shapes take `on_hover`, `on_leave`, `on_move`, `on_drag` and `on_wheel` as builders
+- Raw mouse input on every widget (`on_mouse`) and on raw frames and text (`set_on_mouse`): every button, moves and both wheel axes
+- Window-wide `ui.on_keyboard_event` and `ui.on_mouse_event`, whatever is focused or under the cursor
+- Clicking focuses text inputs (and anything marked `focus_on_click`, which widgets can be, with `on_key` for its key events); everything else with a key handler is focused from code with `ui.focus`, `ui.blur` and `ui.focused`, and Escape unfocuses (unless `stay_focused_on_escape`)
+- Mouse cursors: clickable widgets show a hand and text shows an I-beam
+- Timed tasks on the UI thread that sleep without a thread and go away with their node
+- Animations (`ui.animate(id, duration, Ease::Out, |ui, id, t| ..)`) that run once per frame, stop with `ui.cancel` and go away with their node, with `lerp` on `Color` and `Vec2`
+- Draw hooks (`ui.add_on_draw`), per-node `on_update` handlers, and `on_resize` for reacting to the window size
+- Waking the UI from other threads
+- A close handler that can keep the window open (`ui.on_close`), and `ui.close()`
+- Window focus (`ui.on_window_focus`) and dropped files (`ui.on_file_drop`, not on Wayland, since winit does not support it there)
+- Adding and removing elements at runtime
+- Redraws only when needed
+- Frame profiling behind the `profile` feature: CPU time per stage (average, 1% low and max), printed on exit and read with `ui.get_recordings()`; without it nothing is compiled in
+- A missing display or GPU is an error from `app.run()`, not a panic
+- Configurable present mode and frame latency (`WgpuConfig`), and window size, minimum size, resizable and the app id (`set_app_id`, for the taskbar) in the app builder
+
+## How Yoru works
+
+## F.R.A.M.E.
+
+Yoru is built on **F.R.A.M.E.** architecture (named by me shush)
+
+| | How it works | Why |
+|---|---|---|
+| **Framed** | Every element has a box with size, offset, layer, rotation and clip, which is what gets laid out and hit-tested | One set of rules for position, clipping, scrolling and input, whatever is inside the box |
+| **Retained** | A tree of nodes that keeps its sizes until something changes, skips what is off screen, and draws an idle frame from the last frame's cached layers | An app that is not changing should cost close to nothing |
+| **Adaptive** | `Fill`, `Px`, `Percent` and `Auto` sizing, grids that wrap to the width, `on_resize`, and lists that follow the window | The window's size is not known when the UI is written |
+| **Mutable** | Widgets return handles with mutators (`set_text`, `set_style`, `set_on_click`...), so callbacks change a widget without knowing its parts | A change should cost one line, not a rebuild of the description |
+| **Elements** | Everything is built from a small set of elements (frames, texts and layouts), and widgets are made of those | A small core to optimize, and no wall between built-in widgets and your own |
+
+### Declared once, changed in place
+
+Builders and closures nest the way the UI does:
 
 ```rust
-save.set_text(ui, "Saved");
-ui.after(save.root, Duration::from_secs(2), move |ui, _| save.set_text(ui, "Save"));
-
-let blink = ui.every(save.root, Duration::from_millis(500), |_, _| {});
-ui.cancel(blink);
-
-save.change_cursor(ui, Cursor::Normal);
-```
-
-Raw mouse input, alongside the other handlers:
-
-```rust
-Panel::new(Size::Px(300.0), Size::Px(200.0), Color::hex(0x181A20))
-    .on_mouse(|_, _, event| {
-        if let MouseKind::Press(MouseButton::Right) = event.kind {
-            println!("right click at {:?}", event.local.get());
-        }
-    })
-    .build(ui, |_| {});
-```
-
-Window-wide input, for things like shortcuts. These see everything and take nothing away from other handlers, except that a key press which moved focus stops there:
-
-```rust
-let search = TextInput::new(240.0).build(ui);
-
-ui.on_keyboard_event(move |ui, event| {
-    let k = event.logical_key == Key::Character("k".into());
-    if k && ui.shortcut() && event.state == ElementState::Pressed {
-        search.focus(ui);
-    }
-});
-
-let tracker = ui.on_mouse_event(|_, event| println!("{:?} at {:?}", event.kind, event.cursor.get()));
-ui.remove_event(tracker);
-```
-
-Closing the window can be refused, for example with unsaved changes:
-
-```rust
-let mut warned = false;
-ui.on_close(move |_| std::mem::replace(&mut warned, true));
-```
-
-Here the first close request is ignored and the second one closes. `ui.close()` closes without asking.
-
-Fonts. `Font::Default`, which everything uses unless told otherwise, follows `set_default_font`:
-
-```rust
-if let Ok(data) = std::fs::read("Inter.ttf")
-    && let Some(inter) = ui.load_font(data)
-{
-    ui.set_default_font(inter);
-}
-
-Text::new("let x = 1;").font(Font::Monospace).build(ui);
-Button::new("Save", 120.0, 36.0)
-    .style(ButtonStyle { font: Font::named("DejaVu Serif"), ..ButtonStyle::default() })
-    .build(ui);
-```
-
-Rich text, one `Span` per style:
-
-```rust
-Text::rich([
-    Span::new("error: ").bold().color(Color::hex(0xFF5C5C)),
-    Span::new("expected "),
-    Span::new("u32").font(Font::Monospace).italic(),
-])
-.build(ui);
-```
-
-Textures on any frame, as RGBA pixels:
-
-```rust
-let frame = ui.frame(Frame::new(Size::Px(64.0), Size::Px(64.0), Color::hex(0x181A20)));
-
-ui.load_texture(frame, vec![255; 64 * 64 * 4], 64, 64);
-ui.unload_texture(frame);
-```
-
-Shapes, and an image cropped to its frame:
-
-```rust
-let progress = Ring::new(64.0, 8.0, Color::hex(0x7C5CFF)).sweep(0.0, 90.0).build(ui);
-Ring::set_sweep(ui, progress, 0.0, 180.0);
-
-Image::new(pixels, 640, 360)
-    .size(Size::Px(96.0), Size::Px(96.0))
-    .fit(Fit::Cover)
-    .corners(16, 16, 0, 0)
-    .build(ui);
-```
-
-Rows and columns, and a hook that runs before each frame is drawn:
-
-```rust
-ui.stack(
-    StackLayout::horizontal(Size::Fill, Size::Px(48.0)).gap(8.0).padding(8.0),
-    |ui| {
-        Button::new("Open", 100.0, 32.0).build(ui);
-        Button::new("Save", 100.0, 32.0).build(ui);
-    },
-);
-
-let hook = ui.add_on_draw(|ui| println!("drawing at {:?}", ui.window_size().get()));
-ui.remove_on_draw(hook);
-```
-
-A grid that fits as many 150px cells as the width allows, and wraps on resize:
-
-```rust
-ui.grid(
-    GridLayout::new(Size::Fill, Size::Auto).min_cell(150.0).gap(16.0),
-    |ui| {
-        for _ in 0..12 {
-            ui.frame(Frame::new(Size::Px(150.0), Size::Px(200.0), Color::hex(0x7C5CFF)).radius(10));
-        }
-    },
-);
-```
-
-A dropdown, a tooltip, a panel that scrolls both ways, and a second window that reports back to the first:
-
-```rust
-Dropdown::new(["Low", "Medium", "High"], 200.0)
-    .selected(1)
-    .on_change(|_, index| println!("picked {index}"))
-    .build(ui);
-
-let save = Button::new("Save", 120.0, 36.0).build(ui);
-Tooltip::new("Writes the file to disk")
-    .side(Direction::Right)
-    .attach(ui, save);
-
-Panel::new(Size::Px(400.0), Size::Px(300.0), Color::hex(0x181A20))
-    .scrollable(true)
-    .scrollable_x(true)
-    .build(ui, |ui| {
-        Rect::new(Size::Px(900.0), Size::Px(700.0), Color::hex(0x7C5CFF)).build(ui);
+Panel::new(Size::Fill, Size::Fill, Color::hex(0x0F1014)).build(ui, |ui| {
+    ui.stack(StackLayout::vertical(Size::Fill, Size::Auto).gap(8.0), |ui| {
+        let status = Text::new("idle").build(ui);
+        Button::new("Save", 120.0, 36.0)
+            .on_click(move |ui| Text::set_text(ui, status, "saved"))
+            .build(ui);
     });
-
-let status = Text::new("waiting").build(ui);
-ui.open_window(WindowOptions::new("Settings").size(320.0, 200.0), |ui| {
-    Button::new("Done", 120.0, 36.0)
-        .on_click(move |ui| {
-            ui.in_window(WindowId::MAIN, move |ui| Text::set_text(ui, status, "done"));
-            ui.close();
-        })
-        .build(ui);
 });
 ```
+
+It looks declarative, but it is ordinary code that runs once. The closures are not view functions: nothing calls them again when your data changes. What is left behind is a tree of nodes, and `build` gives you a `NodeId` or a handle to reach into it later.
+
+So the rule is simple: **you own your data, Yoru owns the UI, and you write the line that connects them.** For a label that is `set_text`. For a list that is `list.set_count`, or `ui.clear_children` and building the rows again.
+
+### Four elements
+
+Every node is one of these:
+
+| Element | What it is |
+|---|---|
+| `Frame` | A box: color, shape, border, gradient, shadow, texture, input handlers |
+| `Text` | Shaped text, selectable, with input handlers |
+| `StackLayout` | Places its children in a row or column |
+| `GridLayout` | Places its children in a wrapping grid |
+
+All four share one `Geometry`: the size asked for, the offset, layer, rotation, clipping and scrolling, and where the last layout put it. A circle is a frame with a shape, an image is a frame with a texture, and a scroll area is a node whose geometry scrolls. Widgets are not a fifth kind. A `Button` is a frame with a text child and three handlers, and anything the widgets do, your own code can do through `yoru::raw_elements`.
+
+### Nodes and ids
+
+Nodes live in a generational arena. A `NodeId` is a slot number and a generation, 8 bytes and `Copy`, so closures capture it freely. Looking it up is an array index, and the id of a removed node finds nothing, even after its slot is used again. Removing a node takes its children, tasks and animations with it.
+
+`Ui` is the only way in: a borrow of the window's tree plus the parent that new nodes go under. `ui.frame_mut(id)` hands out the element itself. Yoru cannot see what you change through it, so it marks the node as changed up front. For reading, `position_of`, `scroll_of` and `wanted_size` do not.
+
+### Callbacks
+
+A handler is a `FnMut` stored on its node. When it runs, Yoru takes it out of the node, lends it the whole tree as `&mut Ui`, and puts it back afterwards unless it was replaced or the node is gone. That is why a callback can add, remove or restyle anything, including itself, with no reference counting between widgets.
+
+Handlers such as `on_click` and `on_hover` on a raw element also get copies of its own style and geometry to edit, which are written back when they return.
+
+Input goes to the topmost node under the cursor that wants it: higher layers first, then the one drawn last. It does not bubble up to parents, except that a wheel can pass through to what is behind. Hit targets are collected during layout, so finding one never walks the tree.
+
+State that several callbacks need is yours to share. `Cell` and `Rc<RefCell<_>>` do it, and `setup_with` wraps one up for you.
+
+### A frame
+
+Nothing is drawn until something asks for it. The event loop sleeps until there is input, a window event, a due task or a `Waker`, and keeps asking for frames only while an animation runs. A frame then goes:
+
+1. **Draw hooks** (`add_on_draw`), so what they change is part of this frame
+2. **Animations**, so what the hooks started already moves
+3. **Update handlers** (`on_update`)
+4. **Layout**, only if something changed
+5. **GPU**: upload if the layout is new, one render pass, present
+
+A draw hook runs when a frame is drawn and does not cause one. Something that has to keep moving from a hook asks for the next frame with a `Waker`, which is what Lantern Duel does.
+
+### Layout and painting
+
+A change marks its node and every parent above it. If anything is marked, Yoru lays the tree out again from the roots, in one walk that places each node and writes its draw items. Two things keep that cheap: the size a node asks for is cached until something below it changes, and a node outside its clip is skipped together with its children. Grids and scroll positions can depend on the result, so a layout may take up to three passes.
+
+There is no partial repaint. A change redoes the walk over everything visible and uploads it again; an unchanged tree skips both and draws what is already on the GPU.
+
+Painting produces layers. Children of a frame sit one layer above it, and `.layer(n)` raises a node further. Each layer is drawn as rects, then images, then text, with one instanced draw call for each. Because of that order, overlapping siblings in the same layer do not cover each other the way you may expect; give the one on top a higher layer.
+
+### Rects, text and images
+
+- **Rects** are instanced quads whose corners, borders, shadows, gradients and shapes are signed distance fields in the fragment shader, so they stay sharp at any scale
+- **Text** is shaped and wrapped by [cosmic-text](https://github.com/pop-os/cosmic-text) and drawn by Yoru. A shaped text is kept while it is on screen, and glyphs live in an atlas that drops the least recently used ones
+- **Images** share a texture atlas, and their space is freed when the node that holds them goes away
+
+### Windows
+
+Each window has its own tree, and all of them share one GPU device. A callback holds only its own window's tree, so work for another window is queued with `ui.in_window` and runs right after.
+
+## Compared to other toolkits
+
+None of the ideas here are new. A tree of objects that you change in place is how Qt Widgets, GTK and the browser's DOM have worked for decades.
+
+| | What you write | When your data changes |
+|---|---|---|
+| **Yoru** | A tree, built once, in Rust | Your callback edits the nodes |
+| [egui](https://github.com/emilk/egui) | UI code that runs for every frame drawn | The next frame reads the new data |
+| [iced](https://github.com/iced-rs/iced) | State, messages, `update` and `view` | `view` describes the UI again from the state |
+| [Slint](https://github.com/slint-ui/slint) | Markup in its own language, with property bindings | Bindings update what depends on the property |
+| Qt Widgets, GTK, DOM | A tree of objects | Your code edits the objects |
+
+What sets Yoru apart is the combination:
+
+- **Ids instead of widget objects.** Nodes are reached by a `Copy` id into an arena, not through shared references, so wiring one widget to another is just capturing it in a closure
+- **One layer under the widgets.** Four elements, all public, so a custom control is not a second-class citizen
+- **Immediate-style when you want it.** Draw hooks, springs and rebuilding a subtree work on the same retained tree, without a second mode
+- **Cost follows what you do.** Nothing runs behind your back to find out what changed
+
+The price is that keeping the UI in step with your data is your job. If you would rather have it derived from state automatically, iced, egui or Slint will suit you better. Yoru also has no accessibility support or custom GPU drawing yet, and is developed on Linux (Wayland) only.
+
+## Performance
+
+On a Ryzen 5 5600X, in a release build, an idle frame takes about 0.2 ms and a scrolling frame about 1.7 ms with 252k elements and no virtualization (see [`examples/todo.rs`](examples/todo.rs), run with `cargo run --release --example todo -- 250k plain`). Hover, click and scroll lookups take about a microsecond, because hit targets are rebuilt only when the tree changes, so a lookup never walks the tree.
+
+Rebuilding 10,000 visible elements costs about 0.65 ms of CPU for rects, 1 ms for rects with a radius, border, gradient and shadow, and 2.7 ms for two-letter texts (layout and upload, GPU time not included). Off-screen elements cost about 15 ns each.
+
+Nodes live in a generational arena, so a `NodeId` is an array index instead of a hash lookup, and an id of a removed node finds nothing. At 250k elements this removed an insane amount of time:
+
+| | before | after |
+|---|---|---|
+| `frame_mut` on random nodes | ~280 ns | ~35 ns |
+| Full rebuild | 162 ms | 62 ms |
+| First build | 141 ms | 77 ms |
+| Peak memory | 153 MB | 135 MB |
+
+The arena keeps its slots for reuse. After removing a lot of nodes, `ui.shrink_memory()` gives back the empty ones at the end and returns the bytes freed.
 
 ## Running
 

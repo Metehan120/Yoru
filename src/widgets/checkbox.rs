@@ -89,6 +89,13 @@ impl CheckboxHandle {
         ui.change_cursor(self.root, cursor);
     }
 
+    /// ```
+    /// # use yoru::{widgets::Checkbox};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let agree = Checkbox::new("I agree", 200.0).build(ui);
+    /// agree.set_on_change(|_, checked| println!("{checked}"));
+    /// # }
+    /// ```
     pub fn set_on_change<F: FnMut(&mut Ui, bool) + 'static>(&self, mut f: F) {
         self.on_change.set(move |ui, &value| f(ui, value));
     }
@@ -139,6 +146,19 @@ impl CheckboxHandle {
 }
 
 /// A box with a label that is ticked or unticked by clicking.
+///
+/// ```
+/// # use yoru::{widgets::Checkbox};
+/// # fn demo(ui: &mut yoru::Ui) {
+/// let done = Checkbox::new("Buy milk", 240.0)
+///     .checked(true)
+///     .on_change(|_, checked| println!("checked: {checked}"))
+///     .build(ui);
+///
+/// done.set_checked(ui, false);
+/// assert!(!done.is_checked());
+/// # }
+/// ```
 pub struct Checkbox {
     label: String,
     width: f32,
@@ -173,6 +193,15 @@ impl Checkbox {
     }
 
     /// Called when a click changes it, with the new state.
+    ///
+    /// ```
+    /// # use yoru::{widgets::Checkbox};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// Checkbox::new("Autosave", 200.0)
+    ///     .on_change(|_, checked| println!("autosave: {checked}"))
+    ///     .build(ui);
+    /// # }
+    /// ```
     pub fn on_change<F: FnMut(&mut Ui, bool) + 'static>(mut self, f: F) -> Self {
         self.on_change = Some(Box::new(f));
         self

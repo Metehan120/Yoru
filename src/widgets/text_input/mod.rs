@@ -93,6 +93,15 @@ impl TextInputHandle {
         self.field.borrow().editor.secret
     }
 
+    /// ```
+    /// # use yoru::{widgets::{Checkbox, TextInput}};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let key = TextInput::new(240.0).secret(true).build(ui);
+    /// Checkbox::new("Show", 120.0)
+    ///     .on_change(move |ui, show| key.set_secret(ui, !show))
+    ///     .build(ui);
+    /// # }
+    /// ```
     pub fn set_secret(&self, ui: &mut Ui, secret: bool) {
         self.field.borrow_mut().set_secret(ui, secret);
     }
@@ -117,16 +126,47 @@ impl TextInputHandle {
         ui.change_cursor(self.root, cursor);
     }
 
+    /// ```
+    /// # use yoru::{widgets::{Text, TextInput}};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let search = TextInput::new(240.0).build(ui);
+    /// let hint = Text::new("").build(ui);
+    /// search.set_on_change(move |ui, text| Text::set_text(ui, hint, &format!("looking for {text}")));
+    /// # }
+    /// ```
     pub fn set_on_change<F: FnMut(&mut Ui, &str) + 'static>(&self, f: F) {
         self.on_change.set(f);
     }
 
+    /// Enter was pressed:
+    ///
+    /// ```
+    /// # use yoru::{widgets::TextInput};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let command = TextInput::new(240.0).build(ui);
+    /// command.set_on_submit(|_, text| println!("run {text}"));
+    /// # }
+    /// ```
     pub fn set_on_submit<F: FnMut(&mut Ui, &str) + 'static>(&self, f: F) {
         self.on_submit.set(f);
     }
 }
 
 /// A text field with selection, clipboard and input method support.
+///
+/// ```
+/// # use yoru::{widgets::TextInput};
+/// # fn demo(ui: &mut yoru::Ui) {
+/// let name = TextInput::new(240.0)
+///     .placeholder("Name")
+///     .clear_on_submit(true)
+///     .on_submit(|_, text| println!("hello {text}"))
+///     .build(ui);
+///
+/// name.set_text(ui, "yoru");
+/// assert_eq!(name.text(), "yoru");
+/// # }
+/// ```
 pub struct TextInput {
     width: f32,
     placeholder: String,
@@ -178,6 +218,16 @@ impl TextInput {
     }
 
     /// Enter starts a new line, and Ctrl+Enter submits.
+    ///
+    /// ```
+    /// # use yoru::{widgets::TextInput};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// TextInput::new(320.0)
+    ///     .multiline(true)
+    ///     .on_change(|_, text| println!("{} lines", text.lines().count()))
+    ///     .build(ui);
+    /// # }
+    /// ```
     pub fn multiline(mut self, multiline: bool) -> Self {
         self.multiline = multiline;
         self
@@ -189,12 +239,41 @@ impl TextInput {
     }
 
     /// Called with the whole text after each edit.
+    ///
+    /// Every edit:
+    ///
+    /// ```
+    /// # use yoru::{widgets::{Text, TextInput}};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let count = Text::new("0").build(ui);
+    /// TextInput::new(240.0)
+    ///     .on_change(move |ui, text| Text::set_text(ui, count, &text.chars().count().to_string()))
+    ///     .build(ui);
+    /// # }
+    /// ```
     pub fn on_change<F: FnMut(&mut Ui, &str) + 'static>(self, f: F) -> Self {
         self.on_change.set(f);
         self
     }
 
     /// Called with the text on Enter.
+    ///
+    /// Enter was pressed:
+    ///
+    /// ```
+    /// # use yoru::{widgets::{ScrollArea, Text, TextInput}, utils::Size};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let log = ScrollArea::new(Size::Px(240.0), Size::Px(160.0)).build(ui, |_| {});
+    /// TextInput::new(240.0)
+    ///     .clear_on_submit(true)
+    ///     .on_submit(move |ui, text| {
+    ///         log.add(ui, |ui| {
+    ///             Text::new(text).build(ui);
+    ///         });
+    ///     })
+    ///     .build(ui);
+    /// # }
+    /// ```
     pub fn on_submit<F: FnMut(&mut Ui, &str) + 'static>(self, f: F) -> Self {
         self.on_submit.set(f);
         self

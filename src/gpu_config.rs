@@ -17,6 +17,12 @@ impl MemoryHint {
 }
 
 /// How frames are presented.
+///
+/// ```no_run
+/// # use yoru::{App, MemoryHint, WgpuConfig};
+/// let config = WgpuConfig::NO_BLOCKING.with_memory(MemoryHint::Efficiency);
+/// let app = App::new().with_wgpu_config(config);
+/// ```
 pub struct WgpuConfig {
     /// How a finished frame reaches the screen.
     pub present_mode: PresentMode,

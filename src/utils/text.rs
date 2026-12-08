@@ -232,6 +232,21 @@ impl TextLayout {
     }
 
     /// The index nearest a point.
+    ///
+    /// ```
+    /// # use yoru::{widgets::Text, utils::{Font, TextAlign}};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// Text::new("click a letter")
+    ///     .selectable(false)
+    ///     .on_move(|ui, pointer| {
+    ///         let layout = ui.text_layout("click a letter", 14.0, 200.0, TextAlign::Left, Font::Default);
+    ///         if let Some(layout) = layout {
+    ///             println!("byte {}", layout.index_at(pointer.local.x(), pointer.local.y()));
+    ///         }
+    ///     })
+    ///     .build(ui);
+    /// # }
+    /// ```
     pub fn index_at(&self, x: f32, y: f32) -> usize {
         let Some(line) = self
             .lines

@@ -67,6 +67,15 @@ impl ToggleHandle {
         ui.change_cursor(self.root, cursor);
     }
 
+    /// Replaces the handler:
+    ///
+    /// ```
+    /// # use yoru::{widgets::Toggle};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let wifi = Toggle::new().build(ui);
+    /// wifi.set_on_change(|_, on| println!("wifi: {on}"));
+    /// # }
+    /// ```
     pub fn set_on_change<F: FnMut(&mut Ui, bool) + 'static>(&self, mut f: F) {
         self.on_change.set(move |ui, &value| f(ui, value));
     }
@@ -100,6 +109,16 @@ impl ToggleHandle {
 }
 
 /// An on/off switch.
+///
+/// ```
+/// # use yoru::{widgets::Toggle};
+/// # fn demo(ui: &mut yoru::Ui) {
+/// let dark = Toggle::new()
+///     .on(true)
+///     .on_change(|_, on| println!("dark mode: {on}"))
+///     .build(ui);
+/// # }
+/// ```
 pub struct Toggle {
     on: bool,
     style: ToggleStyle,
@@ -129,6 +148,15 @@ impl Toggle {
         self
     }
 
+    /// ```
+    /// # use yoru::{widgets::{Text, Toggle}};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let state = Text::new("off").build(ui);
+    /// Toggle::new()
+    ///     .on_change(move |ui, on| Text::set_text(ui, state, if on { "on" } else { "off" }))
+    ///     .build(ui);
+    /// # }
+    /// ```
     pub fn on_change<F: FnMut(&mut Ui, bool) + 'static>(mut self, f: F) -> Self {
         self.on_change = Some(Box::new(f));
         self

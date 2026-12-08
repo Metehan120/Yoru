@@ -46,6 +46,16 @@ impl ProgressHandle {
 }
 
 /// A track filled from the left. It takes no input unless given `on_mouse`.
+///
+/// The value goes from 0 to 1:
+///
+/// ```
+/// # use yoru::{widgets::ProgressBar};
+/// # fn demo(ui: &mut yoru::Ui) {
+/// let bar = ProgressBar::new(240.0).value(0.25).build(ui);
+/// bar.set(ui, 0.75);
+/// # }
+/// ```
 pub struct ProgressBar {
     width: f32,
     value: f32,
@@ -83,6 +93,18 @@ impl ProgressBar {
         self
     }
 
+    /// ```
+    /// # use yoru::{widgets::ProgressBar, input::MouseKind};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// ProgressBar::new(240.0)
+    ///     .on_mouse(|_, _, event| {
+    ///         if let MouseKind::Press(_) = event.kind {
+    ///             println!("seek to {}", event.local.x() / event.size.x());
+    ///         }
+    ///     })
+    ///     .build(ui);
+    /// # }
+    /// ```
     pub fn on_mouse<F>(mut self, f: F) -> Self
     where
         F: FnMut(&mut Ui, NodeId, &MouseEvent) + 'static,
