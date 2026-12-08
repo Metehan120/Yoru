@@ -386,6 +386,8 @@ struct Editor {
     scroll: f64,
     max: f64,
     wrap: f32,
+    /// How many characters fit on a wrapped row, for the scroll bar.
+    per_row: usize,
     goal: Option<f32>,
     focused: bool,
     view: Option<NodeId>,
@@ -402,6 +404,9 @@ impl Editor {
         if width != self.wrap {
             self.wrap = width;
             self.layouts.clear();
+            if let Some(advance) = ui.text_width("0", FONT, Font::Monospace) {
+                self.per_row = ((width / advance) as usize).max(1);
+            }
         }
         let text = &self.buffer.lines[line];
         if let Some(layout) = self.layouts.get(text) {
@@ -503,16 +508,44 @@ impl Editor {
         self.scroll = self.scroll.clamp(0.0, self.max);
     }
 
+    /// How many rows a line wraps to, from its length alone. Laying out the whole file to know
+    /// exactly would be far too slow, and the scroll bar does not need to.
+    fn estimated_rows(&self, line: usize) -> f64 {
+        self.buffer.lines[line].len().div_ceil(self.per_row).max(1) as f64
+    }
+
+    /// The rows above a scroll position, which counts lines and the part of one.
+    fn rows_above(&self, scroll: f64) -> f64 {
+        let line = (scroll as usize).min(self.buffer.lines.len() - 1);
+        let above: f64 = (0..line).map(|i| self.estimated_rows(i)).sum();
+        above + (scroll - line as f64) * self.estimated_rows(line)
+    }
+
+    /// The other way around.
+    fn scroll_at_row(&self, row: f64) -> f64 {
+        let mut above = 0.0;
+        for line in 0..self.buffer.lines.len() {
+            let rows = self.estimated_rows(line);
+            if above + rows > row {
+                return line as f64 + (row - above) / rows;
+            }
+            above += rows;
+        }
+        self.buffer.lines.len() as f64
+    }
+
     fn thumb(&self) -> Option<(f32, f32)> {
         if self.max <= 0.0 {
             return None;
         }
         let page = self.page();
         let shown = (page / LINE_H) as f64;
-        let height = ((page as f64 * shown / (self.max + shown)) as f32)
+        let total = self.rows_above(self.max);
+        let height = ((page as f64 * shown / (total + shown)) as f32)
             .max(THUMB_MIN)
             .min(page);
-        Some(((self.scroll / self.max) as f32 * (page - height), height))
+        let along = (self.rows_above(self.scroll) / total) as f32;
+        Some((along * (page - height), height))
     }
 
     fn drag_thumb(&mut self, y: f32) {
@@ -520,7 +553,10 @@ impl Editor {
             return;
         };
         let free = (self.page() - height).max(1.0);
-        self.scroll = ((y - grab) / free).clamp(0.0, 1.0) as f64 * self.max;
+        let along = ((y - grab) / free).clamp(0.0, 1.0) as f64;
+        self.scroll = self
+            .scroll_at_row(along * self.rows_above(self.max))
+            .min(self.max);
     }
 
     fn reveal(&mut self, ui: &mut Ui) {
@@ -856,6 +892,7 @@ fn load() -> Result<Editor, Box<dyn std::error::Error>> {
         scroll: 0.0,
         max: 0.0,
         wrap: 0.0,
+        per_row: 1,
         goal: None,
         focused: false,
         view: None,
