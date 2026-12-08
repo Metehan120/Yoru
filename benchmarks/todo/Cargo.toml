@@ -1,0 +1,16 @@
+[package]
+name = "todo_bench"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+yoru = { path = "../.." }
+libcosmic = { git = "https://github.com/pop-os/libcosmic", features = ["wgpu"] }
+iced = { version = "=0.14.0", default-features = false, features = ["wgpu", "wayland", "x11", "thread-pool"] }
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+
+[workspace]
