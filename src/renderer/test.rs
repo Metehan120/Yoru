@@ -16,7 +16,7 @@ use crate::{
     },
     renderer::{
         layout::Share,
-        paint::{Context, Fitted, Target, fit_image, frame_rect, push_rects, shadow_rect},
+        paint::{Context, Fitted, Target, fit_image, frame_rect, push_rect, shadow_rect},
         render_tree::RenderTree,
     },
     utils::{Area, Bounds, Color, Direction, Ease, Fit, Shape, Size, Vec2},
@@ -335,38 +335,21 @@ fn widgets_can_focus_on_click_and_take_keys() {
 }
 
 #[test]
-fn gradient_stops_split_into_stretches_in_order() {
+fn gradient_stops_are_listed_in_order() {
     let white = Color::rgb(255, 255, 255);
     let frame = Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK)
         .gradient(BLACK, 90.0)
         .gradient_stop(0.75, BLACK)
         .gradient_stop(0.25, white)
         .gradient_stop(0.25, BLACK);
-    let mut rects = Vec::new();
-    push_rects(&mut rects, &frame, CONTEXT);
+    let (mut rects, mut stops) = (Vec::new(), Vec::new());
+    push_rect(&mut rects, &mut stops, &frame, CONTEXT);
+    push_rect(&mut rects, &mut stops, &frame, CONTEXT);
 
-    let ranges: Vec<_> = rects.iter().map(|r| r.grad_range.get()).collect();
-    assert_eq!(ranges, [[0.0, 0.25], [0.25, 0.75], [0.75, 1.0]]);
-    assert_eq!(
-        bytemuck::bytes_of(&rects[0].color2),
-        bytemuck::bytes_of(&white)
-    );
-    assert_eq!(
-        bytemuck::bytes_of(&rects[1].color),
-        bytemuck::bytes_of(&BLACK)
-    );
-}
-
-#[test]
-fn rounded_clip_cuts_the_corners_for_input() {
-    let rounded = Transform::IDENTITY.rounded(
-        Bounds::new(Vec2::ZERO, Vec2::new(100.0, 100.0)),
-        crate::utils::Corners::all(20.0),
-    );
-    assert!(!rounded.inside_round(Vec2::new(2.0, 2.0)));
-    assert!(rounded.inside_round(Vec2::new(10.0, 10.0)));
-    assert!(rounded.inside_round(Vec2::new(50.0, 1.0)));
-    assert!(!rounded.inside_round(Vec2::new(99.0, 99.0)));
+    assert_eq!([rects[0].stops, rects[1].stops], [3, 3 << 8 | 3]);
+    let places: Vec<_> = stops[..3].iter().map(|s| s.at).collect();
+    assert_eq!(places, [0.25, 0.25, 0.75]);
+    assert_eq!(stops[0].color, [1.0; 4]);
 }
 
 #[test]

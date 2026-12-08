@@ -2,7 +2,7 @@
 //! elements into draw items.
 
 use crate::{
-    gpu::{Gpu, ImageItem, Layer, RectInstance, TextItem, Transform},
+    gpu::{Gpu, GradientStop, ImageItem, Layer, RectInstance, TextItem, Transform},
     raw_elements::{Element, Geometry, NodeId, frame::Frame, layout::Axis, text::Text},
     utils::{Area, Bounds, Color, Corners, Direction, Fit, Shape, Vec2},
 };
@@ -28,6 +28,8 @@ pub(crate) struct Target {
 pub(crate) struct Scene {
     pub layers: Vec<Layer>,
     pub transforms: Vec<Transform>,
+    /// Of all gradients with more than two colors.
+    pub stops: Vec<GradientStop>,
     /// In paint order.
     pub targets: Vec<Target>,
     /// Set by a layout, cleared once the GPU has the new layers.
@@ -100,7 +102,7 @@ fn solid(area: Area, color: Color, radius: Corners, ctx: Context) -> RectInstanc
         grad_dir: Vec2::ZERO,
         shape: 0.0,
         transform: ctx.transform,
-        grad_range: Vec2::new(0.0, 1.0),
+        stops: 0,
     }
 }
 
@@ -153,26 +155,22 @@ pub(crate) fn frame_rect(frame: &Frame, ctx: Context) -> RectInstance {
     rect
 }
 
-/// Pushes a frame's rect, as one per pair of colors if its gradient has stops in between.
-pub(crate) fn push_rects(out: &mut Vec<RectInstance>, frame: &Frame, ctx: Context) {
-    let rect = frame_rect(frame, ctx);
-    let Some(stops) = frame.stops.as_ref().filter(|_| rect.grad_dir != Vec2::ZERO) else {
-        out.push(rect);
-        return;
-    };
-    let (mut from, mut color) = (0.0, rect.color);
-    for &(to, next) in stops.iter().chain([&(1.0, rect.color2)]) {
-        // two stops in one place are a hard edge, with nothing to draw between them
-        if to > from {
-            out.push(RectInstance {
-                color,
-                color2: next,
-                grad_range: Vec2::new(from, to),
-                ..rect
-            });
-        }
-        (from, color) = (to, next);
+/// Pushes a frame's rect, and the stops of its gradient if it has any.
+pub(crate) fn push_rect(
+    out: &mut Vec<RectInstance>,
+    stops: &mut Vec<GradientStop>,
+    frame: &Frame,
+    ctx: Context,
+) {
+    let mut rect = frame_rect(frame, ctx);
+    if let Some(between) = frame.stops.as_ref().filter(|_| rect.grad_dir != Vec2::ZERO) {
+        // the count has 8 bits
+        let count = between.len().min(255);
+        rect.stops = (stops.len() as u32) << 8 | count as u32;
+        let between = between[..count].iter();
+        stops.extend(between.map(|&(at, color)| GradientStop::new(at, color)));
     }
+    out.push(rect);
 }
 
 /// The shader knows a shadow by a `shape` below zero, and reads the blur from `border`.
@@ -196,6 +194,7 @@ impl Scene {
         self.targets.clear();
         self.thumbs.clear();
         self.transforms.clear();
+        self.stops.clear();
         self.transforms.push(Transform::IDENTITY);
         self.used = 0;
     }
@@ -229,10 +228,7 @@ impl Scene {
     pub fn contains(&self, target: &Target, geometry: &Geometry, cursor: Vec2) -> bool {
         let transform = &self.transforms[target.transform as usize];
         let local = transform.invert(cursor);
-        transform.clip.contains(cursor)
-            && transform.inside_round(cursor)
-            && target.clip.contains(local)
-            && geometry.contains(local)
+        transform.clip.contains(cursor) && target.clip.contains(local) && geometry.contains(local)
     }
 
     /// Adds the transform of a node rotated around the middle of its box, and moves the context
@@ -240,19 +236,12 @@ impl Scene {
     pub fn rotate(&mut self, ctx: &mut Context, area: Area, degrees: f32) {
         let middle = area.center();
         let mut own = self.transforms[ctx.transform as usize].rotated(middle, degrees);
-        if self.transforms[ctx.transform as usize].is_upright() {
+        if ctx.transform == 0 {
             own.clip = ctx.clip;
         }
         ctx.clip = Transform::IDENTITY
             .rotated(middle, degrees)
             .local_bounds(ctx.clip);
-        ctx.transform = self.transforms.len() as u32;
-        self.transforms.push(own);
-    }
-
-    /// Rounds the corners of what is clipped to `area`. Only the innermost rounding applies.
-    pub fn round(&mut self, ctx: &mut Context, area: Area, radius: Corners) {
-        let own = self.transforms[ctx.transform as usize].rounded(area.bounds(), radius);
         ctx.transform = self.transforms.len() as u32;
         self.transforms.push(own);
     }
@@ -269,9 +258,10 @@ impl Scene {
     /// Pushes what an element draws and records it as a target. Its geometry is already set.
     pub fn paint(&mut self, id: NodeId, element: &mut Element, ctx: Context, gpu: &mut Gpu) {
         let on_screen = ctx.clip.overlaps(element.geometry().area().bounds());
-        let out = self.layer(ctx.layer);
+        self.layer(ctx.layer);
+        let out = &mut self.layers[ctx.layer as usize];
         match element {
-            Element::Frame(frame) => paint_frame(out, frame, ctx, on_screen, gpu),
+            Element::Frame(frame) => paint_frame(out, &mut self.stops, frame, ctx, on_screen, gpu),
             Element::Text(text) if on_screen => paint_text(out, text, ctx, gpu),
             _ => {}
         }
@@ -296,7 +286,14 @@ impl Scene {
     }
 }
 
-fn paint_frame(out: &mut Layer, frame: &mut Frame, ctx: Context, on_screen: bool, gpu: &mut Gpu) {
+fn paint_frame(
+    out: &mut Layer,
+    stops: &mut Vec<GradientStop>,
+    frame: &mut Frame,
+    ctx: Context,
+    on_screen: bool,
+    gpu: &mut Gpu,
+) {
     // the shadow can be on screen while the frame is not, and goes first to be under it
     if let Some(shadow) = shadow_rect(frame, ctx) {
         let area = Area::new(shadow.pos, shadow.size).expand(shadow.border);
@@ -307,7 +304,7 @@ fn paint_frame(out: &mut Layer, frame: &mut Frame, ctx: Context, on_screen: bool
     if !on_screen {
         return;
     }
-    push_rects(&mut out.rects, frame, ctx);
+    push_rect(&mut out.rects, stops, frame, ctx);
 
     let radius = frame.effective_radius();
     let area = frame.geometry.area();

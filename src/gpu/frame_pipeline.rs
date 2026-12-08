@@ -30,8 +30,67 @@ pub struct RectInstance {
     pub shape: f32,
     /// Index into the frame's transforms, 0 for not rotated.
     pub transform: u32,
-    /// The stretch of the gradient this instance draws, between `color` and `color2`.
-    pub grad_range: Vec2,
+    /// The gradient's `GradientStop`s: the first one's index shifted by 8, plus how many. 0 for
+    /// none.
+    pub stops: u32,
+}
+
+/// A color between the ends of a gradient, as the GPU reads it.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+pub struct GradientStop {
+    /// Linear, unlike a `Color`, so the shader does not convert it for every pixel.
+    pub color: [f32; 4],
+    pub at: f32,
+    pub padding: [f32; 3],
+}
+
+impl GradientStop {
+    pub fn new(at: f32, color: Color) -> Self {
+        let [r, g, b, a] = color.get_color();
+        let linear = |c: f32| {
+            if c <= 0.04045 {
+                c / 12.92
+            } else {
+                ((c + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        Self {
+            color: [linear(r), linear(g), linear(b), a],
+            at,
+            padding: [0.0; 3],
+        }
+    }
+}
+
+struct Stops {
+    buffer: wgpu::Buffer,
+    bind_group: wgpu::BindGroup,
+    capacity: usize,
+}
+
+impl Stops {
+    fn new(device: &wgpu::Device, layout: &wgpu::BindGroupLayout, capacity: usize) -> Self {
+        let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("gradient stops"),
+            size: (capacity * size_of::<GradientStop>()) as u64,
+            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("gradient stops"),
+            layout,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: buffer.as_entire_binding(),
+            }],
+        });
+        Self {
+            buffer,
+            bind_group,
+            capacity,
+        }
+    }
 }
 
 /// Draws all rects of a frame from one instance buffer.
@@ -41,6 +100,7 @@ pub struct RectPipeline {
     /// How the pipeline reads the transform list, see `TransformBuffer`.
     pub transforms: wgpu::BindGroupLayout,
     instances: Instances<RectInstance>,
+    stops: Stops,
 }
 
 impl RectPipeline {
@@ -59,7 +119,7 @@ impl RectPipeline {
                     attributes: &wgpu::vertex_attr_array![
                         0 => Float32x2, 1 => Float32x2, 2 => Float32x4, 3 => Float32x4,
                         4 => Float32x4, 5 => Float32, 6 => Float32x4, 7 => Float32x4,
-                        8 => Float32x2, 9 => Float32, 10 => Uint32, 11 => Float32x2],
+                        8 => Float32x2, 9 => Float32, 10 => Uint32, 11 => Uint32],
                 })],
             },
             primitive: Default::default(),
@@ -90,13 +150,27 @@ impl RectPipeline {
 
         Self {
             transforms: pipeline.get_bind_group_layout(1),
+            stops: Stops::new(device, &pipeline.get_bind_group_layout(2), 16),
             pipeline,
             bind_group,
             instances: Instances::new(device, "rect instances", 256),
         }
     }
 
-    pub fn upload(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, layers: &[Layer]) {
+    pub fn upload(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        layers: &[Layer],
+        stops: &[GradientStop],
+    ) {
+        if stops.len() > self.stops.capacity {
+            let layout = self.pipeline.get_bind_group_layout(2);
+            self.stops = Stops::new(device, &layout, stops.len().next_power_of_two());
+        }
+        if !stops.is_empty() {
+            queue.write_buffer(&self.stops.buffer, 0, bytemuck::cast_slice(stops));
+        }
         let rects = layers.iter().map(|layer| layer.rects.as_slice());
         self.instances.upload(device, queue, rects);
     }
@@ -116,6 +190,7 @@ impl RectPipeline {
             pass.set_pipeline(&self.pipeline);
             pass.set_bind_group(0, &self.bind_group, &[]);
             pass.set_bind_group(1, transforms, &[]);
+            pass.set_bind_group(2, &self.stops.bind_group, &[]);
             pass.set_vertex_buffer(0, self.instances.slice());
             *bound = Bound::Rects;
         }

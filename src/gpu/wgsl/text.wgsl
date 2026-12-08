@@ -7,9 +7,6 @@ struct Transform {
     rot: vec2f,
     shift: vec2f,
     clip: vec4f,
-    round: vec4f,
-    radius: vec4f,
-    space: vec4f,
 }
 
 @group(1) @binding(0) var<storage, read> transforms: array<Transform>;
@@ -22,9 +19,6 @@ struct Out {
     // the glyph's texels, and the upright clip in physical pixels, only used when rotated
     @location(3) @interpolate(flat) texels: vec4f,
     @location(4) @interpolate(flat) outer: vec4f,
-    @location(5) @interpolate(flat) round: vec4f,
-    @location(6) @interpolate(flat) round_radius: vec4f,
-    @location(7) @interpolate(flat) space: vec4f,
 }
 
 fn srgb_to_linear(c: vec3f) -> vec3f {
@@ -33,22 +27,6 @@ fn srgb_to_linear(c: vec3f) -> vec3f {
         c / 12.92,
         c <= vec3f(0.04045),
     );
-}
-
-// how much of the pixel at `p` is inside the rounded clip
-fn rounded(p: vec2f, round: vec4f, radius: vec4f, space: vec4f) -> f32 {
-    if all(radius == vec4f(0.0)) {
-        return 1.0;
-    }
-    let v = p - space.zw;
-    let local = vec2f(space.x * v.x + space.y * v.y, space.x * v.y - space.y * v.x);
-    let half = (round.zw - round.xy) * 0.5;
-    let at = local - round.xy - half;
-    let side = select(radius.xw, radius.yz, at.x > 0.0);
-    let corner = min(select(side.x, side.y, at.y > 0.0), min(half.x, half.y));
-    let q = abs(at) - half + corner;
-    let d = length(max(q, vec2f(0.0))) + min(max(q.x, q.y), 0.0) - corner;
-    return clamp(0.5 - d * screen.z, 0.0, 1.0);
 }
 
 @vertex
@@ -86,9 +64,6 @@ fn vs(
         flags,
         vec4f(vec2f(uv), vec2f(uv + size)),
         t.clip * screen.z,
-        t.round,
-        t.radius,
-        t.space,
     );
 }
 
@@ -132,8 +107,7 @@ fn fs(in: Out) -> @location(0) vec4f {
         ),
         f.y,
     );
-    var inside = f32(all(in.clip.xy >= in.outer.xy) && all(in.clip.xy < in.outer.zw));
-    inside *= rounded(in.clip.xy / screen.z, in.round, in.round_radius, in.space);
+    let inside = f32(all(in.clip.xy >= in.outer.xy) && all(in.clip.xy < in.outer.zw));
     if colored {
         return vec4f(sample.rgb / max(sample.a, 1e-5), sample.a * inside);
     }

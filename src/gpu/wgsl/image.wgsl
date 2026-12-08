@@ -7,9 +7,6 @@ struct Transform {
     rot: vec2f,
     shift: vec2f,
     clip: vec4f,
-    round: vec4f,
-    radius: vec4f,
-    space: vec4f,
 }
 
 @group(1) @binding(0) var<storage, read> transforms: array<Transform>;
@@ -23,25 +20,6 @@ struct Out {
     @location(4) @interpolate(flat) outer: vec4f,
     @location(5) @interpolate(flat) tint: vec4f,
     @location(6) @interpolate(flat) pixelated: u32,
-    @location(7) @interpolate(flat) round: vec4f,
-    @location(8) @interpolate(flat) round_radius: vec4f,
-    @location(9) @interpolate(flat) space: vec4f,
-}
-
-// how much of the pixel at `p` is inside the rounded clip
-fn rounded(p: vec2f, round: vec4f, radius: vec4f, space: vec4f) -> f32 {
-    if all(radius == vec4f(0.0)) {
-        return 1.0;
-    }
-    let v = p - space.zw;
-    let local = vec2f(space.x * v.x + space.y * v.y, space.x * v.y - space.y * v.x);
-    let half = (round.zw - round.xy) * 0.5;
-    let at = local - round.xy - half;
-    let side = select(radius.xw, radius.yz, at.x > 0.0);
-    let corner = min(select(side.x, side.y, at.y > 0.0), min(half.x, half.y));
-    let q = abs(at) - half + corner;
-    let d = length(max(q, vec2f(0.0))) + min(max(q.x, q.y), 0.0) - corner;
-    return clamp(0.5 - d * screen.z, 0.0, 1.0);
 }
 
 @vertex
@@ -90,9 +68,6 @@ fn vs(
         tr.clip,
         vec4f(linear, tint.a),
         pixelated,
-        tr.round,
-        tr.radius,
-        tr.space,
     );
 }
 
@@ -109,7 +84,6 @@ fn fs(in: Out) -> @location(0) vec4f {
     let uv = select(in.uv, (floor(in.uv * texels) + 0.5) / texels, in.pixelated != 0u);
     let color = textureSample(atlas, samp, uv) * in.tint;
     let p = in.clip.xy / screen.z;
-    var inside = f32(all(p >= in.outer.xy) && all(p < in.outer.zw));
-    inside *= rounded(p, in.round, in.round_radius, in.space);
+    let inside = f32(all(p >= in.outer.xy) && all(p < in.outer.zw));
     return vec4f(color.rgb, color.a * clamp(0.5 - d * screen.z, 0.0, 1.0) * inside);
 }

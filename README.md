@@ -20,7 +20,7 @@ The whole game is about 1,600 lines ([`examples/duel`](examples/duel)), with the
 
 - Frames with rounded corners (each its own radius), borders, multi-stop linear gradients and drop shadows, as rects, circles, ellipses, triangles, polygons, stars, rings and pie slices, drawn with SDF instancing
 - `Fill`, `Px`, `Percent` and `Auto` (as big as the content) sizing
-- Vertical, horizontal and grid layouts with gaps and padding, which can scroll and clip (to rounded corners too); rows and columns also align and justify their children, and grids wrap to fit by minimum cell width or use a fixed column count
+- Vertical, horizontal and grid layouts with gaps and padding, which can scroll and clip; rows and columns also align and justify their children, and grids wrap to fit by minimum cell width or use a fixed column count
 - Text with alignment and wrapping (shaped with cosmic-text, Turkish, CJK and emoji work), bold, italic and rich text with per-span color and font
 - Right-to-left and mixed-direction text, with carets, selection and clicking that follow it (layouts are not mirrored)
 - Fonts per text or widget style (sans-serif, serif, monospace or by name), an app-wide default, and your own font files with `ui.load_font`

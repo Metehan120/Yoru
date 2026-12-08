@@ -171,7 +171,7 @@ impl RenderTree {
         if self.nodes.is_dirty() {
             draw::layout(&mut self.nodes, scene, gpu, self.window.size());
         }
-        let drawn = gpu.draw(&scene.layers, &scene.transforms, scene.fresh);
+        let drawn = gpu.draw(&scene.layers, &scene.transforms, &scene.stops, scene.fresh);
         scene.fresh &= !drawn;
         drawn
     }

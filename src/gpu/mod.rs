@@ -11,7 +11,9 @@ mod transform;
 
 use transform::TransformBuffer;
 pub use {
-    frame_pipeline::RectInstance, image_pipeline::ImageItem, text_pipeline::TextItem,
+    frame_pipeline::{GradientStop, RectInstance},
+    image_pipeline::ImageItem,
+    text_pipeline::TextItem,
     transform::Transform,
 };
 
@@ -245,7 +247,13 @@ impl Gpu {
     /// Presents a frame: layer by layer, in one render pass. Unless `changed`, what was uploaded
     /// last time is drawn again.
     /// Returns false if the frame was skipped and should be retried.
-    pub fn draw(&mut self, layers: &[Layer], transforms: &[Transform], changed: bool) -> bool {
+    pub fn draw(
+        &mut self,
+        layers: &[Layer],
+        transforms: &[Transform],
+        stops: &[GradientStop],
+        changed: bool,
+    ) -> bool {
         use wgpu::CurrentSurfaceTexture as Frame;
         let frame = match self.surface.get_current_texture() {
             Frame::Success(f) | Frame::Suboptimal(f) => f,
@@ -257,7 +265,7 @@ impl Gpu {
         };
 
         if changed {
-            self.upload(layers, transforms);
+            self.upload(layers, transforms, stops);
         }
 
         let view = frame.texture.create_view(&Default::default());
@@ -296,7 +304,7 @@ impl Gpu {
         true
     }
 
-    fn upload(&mut self, layers: &[Layer], transforms: &[Transform]) {
+    fn upload(&mut self, layers: &[Layer], transforms: &[Transform], stops: &[GradientStop]) {
         self.transforms.upload(
             &self.device,
             &self.queue,
@@ -307,7 +315,7 @@ impl Gpu {
             ],
             transforms,
         );
-        self.rects.upload(&self.device, &self.queue, layers);
+        self.rects.upload(&self.device, &self.queue, layers, stops);
         self.images.prepare(&self.device, &self.queue, layers);
         self.text.prepare(
             &self.device,

@@ -1,4 +1,4 @@
-use crate::utils::{Bounds, Corners, Vec2};
+use crate::utils::{Bounds, Vec2};
 
 /// Where a rotated node and everything under it end up on screen. Nodes keep their unrotated
 /// positions, and this maps those to the window. Index 0 of a frame's list is the identity.
@@ -11,11 +11,6 @@ pub struct Transform {
     pub shift: [f32; 2],
     /// The clip from outside the rotation, which is still upright on screen.
     pub clip: Bounds,
-    /// A box with rounded corners that nothing is drawn outside of, none if `radius` is zero.
-    pub round: Bounds,
-    pub radius: Corners,
-    /// `rot` and `shift` of the space `round` is in.
-    pub space: [f32; 4],
 }
 
 impl Transform {
@@ -23,53 +18,7 @@ impl Transform {
         rot: [1.0, 0.0],
         shift: [0.0, 0.0],
         clip: Bounds::EVERYTHING,
-        round: Bounds::ZERO,
-        radius: Corners::ZERO,
-        space: [1.0, 0.0, 0.0, 0.0],
     };
-
-    /// This transform, also clipping to `round`, which is in its unrotated space.
-    pub fn rounded(&self, round: Bounds, radius: Corners) -> Self {
-        let ([c, s], [x, y]) = (self.rot, self.shift);
-        Self {
-            round,
-            radius,
-            space: [c, s, x, y],
-            ..*self
-        }
-    }
-
-    pub fn is_upright(&self) -> bool {
-        self.rot == Self::IDENTITY.rot && self.shift == Self::IDENTITY.shift
-    }
-
-    /// Whether a window position is inside the rounded clip.
-    pub fn inside_round(&self, point: Vec2) -> bool {
-        let radius = self.radius;
-        if radius == Corners::ZERO {
-            return true;
-        }
-        let [c, s, x, y] = self.space;
-        let space = Self {
-            rot: [c, s],
-            shift: [x, y],
-            ..Self::IDENTITY
-        };
-        let (start, end) = (self.round.start(), self.round.end());
-        let half = (end - start) * 0.5;
-        let at = space.invert(point) - start - half;
-        let corner = match (at.x() > 0.0, at.y() > 0.0) {
-            (false, false) => radius.top_left,
-            (true, false) => radius.top_right,
-            (true, true) => radius.bottom_right,
-            (false, true) => radius.bottom_left,
-        };
-        let corner = corner.min(half.min_element());
-        let [qx, qy] = at.get();
-        let q = Vec2::new(qx.abs(), qy.abs()) - half + Vec2::new(corner, corner);
-        let [ox, oy] = q.max(Vec2::ZERO).get();
-        ox.hypot(oy) + q.x().max(q.y()).min(0.0) <= corner
-    }
 
     /// This transform with a rotation around `center` applied first, clockwise on screen.
     pub fn rotated(&self, center: Vec2, degrees: f32) -> Self {
@@ -82,7 +31,7 @@ impl Transform {
         Self {
             rot: [c * cos - s * sin, s * cos + c * sin],
             shift: self.apply(center - own.apply(center)).get(),
-            ..*self
+            clip: self.clip,
         }
     }
 
