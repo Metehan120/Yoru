@@ -776,7 +776,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let world = Panel::new(Size::Fill, Size::Fill, BG).build(ui, |_| {});
             ui.child_of(world, |ui| {
                 Text::new("Drag cards up to play. Drag a green creature onto an enemy to attack.")
-                    .font_size(13.0)
+                    .font_size(11.0)
                     .color(MUTED)
                     .selectable(false)
                     .at(Vec2::new(16.0, 12.0))
