@@ -210,8 +210,13 @@ impl Element {
         takes_input || self.cursor().is_some() || self.blocks_input()
     }
 
+    /// Whether a click gives it the focus.
     pub fn focus_on_click(&self) -> bool {
-        matches!(self, Element::Frame(f) if f.focus_on_click)
+        match self {
+            Element::Frame(f) => f.focus_on_click,
+            Element::Text(t) => t.focus_on_click,
+            _ => false,
+        }
     }
 
     pub fn blocks_input(&self) -> bool {

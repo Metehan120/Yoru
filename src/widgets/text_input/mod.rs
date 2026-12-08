@@ -7,7 +7,7 @@ use std::{cell::RefCell, rc::Rc, time::Duration};
 
 use crate::{
     Ui, clipboard,
-    raw_elements::NodeId,
+    raw_elements::{KeyHandler, NodeId},
     utils::{Color, Cursor, Font, TextAlign},
     widgets::common::{Callback, Placement},
 };
@@ -188,6 +188,8 @@ impl TextInput {
     }
 
     pub fn build(self, ui: &mut Ui) -> TextInputHandle {
+        // the field takes the placement, and `listen` replaces the key handler it puts on
+        let on_key = self.placement.on_key.clone();
         let field = Field::build(
             ui,
             self.placement,
@@ -210,12 +212,18 @@ impl TextInput {
         ui.after(root, Duration::ZERO, move |ui, _| {
             field.borrow_mut().refresh(ui);
         });
-        listen(ui, &handle, self.clear_on_submit, self.multiline);
+        listen(ui, &handle, self.clear_on_submit, self.multiline, on_key);
         handle
     }
 }
 
-fn listen(ui: &mut Ui, handle: &TextInputHandle, clear_on_submit: bool, multiline: bool) {
+fn listen(
+    ui: &mut Ui,
+    handle: &TextInputHandle,
+    clear_on_submit: bool,
+    multiline: bool,
+    on_key: Option<Rc<RefCell<KeyHandler>>>,
+) {
     let root = handle.root;
     let Some(frame) = ui.frame_mut(root) else {
         return;
@@ -223,7 +231,10 @@ fn listen(ui: &mut Ui, handle: &TextInputHandle, clear_on_submit: bool, multilin
 
     let input = handle.clone();
     frame.focus_on_click = true;
-    frame.set_on_key(move |ui, _, event| {
+    frame.set_on_key(move |ui, id, event| {
+        if let Some(f) = &on_key {
+            (f.borrow_mut())(ui, id, event);
+        }
         let mut field = input.field.borrow_mut();
         let key = field.key(ui, event);
         let submitted = (key.submit && clear_on_submit).then(|| field.clear());

@@ -45,7 +45,7 @@ The whole game is about 1,600 lines ([`examples/duel`](examples/duel)), with the
 - `Text`, `Panel`, `Image` and the shapes take `on_hover`, `on_leave`, `on_move`, `on_drag` and `on_wheel` as builders
 - Raw mouse input on every widget (`on_mouse`) and on raw frames and text (`set_on_mouse`): every button, moves and both wheel axes
 - Window-wide `ui.on_keyboard_event` and `ui.on_mouse_event`, whatever is focused or under the cursor
-- Clicking focuses text inputs (and any frame with `focus_on_click`); everything else with a key handler is focused from code with `ui.focus`, `ui.blur` and `ui.focused`, and Escape unfocuses
+- Clicking focuses text inputs (and anything marked `focus_on_click`, which widgets can be, with `on_key` for its key events); everything else with a key handler is focused from code with `ui.focus`, `ui.blur` and `ui.focused`, and Escape unfocuses (unless `stay_focused_on_escape`)
 - Mouse cursors: clickable widgets show a hand and text shows an I-beam
 - Timed tasks on the UI thread that sleep without a thread and go away with their node
 - Draw hooks (`ui.add_on_draw`), per-node `on_update` handlers, and `on_resize` for reacting to the window size

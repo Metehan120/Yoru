@@ -2,8 +2,8 @@ use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
 
 use crate::{
     Ui,
-    input::MouseEvent,
-    raw_elements::MouseHandler,
+    input::{KeyEvent, MouseEvent},
+    raw_elements::{KeyHandler, MouseHandler},
     raw_elements::{NodeId, frame::Frame},
     utils::{Color, Size, Vec2},
 };
@@ -309,6 +309,9 @@ pub struct VirtualList {
     at: Vec2,
     visible: bool,
     on_mouse: Option<MouseHandler>,
+    focus_on_click: bool,
+    stay_focused_on_escape: bool,
+    on_key: Option<KeyHandler>,
     style: VirtualListStyle,
     fit: Option<Fit>,
     row: Option<RowBuilder>,
@@ -323,6 +326,9 @@ impl VirtualList {
             at: Vec2::ZERO,
             visible: true,
             on_mouse: None,
+            focus_on_click: false,
+            stay_focused_on_escape: false,
+            on_key: None,
             style: VirtualListStyle::default(),
             fit: None,
             row: None,
@@ -341,6 +347,26 @@ impl VirtualList {
 
     pub fn visible(mut self, visible: bool) -> Self {
         self.visible = visible;
+        self
+    }
+
+    /// Whether a click gives it the focus, which key events go to.
+    pub fn focus_on_click(mut self, focus: bool) -> Self {
+        self.focus_on_click = focus;
+        self
+    }
+
+    pub fn stay_focused_on_escape(mut self, stay: bool) -> Self {
+        self.stay_focused_on_escape = stay;
+        self
+    }
+
+    /// Key events while it has the focus.
+    pub fn on_key<F>(mut self, f: F) -> Self
+    where
+        F: FnMut(&mut Ui, NodeId, &KeyEvent) + 'static,
+    {
+        self.on_key = Some(Box::new(f));
         self
     }
 
@@ -378,6 +404,9 @@ impl VirtualList {
             fit,
             row,
             on_mouse,
+            focus_on_click,
+            stay_focused_on_escape,
+            on_key,
         } = self;
 
         let list = ui.frame(
@@ -392,6 +421,13 @@ impl VirtualList {
             && let Some(frame) = ui.frame_mut(list)
         {
             frame.set_on_mouse(f);
+        }
+        if let Some(frame) = ui.frame_mut(list) {
+            frame.focus_on_click = focus_on_click;
+            frame.escape = !stay_focused_on_escape;
+            if let Some(f) = on_key {
+                frame.set_on_key(f);
+            }
         }
         let mut spacer = None;
         ui.child_of(list, |ui| {

@@ -4,8 +4,8 @@ use std::{cell::RefCell, rc::Rc};
 
 use crate::{
     Ui,
-    raw_elements::MouseHandler,
     raw_elements::frame::Frame,
+    raw_elements::{KeyHandler, MouseHandler},
     utils::{Color, Cursor, Size, Vec2},
 };
 
@@ -48,6 +48,9 @@ pub(crate) struct Placement {
     pub visible: bool,
     pub cursor: Option<Cursor>,
     pub on_mouse: Option<Rc<RefCell<MouseHandler>>>,
+    pub focus_on_click: bool,
+    pub stay_focused_on_escape: bool,
+    pub on_key: Option<Rc<RefCell<KeyHandler>>>,
 }
 
 impl Placement {
@@ -57,6 +60,9 @@ impl Placement {
             visible: true,
             cursor,
             on_mouse: None,
+            focus_on_click: false,
+            stay_focused_on_escape: false,
+            on_key: None,
         }
     }
 
@@ -66,6 +72,11 @@ impl Placement {
             .at(self.at)
             .visible(self.visible);
         frame.cursor = self.cursor;
+        frame.focus_on_click = self.focus_on_click;
+        frame.escape = !self.stay_focused_on_escape;
+        if let Some(f) = self.on_key.clone() {
+            frame.set_on_key(move |ui, id, event| (f.borrow_mut())(ui, id, event));
+        }
         if let Some(f) = self.on_mouse.clone() {
             frame.set_on_mouse(move |ui, id, event| (f.borrow_mut())(ui, id, event));
         }
@@ -103,6 +114,27 @@ macro_rules! placement_builders {
         {
             let f: $crate::raw_elements::MouseHandler = Box::new(f);
             self.placement.on_mouse = Some(std::rc::Rc::new(std::cell::RefCell::new(f)));
+            self
+        }
+
+        /// Whether a click gives it the focus, which key events go to.
+        pub fn focus_on_click(mut self, focus: bool) -> Self {
+            self.placement.focus_on_click = focus;
+            self
+        }
+
+        pub fn stay_focused_on_escape(mut self, stay: bool) -> Self {
+            self.placement.stay_focused_on_escape = stay;
+            self
+        }
+
+        /// Key events while it has the focus.
+        pub fn on_key<F>(mut self, f: F) -> Self
+        where
+            F: FnMut(&mut $crate::Ui, $crate::NodeId, &$crate::input::KeyEvent) + 'static,
+        {
+            let f: $crate::raw_elements::KeyHandler = Box::new(f);
+            self.placement.on_key = Some(std::rc::Rc::new(std::cell::RefCell::new(f)));
             self
         }
 

@@ -23,6 +23,8 @@ pub struct Text {
     pub style: Style,
     pub geometry: Geometry,
     pub selectable: bool,
+    /// Whether a click gives it the focus.
+    pub focus_on_click: bool,
     /// The mouse cursor shown over this element and its children.
     pub cursor: Option<Cursor>,
     pub selection: Option<(usize, usize)>,
@@ -50,6 +52,7 @@ impl Text {
             cursor: None,
             align: TextAlign::Left,
             selectable: false,
+            focus_on_click: false,
             selection: None,
             selection_color: Color::rgba(124, 92, 255, 110),
             handlers: None,
@@ -83,6 +86,11 @@ impl Text {
 
     pub fn align(mut self, align: TextAlign) -> Self {
         self.align = align;
+        self
+    }
+
+    pub fn focus_on_click(mut self, focus: bool) -> Self {
+        self.focus_on_click = focus;
         self
     }
 

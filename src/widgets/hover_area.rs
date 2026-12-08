@@ -1,7 +1,7 @@
 use crate::{
     Ui,
-    input::MouseEvent,
-    raw_elements::MouseHandler,
+    input::{KeyEvent, MouseEvent},
+    raw_elements::{KeyHandler, MouseHandler},
     raw_elements::{NodeId, Pointer, frame::Frame},
     utils::{Color, Cursor, Size, Vec2},
 };
@@ -42,6 +42,9 @@ pub struct HoverArea {
     at: Vec2,
     visible: bool,
     on_mouse: Option<MouseHandler>,
+    focus_on_click: bool,
+    stay_focused_on_escape: bool,
+    on_key: Option<KeyHandler>,
     style: HoverAreaStyle,
     on_enter: Option<Box<dyn FnMut(&mut Ui)>>,
     on_leave: Option<Box<dyn FnMut(&mut Ui)>>,
@@ -57,6 +60,9 @@ impl HoverArea {
             cursor: None,
             visible: true,
             on_mouse: None,
+            focus_on_click: false,
+            stay_focused_on_escape: false,
+            on_key: None,
             style: HoverAreaStyle::default(),
             on_enter: None,
             on_leave: None,
@@ -76,6 +82,26 @@ impl HoverArea {
 
     pub fn visible(mut self, visible: bool) -> Self {
         self.visible = visible;
+        self
+    }
+
+    /// Whether a click gives it the focus, which key events go to.
+    pub fn focus_on_click(mut self, focus: bool) -> Self {
+        self.focus_on_click = focus;
+        self
+    }
+
+    pub fn stay_focused_on_escape(mut self, stay: bool) -> Self {
+        self.stay_focused_on_escape = stay;
+        self
+    }
+
+    /// Key events while it has the focus.
+    pub fn on_key<F>(mut self, f: F) -> Self
+    where
+        F: FnMut(&mut Ui, NodeId, &KeyEvent) + 'static,
+    {
+        self.on_key = Some(Box::new(f));
         self
     }
 
@@ -119,6 +145,9 @@ impl HoverArea {
             mut on_move,
             cursor,
             on_mouse,
+            focus_on_click,
+            stay_focused_on_escape,
+            on_key,
         } = self;
 
         let area = ui.frame(
@@ -136,6 +165,13 @@ impl HoverArea {
             && let Some(frame) = ui.frame_mut(area)
         {
             frame.set_on_mouse(f);
+        }
+        if let Some(frame) = ui.frame_mut(area) {
+            frame.focus_on_click = focus_on_click;
+            frame.escape = !stay_focused_on_escape;
+            if let Some(f) = on_key {
+                frame.set_on_key(f);
+            }
         }
         ui.child_of(area, children);
 

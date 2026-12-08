@@ -107,6 +107,26 @@ macro_rules! frame_methods {
             self
         }
 
+        /// Whether a click gives it the focus, which key events go to.
+        pub fn focus_on_click(mut self, focus: bool) -> Self {
+            self.frame.focus_on_click = focus;
+            self
+        }
+
+        pub fn stay_focused_on_escape(mut self, stay: bool) -> Self {
+            self.frame.escape = !stay;
+            self
+        }
+
+        /// Key events while it has the focus.
+        pub fn on_key<F>(mut self, f: F) -> Self
+        where
+            F: FnMut(&mut $crate::Ui, $crate::NodeId, &$crate::input::KeyEvent) + 'static,
+        {
+            self.frame.set_on_key(f);
+            self
+        }
+
         pub fn into_frame(self) -> $crate::raw_elements::frame::Frame {
             self.frame
         }

@@ -9,6 +9,7 @@ use crate::{
     input::{MouseButton, MouseKind},
     raw_elements::{
         NodeId,
+        events::Interest,
         frame::Frame,
         layout::{Axis, StackLayout},
     },
@@ -18,7 +19,7 @@ use crate::{
         render_tree::RenderTree,
     },
     utils::{Area, Bounds, Color, Direction, Fit, Shape, Size, Vec2},
-    widgets::{Button, Dropdown, Panel, Tooltip, tooltip::place},
+    widgets::{Button, Dropdown, Panel, Text, Tooltip, tooltip::place},
     window::{Request, WindowOptions},
 };
 
@@ -298,4 +299,36 @@ fn a_tooltip_takes_the_side_asked_for_when_it_fits() {
     assert_eq!(at(Direction::Right, 280.0, 60.0), [194.0, 58.0]);
     // and kept inside along the other axis
     assert_eq!(at(Direction::Up, 280.0, 60.0), [220.0, 30.0]);
+}
+
+#[test]
+fn widgets_can_focus_on_click_and_take_keys() {
+    let mut tree = RenderTree::new();
+    let panel = Panel::new(Size::Px(10.0), Size::Px(10.0), BLACK)
+        .focus_on_click(true)
+        .stay_focused_on_escape(true)
+        .on_key(|_, _, _| {})
+        .build(&mut tree.ui(), |_| {});
+    let button = Button::new("b", 10.0, 10.0)
+        .focus_on_click(true)
+        .stay_focused_on_escape(true)
+        .on_key(|_, _, _| {})
+        .build(&mut tree.ui())
+        .root;
+    let text = Text::new("t")
+        .focus_on_click(true)
+        .stay_focused_on_escape(true)
+        .on_key(|_, _, _| {})
+        .build(&mut tree.ui());
+    let element = &tree.nodes.node(text).element;
+    assert!(element.focus_on_click() && element.listens(Interest::Focus));
+    assert_eq!(element.escape(), Some(false));
+    let plain = Button::new("p", 10.0, 10.0).build(&mut tree.ui()).root;
+
+    for id in [panel, button] {
+        let element = &tree.nodes.node(id).element;
+        assert!(element.focus_on_click() && element.listens(Interest::Focus));
+        assert_eq!(element.escape(), Some(false));
+    }
+    assert!(!tree.nodes.node(plain).element.focus_on_click());
 }
