@@ -335,54 +335,59 @@ Built on [winit](https://github.com/rust-windowing/winit), [wgpu](https://github
 
 ## Benchmarks
 
-The same todo app in yoru, [iced](https://github.com/iced-rs/iced) 0.14 and [libcosmic](https://github.com/pop-os/libcosmic), on a Ryzen 5 5600X and RX 6600 XT, Linux (Wayland), 180 Hz, so 180 FPS is the cap. Release builds with fat LTO and one codegen unit, 10 seconds measured after 3 of warmup.
+The same todo app in yoru, [iced](https://github.com/iced-rs/iced) 0.14 and [egui](https://github.com/emilk/egui) 0.38, on a Ryzen 5 5600X and RX 6600 XT, Linux (Wayland), 180 Hz with vsync, so 180 FPS is the cap. Release builds with fat LTO and one codegen unit, 10 seconds measured after 3 of warmup.
 
 - **Scroll** moves the list every frame; **toggle** ticks or unticks one todo near the top every frame
-- **yoru virtual** uses `VirtualList`; **yoru plain** builds every row, as the iced and libcosmic versions do, so it is the like-for-like comparison
+- **virtual** builds only the visible rows (`VirtualList` in yoru, `ScrollArea::show_rows` in egui)
+- **plain** builds every row, as the iced version does, so compare iced with the plain rows
 
 **4 todos**, toggle
 
 | | FPS | CPU ms/frame | Core | p99 frame gap (ms) | Memory (MiB) | First frame (ms) |
 |---|--:|--:|--:|--:|--:|--:|
-| yoru | 180.0 | 0.328 | 5.9% | 7.11 | 89.4 | 76 |
-| iced | 180.0 | 0.322 | 5.8% | 7.10 | 90.2 | 105 |
-| libcosmic | 179.6 | 0.479 | 8.6% | 6.99 | 88.9 | 96 |
+| yoru virtual | 180.0 | 0.322 | 5.8% | 7.11 | 89.3 | 76 |
+| iced | 180.0 | 0.322 | 5.8% | 7.11 | 90.5 | 105 |
+| egui virtual | 180.0 | 0.339 | 6.1% | 7.06 | 92.7 | 69 |
 
 **5,150 todos (about 36k elements)**, scroll
 
 | | FPS | CPU ms/frame | Core | p99 frame gap (ms) | Memory (MiB) | First frame (ms) |
 |---|--:|--:|--:|--:|--:|--:|
-| yoru virtual | 180.0 | 0.256 | 4.6% | 7.09 | 89.9 | 78 |
-| yoru plain | 180.0 | 0.333 | 6.0% | 7.10 | 105.9 | 89 |
-| iced | 180.0 | 4.956 | 89.2% | 7.28 | 164.0 | 179 |
-| libcosmic | 54.7 | 18.391 | 100.6% | 21.84 | 181.7 | 283 |
+| yoru virtual | 180.0 | 0.261 | 4.7% | 7.06 | 90.1 | 78 |
+| yoru plain | 180.0 | 0.333 | 6.0% | 7.08 | 105.5 | 88 |
+| iced | 180.0 | 4.942 | 88.9% | 7.30 | 164.2 | 185 |
+| egui virtual | 180.0 | 0.350 | 6.3% | 7.05 | 93.4 | 69 |
+| egui plain | 58.9 | 15.569 | 91.7% | 20.96 | 145.6 | 147 |
 
 **5,150 todos (about 36k elements)**, toggle
 
 | | FPS | CPU ms/frame | Core | p99 frame gap (ms) | Memory (MiB) | First frame (ms) |
 |---|--:|--:|--:|--:|--:|--:|
-| yoru virtual | 180.0 | 0.389 | 7.0% | 7.13 | 90.1 | 75 |
-| yoru plain | 179.9 | 5.042 | 90.7% | 7.47 | 106.1 | 103 |
-| iced | 180.0 | 4.672 | 84.1% | 7.37 | 164.1 | 182 |
-| libcosmic | 56.1 | 17.918 | 100.6% | 21.94 | 181.8 | 287 |
+| yoru virtual | 180.0 | 0.394 | 7.1% | 7.05 | 90.2 | 80 |
+| yoru plain | 180.0 | 5.069 | 91.3% | 7.47 | 105.9 | 105 |
+| iced | 180.0 | 4.636 | 83.5% | 7.32 | 164.1 | 184 |
+| egui virtual | 180.0 | 0.372 | 6.7% | 7.04 | 93.2 | 71 |
+| egui plain | 59.2 | 15.379 | 91.1% | 21.25 | 145.7 | 144 |
 
 **36,000 todos (about 250k elements)**, scroll
 
 | | FPS | CPU ms/frame | Core | p99 frame gap (ms) | Memory (MiB) | First frame (ms) |
 |---|--:|--:|--:|--:|--:|--:|
-| yoru virtual | 180.0 | 0.255 | 4.6% | 7.07 | 93.2 | 81 |
-| yoru plain | 180.0 | 0.838 | 15.1% | 7.04 | 204.4 | 153 |
-| iced | 14.8 | 67.905 | 100.2% | 73.38 | 614.8 | 836 |
-| libcosmic | 4.2 | 235.581 | 100.0% | 249.05 | 736.2 | 1816 |
+| yoru virtual | 179.6 | 0.251 | 4.5% | 7.09 | 93.4 | 77 |
+| yoru plain | 180.0 | 0.838 | 15.1% | 7.08 | 204.3 | 152 |
+| iced | 15.0 | 66.556 | 100.0% | 71.69 | 615.5 | 819 |
+| egui virtual | 180.0 | 0.361 | 6.5% | 7.02 | 96.3 | 69 |
+| egui plain | 6.7 | 145.441 | 98.1% | 157.38 | 488.4 | 622 |
 
 **36,000 todos (about 250k elements)**, toggle
 
 | | FPS | CPU ms/frame | Core | p99 frame gap (ms) | Memory (MiB) | First frame (ms) |
 |---|--:|--:|--:|--:|--:|--:|
-| yoru virtual | 180.0 | 0.450 | 8.1% | 7.03 | 94.6 | 80 |
-| yoru plain | 19.6 | 51.020 | 99.8% | 60.66 | 205.8 | 265 |
-| iced | 16.1 | 62.298 | 100.0% | 69.00 | 614.9 | 825 |
-| libcosmic | 4.6 | 217.021 | 99.9% | 226.66 | 735.9 | 1825 |
+| yoru virtual | 180.0 | 0.450 | 8.1% | 7.05 | 94.5 | 78 |
+| yoru plain | 19.7 | 50.606 | 99.9% | 58.89 | 205.8 | 262 |
+| iced | 16.3 | 61.472 | 100.0% | 67.27 | 615.2 | 814 |
+| egui virtual | 180.0 | 0.378 | 6.8% | 7.05 | 96.2 | 70 |
+| egui plain | 6.8 | 144.058 | 98.0% | 152.12 | 488.3 | 617 |
 
 Run it with `sh benchmarks/todo/run.sh` (add `36000` for the larger list).
 

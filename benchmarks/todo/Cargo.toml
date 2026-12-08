@@ -6,7 +6,7 @@ publish = false
 
 [dependencies]
 yoru = { path = "../.." }
-libcosmic = { git = "https://github.com/pop-os/libcosmic", features = ["wgpu"] }
+eframe = { version = "=0.38.0", default-features = false, features = ["wgpu", "wayland", "x11", "default_fonts"] }
 iced = { version = "=0.14.0", default-features = false, features = ["wgpu", "wayland", "x11", "thread-pool"] }
 
 [profile.release]

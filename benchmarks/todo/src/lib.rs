@@ -80,6 +80,7 @@ pub struct Meter {
     since: Option<(Instant, f64)>,
     last: Instant,
     gaps: Vec<f32>,
+    done: bool,
 }
 
 impl Meter {
@@ -93,6 +94,7 @@ impl Meter {
             since: None,
             last: start,
             gaps: Vec::with_capacity(8192),
+            done: false,
         }
     }
 
@@ -104,6 +106,10 @@ impl Meter {
 
     /// Call once per frame. Returns true when done, after printing the results.
     pub fn frame(&mut self) -> bool {
+        // egui draws once more after being asked to close
+        if self.done {
+            return true;
+        }
         let now = Instant::now();
         let gap = (now - self.last).as_secs_f32() * 1000.0;
         self.last = now;
@@ -139,6 +145,7 @@ impl Meter {
             memory_mib(),
             self.first.map_or(0.0, |d| d.as_secs_f64() * 1000.0),
         );
+        self.done = true;
         true
     }
 }

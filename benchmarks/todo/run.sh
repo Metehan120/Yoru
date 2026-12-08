@@ -10,6 +10,7 @@ count=${1:-5150}
         ./target/release/yoru_todo $run
         if [ "$run" != "4 toggle" ]; then ./target/release/yoru_todo $run plain; fi
         ./target/release/iced_todo $run
-        ./target/release/cosmic_todo $run
+        ./target/release/egui_todo $run
+        if [ "$run" != "4 toggle" ]; then ./target/release/egui_todo $run plain; fi
     done
 } | tee "results-$count.txt"
