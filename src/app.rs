@@ -179,6 +179,8 @@ impl App {
         let el = self.el.take().ok_or("run() called twice")??;
         el.set_control_flow(ControlFlow::Wait);
         el.run_app(self)?;
+        #[cfg(feature = "profile")]
+        crate::renderer::profile::print();
         match self.error.take() {
             Some(error) => Err(error),
             None => Ok(()),

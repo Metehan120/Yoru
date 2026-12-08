@@ -389,3 +389,50 @@ fn easing_starts_and_ends_in_place() {
         assert!((ease.apply(1.0) - 1.0).abs() < 1e-5);
     }
 }
+
+#[cfg(feature = "profile")]
+#[test]
+fn profile_averages_over_the_frames_that_reached_a_stage() {
+    use crate::renderer::profile::{Stage, Stats};
+
+    let ms = Duration::from_millis;
+    let mut stats = Stats::default();
+    stats.add(Stage::Frame, ms(4));
+    stats.add(Stage::Layout, ms(1));
+    stats.add(Stage::Layout, ms(1));
+    stats.end_frame();
+    stats.add(Stage::Frame, ms(2));
+    stats.end_frame();
+
+    let report = stats.report(ms(1000));
+    let row = |name: &str| -> Vec<&str> {
+        let line = report.lines().find(|l| l.trim().starts_with(name));
+        line.unwrap().split_whitespace().skip(1).collect()
+    };
+    assert!(report.starts_with("2 frames"));
+    assert_eq!(row("frame "), ["3.000", "4.000", "4.000", "2"]);
+    assert_eq!(row("layout"), ["2.000", "2.000", "2.000", "1"]);
+    assert!(!report.contains("present"));
+}
+
+#[cfg(feature = "profile")]
+#[test]
+fn profile_one_percent_low_averages_the_slowest_frames() {
+    use crate::renderer::profile::{Stage, Stats};
+
+    let mut stats = Stats::default();
+    for i in 0..200 {
+        let time = match i {
+            50 => 5,
+            120 => 7,
+            _ => 1,
+        };
+        stats.add(Stage::Frame, Duration::from_millis(time));
+        stats.end_frame();
+    }
+
+    let report = stats.report(Duration::from_secs(1));
+    let row = report.lines().find(|l| l.starts_with("frame ")).unwrap();
+    let values: Vec<&str> = row.split_whitespace().skip(1).collect();
+    assert_eq!(values, ["1.050", "6.000", "7.000", "200"]);
+}

@@ -5,6 +5,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[cfg(feature = "profile")]
+pub use crate::renderer::profile::Recording;
 pub use crate::renderer::{input::EventId, render_tree::HookId, tasks::TaskId};
 
 use crate::{
@@ -352,6 +354,13 @@ impl Ui<'_> {
 
     pub fn close(&mut self) {
         self.tree.quit = true;
+    }
+
+    /// CPU times of the parts of a frame so far. Goes through every recorded frame, so not for
+    /// every frame.
+    #[cfg(feature = "profile")]
+    pub fn get_recordings(&self) -> Vec<Recording> {
+        crate::renderer::profile::recordings()
     }
 
     pub fn remove_event(&mut self, id: EventId) -> bool {

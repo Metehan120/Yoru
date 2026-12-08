@@ -23,6 +23,7 @@ arboard = { version = "3", default-features = false }
 [features]
 default = ["clipboard-image"]
 clipboard-image = ["arboard/image-data"]
+profile = []
 
 [target.'cfg(target_os = "linux")'.dependencies]
 arboard = { version = "3", default-features = false, features = ["wayland-data-control"] }

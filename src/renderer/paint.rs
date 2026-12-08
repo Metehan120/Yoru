@@ -4,6 +4,7 @@
 use crate::{
     gpu::{Gpu, GradientStop, ImageItem, Layer, RectInstance, TextItem, Transform},
     raw_elements::{Element, Geometry, NodeId, frame::Frame, layout::Axis, text::Text},
+    renderer::timed,
     utils::{Area, Bounds, Color, Corners, Direction, Fit, Shape, Vec2},
 };
 
@@ -261,8 +262,14 @@ impl Scene {
         self.layer(ctx.layer);
         let out = &mut self.layers[ctx.layer as usize];
         match element {
-            Element::Frame(frame) => paint_frame(out, &mut self.stops, frame, ctx, on_screen, gpu),
-            Element::Text(text) if on_screen => paint_text(out, text, ctx, gpu),
+            Element::Frame(frame) => {
+                timed!(PaintFrames);
+                paint_frame(out, &mut self.stops, frame, ctx, on_screen, gpu)
+            }
+            Element::Text(text) if on_screen => {
+                timed!(PaintTexts);
+                paint_text(out, text, ctx, gpu)
+            }
             _ => {}
         }
         if on_screen && (element.interactive() || element.geometry().scrolls()) {

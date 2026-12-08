@@ -17,6 +17,7 @@ use crate::{
         nodes::Nodes,
         paint::Scene,
         tasks::Scheduler,
+        timed,
     },
     ui::Ui,
     utils::{Cursor, Font, Vec2},
@@ -158,17 +159,28 @@ impl RenderTree {
         if self.gpu.is_none() {
             return false;
         }
+        timed!(Frame);
         // before layout, so what they change is part of this frame
-        self.run_draw_hooks();
+        {
+            timed!(Hooks);
+            self.run_draw_hooks();
+        }
         // after the hooks, so what they start moves in this frame
-        self.run_animations(Instant::now());
-        self.run_updates();
+        {
+            timed!(Animations);
+            self.run_animations(Instant::now());
+        }
+        {
+            timed!(Updates);
+            self.run_updates();
+        }
 
         let Some(gpu) = &mut self.gpu else {
             return false;
         };
         let scene = &mut self.scene;
         if self.nodes.is_dirty() {
+            timed!(Layout);
             draw::layout(&mut self.nodes, scene, gpu, self.window.size());
         }
         let drawn = gpu.draw(&scene.layers, &scene.transforms, &scene.stops, scene.fresh);

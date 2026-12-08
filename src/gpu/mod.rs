@@ -9,6 +9,7 @@ mod instances;
 mod text_pipeline;
 mod transform;
 
+use crate::renderer::timed;
 use transform::TransformBuffer;
 pub use {
     frame_pipeline::{GradientStop, RectInstance},
@@ -255,6 +256,7 @@ impl Gpu {
         changed: bool,
     ) -> bool {
         use wgpu::CurrentSurfaceTexture as Frame;
+        timed!(acquire = Acquire);
         let frame = match self.surface.get_current_texture() {
             Frame::Success(f) | Frame::Suboptimal(f) => f,
             Frame::Outdated | Frame::Lost => {
@@ -263,11 +265,14 @@ impl Gpu {
             }
             _ => return false,
         };
+        timed!(end acquire);
 
         if changed {
+            timed!(Upload);
             self.upload(layers, transforms, stops);
         }
 
+        timed!(encode = Encode);
         let view = frame.texture.create_view(&Default::default());
         let mut encoder = self.device.create_command_encoder(&Default::default());
         {
@@ -299,7 +304,13 @@ impl Gpu {
             }
         }
 
-        self.queue.submit([encoder.finish()]);
+        timed!(end encode);
+
+        {
+            timed!(Submit);
+            self.queue.submit([encoder.finish()]);
+        }
+        timed!(Present);
         self.queue.present(frame);
         true
     }
@@ -315,8 +326,15 @@ impl Gpu {
             ],
             transforms,
         );
-        self.rects.upload(&self.device, &self.queue, layers, stops);
-        self.images.prepare(&self.device, &self.queue, layers);
+        {
+            timed!(UploadRects);
+            self.rects.upload(&self.device, &self.queue, layers, stops);
+        }
+        {
+            timed!(UploadImages);
+            self.images.prepare(&self.device, &self.queue, layers);
+        }
+        timed!(UploadTexts);
         self.text.prepare(
             &self.device,
             &self.queue,

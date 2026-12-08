@@ -324,6 +324,12 @@ cargo run --release --example editor -- src/ui.rs
 
 A small code editor in a monospace font: Rust highlighting, line numbers, soft wrap, a scrollbar, selection, clipboard, undo/redo, Ctrl+O to open and Ctrl+Shift+S to save as with the system file dialog, and Ctrl+S to save. Closing with unsaved changes warns once. It does not handle right-to-left text.
 
+With the `profile` feature, the CPU time of each part of a frame is printed on exit, and `ui.get_recordings()` returns it while running:
+
+```sh
+cargo run --release --features profile --example duel
+```
+
 Built on [winit](https://github.com/rust-windowing/winit), [wgpu](https://github.com/gfx-rs/wgpu) and [cosmic-text](https://github.com/pop-os/cosmic-text). Developed on Linux (Wayland).
 
 ## Roadmap

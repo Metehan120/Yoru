@@ -13,7 +13,7 @@ use std::{
 };
 
 use yoru::{
-    App, NodeId, Ui, Waker,
+    App, NodeId, Ui, Waker, WgpuConfig,
     input::{MouseButton, MouseEvent, MouseKind},
     layout::{Align, Justify, StackLayout},
     utils::{Color, Ease, Size, TextAlign, Vec2},
@@ -845,7 +845,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut app = App::new()
         .set_app_title("Lantern Duel")
         .set_window_size(1100.0, 760.0)
-        .set_min_window_size(900.0, 680.0);
+        .set_min_window_size(900.0, 680.0)
+        .with_wgpu_config(WgpuConfig::NO_BLOCKING);
+
     let waker = app.waker();
 
     app.setup(|ui| {
