@@ -397,11 +397,13 @@ impl Field {
     pub fn refresh(&mut self, ui: &mut Ui) {
         let style = self.style;
         let line = line_height(style.font_size);
-        let composed = self.editor.composed().into_owned();
+        let composed = self.editor.composed();
         let layout = self.layout_of(ui, &composed);
         let caret = self.editor.caret + self.editor.preedit.len();
         let (caret_x, line_top, line_h) = layout.caret(self.editor.to_view(&composed, caret));
         self.settle_scroll(&layout, caret_x, line_top, line_h);
+        // borrowed again, as settling needed all of `self`
+        let composed = self.editor.composed();
 
         let (x, y) = (self.text_x(), self.text_y());
         let (view, editor) = (self.view(), &self.editor);

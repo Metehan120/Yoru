@@ -156,6 +156,11 @@ impl TextInput {
 
     placement_builders!();
 
+    pub(super) fn placed(mut self, placement: Placement) -> Self {
+        self.placement = placement;
+        self
+    }
+
     pub fn placeholder(mut self, placeholder: &str) -> Self {
         self.placeholder = placeholder.to_string();
         self
@@ -247,9 +252,14 @@ fn listen(
         let key = field.key(ui, event);
         let submitted = (key.submit && clear_on_submit).then(|| field.clear());
         field.refresh(ui);
-        let text = submitted.unwrap_or_else(|| field.editor.text.clone());
+        // copied only for the handlers, so moving the caret copies nothing
+        let changed = key.edited || key.submit;
+        let text = submitted.or_else(|| changed.then(|| field.editor.text.clone()));
         drop(field);
 
+        let Some(text) = text else {
+            return;
+        };
         if key.edited {
             input.on_change.call(ui, &text);
         }
@@ -263,9 +273,9 @@ fn listen(
         let mut field = input.field.borrow_mut();
         let edited = field.compose(event);
         field.refresh(ui);
-        let text = field.editor.text.clone();
+        let text = edited.then(|| field.editor.text.clone());
         drop(field);
-        if edited {
+        if let Some(text) = text {
             input.on_change.call(ui, &text);
         }
     });

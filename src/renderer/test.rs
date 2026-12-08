@@ -20,7 +20,7 @@ use crate::{
         render_tree::RenderTree,
     },
     utils::{Area, Bounds, Color, Direction, Ease, Fit, Shape, Size, Vec2},
-    widgets::{Button, Dropdown, Panel, ScrollArea, Text, Tooltip, tooltip::place},
+    widgets::{Button, Dropdown, Panel, PasswordInput, ScrollArea, Text, Tooltip, tooltip::place},
     window::{Request, WindowOptions},
 };
 
@@ -463,4 +463,15 @@ fn scroll_area_holds_its_children_in_a_scrolling_stack() {
         .build(&mut tree.ui(), |_| {});
     let geometry = tree.nodes.node(row.root).element.geometry();
     assert!(geometry.scrollable_x && !geometry.scrollable);
+}
+
+#[test]
+fn password_input_is_secret_and_keeps_its_placement() {
+    let mut tree = RenderTree::new();
+    let input = PasswordInput::new(200.0)
+        .at(Vec2::new(3.0, 4.0))
+        .build(&mut tree.ui());
+    assert!(input.is_secret());
+    let geometry = tree.nodes.node(input.root).element.geometry();
+    assert_eq!(geometry.offset, Vec2::new(3.0, 4.0));
 }

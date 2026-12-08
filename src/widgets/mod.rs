@@ -186,6 +186,7 @@ mod dropdown;
 mod hover_area;
 mod image;
 mod panel;
+mod password_input;
 mod progress_bar;
 mod scroll_area;
 mod shapes;
@@ -203,6 +204,7 @@ pub use {
     hover_area::*,
     image::*,
     panel::*,
+    password_input::*,
     progress_bar::*,
     scroll_area::*,
     shapes::*,

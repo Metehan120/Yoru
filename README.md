@@ -36,7 +36,7 @@ The whole game is about 1,600 lines ([`examples/duel`](examples/duel)), with the
 - Basics: `Text`, `Rect`, `Circle`, `Ellipse`, `Triangle`, `Polygon`, `Star`, `Ring`, `Image`, `Panel` (a frame that takes children) and `ScrollArea` (a column or row that scrolls)
 - Controls: `Button`, `Checkbox`, `Toggle`, `Dropdown`, `Slider`, `ProgressBar`, `Tabs` and `HoverArea`, plus a `Tooltip` for any frame or text; any frame can block input to what is behind it (`block_input`), for popups and modals
 - `VirtualList`: builds only the visible rows, which can differ in height, and follows the window size
-- `TextInput`: single or multi-line, selection, word jumps, copy/cut/paste, IME composition for CJK, alignment, and a `secret` mode for passwords; combined emoji and accents are edited as one character
+- `TextInput`: single or multi-line, selection, word jumps, copy/cut/paste, IME composition for CJK and alignment, with `PasswordInput` for passwords; combined emoji and accents are edited as one character
 - `Text` can be selected and copied unless `.selectable(false)`; double click takes a word, triple click everything up to the blank lines around it
 
 **Input and updates**
