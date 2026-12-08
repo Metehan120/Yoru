@@ -3,7 +3,11 @@ use std::{cell::RefCell, rc::Rc, time::Duration};
 use crate::{
     Ui,
     input::MouseKind,
-    raw_elements::{NodeId, frame::Frame, text},
+    raw_elements::{
+        NodeId,
+        frame::{Frame, Shadow},
+        text,
+    },
     ui::{EventId, TaskId},
     utils::{Color, Direction, Font, Size, TextAlign, Vec2},
     widgets::{chain, common::line_height},
@@ -11,8 +15,6 @@ use crate::{
 
 /// Over dropdown lists too.
 const LAYER: u16 = 512;
-/// Between the tooltip and what it is about.
-const GAP: f32 = 6.0;
 
 #[derive(Clone, Copy)]
 pub struct TooltipStyle {
@@ -25,6 +27,9 @@ pub struct TooltipStyle {
     pub font: Font,
     pub padding: Vec2,
     pub max_width: f32,
+    pub shadow: Option<Shadow>,
+    /// Between the tooltip and what it is about.
+    pub gap: f32,
 }
 
 impl Default for TooltipStyle {
@@ -39,6 +44,12 @@ impl Default for TooltipStyle {
             font: Font::Default,
             padding: Vec2::new(8.0, 4.0),
             max_width: 280.0,
+            shadow: Some(Shadow {
+                offset: Vec2::new(0.0, 4.0),
+                blur: 10.0,
+                color: Color::rgba(0, 0, 0, 120),
+            }),
+            gap: 6.0,
         }
     }
 }
@@ -134,13 +145,20 @@ impl TooltipHandle {
             .text_layout(&content, size, width, TextAlign::Left, style.font)
             .map_or(line_height(size), |layout| layout.height());
         let outer = Vec2::new(width, height) + style.padding * 2.0;
-        let at = place(side, anchor.pos, anchor.size, outer, ui.window_size());
+        let at = place(
+            side,
+            anchor.pos,
+            anchor.size,
+            outer,
+            ui.window_size(),
+            style.gap,
+        );
 
         let mut panel = Frame::new(Size::Px(outer.x()), Size::Px(outer.y()), style.background)
             .at(at)
             .radius(style.radius)
-            .border(style.border_width, style.border_color)
-            .shadow(Vec2::new(0.0, 4.0), 10.0, Color::rgba(0, 0, 0, 120));
+            .border(style.border_width, style.border_color);
+        panel.style.shadow = style.shadow;
         panel.geometry.layer = LAYER;
         let label = text::Text::new(content, Size::Px(width), Size::Px(height), size, style.text)
             .font(style.font)
@@ -168,9 +186,16 @@ impl TooltipHandle {
 
 /// Centered on the wanted side of the target, or on the opposite one when only that has room, and
 /// inside the window.
-pub(crate) fn place(side: Direction, target: Vec2, size: Vec2, tip: Vec2, window: Vec2) -> Vec2 {
-    let before = target - tip - Vec2::splat(GAP);
-    let after = target + size + Vec2::splat(GAP);
+pub(crate) fn place(
+    side: Direction,
+    target: Vec2,
+    size: Vec2,
+    tip: Vec2,
+    window: Vec2,
+    gap: f32,
+) -> Vec2 {
+    let before = target - tip - Vec2::splat(gap);
+    let after = target + size + Vec2::splat(gap);
     let center = target + (size - tip) / 2.0;
     let fits_before = |at: f32| at >= 0.0;
     let fits_after = |at: f32, tip: f32, window: f32| at + tip <= window;

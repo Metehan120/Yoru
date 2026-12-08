@@ -285,7 +285,7 @@ fn a_tooltip_goes_with_its_target() {
 fn a_tooltip_takes_the_side_asked_for_when_it_fits() {
     let window = Vec2::new(300.0, 200.0);
     let (size, tip) = (Vec2::new(20.0, 20.0), Vec2::new(80.0, 24.0));
-    let at = |side, x, y| place(side, Vec2::new(x, y), size, tip, window).get();
+    let at = |side, x, y| place(side, Vec2::new(x, y), size, tip, window, 6.0).get();
 
     assert_eq!(at(Direction::Up, 100.0, 60.0), [70.0, 30.0]);
     assert_eq!(at(Direction::Down, 100.0, 60.0), [70.0, 86.0]);
