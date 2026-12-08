@@ -493,7 +493,7 @@ impl Editor {
     }
 
     fn clamp_scroll(&mut self, ui: &mut Ui) {
-        let half = self.page() / 2.0;
+        let half = self.page();
         let (mut line, mut below) = (self.buffer.lines.len(), 0.0);
         self.max = 0.0;
         while line > 0 {
