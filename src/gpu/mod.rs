@@ -19,7 +19,7 @@ use {crate::gpu::image_pipeline::ImagePipeline, std::sync::Arc};
 use {crate::gpu_config::WgpuConfig, winit::window::Window};
 
 use frame_pipeline::RectPipeline;
-use wgpu::PresentMode;
+use wgpu::{MemoryHints, PresentMode};
 
 use crate::gpu::text_pipeline::TextPipeline;
 use crate::utils::{Font, Look, TextAlign, TextLayout};
@@ -82,14 +82,24 @@ pub struct Shared {
 }
 
 impl Shared {
-    fn open(instance: wgpu::Instance, surface: &wgpu::Surface) -> Result<Self, Box<dyn Error>> {
+    fn open(
+        instance: wgpu::Instance,
+        surface: &wgpu::Surface,
+        hint: MemoryHints,
+    ) -> Result<Self, Box<dyn Error>> {
         let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
             compatible_surface: Some(surface),
             ..Default::default()
         }))
         .map_err(|e| format!("no usable GPU: {e}"))?;
-        let (device, queue) = pollster::block_on(adapter.request_device(&Default::default()))
+
+        let descriptor = wgpu::DeviceDescriptor {
+            memory_hints: hint,
+            ..Default::default()
+        };
+        let (device, queue) = pollster::block_on(adapter.request_device(&descriptor))
             .map_err(|e| format!("could not open the GPU: {e}"))?;
+
         Ok(Self {
             instance,
             adapter,
@@ -136,7 +146,7 @@ impl Gpu {
             .map_err(|e| format!("could not create a surface for the window: {e}"))?;
         let shared = match shared {
             Some(shared) => shared.clone(),
-            None => Shared::open(instance, &surface)?,
+            None => Shared::open(instance, &surface, desired.memory_usage.get())?,
         };
         let Shared {
             adapter,

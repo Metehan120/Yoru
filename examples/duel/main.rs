@@ -14,8 +14,7 @@ use std::{
 
 use yoru::{
     App, NodeId, Ui, Waker,
-    input::MouseButton,
-    input::{MouseEvent, MouseKind},
+    input::{MouseButton, MouseEvent, MouseKind},
     layout::{Align, Justify, StackLayout},
     utils::{Color, Size, TextAlign, Vec2},
     widgets::{Button, ButtonHandle, ButtonStyle, Circle, Panel, Rect, Text},
