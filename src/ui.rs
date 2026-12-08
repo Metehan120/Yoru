@@ -1,4 +1,9 @@
-use std::{cell::RefCell, rc::Rc, sync::Arc, time::Duration};
+use std::{
+    cell::RefCell,
+    rc::Rc,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 pub use crate::renderer::{input::EventId, render_tree::HookId, tasks::TaskId};
 
@@ -11,7 +16,7 @@ use crate::{
         text::Text,
     },
     renderer::render_tree::RenderTree,
-    utils::{Area, Cursor, Font, TextAlign, TextLayout, Vec2},
+    utils::{Area, Cursor, Ease, Font, TextAlign, TextLayout, Vec2},
     window::{Request, WindowId, WindowOptions},
 };
 
@@ -279,8 +284,21 @@ impl Ui<'_> {
             .schedule(&self.tree.nodes, id, period, Some(period), Box::new(f))
     }
 
+    pub fn animate<F: FnMut(&mut Ui, NodeId, f32) + 'static>(
+        &mut self,
+        id: NodeId,
+        duration: Duration,
+        ease: Ease,
+        f: F,
+    ) -> TaskId {
+        let start = self.tree.window.handle.is_some().then(Instant::now);
+        self.tree
+            .animations
+            .add(&self.tree.nodes, id, duration, ease, start, Box::new(f))
+    }
+
     pub fn cancel(&mut self, task: TaskId) -> bool {
-        self.tree.tasks.cancel(task)
+        self.tree.tasks.cancel(task) || self.tree.animations.cancel(task)
     }
 
     pub fn on_keyboard_event<F>(&mut self, f: F) -> EventId

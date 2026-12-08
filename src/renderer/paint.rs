@@ -100,6 +100,7 @@ fn solid(area: Area, color: Color, radius: Corners, ctx: Context) -> RectInstanc
         grad_dir: Vec2::ZERO,
         shape: 0.0,
         transform: ctx.transform,
+        grad_range: Vec2::new(0.0, 1.0),
     }
 }
 
@@ -150,6 +151,28 @@ pub(crate) fn frame_rect(frame: &Frame, ctx: Context) -> RectInstance {
         rect.grad_dir = Vec2::new(angle.sin(), -angle.cos());
     }
     rect
+}
+
+/// Pushes a frame's rect, as one per pair of colors if its gradient has stops in between.
+pub(crate) fn push_rects(out: &mut Vec<RectInstance>, frame: &Frame, ctx: Context) {
+    let rect = frame_rect(frame, ctx);
+    let Some(stops) = frame.stops.as_ref().filter(|_| rect.grad_dir != Vec2::ZERO) else {
+        out.push(rect);
+        return;
+    };
+    let (mut from, mut color) = (0.0, rect.color);
+    for &(to, next) in stops.iter().chain([&(1.0, rect.color2)]) {
+        // two stops in one place are a hard edge, with nothing to draw between them
+        if to > from {
+            out.push(RectInstance {
+                color,
+                color2: next,
+                grad_range: Vec2::new(from, to),
+                ..rect
+            });
+        }
+        (from, color) = (to, next);
+    }
 }
 
 /// The shader knows a shadow by a `shape` below zero, and reads the blur from `border`.
@@ -206,7 +229,10 @@ impl Scene {
     pub fn contains(&self, target: &Target, geometry: &Geometry, cursor: Vec2) -> bool {
         let transform = &self.transforms[target.transform as usize];
         let local = transform.invert(cursor);
-        transform.clip.contains(cursor) && target.clip.contains(local) && geometry.contains(local)
+        transform.clip.contains(cursor)
+            && transform.inside_round(cursor)
+            && target.clip.contains(local)
+            && geometry.contains(local)
     }
 
     /// Adds the transform of a node rotated around the middle of its box, and moves the context
@@ -214,12 +240,19 @@ impl Scene {
     pub fn rotate(&mut self, ctx: &mut Context, area: Area, degrees: f32) {
         let middle = area.center();
         let mut own = self.transforms[ctx.transform as usize].rotated(middle, degrees);
-        if ctx.transform == 0 {
+        if self.transforms[ctx.transform as usize].is_upright() {
             own.clip = ctx.clip;
         }
         ctx.clip = Transform::IDENTITY
             .rotated(middle, degrees)
             .local_bounds(ctx.clip);
+        ctx.transform = self.transforms.len() as u32;
+        self.transforms.push(own);
+    }
+
+    /// Rounds the corners of what is clipped to `area`. Only the innermost rounding applies.
+    pub fn round(&mut self, ctx: &mut Context, area: Area, radius: Corners) {
+        let own = self.transforms[ctx.transform as usize].rounded(area.bounds(), radius);
         ctx.transform = self.transforms.len() as u32;
         self.transforms.push(own);
     }
@@ -274,7 +307,7 @@ fn paint_frame(out: &mut Layer, frame: &mut Frame, ctx: Context, on_screen: bool
     if !on_screen {
         return;
     }
-    out.rects.push(frame_rect(frame, ctx));
+    push_rects(&mut out.rects, frame, ctx);
 
     let radius = frame.effective_radius();
     let area = frame.geometry.area();

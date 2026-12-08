@@ -52,6 +52,11 @@ macro_rules! frame_methods {
             self
         }
 
+        pub fn gradient_stop(mut self, at: f32, color: $crate::utils::Color) -> Self {
+            self.frame = self.frame.gradient_stop(at, color);
+            self
+        }
+
         pub fn on_click<F: FnMut(&mut $crate::Ui) + 'static>(mut self, mut f: F) -> Self {
             self.frame.set_on_click(move |ui, _| f(ui));
             self

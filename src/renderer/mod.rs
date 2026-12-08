@@ -1,3 +1,4 @@
+pub(crate) mod animation;
 pub(crate) mod arena;
 pub(crate) mod draw;
 pub(crate) mod input;

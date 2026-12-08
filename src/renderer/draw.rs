@@ -10,7 +10,7 @@ use crate::{
         nodes::Nodes,
         paint::{Context, Scene, reaches},
     },
-    utils::{Area, Bounds, Size, Vec2},
+    utils::{Area, Bounds, Corners, Size, Vec2},
 };
 
 /// A grid or a scroll position can only be settled by laying out again.
@@ -142,12 +142,19 @@ impl Pass<'_> {
         }
         let node = self.nodes.node_mut(id);
         self.scene.paint(id, &mut node.element, context, self.gpu);
+        let radius = match &node.element {
+            Element::Frame(frame) => frame.effective_radius(),
+            _ => Corners::ZERO,
+        };
         // taken out so the tree can be borrowed while walking them
         let children = std::mem::take(&mut node.children);
 
         let mut inner = context;
         if g.scrolls() || g.clip {
             inner.clip = context.clip.intersect(area.bounds());
+            if radius != Corners::ZERO && !children.is_empty() {
+                self.scene.round(&mut inner, area, radius);
+            }
         }
         let parent = Parent {
             area,

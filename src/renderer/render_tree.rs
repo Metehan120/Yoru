@@ -1,6 +1,6 @@
 //! Everything a running UI owns, and its frame loop.
 
-use std::{cell::RefCell, error::Error, rc::Rc, sync::Arc};
+use std::{cell::RefCell, error::Error, rc::Rc, sync::Arc, time::Instant};
 
 use winit::window::Window;
 
@@ -9,6 +9,7 @@ use crate::{
     gpu_config::WgpuConfig,
     raw_elements::{Element, NodeId},
     renderer::{
+        animation::Animations,
         arena::Arena,
         draw,
         input::{Globals, Input},
@@ -101,6 +102,7 @@ pub(crate) struct RenderTree {
     pub input: Input,
     pub window: WindowState,
     pub tasks: Scheduler,
+    pub animations: Animations,
     pub globals: Globals,
     pub hooks: Hooks,
     /// Set by `Ui::close`, the event loop exits when it sees it.
@@ -158,6 +160,8 @@ impl RenderTree {
         }
         // before layout, so what they change is part of this frame
         self.run_draw_hooks();
+        // after the hooks, so what they start moves in this frame
+        self.run_animations(Instant::now());
         self.run_updates();
 
         let Some(gpu) = &mut self.gpu else {
@@ -219,6 +223,7 @@ impl RenderTree {
             self.input.hovered = None;
         }
         self.tasks.drop_orphans(&self.nodes);
+        self.animations.drop_orphans(&self.nodes);
     }
 
     pub fn resize(&mut self, width: u32, height: u32) {

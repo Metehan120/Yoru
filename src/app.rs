@@ -272,6 +272,13 @@ impl ApplicationHandler for App {
             }
         }
         self.serve(el);
+        for screen in self
+            .screens
+            .iter()
+            .filter(|s| !s.tree.animations.is_empty())
+        {
+            screen.request_redraw();
+        }
 
         if self.screens[0].tree.quit {
             el.exit();

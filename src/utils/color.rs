@@ -19,6 +19,13 @@ impl Color {
     pub const fn hex(v: u32) -> Self {
         Self::rgb((v >> 16) as u8, (v >> 8) as u8, v as u8)
     }
+    /// The color `t` of the way to `to`.
+    pub fn lerp(self, to: Self, t: f32) -> Self {
+        Self(std::array::from_fn(|i| {
+            self.0[i] + (to.0[i] - self.0[i]) * t
+        }))
+    }
+
     pub const fn get_color(&self) -> [f32; 4] {
         self.0
     }

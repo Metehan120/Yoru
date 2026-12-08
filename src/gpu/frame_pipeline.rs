@@ -30,6 +30,8 @@ pub struct RectInstance {
     pub shape: f32,
     /// Index into the frame's transforms, 0 for not rotated.
     pub transform: u32,
+    /// The stretch of the gradient this instance draws, between `color` and `color2`.
+    pub grad_range: Vec2,
 }
 
 /// Draws all rects of a frame from one instance buffer.
@@ -57,7 +59,7 @@ impl RectPipeline {
                     attributes: &wgpu::vertex_attr_array![
                         0 => Float32x2, 1 => Float32x2, 2 => Float32x4, 3 => Float32x4,
                         4 => Float32x4, 5 => Float32, 6 => Float32x4, 7 => Float32x4,
-                        8 => Float32x2, 9 => Float32, 10 => Uint32],
+                        8 => Float32x2, 9 => Float32, 10 => Uint32, 11 => Float32x2],
                 })],
             },
             primitive: Default::default(),

@@ -16,7 +16,7 @@ use yoru::{
     App, NodeId, Ui, Waker,
     input::{MouseButton, MouseEvent, MouseKind},
     layout::{Align, Justify, StackLayout},
-    utils::{Color, Size, TextAlign, Vec2},
+    utils::{Color, Ease, Size, TextAlign, Vec2},
     widgets::{Button, ButtonHandle, ButtonStyle, Circle, Panel, Rect, Text},
 };
 
@@ -69,16 +69,6 @@ struct Lantern {
     shown: Option<i32>,
 }
 
-/// A number or a spark that flies off and goes away.
-struct Particle {
-    node: NodeId,
-    at: Vec2,
-    speed: Vec2,
-    gravity: f32,
-    life: f32,
-    color: Color,
-}
-
 struct Table {
     game: Game,
     sprites: HashMap<u32, Sprite>,
@@ -87,7 +77,6 @@ struct Table {
     /// Dead creatures stay a moment, so the blow that killed them is seen.
     dying: Vec<(Sprite, Vec2, usize, f32)>,
     cards_of: HashMap<u32, usize>,
-    particles: Vec<Particle>,
     world: NodeId,
     lanterns: [Lantern; 2],
     aim: NodeId,
@@ -380,22 +369,30 @@ impl Table {
         self.react(ui);
     }
 
-    fn spark(&mut self, ui: &mut Ui, at: Vec2, speed: Vec2, gravity: f32, color: Color, life: f32) {
+    fn spark(&self, ui: &mut Ui, at: Vec2, speed: Vec2, gravity: f32, color: Color, life: f32) {
         let mut node = self.world;
         ui.child_of(self.world, |ui| {
             node = Circle::new(9.0, color).at(at).layer(130).build(ui);
         });
-        self.particles.push(Particle {
-            node,
-            at,
-            speed,
-            gravity,
-            life,
-            color,
+        let duration = Duration::from_secs_f32(life);
+        ui.animate(node, duration, Ease::Linear, move |ui, node, t| {
+            if t >= 1.0 {
+                ui.remove_element(node);
+                return;
+            }
+            let age = t * life;
+            let [r, g, b, _] = color.get_color();
+            let alpha = ((life - age) * 3.0).min(1.0);
+            let faded = Color::rgba(byte(r), byte(g), byte(b), byte(alpha));
+            if let Some(f) = ui.frame_mut(node) {
+                f.geometry.offset = at + speed * age + Vec2::new(0.0, gravity * age * age / 2.0);
+                f.style.color = faded;
+                f.style.border_color = faded;
+            }
         });
     }
 
-    fn number(&mut self, ui: &mut Ui, center: Vec2, text: &str, color: Color) {
+    fn number(&self, ui: &mut Ui, center: Vec2, text: &str, color: Color) {
         let at = center - Vec2::new(40.0, 20.0);
         let mut node = self.world;
         ui.child_of(self.world, |ui| {
@@ -413,14 +410,19 @@ impl Table {
                 t.geometry.layer = 140;
             }
         });
-        self.particles.push(Particle {
+        let up = at - Vec2::new(0.0, 45.0);
+        ui.animate(
             node,
-            at,
-            speed: Vec2::new(0.0, -50.0),
-            gravity: 0.0,
-            life: 0.9,
-            color,
-        });
+            Duration::from_millis(900),
+            Ease::Linear,
+            move |ui, node, t| {
+                if t >= 1.0 {
+                    ui.remove_element(node);
+                } else if let Some(text) = ui.text_mut(node) {
+                    text.geometry.offset = at.lerp(up, t);
+                }
+            },
+        );
     }
 
     /// Returns whether another frame is needed.
@@ -440,7 +442,6 @@ impl Table {
 
         let mut moving = self.animate_cards(ui, dt);
         moving |= self.animate_dying(ui, dt);
-        moving |= self.animate_particles(ui, dt);
         moving |= self.animate_world(ui, dt);
         self.show_state(ui);
         self.show_button(ui);
@@ -577,30 +578,6 @@ impl Table {
             }
         }
         !self.dying.is_empty()
-    }
-
-    fn animate_particles(&mut self, ui: &mut Ui, dt: f32) -> bool {
-        self.particles.retain_mut(|p| {
-            p.life -= dt;
-            if p.life <= 0.0 {
-                ui.remove_element(p.node);
-                return false;
-            }
-            p.speed = p.speed + Vec2::new(0.0, p.gravity * dt);
-            p.at = p.at + p.speed * dt;
-            let [r, g, b, _] = p.color.get_color();
-            let alpha = (p.life * 3.0).min(1.0);
-            let color = Color::rgba(byte(r), byte(g), byte(b), byte(alpha));
-            if let Some(f) = ui.frame_mut(p.node) {
-                f.geometry.offset = p.at;
-                f.style.color = color;
-                f.style.border_color = color;
-            } else if let Some(t) = ui.text_mut(p.node) {
-                t.geometry.offset = p.at;
-            }
-            true
-        });
-        !self.particles.is_empty()
     }
 
     /// Screen shake, the banner and the aiming line.
@@ -921,7 +898,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     lunges: HashMap::new(),
                     dying: Vec::new(),
                     cards_of: HashMap::new(),
-                    particles: Vec::new(),
                     world,
                     lanterns,
                     aim,

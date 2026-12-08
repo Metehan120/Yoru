@@ -81,6 +81,8 @@ pub struct Frame {
     pub style: Style,
     /// Boxed, so frames without an image stay small.
     pub texture: Option<Box<Texture>>,
+    /// Colors between the two ends of the gradient, by position.
+    pub(crate) stops: Option<Box<Vec<(f32, Color)>>>,
     pub(crate) handlers: Option<Box<Handlers<Style>>>,
     /// Whether Escape takes the focus away.
     pub escape: bool,
@@ -97,6 +99,7 @@ impl Frame {
             cursor: None,
             geometry: Geometry::new(width, height),
             texture: None,
+            stops: None,
             handlers: None,
             escape: true,
             blocks_input: false,
@@ -134,6 +137,15 @@ impl Frame {
 
     pub fn gradient(mut self, to: Color, angle: f32) -> Self {
         self.style.gradient = Some(Gradient { to, angle });
+        self
+    }
+
+    /// Another color on the way, `at` from 0 (the frame's color) to 1 (the gradient's end).
+    pub fn gradient_stop(mut self, at: f32, color: Color) -> Self {
+        let at = at.clamp(0.0, 1.0);
+        let stops = self.stops.get_or_insert_default();
+        let index = stops.partition_point(|&(other, _)| other <= at);
+        stops.insert(index, (at, color));
         self
     }
 

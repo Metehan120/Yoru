@@ -5,6 +5,9 @@ struct Transform {
     rot: vec2f,
     shift: vec2f,
     clip: vec4f,
+    round: vec4f,
+    radius: vec4f,
+    space: vec4f,
 }
 
 @group(1) @binding(0) var<storage, read> transforms: array<Transform>;
@@ -21,6 +24,7 @@ struct Rect {
     @location(8) grad_dir: vec2f,
     @location(9) shape: f32,
     @location(10) transform: u32,
+    @location(11) grad_range: vec2f,
 }
 
 struct Out {
@@ -35,6 +39,10 @@ struct Out {
     @location(7) grad_t: f32,
     @location(8) @interpolate(flat) shape: f32,
     @location(9) @interpolate(flat) outer: vec4f,
+    @location(10) @interpolate(flat) grad_range: vec2f,
+    @location(11) @interpolate(flat) round: vec4f,
+    @location(12) @interpolate(flat) round_radius: vec4f,
+    @location(13) @interpolate(flat) space: vec4f,
 }
 
 fn srgb_to_linear(c: vec3f) -> vec3f {
@@ -120,6 +128,22 @@ fn sd_arc(p: vec2f, r: f32, middle: f32, half: f32, thickness: f32) -> f32 {
     return max(ring, wedge);
 }
 
+// how much of the pixel at `p` is inside the rounded clip
+fn rounded(p: vec2f, round: vec4f, radius: vec4f, space: vec4f) -> f32 {
+    if all(radius == vec4f(0.0)) {
+        return 1.0;
+    }
+    let v = p - space.zw;
+    let local = vec2f(space.x * v.x + space.y * v.y, space.x * v.y - space.y * v.x);
+    let half = (round.zw - round.xy) * 0.5;
+    let at = local - round.xy - half;
+    let side = select(radius.xw, radius.yz, at.x > 0.0);
+    let corner = min(select(side.x, side.y, at.y > 0.0), min(half.x, half.y));
+    let q = abs(at) - half + corner;
+    let d = length(max(q, vec2f(0.0))) + min(max(q.x, q.y), 0.0) - corner;
+    return clamp(0.5 - d * screen.z, 0.0, 1.0);
+}
+
 @vertex
 fn vs(@builtin(vertex_index) i: u32, r: Rect) -> Out {
     var corners = array<vec2f, 6>(
@@ -150,7 +174,7 @@ fn vs(@builtin(vertex_index) i: u32, r: Rect) -> Out {
     let span = abs(r.size.x * r.grad_dir.x) + abs(r.size.y * r.grad_dir.y);
     var grad_t = 0.0;
     if span > 0.0 {
-        grad_t = clamp(0.5 + dot(world - r.pos - r.size * 0.5, r.grad_dir) / span, 0.0, 1.0);
+        grad_t = 0.5 + dot(world - r.pos - r.size * 0.5, r.grad_dir) / span;
     }
 
     let ndc = placed / screen.xy * vec2f(2.0, -2.0) + vec2f(-1.0, 1.0);
@@ -166,6 +190,10 @@ fn vs(@builtin(vertex_index) i: u32, r: Rect) -> Out {
         grad_t,
         r.shape,
         t.clip,
+        r.grad_range,
+        t.round,
+        t.radius,
+        t.space,
     );
 }
 
@@ -211,7 +239,8 @@ fn fs(in: Out) -> @location(0) vec4f {
     }
 
     let p = in.clip.xy / screen.z;
-    let inside = f32(all(p >= in.outer.xy) && all(p < in.outer.zw));
+    var inside = f32(all(p >= in.outer.xy) && all(p < in.outer.zw));
+    inside *= rounded(p, in.round, in.round_radius, in.space);
 
     if shadow {
         // never narrower than a pixel, so a sharp shadow is still antialiased
@@ -225,7 +254,14 @@ fn fs(in: Out) -> @location(0) vec4f {
         t = clamp(0.5 + (d + in.border) * screen.z, 0.0, 1.0);
     }
 
-    let base = mix(in.color, in.color2, in.grad_t);
+    // a gradient with several stops is one instance per pair, each drawing its own stretch
+    let lo = in.grad_range.x;
+    let hi = in.grad_range.y;
+    if (lo > 0.0 && in.grad_t < lo) || (hi < 1.0 && in.grad_t >= hi) {
+        inside = 0.0;
+    }
+    let along = clamp((in.grad_t - lo) / (hi - lo), 0.0, 1.0);
+    let base = mix(in.color, in.color2, along);
     let c = mix(base, in.border_color, t);
     return vec4f(c.rgb, c.a * clamp(0.5 - d * screen.z, 0.0, 1.0) * inside);
 }

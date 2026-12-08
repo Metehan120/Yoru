@@ -18,9 +18,9 @@ The whole game is about 1,600 lines ([`examples/duel`](examples/duel)), with the
 
 **Drawing and layout**
 
-- Frames with rounded corners (each its own radius), borders, linear gradients and drop shadows, as rects, circles, ellipses, triangles, polygons, stars, rings and pie slices, drawn with SDF instancing
+- Frames with rounded corners (each its own radius), borders, multi-stop linear gradients and drop shadows, as rects, circles, ellipses, triangles, polygons, stars, rings and pie slices, drawn with SDF instancing
 - `Fill`, `Px`, `Percent` and `Auto` (as big as the content) sizing
-- Vertical, horizontal and grid layouts with gaps and padding, which can scroll and clip; rows and columns also align and justify their children, and grids wrap to fit by minimum cell width or use a fixed column count
+- Vertical, horizontal and grid layouts with gaps and padding, which can scroll and clip (to rounded corners too); rows and columns also align and justify their children, and grids wrap to fit by minimum cell width or use a fixed column count
 - Text with alignment and wrapping (shaped with cosmic-text, Turkish, CJK and emoji work), bold, italic and rich text with per-span color and font
 - Right-to-left and mixed-direction text, with carets, selection and clicking that follow it (layouts are not mirrored)
 - Fonts per text or widget style (sans-serif, serif, monospace or by name), an app-wide default, and your own font files with `ui.load_font`
@@ -48,6 +48,7 @@ The whole game is about 1,600 lines ([`examples/duel`](examples/duel)), with the
 - Clicking focuses text inputs (and anything marked `focus_on_click`, which widgets can be, with `on_key` for its key events); everything else with a key handler is focused from code with `ui.focus`, `ui.blur` and `ui.focused`, and Escape unfocuses (unless `stay_focused_on_escape`)
 - Mouse cursors: clickable widgets show a hand and text shows an I-beam
 - Timed tasks on the UI thread that sleep without a thread and go away with their node
+- Animations (`ui.animate(id, duration, Ease::Out, |ui, id, t| ..)`) that run once per frame, stop with `ui.cancel` and go away with their node, with `lerp` on `Color` and `Vec2`
 - Draw hooks (`ui.add_on_draw`), per-node `on_update` handlers, and `on_resize` for reacting to the window size
 - Waking the UI from other threads
 - A close handler that can keep the window open (`ui.on_close`), and `ui.close()`
@@ -356,7 +357,8 @@ Built on [winit](https://github.com/rust-windowing/winit), [wgpu](https://github
 - [x] Rotation and shadows
 - [x] Two-axis scrolling
 - [x] Multiple windows
-- [ ] Animation helpers (not a priority, since `on_draw`/`on_update` already covers it)
+- [x] Animation helpers
+- [ ] Custom GPU drawing (your own texture or render pass, for viewports, video and shader effects)
 - [ ] Accessibility (not in the near future, but still dont trust me)
 
 ## AI use

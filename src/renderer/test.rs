@@ -5,6 +5,7 @@ use std::{
 };
 
 use crate::{
+    Ui,
     gpu::Transform,
     input::{MouseButton, MouseKind},
     raw_elements::{
@@ -15,10 +16,10 @@ use crate::{
     },
     renderer::{
         layout::Share,
-        paint::{Context, Fitted, Target, fit_image, frame_rect, shadow_rect},
+        paint::{Context, Fitted, Target, fit_image, frame_rect, push_rects, shadow_rect},
         render_tree::RenderTree,
     },
-    utils::{Area, Bounds, Color, Direction, Fit, Shape, Size, Vec2},
+    utils::{Area, Bounds, Color, Direction, Ease, Fit, Shape, Size, Vec2},
     widgets::{Button, Dropdown, Panel, Text, Tooltip, tooltip::place},
     window::{Request, WindowOptions},
 };
@@ -331,4 +332,77 @@ fn widgets_can_focus_on_click_and_take_keys() {
         assert_eq!(element.escape(), Some(false));
     }
     assert!(!tree.nodes.node(plain).element.focus_on_click());
+}
+
+#[test]
+fn gradient_stops_split_into_stretches_in_order() {
+    let white = Color::rgb(255, 255, 255);
+    let frame = Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK)
+        .gradient(BLACK, 90.0)
+        .gradient_stop(0.75, BLACK)
+        .gradient_stop(0.25, white)
+        .gradient_stop(0.25, BLACK);
+    let mut rects = Vec::new();
+    push_rects(&mut rects, &frame, CONTEXT);
+
+    let ranges: Vec<_> = rects.iter().map(|r| r.grad_range.get()).collect();
+    assert_eq!(ranges, [[0.0, 0.25], [0.25, 0.75], [0.75, 1.0]]);
+    assert_eq!(
+        bytemuck::bytes_of(&rects[0].color2),
+        bytemuck::bytes_of(&white)
+    );
+    assert_eq!(
+        bytemuck::bytes_of(&rects[1].color),
+        bytemuck::bytes_of(&BLACK)
+    );
+}
+
+#[test]
+fn rounded_clip_cuts_the_corners_for_input() {
+    let rounded = Transform::IDENTITY.rounded(
+        Bounds::new(Vec2::ZERO, Vec2::new(100.0, 100.0)),
+        crate::utils::Corners::all(20.0),
+    );
+    assert!(!rounded.inside_round(Vec2::new(2.0, 2.0)));
+    assert!(rounded.inside_round(Vec2::new(10.0, 10.0)));
+    assert!(rounded.inside_round(Vec2::new(50.0, 1.0)));
+    assert!(!rounded.inside_round(Vec2::new(99.0, 99.0)));
+}
+
+#[test]
+fn animations_run_to_the_end_and_go_with_their_node() {
+    let mut tree = RenderTree::new();
+    let id = tree
+        .ui()
+        .frame(Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK));
+    let seen = Rc::new(Cell::new(-1.0));
+    let step = |seen: &Rc<Cell<f32>>| {
+        let seen = seen.clone();
+        move |_: &mut Ui, _: NodeId, t: f32| seen.set(t)
+    };
+    let duration = Duration::from_millis(100);
+    tree.ui().animate(id, duration, Ease::Linear, step(&seen));
+
+    let start = Instant::now();
+    tree.run_animations(start);
+    assert_eq!(seen.get(), 0.0);
+    tree.run_animations(start + duration / 2);
+    assert!((seen.get() - 0.5).abs() < 1e-3);
+    tree.run_animations(start + duration * 2);
+    assert_eq!(seen.get(), 1.0);
+    assert!(tree.animations.is_empty());
+
+    let cancelled = tree.ui().animate(id, duration, Ease::Out, step(&seen));
+    assert!(tree.ui().cancel(cancelled));
+    tree.ui().animate(id, duration, Ease::Out, step(&seen));
+    tree.ui().remove_element(id);
+    assert!(tree.animations.is_empty());
+}
+
+#[test]
+fn easing_starts_and_ends_in_place() {
+    for ease in [Ease::Linear, Ease::In, Ease::Out, Ease::InOut, Ease::Back] {
+        assert!(ease.apply(0.0).abs() < 1e-5);
+        assert!((ease.apply(1.0) - 1.0).abs() < 1e-5);
+    }
 }

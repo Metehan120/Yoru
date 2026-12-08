@@ -1,10 +1,12 @@
 mod color;
+mod ease;
 mod fit;
 mod geometry;
 mod shape;
 mod text;
 
 pub use color::*;
+pub use ease::*;
 pub use fit::*;
 pub use geometry::*;
 pub use shape::*;

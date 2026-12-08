@@ -15,7 +15,7 @@ const MIN_PERIOD: Duration = Duration::from_millis(1);
 
 /// Names a scheduled task, to cancel it.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-pub struct TaskId(u64);
+pub struct TaskId(pub(super) u64);
 
 struct Task {
     /// The node the task belongs to. The task is dropped together with it.

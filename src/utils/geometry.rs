@@ -70,6 +70,11 @@ impl Vec2 {
         Self::new(f(self.x(), rhs.x()), f(self.y(), rhs.y()))
     }
 
+    /// The point `t` of the way to `to`.
+    pub fn lerp(self, to: Self, t: f32) -> Self {
+        self.zip(to, |from, to| from + (to - from) * t)
+    }
+
     pub fn min(self, rhs: Self) -> Self {
         self.zip(rhs, f32::min)
     }
