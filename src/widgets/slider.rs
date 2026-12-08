@@ -7,6 +7,7 @@ use crate::{
     widgets::common::{Callback, Placement, part},
 };
 
+/// Colors and sizes of a `Slider`. No `knob_radius` makes the knob round.
 #[derive(Clone, Copy)]
 pub struct SliderStyle {
     pub track: Color,
@@ -36,6 +37,7 @@ impl Default for SliderStyle {
     }
 }
 
+/// Reads and changes a built `Slider`.
 #[derive(Clone)]
 pub struct SliderHandle {
     pub root: NodeId,
@@ -55,11 +57,13 @@ impl SliderHandle {
         self.value.get()
     }
 
+    /// Clamped to 0..1. Does not call `on_change`.
     pub fn set_value(&self, ui: &mut Ui, value: f32) {
         self.value.set(value.clamp(0.0, 1.0));
         self.apply(ui);
     }
 
+    /// The width of the track; the whole slider is a knob wider.
     pub fn set_width(&self, ui: &mut Ui, width: f32) {
         self.width.set(width);
         self.apply(ui);
@@ -120,6 +124,7 @@ impl SliderHandle {
     }
 }
 
+/// A value from 0 to 1, set by clicking or dragging.
 pub struct Slider {
     width: f32,
     value: f32,
@@ -129,6 +134,7 @@ pub struct Slider {
 }
 
 impl Slider {
+    /// `width` is of the track; the whole slider is a knob wider.
     pub fn new(width: f32) -> Self {
         Self {
             width,

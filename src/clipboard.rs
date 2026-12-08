@@ -1,3 +1,5 @@
+//! The system clipboard, for the thread that uses it.
+
 use std::cell::RefCell;
 
 use arboard::Clipboard;
@@ -17,10 +19,12 @@ fn with<T>(f: impl FnOnce(&mut Clipboard) -> Option<T>) -> Option<T> {
     })
 }
 
+/// The text on the clipboard.
 pub fn get() -> Option<String> {
     with(|c| c.get_text().ok())
 }
 
+/// Puts text on the clipboard. False if there is no clipboard to use.
 pub fn set(text: &str) -> bool {
     with(|c| c.set_text(text.to_string()).ok()).is_some()
 }

@@ -20,10 +20,12 @@ use winit::{
 /// Pixels per line of a wheel that scrolls in lines.
 const LINE_SCROLL: f32 = 40.0;
 
+/// Asks for a frame from anywhere, including other threads.
 #[derive(Clone)]
 pub struct Waker(Option<EventLoopProxy<()>>);
 
 impl Waker {
+    /// Does nothing once the app has quit.
     pub fn request_redraw(&self) {
         if let Some(proxy) = &self.0 {
             let _ = proxy.send_event(());
@@ -89,6 +91,15 @@ impl Screen {
     }
 }
 
+/// The event loop and its windows. Configure it, build the main window in `setup`, then `run`.
+///
+/// ```ignore
+/// let mut app = App::new().set_app_title("Hello");
+/// app.setup(|ui| {
+///     Text::new("Hello").build(ui);
+/// });
+/// app.run()
+/// ```
 pub struct App {
     /// The main window is first and stays until the app quits.
     screens: Vec<Screen>,
@@ -126,11 +137,13 @@ impl App {
         }
     }
 
+    /// Present mode, frame latency and memory use. `LOW_LATENCY` unless set.
     pub fn with_wgpu_config(mut self, wgpu: WgpuConfig) -> Self {
         self.wgpu = wgpu;
         self
     }
 
+    /// The title of the main window.
     pub fn set_app_title(mut self, title: impl Into<String>) -> Self {
         self.screens[0].options.title = title.into();
         self
@@ -163,18 +176,23 @@ impl App {
         self
     }
 
+    /// Asks for a frame of every window.
     pub fn request_redraw(&mut self) {
         self.screens.iter().for_each(Screen::request_redraw);
     }
 
+    /// Builds the main window.
     pub fn setup<F: FnOnce(&mut Ui)>(&mut self, f: F) {
         f(&mut self.screens[0].tree.ui());
     }
 
+    /// For threads that have something to show.
     pub fn waker(&self) -> Waker {
         Waker(self.proxy.clone())
     }
 
+    /// Runs until the main window closes. A missing display or GPU is returned as an error. It can only
+    /// be called once.
     pub fn run(&mut self) -> Result<(), Box<dyn Error>> {
         let el = self.el.take().ok_or("run() called twice")??;
         el.set_control_flow(ControlFlow::Wait);

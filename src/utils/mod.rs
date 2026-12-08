@@ -1,3 +1,5 @@
+//! Colors, geometry, shapes, easing and text types used across the API.
+
 mod color;
 mod ease;
 mod fit;
@@ -12,11 +14,14 @@ pub use geometry::*;
 pub use shape::*;
 pub use text::*;
 
+/// The mouse cursor shown over an element.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Cursor {
     #[default]
     Normal,
+    /// A hand.
     Click,
+    /// An I-beam.
     Select,
 }
 

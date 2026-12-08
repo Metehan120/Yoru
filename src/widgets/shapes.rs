@@ -4,6 +4,7 @@ use crate::{
     utils::{Color, Direction, Shape, Size},
 };
 
+/// A box without children. `shape` can turn it into any `Shape`.
 pub struct Rect {
     frame: Frame,
 }
@@ -28,6 +29,7 @@ impl Rect {
     }
 }
 
+/// A filled circle.
 pub struct Circle {
     frame: Frame,
 }
@@ -46,6 +48,7 @@ impl Circle {
     }
 }
 
+/// A triangle pointing one way.
 pub struct Triangle {
     frame: Frame,
 }
@@ -64,6 +67,7 @@ impl Triangle {
     }
 }
 
+/// An ellipse filling its box.
 pub struct Ellipse {
     frame: Frame,
 }
@@ -82,6 +86,7 @@ impl Ellipse {
     }
 }
 
+/// A regular polygon with a corner at the top.
 pub struct Polygon {
     frame: Frame,
 }
@@ -101,6 +106,7 @@ impl Polygon {
     }
 }
 
+/// A star with a point at the top.
 pub struct Star {
     frame: Frame,
 }
@@ -113,6 +119,7 @@ impl Star {
         }
     }
 
+    /// How far in the corners between the points are, from 0 to 1 of the radius. 0.5 by default.
     pub fn inner(mut self, ratio: f32) -> Self {
         if let Shape::Star { inner, .. } = &mut self.frame.style.shape {
             *inner = ratio;
@@ -127,6 +134,7 @@ impl Star {
     }
 }
 
+/// A ring, or part of one.
 pub struct Ring {
     frame: Frame,
 }
@@ -142,11 +150,13 @@ impl Ring {
         }
     }
 
+    /// Draws only `sweep` degrees from `start`, clockwise from the top.
     pub fn sweep(mut self, start: f32, sweep: f32) -> Self {
         set_arc(&mut self.frame.style.shape, start, sweep);
         self
     }
 
+    /// `sweep` for a built ring.
     pub fn set_sweep(ui: &mut Ui, id: NodeId, start: f32, sweep: f32) {
         if let Some(f) = ui.frame_mut(id) {
             set_arc(&mut f.style.shape, start, sweep);

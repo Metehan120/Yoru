@@ -149,11 +149,13 @@ impl Font {
 }
 
 impl FontName {
+    /// The family name.
     pub fn as_str(self) -> &'static str {
         font_names()[self.0 as usize]
     }
 }
 
+/// Where lines sit in the width of a text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum TextAlign {
     #[default]
@@ -162,6 +164,7 @@ pub enum TextAlign {
     Right,
 }
 
+/// One line of laid out text. `start` and `end` are byte indices, the rest is in pixels.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TextLine {
     pub top: f32,
@@ -178,6 +181,8 @@ pub struct TextLine {
     pub rtl: bool,
 }
 
+/// Where the lines and carets of a text are, relative to its top left corner. Indices are bytes
+/// into the text.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct TextLayout {
     pub lines: Vec<TextLine>,
@@ -205,10 +210,12 @@ impl TextLayout {
             .unwrap_or(0.0)
     }
 
+    /// Whether the paragraph at `index` reads right to left.
     pub fn is_rtl(&self, index: usize) -> bool {
         self.lines.get(self.line_of(index)).is_some_and(|l| l.rtl)
     }
 
+    /// The line `index` is on.
     pub fn line_of(&self, index: usize) -> usize {
         self.lines
             .iter()
@@ -216,6 +223,7 @@ impl TextLayout {
             .unwrap_or(0)
     }
 
+    /// The caret before `index` as `(x, top, height)`.
     pub fn caret(&self, index: usize) -> (f32, f32, f32) {
         let Some(line) = self.lines.get(self.line_of(index)) else {
             return (0.0, 0.0, 0.0);
@@ -223,6 +231,7 @@ impl TextLayout {
         (local_x(line, index), line.top, line.height)
     }
 
+    /// The index nearest a point.
     pub fn index_at(&self, x: f32, y: f32) -> usize {
         let Some(line) = self
             .lines
@@ -235,6 +244,7 @@ impl TextLayout {
         nearest(line, x)
     }
 
+    /// The index a line up or down from `index`, as the arrow keys move.
     pub fn step(&self, index: usize, down: bool) -> usize {
         let current = self.line_of(index);
         let target = if down {
@@ -297,6 +307,7 @@ impl TextLayout {
         rects
     }
 
+    /// The `(start, end)` of the line `index` is on.
     pub fn line_bounds(&self, index: usize) -> (usize, usize) {
         self.lines
             .get(self.line_of(index))

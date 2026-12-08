@@ -13,6 +13,7 @@ use crate::{
 };
 use field::Field;
 
+/// Colors and sizes of a `TextInput`. `focus` and `focus_width` are the border while focused.
 #[derive(Clone, Copy)]
 pub struct TextInputStyle {
     pub background: Color,
@@ -60,6 +61,7 @@ impl Default for TextInputStyle {
     }
 }
 
+/// Reads and changes a built `TextInput`.
 #[derive(Clone)]
 pub struct TextInputHandle {
     pub root: NodeId,
@@ -79,6 +81,7 @@ impl TextInputHandle {
         self.field.borrow().editor.text.clone()
     }
 
+    /// Does not call `on_change`.
     pub fn set_text(&self, ui: &mut Ui, text: &str) {
         let mut field = self.field.borrow_mut();
         field.editor.set_text(text);
@@ -123,6 +126,7 @@ impl TextInputHandle {
     }
 }
 
+/// A text field with selection, clipboard and input method support.
 pub struct TextInput {
     width: f32,
     placeholder: String,
@@ -162,11 +166,13 @@ impl TextInput {
         self
     }
 
+    /// Shows dots instead of the text, which cannot be copied.
     pub fn secret(mut self, secret: bool) -> Self {
         self.secret = secret;
         self
     }
 
+    /// Enter starts a new line, and Ctrl+Enter submits.
     pub fn multiline(mut self, multiline: bool) -> Self {
         self.multiline = multiline;
         self
@@ -177,11 +183,13 @@ impl TextInput {
         self
     }
 
+    /// Called with the whole text after each edit.
     pub fn on_change<F: FnMut(&mut Ui, &str) + 'static>(self, f: F) -> Self {
         self.on_change.set(f);
         self
     }
 
+    /// Called with the text on Enter.
     pub fn on_submit<F: FnMut(&mut Ui, &str) + 'static>(self, f: F) -> Self {
         self.on_submit.set(f);
         self

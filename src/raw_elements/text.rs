@@ -7,6 +7,7 @@ use crate::{
     utils::{Bounds, Color, Cursor, Font, Look, Size, Span, Spans, TextAlign},
 };
 
+/// How a text looks.
 #[derive(Clone, Copy)]
 pub struct Style {
     pub color: Color,
@@ -16,6 +17,7 @@ pub struct Style {
     pub italic: bool,
 }
 
+/// The element behind all text. Unlike the `Text` widget it is not selectable by default.
 pub struct Text {
     pub text: Arc<String>,
     pub visible: bool,

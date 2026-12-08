@@ -6,6 +6,7 @@ use crate::{
     utils::{Color, Cursor, Size, Vec2},
 };
 
+/// Colors of a `HoverArea` and of the marker that follows the mouse over it.
 #[derive(Clone, Copy)]
 pub struct HoverAreaStyle {
     pub background: Color,
@@ -35,6 +36,7 @@ impl Default for HoverAreaStyle {
     }
 }
 
+/// A box with children that highlights under the mouse and reports it entering, moving and leaving.
 pub struct HoverArea {
     cursor: Option<Cursor>,
     width: Size,

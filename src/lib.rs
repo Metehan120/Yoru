@@ -1,3 +1,9 @@
+//! A small GPU-accelerated, retained-mode GUI framework.
+//!
+//! An [`App`] runs windows. Each window is a tree of elements that stays until it is changed, edited
+//! through [`Ui`] by [`NodeId`], and drawn only when something asks for a frame. [`widgets`] build
+//! the usual controls out of the elements in [`raw_elements`].
+
 mod app;
 pub mod clipboard;
 pub use app::*;
@@ -10,9 +16,11 @@ pub use raw_elements::node_id::NodeId;
 pub use ui::*;
 pub use window::{WindowId, WindowOptions};
 pub mod utils;
+/// Rows, columns and grids, added with `Ui::stack` and `Ui::grid`.
 pub mod layout {
     pub use crate::raw_elements::layout::{Align, Axis, GridLayout, Justify, Padding, StackLayout};
 }
+/// What handlers receive.
 pub mod input {
     pub use crate::raw_elements::events::{
         Drag, DragPhase, FileDrop, MouseEvent, MouseKind, Pointer, TextEvent,

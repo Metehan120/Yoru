@@ -1,3 +1,6 @@
+//! Ready-made controls. Each is a builder that adds frames and texts to a `Ui`, and most return a
+//! handle to read and change what they built.
+
 use crate::{Ui, raw_elements::Geometry, raw_elements::Handler};
 
 /// Adds a handler to a slot without dropping the one already there, so `Panel::hover` and
@@ -17,6 +20,7 @@ fn chain<S: 'static>(
 
 macro_rules! frame_methods {
     () => {
+        /// The offset inside a parent frame. Parent layouts place their children themselves.
         pub fn at(mut self, offset: $crate::utils::Vec2) -> Self {
             self.frame = self.frame.at(offset);
             self
@@ -27,6 +31,7 @@ macro_rules! frame_methods {
             self
         }
 
+        /// The mouse cursor shown over it and its children.
         pub fn change_cursor(mut self, cursor: $crate::utils::Cursor) -> Self {
             self.frame.cursor = Some(cursor);
             self
@@ -37,6 +42,7 @@ macro_rules! frame_methods {
             self
         }
 
+        /// A soft copy of the shape under it, moved by `offset`.
         pub fn shadow(
             mut self,
             offset: $crate::utils::Vec2,
@@ -47,11 +53,13 @@ macro_rules! frame_methods {
             self
         }
 
+        /// Fades from the color to `to`, `angle` in degrees.
         pub fn gradient(mut self, to: $crate::utils::Color, angle: f32) -> Self {
             self.frame = self.frame.gradient(to, angle);
             self
         }
 
+        /// Another color on the way, `at` from 0 to 1.
         pub fn gradient_stop(mut self, at: f32, color: $crate::utils::Color) -> Self {
             self.frame = self.frame.gradient_stop(at, color);
             self
@@ -80,6 +88,7 @@ macro_rules! frame_methods {
             self
         }
 
+        /// Mouse movement over it.
         pub fn on_move<F>(mut self, mut f: F) -> Self
         where
             F: FnMut(&mut $crate::Ui, &$crate::input::Pointer) + 'static,
@@ -102,6 +111,7 @@ macro_rules! frame_methods {
             self
         }
 
+        /// Raw presses, releases, moves and wheel, see `MouseEvent`.
         pub fn on_mouse<
             F: FnMut(&mut $crate::Ui, $crate::NodeId, &$crate::input::MouseEvent) + 'static,
         >(
@@ -132,6 +142,7 @@ macro_rules! frame_methods {
             self
         }
 
+        /// The frame it would build, to change or add by hand.
         pub fn into_frame(self) -> $crate::raw_elements::frame::Frame {
             self.frame
         }
@@ -145,6 +156,7 @@ macro_rules! rounded_methods {
             self
         }
 
+        /// A radius for each corner, clockwise from the top left.
         pub fn corners(
             mut self,
             top_left: u32,
@@ -158,6 +170,7 @@ macro_rules! rounded_methods {
             self
         }
 
+        /// Rounds it as far as it goes.
         pub fn circle(mut self) -> Self {
             self.frame = self.frame.circle();
             self
@@ -174,6 +187,7 @@ mod hover_area;
 mod image;
 mod panel;
 mod progress_bar;
+mod scroll_area;
 mod shapes;
 mod slider;
 mod tabs;
@@ -190,6 +204,7 @@ pub use {
     image::*,
     panel::*,
     progress_bar::*,
+    scroll_area::*,
     shapes::*,
     slider::*,
     tabs::*,

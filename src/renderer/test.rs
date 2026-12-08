@@ -20,7 +20,7 @@ use crate::{
         render_tree::RenderTree,
     },
     utils::{Area, Bounds, Color, Direction, Ease, Fit, Shape, Size, Vec2},
-    widgets::{Button, Dropdown, Panel, Text, Tooltip, tooltip::place},
+    widgets::{Button, Dropdown, Panel, ScrollArea, Text, Tooltip, tooltip::place},
     window::{Request, WindowOptions},
 };
 
@@ -435,4 +435,32 @@ fn profile_one_percent_low_averages_the_slowest_frames() {
     let row = report.lines().find(|l| l.starts_with("frame ")).unwrap();
     let values: Vec<&str> = row.split_whitespace().skip(1).collect();
     assert_eq!(values, ["1.050", "6.000", "7.000", "200"]);
+}
+
+#[test]
+fn scroll_area_holds_its_children_in_a_scrolling_stack() {
+    let mut tree = RenderTree::new();
+    let child = || Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK);
+    let size = Size::Px(100.0);
+    let area = ScrollArea::new(size, size).build(&mut tree.ui(), |ui| {
+        ui.frame(child());
+    });
+    area.add(&mut tree.ui(), |ui| {
+        ui.frame(child());
+    });
+    assert_eq!(tree.nodes.node(area.root).children, [area.content]);
+    assert_eq!(tree.nodes.node(area.content).children.len(), 2);
+
+    let geometry = tree.nodes.node(area.root).element.geometry();
+    assert!(geometry.scrollable && !geometry.scrollable_x);
+    area.scroll_to(&mut tree.ui(), Vec2::new(0.0, 5.0));
+    assert_eq!(area.scroll(&tree.ui()), Vec2::new(0.0, 5.0));
+    area.clear(&mut tree.ui());
+    assert!(tree.nodes.node(area.content).children.is_empty());
+
+    let row = ScrollArea::new(size, size)
+        .horizontal(true)
+        .build(&mut tree.ui(), |_| {});
+    let geometry = tree.nodes.node(row.root).element.geometry();
+    assert!(geometry.scrollable_x && !geometry.scrollable);
 }

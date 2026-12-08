@@ -7,6 +7,7 @@ use crate::{
     widgets::common::line_height,
 };
 
+/// A piece of text, selectable by default.
 pub struct Text {
     cursor: Option<Cursor>,
     text: String,
@@ -36,6 +37,7 @@ pub struct Text {
 }
 
 impl Text {
+    /// Fills the width and is one line high unless set.
     pub fn new(text: &str) -> Self {
         Self {
             text: text.to_string(),
@@ -66,6 +68,7 @@ impl Text {
         }
     }
 
+    /// Pieces of text, each in its own style.
     pub fn rich(spans: impl IntoIterator<Item = Span>) -> Self {
         Self {
             spans: Some(spans.into_iter().collect()),
@@ -103,6 +106,7 @@ impl Text {
         self
     }
 
+    /// For wrapped text, which is otherwise given one line.
     pub fn height(mut self, height: Size) -> Self {
         self.height = Some(height);
         self
@@ -179,6 +183,7 @@ impl Text {
         self
     }
 
+    /// Replaces the text of a built `Text` and clears its selection.
     pub fn set_text(ui: &mut Ui, id: NodeId, text: &str) {
         if let Some(l) = ui.text_mut(id) {
             l.text = text.to_string().into();
@@ -186,6 +191,7 @@ impl Text {
         }
     }
 
+    /// Replaces the text of a built `Text` with styled pieces.
     pub fn set_rich(ui: &mut Ui, id: NodeId, spans: impl IntoIterator<Item = Span>) {
         if let Some(l) = ui.text_mut(id) {
             l.set_spans(spans);

@@ -1,0 +1,108 @@
+use crate::{
+    Ui,
+    layout::{Padding, StackLayout},
+    raw_elements::{NodeId, frame::Frame},
+    utils::{Color, Size, Vec2},
+};
+
+/// Fills and scrolls a built `ScrollArea`.
+#[derive(Clone, Copy)]
+pub struct ScrollAreaHandle {
+    pub root: NodeId,
+    /// The row or column the children are in.
+    pub content: NodeId,
+}
+
+handle_methods!(ScrollAreaHandle);
+
+impl ScrollAreaHandle {
+    /// Adds more children after the ones already there.
+    pub fn add(&self, ui: &mut Ui, children: impl FnOnce(&mut Ui)) {
+        ui.child_of(self.content, children);
+    }
+
+    /// Removes all children.
+    pub fn clear(&self, ui: &mut Ui) {
+        ui.clear_children(self.content);
+    }
+
+    /// How far it is scrolled.
+    pub fn scroll(&self, ui: &Ui) -> Vec2 {
+        ui.scroll_of(self.root).unwrap_or(Vec2::ZERO)
+    }
+
+    /// Kept inside the content by the next frame.
+    pub fn scroll_to(&self, ui: &mut Ui, scroll: Vec2) {
+        if let Some(f) = ui.frame_mut(self.root) {
+            f.geometry.scroll = scroll;
+        }
+    }
+}
+
+/// A column, or a row, of children that scrolls when it does not fit.
+pub struct ScrollArea {
+    frame: Frame,
+    horizontal: bool,
+    gap: f32,
+    padding: Padding,
+}
+
+impl ScrollArea {
+    pub fn new(width: Size, height: Size) -> Self {
+        Self {
+            frame: Frame::new(width, height, Color::rgba(0, 0, 0, 0)),
+            horizontal: false,
+            gap: 0.0,
+            padding: Padding::ZERO,
+        }
+    }
+
+    frame_methods!();
+    rounded_methods!();
+
+    pub fn color(mut self, color: Color) -> Self {
+        self.frame.style.color = color;
+        self
+    }
+
+    /// A row that scrolls sideways, instead of a column.
+    pub fn horizontal(mut self, horizontal: bool) -> Self {
+        self.horizontal = horizontal;
+        self
+    }
+
+    pub fn gap(mut self, gap: f32) -> Self {
+        self.gap = gap;
+        self
+    }
+
+    pub fn padding(mut self, padding: impl Into<Padding>) -> Self {
+        self.padding = padding.into();
+        self
+    }
+
+    pub fn scroll_bar(mut self, scroll_bar: bool) -> Self {
+        self.frame = self.frame.scroll_bar(scroll_bar);
+        self
+    }
+
+    pub fn build(self, ui: &mut Ui, children: impl FnOnce(&mut Ui)) -> ScrollAreaHandle {
+        let (frame, layout) = if self.horizontal {
+            let layout = StackLayout::horizontal(Size::Auto, Size::Fill);
+            (self.frame.scrollable_x(true), layout)
+        } else {
+            let layout = StackLayout::vertical(Size::Fill, Size::Auto);
+            (self.frame.scrollable(true), layout)
+        };
+        let root = ui.frame(frame);
+        let mut content = None;
+        ui.child_of(root, |ui| {
+            let layout = layout.gap(self.gap).padding(self.padding);
+            content = Some(ui.stack(layout, children));
+        });
+        ScrollAreaHandle {
+            root,
+            content: content.expect("child_of runs its closure"),
+        }
+    }
+}

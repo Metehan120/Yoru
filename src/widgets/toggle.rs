@@ -7,6 +7,7 @@ use crate::{
     widgets::common::{Callback, Placement, part},
 };
 
+/// Colors and sizes of a `Toggle`. No radius makes the track and knob round.
 #[derive(Clone, Copy)]
 pub struct ToggleStyle {
     pub off: Color,
@@ -34,6 +35,7 @@ impl Default for ToggleStyle {
     }
 }
 
+/// Reads and changes a built `Toggle`.
 #[derive(Clone)]
 pub struct ToggleHandle {
     pub root: NodeId,
@@ -50,6 +52,7 @@ impl ToggleHandle {
         self.on.get()
     }
 
+    /// Does not call `on_change`.
     pub fn set_on(&self, ui: &mut Ui, on: bool) {
         self.on.set(on);
         self.apply(ui);
@@ -96,6 +99,7 @@ impl ToggleHandle {
     }
 }
 
+/// An on/off switch.
 pub struct Toggle {
     on: bool,
     style: ToggleStyle,

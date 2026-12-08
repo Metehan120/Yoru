@@ -5,6 +5,7 @@ use crate::{
     widgets::chain,
 };
 
+/// A frame that takes children.
 pub struct Panel {
     frame: Frame,
 }
@@ -19,11 +20,13 @@ impl Panel {
     frame_methods!();
     rounded_methods!();
 
+    /// Nothing behind it gets input, for popups and modals.
     pub fn block_input(mut self, block: bool) -> Self {
         self.frame = self.frame.block_input(block);
         self
     }
 
+    /// Cuts off children outside of it.
     pub fn clip(mut self, clip: bool) -> Self {
         self.frame = self.frame.clip(clip);
         self
@@ -44,6 +47,7 @@ impl Panel {
         self
     }
 
+    /// Another color while the mouse is over it.
     pub fn hover(mut self, color: Color) -> Self {
         let base = self.frame.style.color;
         let handlers = self.frame.handlers_mut();

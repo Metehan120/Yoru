@@ -7,6 +7,7 @@ use crate::{
     utils::{Area, Color, Corners, Cursor, Direction, Fit, Shape, Size, Vec2},
 };
 
+/// The image of a frame.
 pub struct Texture {
     pub texture: Arc<Vec<u8>>,
     pub size: Vec2,
@@ -21,6 +22,7 @@ pub struct Texture {
 }
 
 impl Texture {
+    /// `None` if the size is zero or `rgba` does not hold four bytes per pixel.
     pub fn new(rgba: Arc<Vec<u8>>, width: u32, height: u32) -> Option<Self> {
         if width == 0 || height == 0 || rgba.len() != width as usize * height as usize * 4 {
             return None;
@@ -47,6 +49,7 @@ impl Texture {
     }
 }
 
+/// A linear fade from the frame's color to `to`, `angle` in degrees.
 #[derive(Clone, Copy)]
 pub struct Gradient {
     pub to: Color,
@@ -62,6 +65,7 @@ pub struct Shadow {
     pub color: Color,
 }
 
+/// How a frame looks.
 #[derive(Clone, Copy)]
 pub struct Style {
     pub color: Color,
@@ -73,6 +77,7 @@ pub struct Style {
     pub shadow: Option<Shadow>,
 }
 
+/// The element behind every box and shape: one filled, bordered, shadowed or textured rect.
 pub struct Frame {
     pub visible: bool,
     /// The mouse cursor shown over this element and its children.
@@ -119,6 +124,7 @@ impl Frame {
     geometry_builders!();
     handler_setters!(Style);
 
+    /// See `blocks_input`.
     pub fn block_input(mut self, block: bool) -> Self {
         self.blocks_input = block;
         self
@@ -192,6 +198,7 @@ impl Frame {
         self.shape(Shape::Triangle(direction))
     }
 
+    /// Replaces the image. False, changing nothing, if the length does not match the size.
     pub fn load_texture(&mut self, rgba: Arc<Vec<u8>>, width: u32, height: u32) -> bool {
         let Some(texture) = Texture::new(rgba, width, height) else {
             return false;
@@ -200,15 +207,18 @@ impl Frame {
         true
     }
 
+    /// False if there was none.
     pub fn unload_texture(&mut self) -> bool {
         self.texture.take().is_some()
     }
 
+    /// `load_texture` as a builder. A wrong length leaves no image.
     pub fn texture(mut self, rgba: Arc<Vec<u8>>, size: Vec2) -> Self {
         self.texture = Texture::new(rgba, size.x() as u32, size.y() as u32).map(Box::new);
         self
     }
 
+    /// Pressing and moving, see `Drag`.
     pub fn set_on_drag<F>(&mut self, f: F)
     where
         F: FnMut(&mut Ui, (&mut Style, &mut Geometry), &Drag) + 'static,
@@ -216,10 +226,12 @@ impl Frame {
         self.handlers_mut().drag = Some(Box::new(f));
     }
 
+    /// See `WheelHandler`.
     pub fn set_on_wheel<F: FnMut(&mut Ui, f32) -> bool + 'static>(&mut self, f: F) {
         self.handlers_mut().input.wheel = Some(Box::new(f));
     }
 
+    /// Text from an input method while focused.
     pub fn set_on_text<F: FnMut(&mut Ui, &TextEvent) + 'static>(&mut self, f: F) {
         self.handlers_mut().input.text = Some(Box::new(f));
     }

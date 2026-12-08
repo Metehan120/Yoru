@@ -13,6 +13,7 @@ pub struct Padding {
 impl Padding {
     pub const ZERO: Self = Self::all(0.0);
 
+    /// The same on every side.
     pub const fn all(v: f32) -> Self {
         Self::symmetric(v, v)
     }
@@ -111,6 +112,7 @@ macro_rules! layout_builders {
     () => {
         geometry_builders!();
 
+        /// Space between children.
         pub fn gap(mut self, gap: f32) -> Self {
             self.gap = gap;
             self
@@ -157,17 +159,20 @@ impl StackLayout {
 
     layout_builders!();
 
+    /// See `Align`.
     pub fn align(mut self, align: Align) -> Self {
         self.align = align;
         self
     }
 
+    /// See `Justify`.
     pub fn justify(mut self, justify: Justify) -> Self {
         self.justify = justify;
         self
     }
 }
 
+/// Children in equal columns, row by row.
 pub struct GridLayout {
     pub geometry: Geometry,
     pub gap: f32,
@@ -191,11 +196,13 @@ impl GridLayout {
 
     layout_builders!();
 
+    /// A fixed number of columns, at least one.
     pub fn columns(mut self, columns: usize) -> Self {
         self.columns = columns.max(1);
         self
     }
 
+    /// As many columns as fit at this width or wider, instead of a fixed number.
     pub fn min_cell(mut self, width: f32) -> Self {
         self.min_cell = Some(width);
         self

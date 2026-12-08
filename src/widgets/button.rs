@@ -5,6 +5,7 @@ use crate::{
     widgets::common::{Placement, line_height},
 };
 
+/// Colors and sizes of a `Button`.
 #[derive(Clone, Copy)]
 pub struct ButtonStyle {
     pub background: Color,
@@ -36,6 +37,7 @@ impl Default for ButtonStyle {
     }
 }
 
+/// Changes a built `Button`.
 #[derive(Clone, Copy)]
 pub struct ButtonHandle {
     pub root: NodeId,
@@ -64,6 +66,7 @@ impl ButtonHandle {
         self.layout_label(ui, style);
     }
 
+    /// Resizes it. The handle keeps the old size, so a later `set_style` centers the label by that.
     pub fn set_size(&self, ui: &mut Ui, width: f32, height: f32, style: ButtonStyle) {
         if let Some(frame) = ui.frame_mut(self.root) {
             frame.geometry.width = Size::Px(width);
@@ -107,6 +110,7 @@ fn hover_colors(frame: &mut Frame, style: ButtonStyle) {
     frame.set_on_leave(move |_, (s, _)| s.color = background);
 }
 
+/// A clickable box with a centered label that changes color on hover.
 pub struct Button {
     label: String,
     width: f32,

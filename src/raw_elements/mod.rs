@@ -1,3 +1,5 @@
+//! The elements everything is made of: frames, texts, rows, columns and grids.
+
 use crate::utils::{Area, Cursor, Size, Vec2};
 
 /// The builders of everything that owns a `Geometry` and can be hidden.
@@ -14,16 +16,19 @@ macro_rules! geometry_builders {
             self
         }
 
+        /// Degrees, around the middle, carrying children and input along.
         pub fn rotation(mut self, degrees: f32) -> Self {
             self.geometry.rotation = degrees;
             self
         }
 
+        /// Cuts off children outside of it.
         pub fn clip(mut self, clip: bool) -> Self {
             self.geometry.clip = clip;
             self
         }
 
+        /// Scrolls vertically, which also clips.
         pub fn scrollable(mut self, scrollable: bool) -> Self {
             self.geometry.scrollable = scrollable;
             self
@@ -40,6 +45,7 @@ macro_rules! geometry_builders {
             self
         }
 
+        /// Layers above its parent.
         pub const fn current_layer(&self) -> u16 {
             self.geometry.layer
         }
@@ -72,10 +78,15 @@ use text::Text;
 pub struct Geometry {
     pub width: Size,
     pub height: Size,
+    /// As set with `at`.
     pub offset: Vec2,
+    /// Set by layout.
     pub pos: Vec2,
+    /// Set by layout.
     pub size: Vec2,
+    /// Layers above its parent.
     pub layer: u16,
+    /// In degrees.
     pub rotation: f32,
 
     pub clip: bool,
@@ -83,7 +94,9 @@ pub struct Geometry {
     pub scrollable: bool,
     pub scrollable_x: bool,
     pub scroll_bar: bool,
+    /// How far the content is scrolled.
     pub scroll: Vec2,
+    /// The size of what it holds, set by layout.
     pub content: Vec2,
 }
 
@@ -106,6 +119,7 @@ impl Geometry {
         }
     }
 
+    /// A fixed size in logical pixels.
     pub fn set_px(&mut self, width: f32, height: f32) {
         self.width = Size::Px(width);
         self.height = Size::Px(height);
@@ -119,10 +133,12 @@ impl Geometry {
         )
     }
 
+    /// Where the last layout put it, in window coordinates.
     pub fn area(&self) -> Area {
         Area::new(self.pos, self.size)
     }
 
+    /// Whether a point is inside `area`. Rotation is not considered.
     pub fn contains(&self, point: Vec2) -> bool {
         self.area().contains(point)
     }

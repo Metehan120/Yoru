@@ -7,6 +7,7 @@ publish = false
 [dependencies]
 yoru = { path = "../.." }
 eframe = { version = "=0.38.0", default-features = false, features = ["wgpu", "wayland", "x11", "default_fonts"] }
+slint = { version = "=1.19.1", default-features = false, features = ["std", "compat-1-18", "compat-1-2", "backend-winit", "renderer-femtovg-wgpu", "renderer-femtovg", "renderer-skia"] }
 iced = { version = "=0.14.0", default-features = false, features = ["wgpu", "wayland", "x11", "thread-pool"] }
 
 [profile.release]

@@ -21,6 +21,7 @@ impl WindowId {
     }
 }
 
+/// How a new window looks. Sizes are in logical pixels.
 #[derive(Clone)]
 pub struct WindowOptions {
     pub title: String,

@@ -7,6 +7,7 @@ use crate::{
     widgets::common::{Callback, Placement, line_height, part},
 };
 
+/// Colors and sizes of a `Checkbox`.
 #[derive(Clone, Copy)]
 pub struct CheckboxStyle {
     pub empty: Color,
@@ -48,6 +49,7 @@ impl Default for CheckboxStyle {
     }
 }
 
+/// Reads and changes a built `Checkbox`.
 #[derive(Clone)]
 pub struct CheckboxHandle {
     pub root: NodeId,
@@ -66,6 +68,7 @@ impl CheckboxHandle {
         self.checked.get()
     }
 
+    /// Does not call `on_change`.
     pub fn set_checked(&self, ui: &mut Ui, checked: bool) {
         self.checked.set(checked);
         self.apply(ui);
@@ -135,6 +138,7 @@ impl CheckboxHandle {
     }
 }
 
+/// A box with a label that is ticked or unticked by clicking.
 pub struct Checkbox {
     label: String,
     width: f32,
@@ -168,6 +172,7 @@ impl Checkbox {
         self
     }
 
+    /// Called when a click changes it, with the new state.
     pub fn on_change<F: FnMut(&mut Ui, bool) + 'static>(mut self, f: F) -> Self {
         self.on_change = Some(Box::new(f));
         self

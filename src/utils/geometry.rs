@@ -39,6 +39,7 @@ impl From<u32> for Corners {
     }
 }
 
+/// A point, offset or size, in logical pixels. Arithmetic is per component.
 #[repr(transparent)]
 #[derive(Debug, Default, Clone, Copy, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct Vec2([f32; 2]);
@@ -247,6 +248,7 @@ impl Area {
         Bounds::new(self.pos, self.end())
     }
 
+    /// The right and bottom edges are outside.
     pub fn contains(&self, point: Vec2) -> bool {
         self.bounds().contains(point)
     }
@@ -275,9 +277,12 @@ impl Area {
     }
 }
 
+/// How wide or high an element asks to be.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Size {
+    /// Logical pixels.
     Px(f32),
+    /// The parent's size, or in a stack, an equal share of what the others leave.
     Fill,
     /// As big as the content.
     Auto,

@@ -1,3 +1,4 @@
+/// An sRGB color with alpha.
 #[repr(transparent)]
 #[derive(Debug, Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct Color([f32; 4]);
@@ -16,6 +17,7 @@ impl Color {
         Self::rgba(r, g, b, 255)
     }
 
+    /// From `0xRRGGBB`, opaque.
     pub const fn hex(v: u32) -> Self {
         Self::rgb((v >> 16) as u8, (v >> 8) as u8, v as u8)
     }
@@ -26,6 +28,7 @@ impl Color {
         }))
     }
 
+    /// As `[r, g, b, a]` from 0 to 1.
     pub const fn get_color(&self) -> [f32; 4] {
         self.0
     }

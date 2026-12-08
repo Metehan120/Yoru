@@ -16,6 +16,7 @@ const VISIBLE: usize = 8;
 const PADDING: f32 = 12.0;
 const CHEVRON: f32 = 10.0;
 
+/// Colors and sizes of a `Dropdown` and its list.
 #[derive(Clone, Copy)]
 pub struct DropdownStyle {
     pub background: Color,
@@ -61,6 +62,7 @@ struct State {
     open: Option<(NodeId, EventId)>,
 }
 
+/// Reads and changes a built `Dropdown`.
 #[derive(Clone)]
 pub struct DropdownHandle {
     pub root: NodeId,
@@ -76,6 +78,7 @@ impl DropdownHandle {
         self.state.borrow().selected
     }
 
+    /// An index out of range selects nothing. Does not call `on_change`.
     pub fn set_selected(&self, ui: &mut Ui, selected: Option<usize>) {
         {
             let mut state = self.state.borrow_mut();
@@ -84,6 +87,7 @@ impl DropdownHandle {
         self.show_selected(ui);
     }
 
+    /// Replaces the options, closes the list and clears the selection.
     pub fn set_options<S: Into<String>>(&self, ui: &mut Ui, options: impl IntoIterator<Item = S>) {
         self.close(ui);
         {
@@ -102,6 +106,7 @@ impl DropdownHandle {
         self.state.borrow().open.is_some()
     }
 
+    /// Shows the list, unless there are no options. A click outside or Escape closes it.
     pub fn open(&self, ui: &mut Ui) {
         if self.is_open() || self.state.borrow().options.is_empty() {
             return;
@@ -230,6 +235,7 @@ pub(crate) fn place(anchor: Vec2, button: f32, list: Vec2, window: Vec2) -> Vec2
     Vec2::new(anchor.x().min(window.x() - list.x()).max(0.0), y)
 }
 
+/// A button that opens a list to pick one option from. Long lists scroll.
 pub struct Dropdown {
     options: Vec<String>,
     selected: Option<usize>,
@@ -270,6 +276,7 @@ impl Dropdown {
         self
     }
 
+    /// Called with the index when another option is picked.
     pub fn on_change<F: FnMut(&mut Ui, usize) + 'static>(mut self, f: F) -> Self {
         self.on_change = Some(Box::new(f));
         self

@@ -10,9 +10,11 @@ use crate::{
     utils::Vec2,
 };
 
+/// Gets the element's own style and geometry to change.
 pub type Handler<S> = Box<dyn FnMut(&mut Ui, (&mut S, &mut Geometry))>;
 pub type MoveHandler<S> = Box<dyn FnMut(&mut Ui, (&mut S, &mut Geometry), &Pointer)>;
 pub type DragHandler<S> = Box<dyn FnMut(&mut Ui, (&mut S, &mut Geometry), &Drag)>;
+/// Gets the id of its node.
 pub type UpdateHandler = Box<dyn FnMut(&mut Ui, NodeId)>;
 pub type TextHandler = Box<dyn FnMut(&mut Ui, &TextEvent)>;
 /// Gets the wheel amount (positive scrolls down). Returns false to pass the wheel on to what is behind.
@@ -20,6 +22,7 @@ pub type WheelHandler = Box<dyn FnMut(&mut Ui, f32) -> bool>;
 pub type KeyHandler = Box<dyn FnMut(&mut Ui, NodeId, &KeyEvent)>;
 pub type MouseHandler = Box<dyn FnMut(&mut Ui, NodeId, &MouseEvent)>;
 
+/// What the mouse did.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum MouseKind {
     Press(MouseButton),
@@ -62,6 +65,7 @@ pub enum TextEvent {
     Commit(String),
 }
 
+/// Where the mouse is over an element.
 #[derive(Clone, Copy, Debug)]
 pub struct Pointer {
     pub cursor: Vec2,
@@ -70,6 +74,7 @@ pub struct Pointer {
 }
 
 impl Pointer {
+    /// `local` as a share of the size, 0 to 1 inside it.
     pub fn normalized(&self) -> Vec2 {
         let share = |at: f32, of: f32| if of > 0.0 { at / of } else { 0.0 };
         Vec2::new(
@@ -79,6 +84,7 @@ impl Pointer {
     }
 }
 
+/// Which part of a drag this is.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum DragPhase {
     Start,
@@ -86,6 +92,7 @@ pub enum DragPhase {
     End,
 }
 
+/// A press that moves.
 #[derive(Clone, Copy, Debug)]
 pub struct Drag {
     pub phase: DragPhase,
@@ -177,6 +184,7 @@ macro_rules! handler_setters {
             self.handlers.get_or_insert_default()
         }
 
+        /// Replaces any click handler.
         pub fn set_on_click<F>(&mut self, f: F)
         where
             F: FnMut(&mut $crate::Ui, (&mut $style, &mut $crate::raw_elements::Geometry)) + 'static,
@@ -184,6 +192,7 @@ macro_rules! handler_setters {
             self.handlers_mut().click = Some(Box::new(f));
         }
 
+        /// The mouse came over it.
         pub fn set_on_hover<F>(&mut self, f: F)
         where
             F: FnMut(&mut $crate::Ui, (&mut $style, &mut $crate::raw_elements::Geometry)) + 'static,
@@ -191,6 +200,7 @@ macro_rules! handler_setters {
             self.handlers_mut().hover = Some(Box::new(f));
         }
 
+        /// The mouse left it.
         pub fn set_on_leave<F>(&mut self, f: F)
         where
             F: FnMut(&mut $crate::Ui, (&mut $style, &mut $crate::raw_elements::Geometry)) + 'static,
@@ -198,6 +208,7 @@ macro_rules! handler_setters {
             self.handlers_mut().leave = Some(Box::new(f));
         }
 
+        /// It got the focus.
         pub fn set_on_focus<F>(&mut self, f: F)
         where
             F: FnMut(&mut $crate::Ui, (&mut $style, &mut $crate::raw_elements::Geometry)) + 'static,
@@ -205,6 +216,7 @@ macro_rules! handler_setters {
             self.handlers_mut().focus = Some(Box::new(f));
         }
 
+        /// It lost the focus.
         pub fn set_on_blur<F>(&mut self, f: F)
         where
             F: FnMut(&mut $crate::Ui, (&mut $style, &mut $crate::raw_elements::Geometry)) + 'static,
@@ -212,6 +224,7 @@ macro_rules! handler_setters {
             self.handlers_mut().blur = Some(Box::new(f));
         }
 
+        /// The mouse moved over it.
         pub fn set_on_move<F>(&mut self, f: F)
         where
             F: FnMut(
@@ -223,6 +236,7 @@ macro_rules! handler_setters {
             self.handlers_mut().movement = Some(Box::new(f));
         }
 
+        /// Key events while it has the focus.
         pub fn set_on_key<F>(&mut self, f: F)
         where
             F: FnMut(&mut $crate::Ui, $crate::NodeId, &$crate::input::KeyEvent) + 'static,
@@ -238,6 +252,7 @@ macro_rules! handler_setters {
             self.handlers_mut().input.mouse = Some(Box::new(f));
         }
 
+        /// Keeps the focus when Escape is pressed.
         pub fn stay_focused_on_escape(mut self, focus: bool) -> Self {
             self.escape = !focus;
             self

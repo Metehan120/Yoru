@@ -13,6 +13,7 @@ pub enum Ease {
 }
 
 impl Ease {
+    /// The eased value of a progress from 0 to 1.
     pub fn apply(self, t: f32) -> f32 {
         let left = 1.0 - t;
         match self {

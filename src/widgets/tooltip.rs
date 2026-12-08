@@ -16,6 +16,7 @@ use crate::{
 /// Over dropdown lists too.
 const LAYER: u16 = 512;
 
+/// Colors and sizes of a `Tooltip`.
 #[derive(Clone, Copy)]
 pub struct TooltipStyle {
     pub background: Color,
@@ -66,6 +67,7 @@ struct State {
     listener: Option<EventId>,
 }
 
+/// Changes an attached `Tooltip`.
 #[derive(Clone)]
 pub struct TooltipHandle {
     target: NodeId,
@@ -251,6 +253,7 @@ impl Tooltip {
         }
     }
 
+    /// How long the mouse has to rest first, half a second by default.
     pub fn delay(mut self, delay: Duration) -> Self {
         self.delay = delay;
         self

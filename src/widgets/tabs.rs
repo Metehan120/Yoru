@@ -7,6 +7,7 @@ use crate::{
     widgets::common::{Callback, Placement, line_height, part},
 };
 
+/// Colors and sizes of the headers of `Tabs`.
 #[derive(Clone, Copy)]
 pub struct TabsStyle {
     pub idle: Color,
@@ -51,6 +52,7 @@ struct Parts {
     height: f32,
 }
 
+/// Reads and changes built `Tabs`.
 #[derive(Clone)]
 pub struct TabsHandle {
     pub root: NodeId,
@@ -67,10 +69,12 @@ impl TabsHandle {
         self.current.get()
     }
 
+    /// The node holding a tab's content, to add to it later.
     pub fn page(&self, index: usize) -> Option<NodeId> {
         self.parts.pages.get(index).copied()
     }
 
+    /// Does not call `on_change`. An index out of range does nothing.
     pub fn select(&self, ui: &mut Ui, index: usize) {
         if index < self.parts.pages.len() {
             self.current.set(index);
@@ -143,6 +147,7 @@ impl TabsHandle {
     }
 }
 
+/// Headers in a row, showing the content of the selected one.
 pub struct Tabs<'a> {
     width: f32,
     height: f32,
@@ -154,6 +159,7 @@ pub struct Tabs<'a> {
 }
 
 impl<'a> Tabs<'a> {
+    /// `height` includes the headers.
     pub fn new(width: f32, height: f32) -> Self {
         Self {
             width,
@@ -166,6 +172,7 @@ impl<'a> Tabs<'a> {
         }
     }
 
+    /// Adds a tab. `content` builds its page, once, in `build`.
     pub fn tab<F: FnOnce(&mut Ui) + 'a>(mut self, label: &str, content: F) -> Self {
         self.tabs.push((label.to_string(), Box::new(content)));
         self

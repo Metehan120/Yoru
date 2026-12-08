@@ -6,6 +6,7 @@ use crate::{
     utils::{Color, Size, Vec2},
 };
 
+/// Colors and sizes of a `ProgressBar`. No `radius` makes the ends round.
 #[derive(Clone, Copy)]
 pub struct ProgressBarStyle {
     pub track: Color,
@@ -27,6 +28,7 @@ impl Default for ProgressBarStyle {
     }
 }
 
+/// Moves a built `ProgressBar`.
 #[derive(Clone, Copy)]
 pub struct ProgressHandle {
     pub bar: NodeId,
@@ -35,6 +37,7 @@ pub struct ProgressHandle {
 }
 
 impl ProgressHandle {
+    /// From 0 (empty) to 1 (full).
     pub fn set(&self, ui: &mut Ui, value: f32) {
         if let Some(f) = ui.frame_mut(self.fill) {
             f.geometry.width = Size::Px(value.clamp(0.0, 1.0) * self.width);
@@ -42,6 +45,7 @@ impl ProgressHandle {
     }
 }
 
+/// A track filled from the left. It takes no input unless given `on_mouse`.
 pub struct ProgressBar {
     width: f32,
     value: f32,
@@ -63,6 +67,7 @@ impl ProgressBar {
         }
     }
 
+    /// From 0 (empty) to 1 (full).
     pub fn value(mut self, value: f32) -> Self {
         self.value = value.clamp(0.0, 1.0);
         self

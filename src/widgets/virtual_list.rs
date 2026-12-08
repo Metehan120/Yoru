@@ -14,6 +14,7 @@ const SETTLE_PASSES: usize = 4;
 type Fit = Box<dyn Fn(Vec2) -> Vec2>;
 type RowBuilder = Box<dyn FnMut(&mut Ui, usize, &VirtualHandle)>;
 
+/// Look of a `VirtualList`. `overscan` is how far beyond the visible part rows are built.
 #[derive(Clone, Copy)]
 pub struct VirtualListStyle {
     pub background: Color,
@@ -269,6 +270,7 @@ impl State {
     }
 }
 
+/// Changes a built `VirtualList`.
 #[derive(Clone)]
 pub struct VirtualHandle {
     pub list: NodeId,
@@ -291,17 +293,40 @@ impl VirtualHandle {
         self.state.borrow_mut().sync(ui, self);
     }
 
+    /// Sets how many rows there are and builds the visible ones again.
     pub fn set_count(&self, ui: &mut Ui, count: usize) {
         self.state.borrow_mut().reset(ui, count);
         self.sync(ui);
     }
 
+    /// Builds the visible rows again, after their data changed.
     pub fn refresh(&self, ui: &mut Ui) {
         let count = self.state.borrow().count;
         self.set_count(ui, count);
     }
 }
 
+/// A long scrolling list that only creates the rows that can be seen, so its cost does not grow
+/// with the number of items. For a few hundred, a `ScrollArea` is simpler.
+///
+/// Give it a count and a function that builds one row. Rows are built as they come into view, and
+/// removed when they leave it, with a margin of `overscan` beyond the edges.
+///
+/// - Rows can differ in height. Each is learned when the row is built, and the scroll position is
+///   adjusted so the view does not jump.
+/// - The data is not watched: call `set_count` when the number of items changes, and `refresh`
+///   when their contents do.
+/// - A row that leaves the view is destroyed, so keep what has to survive in your data, not in the
+///   row's widgets.
+///
+/// ```ignore
+/// let list = VirtualList::new(560.0, 470.0)
+///     .count(items.len())
+///     .row(move |ui, i, _| {
+///         Text::new(&items[i]).build(ui);
+///     })
+///     .build(ui);
+/// ```
 pub struct VirtualList {
     width: f32,
     height: f32,
@@ -383,11 +408,13 @@ impl VirtualList {
         self
     }
 
+    /// The list's size for a window size, applied when the window is resized.
     pub fn fit<F: Fn(Vec2) -> Vec2 + 'static>(mut self, f: F) -> Self {
         self.fit = Some(Box::new(f));
         self
     }
 
+    /// Builds the row with the given index.
     pub fn row<F: FnMut(&mut Ui, usize, &VirtualHandle) + 'static>(mut self, f: F) -> Self {
         self.row = Some(Box::new(f));
         self
