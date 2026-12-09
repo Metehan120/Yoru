@@ -122,8 +122,11 @@ impl Pass<'_> {
         let is_grid = matches!(node.element, Element::Grid(_));
         let flow = Flow::of(&node.element, area.size);
         let g = node.element.geometry_mut();
-        // a grid measures itself from its previous size
-        let regrid = is_grid && g.size != area.size;
+        // only an `Auto` grid measures itself, and only its width picks the columns
+        let regrid = is_grid
+            && (g.width == Size::Auto || g.height == Size::Auto)
+            && !matches!(g.width, Size::Px(_))
+            && g.size.x() != area.size.x();
         (g.pos, g.size) = (area.pos, area.size);
         if g.scrolls() {
             g.scroll = g.clamped_scroll(g.scroll);

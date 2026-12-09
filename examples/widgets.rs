@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use yoru::{
     App, NodeId,
     raw_elements::{frame::Frame, text},
@@ -167,7 +169,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     if let Some(mut l) = ui.text_mut(status) {
                         l.text = format!("toggle {}", if on { "on" } else { "off" }).into();
                     }
-                })
+                }).animated(Duration::from_millis(200))
                 .build(ui);
         });
     });
