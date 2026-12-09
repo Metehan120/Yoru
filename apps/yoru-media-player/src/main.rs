@@ -10,7 +10,7 @@ use std::{
 
 use yoru::{
     App,
-    input::{ElementState, Key, NamedKey},
+    input::{ElementState, FileDrop, Key, NamedKey},
     layout::StackLayout,
     utils::{Color, Fit, Size},
     widgets::{Button, ButtonStyle, Image, Panel, Slider, Text},
@@ -184,10 +184,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                 };
                 match &event.logical_key {
-                    Key::Named(NamedKey::Space) => player.set_paused(!player.paused()),
+                    Key::Character(key) if key == " " => player.set_paused(!player.paused()),
                     Key::Named(NamedKey::ArrowRight) => step(SEEK_STEP),
                     Key::Named(NamedKey::ArrowLeft) => step(-SEEK_STEP),
                     _ => {}
+                }
+            }
+        });
+
+        ui.on_file_drop({
+            let picked = picked.clone();
+            move |_, drop| {
+                if let FileDrop::Drop(path) = drop {
+                    picked.send(path.to_string_lossy().into_owned()).ok();
                 }
             }
         });

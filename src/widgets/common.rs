@@ -148,12 +148,12 @@ macro_rules! placement_builders {
         /// Keys arrive while it has the focus:
         ///
         /// ```
-        /// # use yoru::{widgets::Button, input::{ElementState, Key, NamedKey}};
+        /// # use yoru::{widgets::Button, input::{ElementState, Key}};
         /// # fn demo(ui: &mut yoru::Ui) {
         /// Button::new("Play", 80.0, 32.0)
         ///     .focus_on_click(true)
         ///     .on_key(|_, _, event| {
-        ///         if event.state == ElementState::Pressed && event.logical_key == Key::Named(NamedKey::Space) {
+        ///         if event.state == ElementState::Pressed && event.logical_key == Key::Character(" ".into()) {
         ///             println!("play");
         ///         }
         ///     })

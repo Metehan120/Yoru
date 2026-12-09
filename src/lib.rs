@@ -6,6 +6,7 @@
 
 mod app;
 pub mod clipboard;
+mod dnd;
 pub use app::*;
 mod gpu;
 pub mod raw_elements;
@@ -35,4 +36,6 @@ pub mod widgets;
 pub use unicode_segmentation;
 /// The version of wgpu yoru draws with, for the textures `Image::set_gpu_texture` and `Canvas` use.
 pub use wgpu;
+/// The version of winit Yoru runs on, for `Ui::raw_window`.
+pub use winit;
 pub mod mutable;

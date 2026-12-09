@@ -7,14 +7,15 @@ use crate::{
     utils::{Font, Vec2},
     window::{Request, WindowId, WindowOptions},
 };
-use std::{cell::RefCell, error::Error, rc::Rc, sync::Arc, time::Instant};
+use std::{cell::RefCell, error::Error, path::PathBuf, rc::Rc, sync::Arc, time::Instant};
 use winit::{
     application::ApplicationHandler,
+    data_transfer::TypeHint,
     dpi::LogicalSize,
     error::EventLoopError,
-    event::{ElementState, Ime, MouseButton, MouseScrollDelta, WindowEvent},
-    event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy},
-    window::Window,
+    event::{ButtonSource, ElementState, Ime, MouseButton, MouseScrollDelta, WindowEvent},
+    event_loop::{ActiveEventLoop, ControlFlow, DndAction, EventLoop, EventLoopProxy},
+    window::{Window, WindowAttributes},
 };
 
 /// Pixels per line of a wheel that scrolls in lines.
@@ -22,13 +23,13 @@ const LINE_SCROLL: f32 = 40.0;
 
 /// Asks for a frame from anywhere, including other threads.
 #[derive(Clone)]
-pub struct Waker(Option<EventLoopProxy<()>>);
+pub struct Waker(Option<EventLoopProxy>);
 
 impl Waker {
     /// Does nothing once the app has quit.
     pub fn request_redraw(&self) {
         if let Some(proxy) = &self.0 {
-            let _ = proxy.send_event(());
+            proxy.wake_up();
         }
     }
 }
@@ -37,6 +38,8 @@ struct Screen {
     tree: Box<RenderTree>,
     options: WindowOptions,
     cursor: Vec2,
+    /// The files of the drag over the window, read when it entered.
+    dragged: Vec<PathBuf>,
 }
 
 impl Screen {
@@ -45,6 +48,7 @@ impl Screen {
             tree,
             options,
             cursor: Vec2::ZERO,
+            dragged: Vec::new(),
         }
     }
 
@@ -57,7 +61,7 @@ impl Screen {
     /// Creates the OS window, if there is none yet.
     fn open(
         &mut self,
-        el: &ActiveEventLoop,
+        el: &dyn ActiveEventLoop,
         wgpu: &WgpuConfig,
         shared: Option<&Shared>,
         app_id: &str,
@@ -68,23 +72,33 @@ impl Screen {
 
         let options = &self.options;
         let logical = |size: Vec2| LogicalSize::new(size.x(), size.y());
-        let mut attributes = Window::default_attributes()
+        let mut attributes = WindowAttributes::default()
             .with_title(options.title.clone())
             .with_resizable(options.resizable);
         if let Some(size) = options.size {
-            attributes = attributes.with_inner_size(logical(size));
+            attributes = attributes.with_surface_size(logical(size));
         }
         if let Some(size) = options.min_size {
-            attributes = attributes.with_min_inner_size(logical(size));
+            attributes = attributes.with_min_surface_size(logical(size));
         }
         // what the desktop groups windows by, and matches a `.desktop` file against
         #[cfg(target_os = "linux")]
         {
-            use winit::platform::wayland::WindowAttributesExtWayland;
-            // read by the X11 backend too
-            attributes = attributes.with_name(app_id, app_id);
+            use winit::platform::{
+                wayland::{ActiveEventLoopExtWayland, WindowAttributesWayland},
+                x11::WindowAttributesX11,
+            };
+            attributes = if el.is_wayland() {
+                attributes.with_platform_attributes(Box::new(
+                    WindowAttributesWayland::default().with_name(app_id, app_id),
+                ))
+            } else {
+                attributes.with_platform_attributes(Box::new(
+                    WindowAttributesX11::default().with_name(app_id, app_id),
+                ))
+            };
         }
-        let window = Arc::new(el.create_window(attributes)?);
+        let window: Arc<dyn Window> = Arc::from(el.create_window(attributes)?);
         window.request_redraw();
 
         self.tree.run(window, wgpu, shared)
@@ -111,8 +125,8 @@ pub struct App {
     /// Loaded fonts, for windows opened later.
     fonts: Vec<Vec<u8>>,
     default_font: Option<Font>,
-    el: Option<Result<EventLoop<()>, EventLoopError>>,
-    proxy: Option<EventLoopProxy<()>>,
+    el: Option<Result<EventLoop, EventLoopError>>,
+    proxy: Option<EventLoopProxy>,
     wgpu: WgpuConfig,
     error: Option<Box<dyn Error>>,
 }
@@ -249,7 +263,10 @@ impl App {
     pub fn run(&mut self) -> Result<(), Box<dyn Error>> {
         let el = self.el.take().ok_or("run() called twice")??;
         el.set_control_flow(ControlFlow::Wait);
-        el.run_app(self)?;
+        let mut el = el;
+        el.run_on_demand_ext()
+            .ok_or("this platform cannot run the loop on demand")?
+            .run_app_on_demand(self)?;
         #[cfg(feature = "profile")]
         crate::renderer::profile::print();
         match self.error.take() {
@@ -258,7 +275,7 @@ impl App {
         }
     }
 
-    fn open(&mut self, el: &ActiveEventLoop, mut screen: Screen) -> Result<(), Box<dyn Error>> {
+    fn open(&mut self, el: &dyn ActiveEventLoop, mut screen: Screen) -> Result<(), Box<dyn Error>> {
         let shared = self.screens.first().and_then(|main| main.tree.gpu.as_ref());
         let shared = shared.map(Gpu::shared);
         screen.open(el, &self.wgpu, shared.as_ref(), &self.app_id())?;
@@ -266,13 +283,13 @@ impl App {
         Ok(())
     }
 
-    fn fail(&mut self, el: &ActiveEventLoop, error: Box<dyn Error>) {
+    fn fail(&mut self, el: &dyn ActiveEventLoop, error: Box<dyn Error>) {
         self.error = Some(error);
         el.exit();
     }
 
     /// Does what the windows asked for. What that asks for in turn waits for the next pass.
-    fn serve(&mut self, el: &ActiveEventLoop) {
+    fn serve(&mut self, el: &dyn ActiveEventLoop) {
         let requests: Vec<(WindowId, Request)> = self
             .screens
             .iter_mut()
@@ -326,18 +343,18 @@ impl App {
 }
 
 impl ApplicationHandler for App {
-    fn resumed(&mut self, el: &ActiveEventLoop) {
+    fn can_create_surfaces(&mut self, el: &dyn ActiveEventLoop) {
         let app_id = self.app_id();
         if let Err(error) = self.screens[0].open(el, &self.wgpu, None, &app_id) {
             self.fail(el, error);
         }
     }
 
-    fn user_event(&mut self, _: &ActiveEventLoop, _: ()) {
+    fn proxy_wake_up(&mut self, _: &dyn ActiveEventLoop) {
         self.request_redraw();
     }
 
-    fn about_to_wait(&mut self, el: &ActiveEventLoop) {
+    fn about_to_wait(&mut self, el: &dyn ActiveEventLoop) {
         let now = Instant::now();
         for screen in &mut self.screens {
             if screen.tree.run_tasks(now) && screen.tree.nodes.is_dirty() {
@@ -374,15 +391,15 @@ impl ApplicationHandler for App {
 
     fn window_event(
         &mut self,
-        _: &ActiveEventLoop,
+        el: &dyn ActiveEventLoop,
         id: winit::window::WindowId,
         event: WindowEvent,
     ) {
         let found = self.screens.iter_mut().find_map(|s| {
             let window = s.tree.window.handle.clone().filter(|w| w.id() == id)?;
-            Some((window, &mut s.tree, &mut s.cursor))
+            Some((window, &mut s.tree, &mut s.cursor, &mut s.dragged))
         });
-        let Some((window, screen, at)) = found else {
+        let Some((window, screen, at, dragged)) = found else {
             return;
         };
 
@@ -392,7 +409,7 @@ impl ApplicationHandler for App {
                 screen.quit |= close;
                 !close && screen.nodes.is_dirty()
             }
-            WindowEvent::Resized(size) => {
+            WindowEvent::SurfaceResized(size) => {
                 screen.resize(size.width, size.height);
                 true
             }
@@ -414,7 +431,7 @@ impl ApplicationHandler for App {
                     Ime::Commit(text) => TextEvent::Commit(text),
                     Ime::Preedit(text, _) => TextEvent::Preedit(text),
                     Ime::Disabled => TextEvent::Preedit(String::new()),
-                    Ime::Enabled => return,
+                    Ime::Enabled | Ime::DeleteSurrounding { .. } => return,
                 };
                 screen.text(&event)
             }
@@ -428,7 +445,7 @@ impl ApplicationHandler for App {
                     && screen.key(&event);
                 seen || handled
             }
-            WindowEvent::CursorMoved { position, .. } => {
+            WindowEvent::PointerMoved { position, .. } => {
                 let position = position.to_logical::<f32>(screen.window.scale.into());
                 *at = Vec2::new(position.x, position.y);
                 let raw = screen.mouse(MouseKind::Move, *at);
@@ -436,13 +453,17 @@ impl ApplicationHandler for App {
                 screen.update_cursor(*at);
                 changed || raw
             }
-            WindowEvent::CursorLeft { .. } => {
+            WindowEvent::PointerLeft { .. } => {
                 *at = Vec2::splat(-1.0);
                 let changed = screen.hover(*at);
                 screen.update_cursor(*at);
                 changed
             }
-            WindowEvent::MouseInput { state, button, .. } => {
+            WindowEvent::PointerButton {
+                state,
+                button: ButtonSource::Mouse(button),
+                ..
+            } => {
                 let pressed = state == ElementState::Pressed;
                 let kind = if pressed {
                     MouseKind::Press(button)
@@ -466,9 +487,39 @@ impl ApplicationHandler for App {
                 }
                 screen.window_focus(focused)
             }
-            WindowEvent::DroppedFile(path) => screen.file_drop(FileDrop::Drop(path)),
-            WindowEvent::HoveredFile(path) => screen.file_drop(FileDrop::Hover(path)),
-            WindowEvent::HoveredFileCancelled => screen.file_drop(FileDrop::Cancel),
+            // a drag is accepted if it carries files, whose paths are read as it enters
+            WindowEvent::DragEntered { id, .. } => {
+                let kind = TypeHint::UriList;
+                let files = el.data_transfer(id).is_ok_and(|t| t.has_type(&kind));
+                let actions: &[DndAction] = if files { &[DndAction::Copy] } else { &[] };
+                el.set_valid_dnd_actions(id, actions).ok();
+                if files {
+                    el.fetch_data_transfer(id, &kind).ok();
+                }
+                false
+            }
+            WindowEvent::DataTransferReceived { value, .. } => {
+                let Ok(uris) = value.try_as_uris() else {
+                    return;
+                };
+                *dragged = crate::dnd::paths(&uris);
+                let mut changed = false;
+                for path in dragged.iter() {
+                    changed |= screen.file_drop(FileDrop::Hover(path.clone()));
+                }
+                changed
+            }
+            WindowEvent::DragDropped { .. } => {
+                let mut changed = false;
+                for path in dragged.drain(..) {
+                    changed |= screen.file_drop(FileDrop::Drop(path));
+                }
+                changed
+            }
+            WindowEvent::DragLeft { .. } => {
+                dragged.clear();
+                screen.file_drop(FileDrop::Cancel)
+            }
             WindowEvent::MouseWheel { delta, .. } => {
                 let (dx, dy) = match delta {
                     MouseScrollDelta::LineDelta(x, y) => (-x * LINE_SCROLL, -y * LINE_SCROLL),
@@ -476,6 +527,7 @@ impl ApplicationHandler for App {
                         let p = p.to_logical::<f32>(screen.window.scale.into());
                         (-p.x, -p.y)
                     }
+                    _ => return,
                 };
                 let raw = screen.mouse(MouseKind::Wheel { dx, dy }, *at);
                 let scrolled = screen.scroll(*at, Vec2::new(dx, dy));

@@ -39,3 +39,14 @@ fn bounds_clip_and_hit() {
     assert!(a.overlaps(b));
     assert!(a.contains(Vec2::ZERO) && !a.contains(Vec2::splat(10.0)));
 }
+
+#[test]
+fn only_a_hidden_cursor_has_no_icon() {
+    use super::Cursor;
+    assert!(Cursor::Hidden.icon().is_none());
+    assert!(Cursor::Normal.icon().is_some() && Cursor::ResizeNwse.icon().is_some());
+    assert_ne!(
+        Cursor::ResizeHorizontal.icon(),
+        Cursor::ResizeVertical.icon()
+    );
+}

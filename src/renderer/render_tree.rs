@@ -2,7 +2,12 @@
 
 use std::{cell::RefCell, error::Error, rc::Rc, sync::Arc, time::Instant};
 
-use winit::window::Window;
+use winit::{
+    dpi::{LogicalPosition, LogicalSize},
+    window::{
+        ImeCapabilities, ImeEnableRequest, ImeHint, ImePurpose, ImeRequest, ImeRequestData, Window,
+    },
+};
 
 use crate::ui::TreeCell;
 use crate::{
@@ -52,7 +57,7 @@ impl Hooks {
 
 pub(crate) struct WindowState {
     /// Kept for the input method and the mouse cursor.
-    pub handle: Option<Arc<Window>>,
+    pub handle: Option<Arc<dyn Window>>,
     /// In physical pixels. Everything else is in logical ones, see `size`.
     pub physical: [u32; 2],
     /// Physical pixels per logical pixel.
@@ -62,6 +67,14 @@ pub(crate) struct WindowState {
     /// The cursor of what is under the mouse, which wins over `cursor`.
     pub hover_cursor: Option<Cursor>,
     shown_cursor: Cursor,
+    ime: Ime,
+}
+
+/// What the input method was told, kept so it can be enabled with the latest of it.
+struct Ime {
+    enabled: bool,
+    purpose: ImePurpose,
+    area: (Vec2, Vec2),
 }
 
 impl Default for WindowState {
@@ -73,6 +86,11 @@ impl Default for WindowState {
             cursor: Cursor::Normal,
             hover_cursor: None,
             shown_cursor: Cursor::Normal,
+            ime: Ime {
+                enabled: false,
+                purpose: ImePurpose::Normal,
+                area: (Vec2::ZERO, Vec2::new(1.0, 1.0)),
+            },
         }
     }
 }
@@ -82,13 +100,78 @@ impl WindowState {
         Vec2::new(self.physical[0] as f32, self.physical[1] as f32) / self.scale
     }
 
+    fn ime_data(&self) -> ImeRequestData {
+        let (pos, size) = self.ime.area;
+        ImeRequestData::default()
+            .with_hint_and_purpose(ImeHint::NONE, self.ime.purpose)
+            .with_cursor_area(
+                LogicalPosition::new(pos.x() as f64, pos.y() as f64).into(),
+                LogicalSize::new(size.x().max(1.0) as f64, size.y().max(1.0) as f64).into(),
+            )
+    }
+
+    /// Turns the input method on or off, which is on while a text field has the focus.
+    pub fn ime_enabled(&mut self, on: bool) {
+        let Some(window) = &self.handle else { return };
+        if on == self.ime.enabled {
+            return;
+        }
+        let request = if on {
+            let caps = ImeCapabilities::new()
+                .with_hint_and_purpose()
+                .with_cursor_area();
+            match ImeEnableRequest::new(caps, self.ime_data()) {
+                Some(enable) => ImeRequest::Enable(enable),
+                None => return,
+            }
+        } else {
+            ImeRequest::Disable
+        };
+        if window.request_ime_update(request).is_ok() {
+            self.ime.enabled = on;
+        }
+    }
+
+    /// Where the input method shows its candidates, in logical pixels.
+    pub fn ime_area(&mut self, pos: Vec2, size: Vec2) {
+        if self.ime.area == (pos, size) {
+            return;
+        }
+        self.ime.area = (pos, size);
+        self.ime_update();
+    }
+
+    pub fn ime_purpose(&mut self, purpose: ImePurpose) {
+        if self.ime.purpose == purpose {
+            return;
+        }
+        self.ime.purpose = purpose;
+        self.ime_update();
+    }
+
+    fn ime_update(&self) {
+        if let (Some(window), true) = (&self.handle, self.ime.enabled) {
+            window
+                .request_ime_update(ImeRequest::Update(self.ime_data()))
+                .ok();
+        }
+    }
+
     pub fn apply_cursor(&mut self) {
         let wanted = self.hover_cursor.unwrap_or(self.cursor);
         if wanted == self.shown_cursor {
             return;
         }
         if let Some(window) = &self.handle {
-            window.set_cursor(wanted.icon());
+            match wanted.icon() {
+                Some(icon) => {
+                    if self.shown_cursor == Cursor::Hidden {
+                        window.set_cursor_visible(true);
+                    }
+                    window.set_cursor(winit::cursor::Cursor::Icon(icon));
+                }
+                None => window.set_cursor_visible(false),
+            }
             self.shown_cursor = wanted;
         }
     }
@@ -137,12 +220,12 @@ impl RenderTree {
     /// Creates the GPU state for the window. Until this is called `draw` does nothing.
     pub fn run(
         &mut self,
-        window: Arc<Window>,
+        window: Arc<dyn Window>,
         config: &WgpuConfig,
         shared: Option<&Shared>,
     ) -> Result<(), Box<dyn Error>> {
         self.gpu = Some(Gpu::new(window.clone(), config, shared)?);
-        let size = window.inner_size();
+        let size = window.surface_size();
         self.window.physical = [size.width, size.height];
         self.window.scale = window.scale_factor() as f32;
         self.window.handle = Some(window);

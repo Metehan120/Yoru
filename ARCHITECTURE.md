@@ -311,7 +311,7 @@ Immediate mode has its own limits, and retention is what handles them: an idle a
 - **No partial repaint.** A change walks and re-uploads everything visible, so a change costs in proportion to what is on screen, not to what changed. Virtualization and culling keep that bounded. (Note: After benchmarking yoru with partial repaints, it is actually costing more than full repaint)
 - **Layout can take up to three passes** when a grid or scroll position depends on its own result.
 - **`unsafe` inside** the mutation wrappers, as above.
-- **Tested only on linux (Wayland)** is what it is developed and tested on. No accessibility and no custom GPU drawing yet.
+- **Tested only on linux (Wayland)** is what it is developed and tested on. No accessibility yet. It runs on a beta of winit (0.31), whose API is still moving.
 
 ## Testing
 

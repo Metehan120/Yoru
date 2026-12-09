@@ -633,3 +633,20 @@ fn a_wrapper_marks_by_the_part_it_borrows() {
         .font_size = 20.0;
     assert!(dirty(&tree) && sizes(&tree) > before);
 }
+
+#[test]
+fn there_is_no_raw_window_before_the_window_exists() {
+    let mut tree = RenderTree::new();
+    // SAFETY: nothing is done with the result
+    assert!(unsafe { tree.ui().raw_window() }.is_none());
+}
+
+#[test]
+fn window_controls_do_nothing_before_the_window_exists() {
+    let mut tree = RenderTree::new();
+    let mut ui = tree.ui();
+    ui.set_fullscreen(true);
+    ui.set_maximized(true);
+    ui.set_title("x");
+    assert!(!ui.is_fullscreen() && !ui.is_maximized());
+}

@@ -995,7 +995,7 @@ fn build(ui: &mut Ui, editor: Shared) {
         let mut goal = None;
         e.message.clear();
         if !matches!(&event.logical_key, Key::Character(c) if command && c.eq_ignore_ascii_case("o"))
-            && !matches!(event.logical_key, Key::Named(NamedKey::Control | NamedKey::Super))
+            && !matches!(event.logical_key, Key::Named(NamedKey::Control | NamedKey::Meta))
         {
             e.discard = false;
         }

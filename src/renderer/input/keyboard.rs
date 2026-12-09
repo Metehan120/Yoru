@@ -58,9 +58,7 @@ impl RenderTree {
             .and_then(|id| self.nodes.get_mut(id))
             .and_then(|node| node.element.input_mut())
             .is_some_and(|h| h.text.is_some());
-        if let Some(window) = &self.window.handle {
-            window.set_ime_allowed(takes_text);
-        }
+        self.window.ime_enabled(takes_text);
 
         let mut changed = true;
         for (id, event) in [(old, Event::Blur), (new, Event::Focus)] {

@@ -69,7 +69,7 @@ impl Input {
     /// Cmd on macOS, Ctrl elsewhere.
     pub fn shortcut(&self) -> bool {
         if cfg!(target_os = "macos") {
-            self.modifiers.super_key()
+            self.modifiers.meta_key()
         } else {
             self.modifiers.control_key()
         }

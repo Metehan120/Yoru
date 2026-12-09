@@ -35,7 +35,7 @@ cd apps/yoru-media-player
 cargo run --release -- video.mkv
 ```
 
-A seek bar, play and pause, volume, a file picker, Space and the arrow keys. mpv decodes with VA-API and renders with OpenGL into a texture that is imported into Yoru's Vulkan device as a dmabuf (`Image::set_gpu_texture`), so a frame stays on the GPU from decoder to screen. It needs libmpv, a VA-API driver and Vulkan on Linux. If the linker cannot find `libmpv.so`, set `MPV_LIB_DIR` to the folder that has it. It is under 1,000 lines with its tests.
+A seek bar, play and pause, volume, a file picker, Space and the arrow keys. mpv decodes with VA-API and renders with OpenGL into a texture that is imported into Yoru's Vulkan device as a dmabuf (`Image::set_gpu_texture`), so a frame stays on the GPU from decoder to screen. It needs libmpv, a VA-API driver and Vulkan on Linux. If the linker cannot find `libmpv.so`, set `MPV_LIB_DIR` to the folder that has it. It is about 1,000 lines.
 
 It is a demo of what Yoru can do, not an optimized or finished player, and not meant for everyday use.
 
@@ -137,7 +137,7 @@ cargo doc --open
 - Draw hooks (`ui.add_on_draw`), per-node `on_update` handlers, and `on_resize` for reacting to the window size
 - Waking the UI from other threads
 - A close handler that can keep the window open (`ui.on_close`), and `ui.close()`
-- Window focus (`ui.on_window_focus`) and dropped files (`ui.on_file_drop`, not on Wayland, since winit does not support it there)
+- Window focus (`ui.on_window_focus`) and dropped files (`ui.on_file_drop`, on Wayland and X11)
 - Adding and removing elements at runtime
 - Redraws only when needed
 - Frame profiling behind the `profile` feature: CPU time per stage (average, 1% low and max), printed on exit and read with `ui.get_recordings()`; without it nothing is compiled in
@@ -278,7 +278,7 @@ What sets Yoru apart is the combination:
 - **Immediate-style when you want it.** Draw hooks, springs and rebuilding a subtree work on the same retained tree, without a second mode
 - **Cost follows what you do.** Nothing runs behind your back to find out what changed
 
-The price is that keeping the UI in step with your data is your job. If you would rather have it derived from state automatically, iced, egui or Slint will suit you better. Yoru also has no accessibility support or custom GPU drawing yet, and is developed on Linux (Wayland) only.
+The price is that keeping the UI in step with your data is your job. If you would rather have it derived from state automatically, iced, egui or Slint will suit you better. Yoru also has no accessibility support yet, and is developed on Linux (Wayland) only.
 
 ## Performance
 
@@ -344,7 +344,7 @@ cargo run --release --features profile --example duel
 
 Your own wgpu drawing and textures from other APIs go through `Canvas` and `Image::set_gpu_texture`, see [ARCHITECTURE.md](ARCHITECTURE.md#the-gpu).
 
-Built on [winit](https://github.com/rust-windowing/winit), [wgpu](https://github.com/gfx-rs/wgpu) and [cosmic-text](https://github.com/pop-os/cosmic-text). Developed on Linux (Wayland).
+Built on [winit](https://github.com/rust-windowing/winit) 0.31 (a beta, used for its Wayland drag-and-drop; Yoru does its own drawing, so winit is mostly windowing and input and a beta should rarely cause trouble), [wgpu](https://github.com/gfx-rs/wgpu) and [cosmic-text](https://github.com/pop-os/cosmic-text). Developed on Linux (Wayland).
 
 ## Benchmarks
 

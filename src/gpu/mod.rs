@@ -140,11 +140,11 @@ impl Gpu {
     /// Opens a device for the window and builds the pipelines. A missing GPU or surface is an
     /// error, not a panic.
     pub fn new(
-        window: Arc<Window>,
+        window: Arc<dyn Window>,
         desired: &WgpuConfig,
         shared: Option<&Shared>,
     ) -> Result<Self, Box<dyn Error>> {
-        let size = window.inner_size();
+        let size = window.surface_size();
         let scale = window.scale_factor() as f32;
         let instance = shared.map_or_else(wgpu::Instance::default, |s| s.instance.clone());
         let surface = instance

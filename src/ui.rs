@@ -220,19 +220,82 @@ impl Ui<'_> {
     }
 
     /// Where the input method shows its candidates, usually at the caret.
-    pub fn set_ime_area(&self, pos: Vec2, size: Vec2) {
-        if let Some(w) = &self.tree.window.handle {
-            w.set_ime_cursor_area(
-                winit::dpi::LogicalPosition::new(pos.x(), pos.y()),
-                winit::dpi::LogicalSize::new(size.x().max(1.0), size.y().max(1.0)),
-            );
-        }
+    pub fn set_ime_area(&mut self, pos: Vec2, size: Vec2) {
+        self.tree.window.ime_area(pos, size);
     }
 
     /// The mouse cursor where nothing under the mouse has its own, see `change_cursor`.
     pub fn set_cursor(&mut self, cursor: Cursor) {
         self.tree.window.cursor = cursor;
         self.tree.window.apply_cursor();
+    }
+
+    /// Makes the window borderless fullscreen on its current monitor, or restores it. The change
+    /// is reported back as a resize. Nothing happens before the window exists.
+    ///
+    /// ```
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// ui.set_fullscreen(!ui.is_fullscreen());
+    /// # }
+    /// ```
+    pub fn set_fullscreen(&mut self, on: bool) {
+        use winit::monitor::Fullscreen;
+        if let Some(w) = &self.tree.window.handle {
+            w.set_fullscreen(on.then_some(Fullscreen::Borderless(None)));
+        }
+    }
+
+    /// Whether the window is fullscreen.
+    pub fn is_fullscreen(&self) -> bool {
+        self.tree
+            .window
+            .handle
+            .as_ref()
+            .is_some_and(|w| w.fullscreen().is_some())
+    }
+
+    /// Maximizes the window or restores it.
+    pub fn set_maximized(&mut self, on: bool) {
+        if let Some(w) = &self.tree.window.handle {
+            w.set_maximized(on);
+        }
+    }
+
+    /// Whether the window is maximized.
+    pub fn is_maximized(&self) -> bool {
+        self.tree
+            .window
+            .handle
+            .as_ref()
+            .is_some_and(|w| w.is_maximized())
+    }
+
+    /// Minimizes the window, which the desktop may ignore (Wayland cannot restore it).
+    pub fn set_minimized(&mut self, on: bool) {
+        if let Some(w) = &self.tree.window.handle {
+            w.set_minimized(on);
+        }
+    }
+
+    /// Shows or hides the title bar and borders.
+    pub fn set_decorations(&mut self, on: bool) {
+        if let Some(w) = &self.tree.window.handle {
+            w.set_decorations(on);
+        }
+    }
+
+    /// Lets the user resize the window or not.
+    pub fn set_resizable(&mut self, on: bool) {
+        if let Some(w) = &self.tree.window.handle {
+            w.set_resizable(on);
+        }
+    }
+
+    /// Changes the window title.
+    pub fn set_title(&mut self, title: &str) {
+        if let Some(w) = &self.tree.window.handle {
+            w.set_title(title);
+        }
     }
 
     /// Gives a node the focus, which key events go to. False if it does not exist or has no key
@@ -296,15 +359,13 @@ impl Ui<'_> {
         true
     }
 
-    pub(crate) fn set_ime_password(&self, password: bool) {
+    pub(crate) fn set_ime_password(&mut self, password: bool) {
         use winit::window::ImePurpose;
-        if let Some(w) = &self.tree.window.handle {
-            w.set_ime_purpose(if password {
-                ImePurpose::Password
-            } else {
-                ImePurpose::Normal
-            });
-        }
+        self.tree.window.ime_purpose(if password {
+            ImePurpose::Password
+        } else {
+            ImePurpose::Normal
+        });
     }
 
     /// Whether Ctrl is held.
@@ -686,7 +747,8 @@ impl Ui<'_> {
         self.tree.globals.add_mouse(Rc::new(RefCell::new(f)))
     }
 
-    /// Files dragged onto the window. winit does not report them on Wayland.
+    /// Files dragged onto the window, on Wayland and X11. The paths are read when the drag enters, so
+    /// `Hover` carries them, and `Drop` follows when it is let go.
     ///
     /// ```
     /// # use yoru::{input::FileDrop};
@@ -812,6 +874,34 @@ impl Ui<'_> {
     /// In logical pixels.
     pub fn window_size(&self) -> Vec2 {
         self.tree.window.size()
+    }
+
+    /// The winit window, for what Yoru has no call for: decorations, fullscreen, the window icon,
+    /// native handles for another library to draw into, and so on. `None` before the window
+    /// exists. It is the same `Arc` the renderer holds, so keeping it keeps the window alive.
+    ///
+    /// # Safety
+    ///
+    /// Memory is not at risk, but Yoru does not look at what is done to the window except through
+    /// the events winit sends back, and it assumes a few things about it:
+    ///
+    /// - Do not change what Yoru manages: the mouse cursor icon and visibility (`change_cursor`),
+    ///   the input method area and the title it was given.
+    /// - Resizing and scaling are followed through winit's resize and scale events, so a size you
+    ///   request is only used once winit reports it. Do not resize the surface yourself.
+    /// - Do not close it from here. Use `ui.close` or `ui.close_window`, which run the close
+    ///   handlers.
+    ///
+    /// ```no_run
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// // SAFETY: the window is only asked for its theme
+    /// if let Some(window) = unsafe { ui.raw_window() } {
+    ///     println!("{:?}", window.theme());
+    /// }
+    /// # }
+    /// ```
+    pub unsafe fn raw_window(&self) -> Option<Arc<dyn winit::window::Window>> {
+        self.tree.window.handle.clone()
     }
 
     /// Physical pixels per logical pixel.
