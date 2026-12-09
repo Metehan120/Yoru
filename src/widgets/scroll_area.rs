@@ -41,7 +41,7 @@ impl ScrollAreaHandle {
     /// # }
     /// ```
     pub fn scroll_to(&self, ui: &mut Ui, scroll: Vec2) {
-        if let Some(f) = ui.frame_mut(self.root) {
+        if let Some(mut f) = ui.frame_mut(self.root) {
             f.geometry.scroll = scroll;
         }
     }

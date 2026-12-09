@@ -60,25 +60,25 @@ handle_methods!(ButtonHandle);
 
 impl ButtonHandle {
     pub fn set_text(&self, ui: &mut Ui, text: &str) {
-        if let Some(l) = ui.text_mut(self.label) {
+        if let Some(mut l) = ui.text_mut(self.label) {
             l.text = text.to_string().into();
         }
     }
 
     pub fn set_style(&self, ui: &mut Ui, style: ButtonStyle) {
-        if let Some(frame) = ui.frame_mut(self.root) {
+        if let Some(mut frame) = ui.frame_mut(self.root) {
             frame.style.color = style.background;
             frame.style.radius = style.radius.into();
             frame.style.border = style.border_width;
             frame.style.border_color = style.border_color;
-            hover_colors(frame, style);
+            hover_colors(&mut frame, style);
         }
         self.layout_label(ui, style);
     }
 
     /// Resizes it. The handle keeps the old size, so a later `set_style` centers the label by that.
     pub fn set_size(&self, ui: &mut Ui, width: f32, height: f32, style: ButtonStyle) {
-        if let Some(frame) = ui.frame_mut(self.root) {
+        if let Some(mut frame) = ui.frame_mut(self.root) {
             frame.geometry.width = Size::Px(width);
             frame.geometry.height = Size::Px(height);
         }
@@ -102,14 +102,14 @@ impl ButtonHandle {
     /// # }
     /// ```
     pub fn set_on_click<F: FnMut(&mut Ui) + 'static>(&self, ui: &mut Ui, mut f: F) {
-        if let Some(frame) = ui.frame_mut(self.root) {
+        if let Some(mut frame) = ui.frame_mut(self.root) {
             frame.set_on_click(move |ui, _| f(ui));
         }
     }
 
     fn layout_label(&self, ui: &mut Ui, style: ButtonStyle) {
         let line = line_height(style.font_size);
-        if let Some(l) = ui.text_mut(self.label) {
+        if let Some(mut l) = ui.text_mut(self.label) {
             l.style.color = style.text;
             l.style.font_size = style.font_size;
             l.style.font = style.font;
@@ -207,8 +207,8 @@ impl Button {
             ..
         } = self;
 
-        if let Some(frame) = ui.frame_mut(root) {
-            hover_colors(frame, style);
+        if let Some(mut frame) = ui.frame_mut(root) {
+            hover_colors(&mut frame, style);
             frame.set_on_click(move |ui, _| {
                 if let Some(f) = on_click.as_mut() {
                     f(ui);

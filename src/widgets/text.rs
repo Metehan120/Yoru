@@ -268,7 +268,7 @@ impl Text {
 
     /// Replaces the text of a built `Text` and clears its selection.
     pub fn set_text(ui: &mut Ui, id: NodeId, text: &str) {
-        if let Some(l) = ui.text_mut(id) {
+        if let Some(mut l) = ui.text_mut(id) {
             l.text = text.to_string().into();
             l.selection = None;
         }
@@ -287,7 +287,7 @@ impl Text {
     /// # }
     /// ```
     pub fn set_rich(ui: &mut Ui, id: NodeId, spans: impl IntoIterator<Item = Span>) {
-        if let Some(l) = ui.text_mut(id) {
+        if let Some(mut l) = ui.text_mut(id) {
             l.set_spans(spans);
         }
     }

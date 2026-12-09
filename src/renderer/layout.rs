@@ -27,7 +27,9 @@ impl Nodes {
 
     /// `wanted_size` for a node already looked up.
     pub fn wanted_of(&self, node: &Node) -> Vec2 {
-        if let Some(cached) = node.wanted.get() {
+        if let Some((at, cached)) = node.wanted.get()
+            && at == self.sizes
+        {
             return cached;
         }
         let g = node.element.geometry();
@@ -43,7 +45,7 @@ impl Nodes {
             Size::Auto => content,
         };
         let wanted = Vec2::new(pick(g.width, content.x()), pick(g.height, content.y()));
-        node.wanted.set(Some(wanted));
+        node.wanted.set(Some((self.sizes, wanted)));
         wanted
     }
 

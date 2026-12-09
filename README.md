@@ -175,9 +175,11 @@ All four share one `Geometry`: the size asked for, the offset, layer, rotation, 
 
 ### Nodes and ids
 
-Nodes live in a generational arena. A `NodeId` is a slot number and a generation, 8 bytes and `Copy`, so closures capture it freely. Looking it up is an array index, and the id of a removed node finds nothing, even after its slot is used again. Removing a node takes its children, tasks and animations with it.
+Nodes live in a generational arena. A `NodeId` is a slot number and a generation, 8 bytes and `Copy`, so closures capture it freely. Looking it up is an array index, and the id of a removed node finds nothing, even after its slot is used again. Removing a node takes its children, tasks and animations with it. Each node also keeps its root, so `ui.root_of(id)` does not walk up the tree.
 
-`Ui` is the only way in: a borrow of the window's tree plus the parent that new nodes go under. `ui.frame_mut(id)` hands out the element itself. Yoru cannot see what you change through it, so it marks the node as changed up front. For reading, `position_of`, `scroll_of` and `wanted_size` do not.
+`Ui` is the only way in: a borrow of the window's tree plus the parent that new nodes go under. `ui.frame_mut(id)` hands out a `FrameMut` that derefs to the element. Reading through it marks nothing, and writing marks the tree as changed.
+
+A `FrameMut` holds `&mut` to its element next to `&mut` to the tree, using `unsafe` inside. Miri reports no UB there under Stacked Borrows or Tree Borrows. You cannot remove a node you still hold, as the wrapper keeps the `Ui` borrowed.
 
 ### Callbacks
 
@@ -203,7 +205,7 @@ A draw hook runs when a frame is drawn and does not cause one. Something that ha
 
 ### Layout and painting
 
-A change marks its node and every parent above it. If anything is marked, Yoru lays the tree out again from the roots, in one walk that places each node and writes its draw items. Two things keep that cheap: the size a node asks for is cached until something below it changes, and a node outside its clip is skipped together with its children. Grids and scroll positions can depend on the result, so a layout may take up to three passes.
+A change sets one dirty flag for the window, and a change that can affect a size also drops the cached sizes. If the flag is set, Yoru lays the tree out again from the roots, in one walk that places each node and writes its draw items. Two things keep that cheap: the size a node asks for is cached until a change that can affect sizes, and a node outside its clip is skipped together with its children. Grids and scroll positions can depend on the result, so a layout may take up to three passes.
 
 There is no partial repaint. A change redoes the walk over everything visible and uploads it again; an unchanged tree skips both and draws what is already on the GPU.
 
@@ -376,7 +378,7 @@ Run it with `sh benchmarks/todo/run.sh` (add `36000` for the larger list).
 - [x] Grid layout
 - [x] Gradients
 - [x] Text input widget (caret, editing, scrolling)
-- [x] Dirty flags and hit targets
+- [x] Dirty tracking and hit targets
 - [x] Virtualized list
 - [x] Text selection, clipboard and IME
 - [x] Multi-line text input

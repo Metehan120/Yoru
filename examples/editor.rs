@@ -976,7 +976,7 @@ fn build(ui: &mut Ui, editor: Shared) {
         editor.borrow_mut().view = Some(view);
     });
 
-    let Some(frame) = ui.frame_mut(root) else {
+    let Some(mut frame) = ui.frame_mut(root) else {
         return;
     };
 
@@ -1244,7 +1244,7 @@ fn build(ui: &mut Ui, editor: Shared) {
         }
         let on = (e.typed.elapsed().as_millis() / BLINK.as_millis()) % 2 == 0;
         if let Some(caret) = e.caret
-            && let Some(frame) = ui.frame_mut(caret)
+            && let Some(mut frame) = ui.frame_mut(caret)
         {
             frame.visible = on;
         }

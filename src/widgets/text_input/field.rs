@@ -156,13 +156,13 @@ impl Field {
 
     fn apply_style(&mut self, ui: &mut Ui) {
         let (style, view, focused) = (self.style, self.view(), self.focused);
-        if let Some(f) = ui.frame_mut(self.ids.root) {
+        if let Some(mut f) = ui.frame_mut(self.ids.root) {
             f.style.color = style.background;
             f.style.radius = style.radius.into();
             f.geometry.set_px(self.width, style.height);
             border(&mut f.style, &style, focused);
         }
-        if let Some(f) = ui.frame_mut(self.ids.clip) {
+        if let Some(mut f) = ui.frame_mut(self.ids.clip) {
             f.geometry.set_px(view, style.height);
             f.geometry.offset = Vec2::new(style.padding, 0.0);
         }
@@ -170,13 +170,13 @@ impl Field {
             (self.ids.hint, style.placeholder),
             (self.ids.text, style.text),
         ] {
-            if let Some(t) = ui.text_mut(id) {
+            if let Some(mut t) = ui.text_mut(id) {
                 t.style.color = color;
                 t.style.font_size = style.font_size;
                 t.style.font = style.font;
             }
         }
-        if let Some(f) = ui.frame_mut(self.ids.caret) {
+        if let Some(mut f) = ui.frame_mut(self.ids.caret) {
             f.style.color = style.caret;
             f.geometry.set_px(style.caret_width, style.caret_height);
         }
@@ -197,7 +197,7 @@ impl Field {
     }
 
     pub fn set_placeholder(&self, ui: &mut Ui, text: &str) {
-        if let Some(t) = ui.text_mut(self.ids.hint) {
+        if let Some(mut t) = ui.text_mut(self.ids.hint) {
             t.text = Arc::new(text.to_string());
         }
     }
@@ -350,7 +350,7 @@ impl Field {
         let on = self.focused && phase % 2 == 0;
         if on != self.caret_shown {
             self.caret_shown = on;
-            if let Some(f) = ui.frame_mut(self.ids.caret) {
+            if let Some(mut f) = ui.frame_mut(self.ids.caret) {
                 f.visible = on;
             }
         }
@@ -409,7 +409,7 @@ impl Field {
         let (view, editor) = (self.view(), &self.editor);
         let multi = editor.multiline;
 
-        if let Some(t) = ui.text_mut(self.ids.text) {
+        if let Some(mut t) = ui.text_mut(self.ids.text) {
             let shown = editor.masked(&composed);
             if t.text.as_str() != shown {
                 t.text = Arc::new(shown.into_owned());
@@ -430,7 +430,7 @@ impl Field {
                 });
             t.selection_color = style.selection;
         }
-        if let Some(t) = ui.text_mut(self.ids.hint) {
+        if let Some(mut t) = ui.text_mut(self.ids.hint) {
             t.visible = composed.is_empty();
             t.align = style.align;
             t.geometry
@@ -442,7 +442,7 @@ impl Field {
         } else {
             (style.height - style.caret_height) / 2.0
         };
-        if let Some(f) = ui.frame_mut(self.ids.caret) {
+        if let Some(mut f) = ui.frame_mut(self.ids.caret) {
             f.geometry.offset = Vec2::new(x + caret_x, caret_y);
         }
         if let Some(origin) = ui.position_of(self.ids.root).filter(|_| self.focused) {

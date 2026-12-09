@@ -75,7 +75,7 @@ impl CheckboxHandle {
     }
 
     pub fn set_text(&self, ui: &mut Ui, text: &str) {
-        if let Some(l) = ui.text_mut(self.label) {
+        if let Some(mut l) = ui.text_mut(self.label) {
             l.text = text.to_string().into();
         }
     }
@@ -111,10 +111,10 @@ impl CheckboxHandle {
             (style.empty, style.edge)
         };
 
-        if let Some(f) = ui.frame_mut(self.root) {
+        if let Some(mut f) = ui.frame_mut(self.root) {
             f.geometry.height = Size::Px(row_h);
         }
-        if let Some(f) = ui.frame_mut(self.outer) {
+        if let Some(mut f) = ui.frame_mut(self.outer) {
             f.style.color = color;
             f.style.border_color = edge;
             f.style.border = style.edge_width;
@@ -123,7 +123,7 @@ impl CheckboxHandle {
             f.geometry.height = Size::Px(style.box_size);
             f.geometry.offset = Vec2::new(0.0, (row_h - style.box_size) / 2.0);
         }
-        if let Some(f) = ui.frame_mut(self.mark) {
+        if let Some(mut f) = ui.frame_mut(self.mark) {
             f.visible = checked;
             f.style.color = style.mark;
             f.style.radius = style.mark_radius.into();
@@ -134,7 +134,7 @@ impl CheckboxHandle {
                 (row_h - style.mark_size) / 2.0,
             );
         }
-        if let Some(l) = ui.text_mut(self.label) {
+        if let Some(mut l) = ui.text_mut(self.label) {
             l.style.color = style.text;
             l.style.font_size = style.font_size;
             l.style.font = style.font;
@@ -254,7 +254,7 @@ impl Checkbox {
         handle.apply(ui);
 
         let inner = handle.clone();
-        if let Some(frame) = ui.frame_mut(root) {
+        if let Some(mut frame) = ui.frame_mut(root) {
             frame.set_on_click(move |ui, _| {
                 inner.set_checked(ui, !inner.checked.get());
                 inner.on_change.call(ui, &inner.checked.get());

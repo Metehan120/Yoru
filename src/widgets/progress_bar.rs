@@ -39,7 +39,7 @@ pub struct ProgressHandle {
 impl ProgressHandle {
     /// From 0 (empty) to 1 (full).
     pub fn set(&self, ui: &mut Ui, value: f32) {
-        if let Some(f) = ui.frame_mut(self.fill) {
+        if let Some(mut f) = ui.frame_mut(self.fill) {
             f.geometry.width = Size::Px(value.clamp(0.0, 1.0) * self.width);
         }
     }
@@ -140,7 +140,7 @@ impl ProgressBar {
         ));
 
         if let Some(f) = on_mouse
-            && let Some(frame) = ui.frame_mut(bar)
+            && let Some(mut frame) = ui.frame_mut(bar)
         {
             frame.set_on_mouse(f);
         }

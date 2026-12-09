@@ -188,13 +188,13 @@ macro_rules! handle_methods {
         impl $handle {
             /// Moves the widget.
             pub fn set_at(&self, ui: &mut $crate::Ui, offset: $crate::utils::Vec2) {
-                if let Some(f) = ui.frame_mut(self.root) {
+                if let Some(mut f) = ui.frame_mut(self.root) {
                     f.geometry.offset = offset;
                 }
             }
 
             pub fn set_visible(&self, ui: &mut $crate::Ui, visible: bool) {
-                if let Some(f) = ui.frame_mut(self.root) {
+                if let Some(mut f) = ui.frame_mut(self.root) {
                     f.visible = visible;
                 }
             }

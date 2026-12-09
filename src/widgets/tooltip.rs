@@ -168,7 +168,7 @@ impl TooltipHandle {
 
         // a root of its own, so no parent clips it
         let ui = &mut Ui {
-            tree: &mut *ui.tree,
+            tree: ui.tree.reborrow(),
             parent: None,
         };
         let panel = ui.frame(panel);
@@ -297,11 +297,11 @@ impl Tooltip {
             })),
         };
         let (enter, leave) = (handle.clone(), handle.clone());
-        if let Some(frame) = ui.frame_mut(target) {
+        if let Some(mut frame) = ui.frame_mut(target) {
             let handlers = frame.handlers_mut();
             chain(&mut handlers.hover, move |ui, _| enter.enter(ui));
             chain(&mut handlers.leave, move |ui, _| leave.hide(ui));
-        } else if let Some(text) = ui.text_mut(target) {
+        } else if let Some(mut text) = ui.text_mut(target) {
             let handlers = text.handlers_mut();
             chain(&mut handlers.hover, move |ui, _| enter.enter(ui));
             chain(&mut handlers.leave, move |ui, _| leave.hide(ui));

@@ -475,3 +475,62 @@ fn password_input_is_secret_and_keeps_its_placement() {
     let geometry = tree.nodes.node(input.root).element.geometry();
     assert_eq!(geometry.offset, Vec2::new(3.0, 4.0));
 }
+
+#[test]
+fn edits_to_live_nodes_mark_the_tree() {
+    let mut tree = RenderTree::new();
+    let (root, children) = column(&mut tree, &[Size::Px(1.0)]);
+    tree.nodes.wanted_size(root);
+    tree.nodes.dirty = false;
+    let sizes = tree.nodes.sizes;
+    tree.nodes.relayout(children[0]);
+    assert!(tree.nodes.is_dirty());
+    assert_ne!(tree.nodes.sizes, sizes);
+
+    tree.remove_element(children[0]);
+    tree.nodes.dirty = false;
+    tree.nodes.repaint(children[0]);
+    assert!(!tree.nodes.is_dirty());
+}
+
+#[test]
+fn nodes_know_their_root() {
+    let mut tree = RenderTree::new();
+    let (root, children) = column(&mut tree, &[Size::Px(1.0)]);
+    assert_eq!(tree.nodes.root_of(root), Some(root));
+    assert_eq!(tree.nodes.root_of(children[0]), Some(root));
+
+    tree.remove_element(root);
+    assert_eq!(tree.nodes.root_of(children[0]), None);
+}
+
+#[test]
+fn only_writes_through_an_element_mark_the_tree() {
+    let mut tree = RenderTree::new();
+    let id = tree
+        .ui()
+        .frame(Frame::new(Size::Px(1.0), Size::Px(1.0), BLACK));
+
+    tree.nodes.dirty = false;
+    assert!(tree.ui().frame_mut(id).unwrap().visible);
+    assert!(!tree.nodes.is_dirty());
+
+    tree.ui().frame_mut(id).unwrap().visible = false;
+    assert!(tree.nodes.is_dirty());
+}
+
+/// For Miri: marking between writes must not borrow the node.
+#[test]
+fn an_element_stays_writable_after_marking() {
+    let mut tree = RenderTree::new();
+    let id = tree
+        .ui()
+        .frame(Frame::new(Size::Px(1.0), Size::Px(1.0), BLACK));
+    let mut ui = tree.ui();
+    let mut frame = ui.frame_mut(id).unwrap();
+
+    frame.visible = false;
+    frame.relayout();
+    frame.visible = true;
+    assert!(frame.visible);
+}

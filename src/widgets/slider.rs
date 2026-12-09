@@ -108,25 +108,25 @@ impl SliderHandle {
         let height = knob.max(style.track_height);
         let at = Vec2::new(knob / 2.0, (height - style.track_height) / 2.0);
 
-        if let Some(f) = ui.frame_mut(self.root) {
+        if let Some(mut f) = ui.frame_mut(self.root) {
             f.geometry.width = Size::Px(width + knob);
             f.geometry.height = Size::Px(height);
         }
-        if let Some(f) = ui.frame_mut(self.track) {
+        if let Some(mut f) = ui.frame_mut(self.track) {
             f.style.color = style.track;
             f.style.radius = style.track_radius.into();
             f.geometry.width = Size::Px(width);
             f.geometry.height = Size::Px(style.track_height);
             f.geometry.offset = at;
         }
-        if let Some(f) = ui.frame_mut(self.fill) {
+        if let Some(mut f) = ui.frame_mut(self.fill) {
             f.style.color = style.fill;
             f.style.radius = style.track_radius.into();
             f.geometry.width = Size::Px(t * width);
             f.geometry.height = Size::Px(style.track_height);
             f.geometry.offset = at;
         }
-        if let Some(k) = ui.frame_mut(self.thumb) {
+        if let Some(mut k) = ui.frame_mut(self.thumb) {
             k.style.color = style.knob;
             k.style.border = style.knob_border_width;
             k.style.border_color = style.knob_border_color;
@@ -250,7 +250,7 @@ impl Slider {
         handle.apply(ui);
 
         let inner = handle.clone();
-        if let Some(frame) = ui.frame_mut(root) {
+        if let Some(mut frame) = ui.frame_mut(root) {
             frame.set_on_drag(move |ui, (_, geometry), drag| {
                 let knob = inner.style.get().knob_size;
                 let width = inner.width.get();

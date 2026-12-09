@@ -11,32 +11,22 @@ use crate::{
 pub(crate) struct Node {
     pub element: Element,
     pub parent: Option<NodeId>,
+    /// The top of the node's tree, `None` on a root itself. Nodes never change parents.
+    pub root: Option<NodeId>,
     pub children: Vec<NodeId>,
-    /// The size the node asks for, kept until something below it changes.
-    pub wanted: Cell<Option<Vec2>>,
-    dirty: Cell<bool>,
-    child_dirty: Cell<bool>,
+    /// The size the node asks for, with the `Nodes::sizes` it was measured at.
+    pub wanted: Cell<Option<(u64, Vec2)>>,
 }
 
 impl Node {
-    pub fn new(element: Element, parent: Option<NodeId>) -> Self {
+    pub fn new(element: Element, parent: Option<NodeId>, root: Option<NodeId>) -> Self {
         Self {
             element,
             parent,
+            root,
             children: Vec::new(),
             wanted: Cell::new(None),
-            dirty: Cell::new(true),
-            child_dirty: Cell::new(false),
         }
-    }
-
-    pub fn is_dirty(&self) -> bool {
-        self.dirty.get() || self.child_dirty.get()
-    }
-
-    pub fn clean(&self) {
-        self.dirty.set(false);
-        self.child_dirty.set(false);
     }
 }
 
@@ -44,14 +34,19 @@ impl Node {
 pub(crate) struct Nodes {
     pub arena: Arena,
     pub roots: Vec<NodeId>,
-    /// Set when the whole tree has to be laid out again. Single edits use the per-node flags.
+    /// Set when the tree has to be laid out again.
     pub dirty: bool,
+    /// Bumping it drops every cached size at once.
+    pub sizes: u64,
 }
 
 impl Nodes {
-    /// Marking the parents is left to the caller, so many children can be added for one walk.
+    /// Forgetting the parents' sizes is left to the caller, so many children can be added for one
+    /// walk.
     pub fn insert(&mut self, element: Element, parent: Option<NodeId>) -> NodeId {
-        let id = self.arena.insert(Node::new(element, parent));
+        self.dirty = true;
+        let root = parent.and_then(|parent| self.root_of(parent));
+        let id = self.arena.insert(Node::new(element, parent, root));
         match parent {
             Some(parent) => self.node_mut(parent).children.push(id),
             None => self.roots.push(id),
@@ -65,6 +60,10 @@ impl Nodes {
 
     pub fn get_mut(&mut self, id: NodeId) -> Option<&mut Node> {
         self.arena.get_mut(&id)
+    }
+
+    pub fn root_of(&self, id: NodeId) -> Option<NodeId> {
+        self.get(id).map(|node| node.root.unwrap_or(id))
     }
 
     pub fn contains(&self, id: NodeId) -> bool {
@@ -81,46 +80,32 @@ impl Nodes {
         self.get_mut(id).expect("unknown NodeId")
     }
 
-    /// `child_dirty` bubbles up, so only the roots have to be asked.
     pub fn is_dirty(&self) -> bool {
-        self.dirty || self.roots.iter().any(|&root| self.node(root).is_dirty())
+        self.dirty
     }
 
     /// For changes that cannot affect any size.
-    pub fn repaint(&self, id: NodeId) {
-        self.bubble::<false>(id);
+    pub fn repaint(&mut self, id: NodeId) {
+        self.dirty |= self.contains(id);
     }
 
     /// For changes that can affect a size.
-    pub fn relayout(&self, id: NodeId) {
-        self.bubble::<true>(id);
+    pub fn relayout(&mut self, id: NodeId) {
+        if self.contains(id) {
+            self.dirty = true;
+            self.forget_sizes();
+        }
     }
 
-    /// Never stops early: a hidden subtree can hold stale flags.
-    fn bubble<const RESIZED: bool>(&self, id: NodeId) {
-        let Some(mut node) = self.get(id) else {
-            return;
-        };
-        node.dirty.set(true);
-        loop {
-            if RESIZED {
-                node.wanted.set(None);
-            }
-            let Some(parent) = node.parent.and_then(|id| self.get(id)) else {
-                return;
-            };
-            parent.child_dirty.set(true);
-            node = parent;
-        }
+    /// `relayout` for a node known to be alive. Never borrows a node.
+    pub fn relayout_mutator(&mut self) {
+        self.dirty = true;
+        self.forget_sizes();
     }
 
     /// Forgets cached sizes without asking for a redraw.
-    pub fn forget_sizes(&self, id: NodeId) {
-        let mut at = Some(id);
-        while let Some(node) = at.and_then(|id| self.get(id)) {
-            node.wanted.set(None);
-            at = node.parent;
-        }
+    pub fn forget_sizes(&mut self) {
+        self.sizes += 1;
     }
 
     pub fn clear_children(&mut self, id: NodeId) -> bool {

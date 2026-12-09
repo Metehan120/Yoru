@@ -85,14 +85,14 @@ impl ToggleHandle {
         let on = self.on.get();
         let inset = (style.height - style.knob_size) / 2.0;
 
-        if let Some(f) = ui.frame_mut(self.root) {
+        if let Some(mut f) = ui.frame_mut(self.root) {
             f.style.color = if on { style.on } else { style.off };
             f.geometry.width = Size::Px(style.width);
             f.geometry.height = Size::Px(style.height);
             f.style.shape = pill(style.radius);
             f.style.radius = (style.radius.unwrap_or(0) as f32).into();
         }
-        if let Some(k) = ui.frame_mut(self.knob) {
+        if let Some(mut k) = ui.frame_mut(self.knob) {
             k.style.color = style.knob;
             k.geometry.width = Size::Px(style.knob_size);
             k.geometry.height = Size::Px(style.knob_size);
@@ -206,7 +206,7 @@ impl Toggle {
         handle.apply(ui);
 
         let inner = handle.clone();
-        if let Some(frame) = ui.frame_mut(root) {
+        if let Some(mut frame) = ui.frame_mut(root) {
             frame.set_on_click(move |ui, _| {
                 inner.set_on(ui, !inner.on.get());
                 inner.on_change.call(ui, &inner.on.get());

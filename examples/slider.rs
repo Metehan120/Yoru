@@ -70,10 +70,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     .on_change(move |ui, t| {
                         let mut c = channels.borrow_mut();
                         c[i] = t;
-                        if let Some(f) = ui.frame_mut(swatch) {
+                        if let Some(mut f) = ui.frame_mut(swatch) {
                             f.style.color = rgb(*c);
                         }
-                        if let Some(l) = ui.text_mut(value) {
+                        if let Some(mut l) = ui.text_mut(value) {
                             l.text = ((t * 255.0) as u8).to_string().into();
                         }
                     })

@@ -4,6 +4,7 @@ use std::{cell::RefCell, error::Error, rc::Rc, sync::Arc, time::Instant};
 
 use winit::window::Window;
 
+use crate::ui::TreeCell;
 use crate::{
     gpu::{Gpu, Shared},
     gpu_config::WgpuConfig,
@@ -128,7 +129,7 @@ impl RenderTree {
 
     pub fn ui(&mut self) -> Ui<'_> {
         Ui {
-            tree: self,
+            tree: TreeCell::new(self),
             parent: None,
         }
     }
@@ -204,13 +205,11 @@ impl RenderTree {
         }
     }
 
-    /// Mutable access for the `Ui` accessors. What the caller changes cannot be seen, so the node
-    /// is marked up front.
+    /// Mutable access for the `Ui` accessors. Marking the tree is left to the caller.
     pub fn element_mut(&mut self, id: NodeId) -> Option<&mut Element> {
         if self.input.firing == Some(id) {
             self.input.touched = true;
         }
-        self.nodes.relayout(id);
         self.nodes.get_mut(id).map(|node| &mut node.element)
     }
 

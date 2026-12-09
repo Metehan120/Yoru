@@ -41,12 +41,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .at(Vec2::new(40.0, 40.0))
                 .placeholder("Type something and press Enter")
                 .on_change(move |ui, text| {
-                    if let Some(l) = ui.text_mut(typed) {
+                    if let Some(mut l) = ui.text_mut(typed) {
                         l.text = format!("typed: {text}").into();
                     }
                 })
                 .on_submit(move |ui, text| {
-                    if let Some(l) = ui.text_mut(submitted) {
+                    if let Some(mut l) = ui.text_mut(submitted) {
                         l.text = format!("submitted: {text}").into();
                     }
                 })

@@ -157,7 +157,7 @@ impl DropdownHandle {
             Some(i) => (&state.options[i], state.style.text),
             None => (&state.placeholder, state.style.placeholder),
         };
-        if let Some(l) = ui.text_mut(self.label) {
+        if let Some(mut l) = ui.text_mut(self.label) {
             l.text = label.clone().into();
             l.style.color = color;
         }
@@ -179,7 +179,7 @@ impl DropdownHandle {
         backdrop.set_on_click(move |ui, _| handle.close(ui));
 
         let ui = &mut Ui {
-            tree: &mut *ui.tree,
+            tree: ui.tree.reborrow(),
             parent: None,
         };
         let backdrop = ui.frame(backdrop);
@@ -356,7 +356,7 @@ impl Dropdown {
         handle.show_selected(ui);
 
         let inner = handle.clone();
-        if let Some(frame) = ui.frame_mut(root) {
+        if let Some(mut frame) = ui.frame_mut(root) {
             frame.set_on_hover(move |_, (s, _)| s.color = style.hover);
             frame.set_on_leave(move |_, (s, _)| s.color = style.background);
             frame.set_on_click(move |ui, _| inner.open(ui));

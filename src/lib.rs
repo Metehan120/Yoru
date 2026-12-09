@@ -33,3 +33,4 @@ pub use gpu_config::*;
 
 pub mod widgets;
 pub use unicode_segmentation;
+pub mod mutable;

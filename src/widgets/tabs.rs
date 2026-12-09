@@ -96,7 +96,7 @@ impl TabsHandle {
 
     pub fn set_label(&self, ui: &mut Ui, index: usize, text: &str) {
         if let Some(&label) = self.parts.labels.get(index) {
-            if let Some(l) = ui.text_mut(label) {
+            if let Some(mut l) = ui.text_mut(label) {
                 l.text = text.to_string().into();
             }
         }
@@ -143,14 +143,14 @@ impl TabsHandle {
 
         for n in 0..count {
             let on = n == self.current.get();
-            if let Some(f) = ui.frame_mut(heads[n]) {
+            if let Some(mut f) = ui.frame_mut(heads[n]) {
                 f.style.color = if on { style.active } else { style.idle };
                 f.style.radius = style.radius.into();
                 f.geometry.width = Size::Px(tab_w);
                 f.geometry.height = Size::Px(style.header_height);
                 f.geometry.offset = Vec2::new(n as f32 * (tab_w + style.gap), 0.0);
             }
-            if let Some(l) = ui.text_mut(labels[n]) {
+            if let Some(mut l) = ui.text_mut(labels[n]) {
                 l.style.color = if on { style.active_text } else { style.text };
                 l.style.font_size = style.font_size;
                 l.style.font = style.font;
@@ -159,7 +159,7 @@ impl TabsHandle {
                 l.geometry.height = Size::Px(line);
                 l.geometry.offset = Vec2::new(style.padding, (style.header_height - line) / 2.0);
             }
-            if let Some(f) = ui.frame_mut(pages[n]) {
+            if let Some(mut f) = ui.frame_mut(pages[n]) {
                 f.visible = on;
                 f.geometry.height = Size::Px(page_h);
                 f.geometry.offset = Vec2::new(0.0, style.header_height);
@@ -322,7 +322,7 @@ impl<'a> Tabs<'a> {
 
         for (i, head) in heads.into_iter().enumerate() {
             let (hover, leave, click) = (handle.clone(), handle.clone(), handle.clone());
-            if let Some(f) = ui.frame_mut(head) {
+            if let Some(mut f) = ui.frame_mut(head) {
                 f.set_on_hover(move |_, (s, _)| {
                     if hover.current.get() != i {
                         s.color = hover.style.get().hover;

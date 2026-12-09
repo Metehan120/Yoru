@@ -17,7 +17,7 @@ fn counter(status: NodeId) -> Button {
         .at(Vec2::new(40.0, 100.0))
         .on_click(move |ui| {
             clicks += 1;
-            if let Some(l) = ui.text_mut(status) {
+            if let Some(mut l) = ui.text_mut(status) {
                 l.text = format!("clicked {clicks} times").into();
             }
         })
@@ -51,7 +51,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .at(Vec2::new(40.0, 40.0))
                 .placeholder("Name")
                 .on_submit(move |ui, text| {
-                    if let Some(l) = ui.text_mut(status) {
+                    if let Some(mut l) = ui.text_mut(status) {
                         l.text = format!("hello, {text}").into();
                     }
                 })
@@ -108,7 +108,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .at(Vec2::new(40.0, 160.0))
                 .checked(true)
                 .on_change(move |ui, on| {
-                    if let Some(l) = ui.text_mut(status) {
+                    if let Some(mut l) = ui.text_mut(status) {
                         l.text = format!("thing is {}", if on { "on" } else { "off" }).into();
                     }
                 })
@@ -124,7 +124,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .value(0.5)
                 .on_change(move |ui, t| {
                     progress.set(ui, t);
-                    if let Some(l) = ui.text_mut(status) {
+                    if let Some(mut l) = ui.text_mut(status) {
                         l.text = format!("slider {:.0}%", t * 100.0).into();
                     }
                 })
@@ -139,7 +139,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     ..TextInputStyle::default()
                 })
                 .on_submit(move |ui, text| {
-                    if let Some(l) = ui.text_mut(status) {
+                    if let Some(mut l) = ui.text_mut(status) {
                         l.text = format!("{} lines saved", text.lines().count()).into();
                     }
                 })
@@ -164,7 +164,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             Toggle::new()
                 .at(Vec2::new(40.0, 280.0))
                 .on_change(move |ui, on| {
-                    if let Some(l) = ui.text_mut(status) {
+                    if let Some(mut l) = ui.text_mut(status) {
                         l.text = format!("toggle {}", if on { "on" } else { "off" }).into();
                     }
                 })

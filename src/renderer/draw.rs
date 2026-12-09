@@ -116,8 +116,6 @@ impl Pass<'_> {
 
     fn visit(&mut self, id: NodeId, area: Area, mut context: Context) {
         let node = self.nodes.node_mut(id);
-        // cleaned before the visibility check, so hidden nodes do not stay dirty
-        node.clean();
         if !node.element.visible() {
             return;
         }
@@ -137,7 +135,7 @@ impl Pass<'_> {
             self.scene.rotate(&mut context, area, g.rotation);
         }
         if regrid {
-            self.nodes.forget_sizes(id);
+            self.nodes.forget_sizes();
             self.unsettled = true;
         }
         let node = self.nodes.node_mut(id);

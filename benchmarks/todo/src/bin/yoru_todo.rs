@@ -49,7 +49,7 @@ fn shown(filter: usize, todo: &Todo) -> bool {
 fn render(ui: &mut Ui, cx: &Cx) {
     let todos = cx.todos.borrow();
     let left = todos.iter().filter(|t| !t.done).count();
-    if let Some(l) = ui.text_mut(cx.counter) {
+    if let Some(mut l) = ui.text_mut(cx.counter) {
         l.text = Arc::new(format!("{left} of {} left", todos.len()));
     }
 
@@ -120,9 +120,9 @@ fn row(ui: &mut Ui, cx: &Cx, i: usize, todo: &Todo) -> NodeId {
 }
 
 fn center(ui: &mut Ui, id: NodeId, x: f32) {
-    if let Some(f) = ui.frame_mut(id) {
+    if let Some(mut f) = ui.frame_mut(id) {
         f.geometry.offset = Vec2::new(x, f.geometry.offset.y());
-    } else if let Some(l) = ui.text_mut(id) {
+    } else if let Some(mut l) = ui.text_mut(id) {
         l.geometry.offset = Vec2::new(x, l.geometry.offset.y());
     }
 }
@@ -228,7 +228,7 @@ fn build(ui: &mut Ui, count: usize, plain: bool) -> (Cx, NodeId) {
             for id in [title, counter, input.root, tabs.root, list_id] {
                 center(ui, id, x);
             }
-            if plain && let Some(f) = ui.frame_mut(list_id) {
+            if plain && let Some(mut f) = ui.frame_mut(list_id) {
                 f.geometry.height = Size::Px((window.y() - 210.0 - 24.0).max(120.0));
             }
         });
@@ -264,7 +264,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ui.add_on_draw(move |ui| {
             match options.work {
                 Work::Scroll => {
-                    if let Some(f) = ui.frame_mut(list) {
+                    if let Some(mut f) = ui.frame_mut(list) {
                         f.geometry.scroll = Vec2::new(0.0, meter.scroll());
                     }
                 }

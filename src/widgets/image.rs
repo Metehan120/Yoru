@@ -75,7 +75,7 @@ impl Image {
 
     /// Replaces the pixels of a built image, keeping how it is shown.
     pub fn set_pixels(ui: &mut Ui, id: NodeId, rgba: Arc<Vec<u8>>, width: u32, height: u32) {
-        if let Some(f) = ui.frame_mut(id) {
+        if let Some(mut f) = ui.frame_mut(id) {
             let mut next = Texture::new(rgba, width, height).map(Box::new);
             if let (Some(next), Some(old)) = (&mut next, &f.texture) {
                 next.fit = old.fit;

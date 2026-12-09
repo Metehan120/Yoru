@@ -53,7 +53,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         .build(ui);
                 })
                 .on_change(move |ui, i| {
-                    if let Some(l) = ui.text_mut(status) {
+                    if let Some(mut l) = ui.text_mut(status) {
                         l.text = format!("tab: {}", ["Overview", "Controls", "Progress"][i]).into();
                     }
                 })

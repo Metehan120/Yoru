@@ -317,7 +317,7 @@ fn listen(
     on_key: Option<Rc<RefCell<KeyHandler>>>,
 ) {
     let root = handle.root;
-    let Some(frame) = ui.frame_mut(root) else {
+    let Some(mut frame) = ui.frame_mut(root) else {
         return;
     };
 

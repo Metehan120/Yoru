@@ -157,9 +157,9 @@ impl Sprite {
         if self.layer != pose.layer {
             self.layer = pose.layer;
             for &(id, above) in &self.nodes {
-                if let Some(f) = ui.frame_mut(id) {
+                if let Some(mut f) = ui.frame_mut(id) {
                     f.geometry.layer = pose.layer + above;
-                } else if let Some(t) = ui.text_mut(id) {
+                } else if let Some(mut t) = ui.text_mut(id) {
                     t.geometry.layer = pose.layer + above;
                 }
             }
@@ -167,7 +167,7 @@ impl Sprite {
 
         // untouched nodes keep the frame cached
         if (moving || !self.placed)
-            && let Some(f) = ui.frame_mut(self.nodes[0].0)
+            && let Some(mut f) = ui.frame_mut(self.nodes[0].0)
         {
             f.geometry.offset = self.center() - CARD / 2.0;
             f.geometry.rotation = self.angle.value;
@@ -184,7 +184,7 @@ impl Sprite {
         }
         self.shown = Some(shown);
 
-        if let Some(f) = ui.frame_mut(self.nodes[0].0) {
+        if let Some(mut f) = ui.frame_mut(self.nodes[0].0) {
             let rest = if creature.guard { GUARD } else { EDGE };
             f.style.border = if can_act || creature.guard { 3.0 } else { 2.0 };
             f.style.border_color = if can_act { READY } else { rest };
@@ -193,7 +193,7 @@ impl Sprite {
             Kind::Creature { health, .. } => health,
             _ => 0,
         };
-        if let Some(t) = self.stats.and_then(|id| ui.text_mut(id)) {
+        if let Some(mut t) = self.stats.and_then(|id| ui.text_mut(id)) {
             t.text = format!("⚔ {}    ♥ {}", creature.attack, creature.health).into();
             t.style.color = if creature.health < full { HURT } else { WHITE };
         }

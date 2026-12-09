@@ -1,5 +1,6 @@
 use std::{
-    cell::RefCell,
+    cell::{RefCell, UnsafeCell},
+    ops::{Deref, DerefMut},
     rc::Rc,
     sync::Arc,
     time::{Duration, Instant},
@@ -10,6 +11,7 @@ pub use crate::renderer::profile::Recording;
 pub use crate::renderer::{input::EventId, render_tree::HookId, tasks::TaskId};
 
 use crate::{
+    mutable::{FrameMut, GridMut, StackMut, TextMut},
     raw_elements::{
         Element, FileDrop, MouseEvent, NodeId,
         events::Interest,
@@ -22,6 +24,38 @@ use crate::{
     window::{Request, WindowId, WindowOptions},
 };
 
+/// A window's tree behind an `UnsafeCell`, so that `frame_mut` and the like can hand out an element
+/// together with its tree. See `mutable` for what keeps that sound.
+pub(crate) struct TreeCell<'a>(&'a UnsafeCell<RenderTree>);
+
+impl<'a> TreeCell<'a> {
+    pub fn new(tree: &'a mut RenderTree) -> Self {
+        Self(UnsafeCell::from_mut(tree))
+    }
+
+    pub fn get_mut(&self) -> *mut RenderTree {
+        self.0.get()
+    }
+
+    pub fn reborrow(&self) -> TreeCell<'_> {
+        TreeCell(self.0)
+    }
+}
+
+impl Deref for TreeCell<'_> {
+    type Target = RenderTree;
+
+    fn deref(&self) -> &RenderTree {
+        unsafe { &*self.0.get() }
+    }
+}
+
+impl DerefMut for TreeCell<'_> {
+    fn deref_mut(&mut self) -> &mut RenderTree {
+        unsafe { &mut *self.0.get() }
+    }
+}
+
 /// The tree of one window, and everything that can be done with it. `App::setup` and every handler
 /// get one.
 ///
@@ -30,7 +64,7 @@ use crate::{
 /// `frame_mut` and the like marks it, and the next frame shows it. Methods given the id of a removed
 /// node do nothing, and say so where they return something.
 pub struct Ui<'a> {
-    pub(crate) tree: &'a mut RenderTree,
+    pub(crate) tree: TreeCell<'a>,
     pub(crate) parent: Option<NodeId>,
 }
 
@@ -85,10 +119,15 @@ impl Ui<'_> {
     /// ```
     pub fn child_of(&mut self, id: NodeId, f: impl FnOnce(&mut Ui)) {
         f(&mut Ui {
-            tree: &mut *self.tree,
+            tree: self.tree.reborrow(),
             parent: Some(id),
         });
         self.tree.nodes.relayout(id);
+    }
+
+    /// The top level node `id` is under, or `id` itself if it is one.
+    pub fn root_of(&self, id: NodeId) -> Option<NodeId> {
+        self.tree.nodes.root_of(id)
     }
 
     /// Where the last layout put the current parent. `None` at the top level.
@@ -248,6 +287,7 @@ impl Ui<'_> {
     /// # }
     /// ```
     pub fn change_cursor(&mut self, id: NodeId, cursor: Cursor) -> bool {
+        self.tree.nodes.relayout(id);
         match self.tree.element_mut(id) {
             Some(Element::Frame(f)) => f.cursor = Some(cursor),
             Some(Element::Text(l)) => l.cursor = Some(cursor),
@@ -371,22 +411,23 @@ impl Ui<'_> {
         id
     }
 
-    /// A frame to change, which marks it to be laid out and drawn again. `None` if `id` is not a
-    /// frame.
+    /// A frame to read or change. Writing to it marks the tree to be laid out and drawn again.
+    /// `None` if `id` is not a frame.
     ///
     /// ```
     /// # use yoru::{widgets::Rect, utils::{Color, Size}};
     /// # fn demo(ui: &mut yoru::Ui) {
     /// let card = Rect::new(Size::Px(100.0), Size::Px(100.0), Color::hex(0x181A20)).build(ui);
-    /// if let Some(frame) = ui.frame_mut(card) {
+    /// if let Some(mut frame) = ui.frame_mut(card) {
     ///     frame.style.color = Color::hex(0x7C5CFF);
     ///     frame.geometry.width = Size::Px(160.0);
     /// }
     /// # }
     /// ```
-    pub fn frame_mut(&mut self, id: NodeId) -> Option<&mut Frame> {
+    pub fn frame_mut(&mut self, id: NodeId) -> Option<FrameMut<'_>> {
+        let tree = self.tree.get_mut();
         match self.tree.element_mut(id)? {
-            Element::Frame(f) => Some(f),
+            Element::Frame(f) => Some(FrameMut::new(f, unsafe { &mut *tree })),
             _ => None,
         }
     }
@@ -397,14 +438,15 @@ impl Ui<'_> {
     /// # use yoru::{widgets::Text};
     /// # fn demo(ui: &mut yoru::Ui) {
     /// let label = Text::new("quiet").build(ui);
-    /// if let Some(text) = ui.text_mut(label) {
+    /// if let Some(mut text) = ui.text_mut(label) {
     ///     text.style.font_size = 24.0;
     /// }
     /// # }
     /// ```
-    pub fn text_mut(&mut self, id: NodeId) -> Option<&mut Text> {
+    pub fn text_mut(&mut self, id: NodeId) -> Option<TextMut<'_>> {
+        let tree = self.tree.get_mut();
         match self.tree.element_mut(id)? {
-            Element::Text(t) => Some(t),
+            Element::Text(t) => Some(TextMut::new(t, unsafe { &mut *tree })),
             _ => None,
         }
     }
@@ -415,29 +457,32 @@ impl Ui<'_> {
     /// # use yoru::{layout::StackLayout, utils::Size};
     /// # fn demo(ui: &mut yoru::Ui) {
     /// let row = ui.stack(StackLayout::horizontal(Size::Fill, Size::Px(48.0)), |_| {});
-    /// if let Some(stack) = ui.stack_mut(row) {
+    /// if let Some(mut stack) = ui.stack_mut(row) {
     ///     stack.gap = 16.0;
     /// }
     /// # }
     /// ```
-    pub fn stack_mut(&mut self, id: NodeId) -> Option<&mut StackLayout> {
+    pub fn stack_mut(&mut self, id: NodeId) -> Option<StackMut<'_>> {
+        let tree: *mut RenderTree = self.tree.get_mut();
         match self.tree.element_mut(id)? {
-            Element::Stack(s) => Some(s),
+            Element::Stack(s) => Some(StackMut::new(s, unsafe { &mut *tree })),
             _ => None,
         }
     }
 
     /// `frame_mut` for a grid.
-    pub fn grid_mut(&mut self, id: NodeId) -> Option<&mut GridLayout> {
+    pub fn grid_mut(&mut self, id: NodeId) -> Option<GridMut<'_>> {
+        let tree: *mut RenderTree = self.tree.get_mut();
         match self.tree.element_mut(id)? {
-            Element::Grid(g) => Some(g),
+            Element::Grid(g) => Some(GridMut::new(g, unsafe { &mut *tree })),
             _ => None,
         }
     }
 
     /// Removes a frame's image. False if there was none.
     pub fn unload_texture(&mut self, id: NodeId) -> bool {
-        self.frame_mut(id).is_some_and(|f| f.unload_texture())
+        self.frame_mut(id)
+            .is_some_and(|mut f| f.borrow_mut().unload_texture())
     }
 
     /// Gives a frame an image of RGBA pixels, replacing any it had. False if the length does not match
@@ -454,7 +499,7 @@ impl Ui<'_> {
     /// ```
     pub fn load_texture(&mut self, id: NodeId, rgba: Vec<u8>, width: u32, height: u32) -> bool {
         self.frame_mut(id)
-            .is_some_and(|f| f.load_texture(Arc::new(rgba), width, height))
+            .is_some_and(|mut f| f.borrow_mut().load_texture(Arc::new(rgba), width, height))
     }
 
     /// Runs `f` before every frame that is drawn. It does not cause frames: for continuous motion,
@@ -500,17 +545,17 @@ impl Ui<'_> {
     /// let dot = Rect::new(Size::Px(8.0), Size::Px(8.0), Color::hex(0x7C5CFF)).build(ui);
     /// ui.on_update(dot, |ui, id| {
     ///     let wide = ui.window_size().x() > 600.0;
-    ///     if let Some(frame) = ui.frame_mut(id) {
+    ///     if let Some(mut frame) = ui.frame_mut(id) {
     ///         frame.visible = wide;
     ///     }
     /// });
     /// # }
     /// ```
     pub fn on_update<F: FnMut(&mut Ui, NodeId) + 'static>(&mut self, id: NodeId, f: F) -> bool {
-        let Some(frame) = self.frame_mut(id) else {
+        let Some(mut frame) = self.frame_mut(id) else {
             return false;
         };
-        frame.handlers_mut().input.update = Some(Box::new(f));
+        frame.borrow_mut().handlers_mut().input.update = Some(Box::new(f));
         if !self.tree.hooks.updates.contains(&id) {
             self.tree.hooks.updates.push(id);
         }
@@ -540,9 +585,9 @@ impl Ui<'_> {
                 f(ui, id);
             }
         };
-        self.tree
-            .tasks
-            .schedule(&self.tree.nodes, id, delay, None, Box::new(once))
+        let tree = &mut *self.tree;
+        tree.tasks
+            .schedule(&tree.nodes, id, delay, None, Box::new(once))
     }
 
     /// Runs `f` every `period`, at least a millisecond, until cancelled or the node `id` is removed.
@@ -563,9 +608,9 @@ impl Ui<'_> {
         period: Duration,
         f: F,
     ) -> TaskId {
-        self.tree
-            .tasks
-            .schedule(&self.tree.nodes, id, period, Some(period), Box::new(f))
+        let tree = &mut *self.tree;
+        tree.tasks
+            .schedule(&tree.nodes, id, period, Some(period), Box::new(f))
     }
 
     /// Calls `f` once per frame for `duration`, with the progress from 0 to 1 shaped by `ease`. The
@@ -578,7 +623,7 @@ impl Ui<'_> {
     /// # use std::time::Duration;
     /// let card = Rect::new(Size::Px(100.0), Size::Px(100.0), Color::hex(0x7C5CFF)).build(ui);
     /// ui.animate(card, Duration::from_millis(300), Ease::Out, |ui, id, t| {
-    ///     if let Some(frame) = ui.frame_mut(id) {
+    ///     if let Some(mut frame) = ui.frame_mut(id) {
     ///         frame.geometry.offset = Vec2::ZERO.lerp(Vec2::new(200.0, 0.0), t);
     ///     }
     /// });
@@ -592,9 +637,9 @@ impl Ui<'_> {
         f: F,
     ) -> TaskId {
         let start = self.tree.window.handle.is_some().then(Instant::now);
-        self.tree
-            .animations
-            .add(&self.tree.nodes, id, duration, ease, start, Box::new(f))
+        let tree = &mut *self.tree;
+        tree.animations
+            .add(&tree.nodes, id, duration, ease, start, Box::new(f))
     }
 
     /// Stops a task or an animation. False if it already finished.
@@ -782,7 +827,7 @@ impl Ui<'_> {
     /// # fn demo(ui: &mut yoru::Ui) {
     /// let sidebar = Rect::new(Size::Px(240.0), Size::Fill, Color::hex(0x181A20)).build(ui);
     /// ui.on_resize(move |ui, window| {
-    ///     if let Some(frame) = ui.frame_mut(sidebar) {
+    ///     if let Some(mut frame) = ui.frame_mut(sidebar) {
     ///         frame.visible = window.x() > 600.0;
     ///     }
     /// });

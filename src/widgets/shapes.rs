@@ -195,7 +195,7 @@ impl Ring {
     /// # }
     /// ```
     pub fn set_sweep(ui: &mut Ui, id: NodeId, start: f32, sweep: f32) {
-        if let Some(f) = ui.frame_mut(id) {
+        if let Some(mut f) = ui.frame_mut(id) {
             set_arc(&mut f.style.shape, start, sweep);
         }
     }

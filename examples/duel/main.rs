@@ -13,7 +13,7 @@ use std::{
 };
 
 use yoru::{
-    App, NodeId, Ui, Waker,
+    App, NodeId, Ui, Waker, WgpuConfig,
     input::{MouseButton, MouseEvent, MouseKind},
     layout::{Align, Justify, StackLayout},
     utils::{Color, Ease, Size, TextAlign, Vec2},
@@ -235,7 +235,7 @@ impl Table {
         let hidden = matches!(shown.0, Phase::Waiting | Phase::Theirs);
         self.button.set_visible(ui, !hidden);
         // over the shade once the game has ended
-        if let Some(f) = ui.frame_mut(self.button.root) {
+        if let Some(mut f) = ui.frame_mut(self.button.root) {
             f.geometry.layer = if shown.0 == Phase::Over { 210 } else { 2 };
         }
     }
@@ -384,7 +384,7 @@ impl Table {
             let [r, g, b, _] = color.get_color();
             let alpha = ((life - age) * 3.0).min(1.0);
             let faded = Color::rgba(byte(r), byte(g), byte(b), byte(alpha));
-            if let Some(f) = ui.frame_mut(node) {
+            if let Some(mut f) = ui.frame_mut(node) {
                 f.geometry.offset = at + speed * age + Vec2::new(0.0, gravity * age * age / 2.0);
                 f.style.color = faded;
                 f.style.border_color = faded;
@@ -406,7 +406,7 @@ impl Table {
                 .selectable(false)
                 .at(at)
                 .build(ui);
-            if let Some(t) = ui.text_mut(node) {
+            if let Some(mut t) = ui.text_mut(node) {
                 t.geometry.layer = 140;
             }
         });
@@ -418,7 +418,7 @@ impl Table {
             move |ui, node, t| {
                 if t >= 1.0 {
                     ui.remove_element(node);
-                } else if let Some(text) = ui.text_mut(node) {
+                } else if let Some(mut text) = ui.text_mut(node) {
                     text.geometry.offset = at.lerp(up, t);
                 }
             },
@@ -451,17 +451,17 @@ impl Table {
     fn arrange(&mut self, ui: &mut Ui) {
         if let Some((_, line)) = self.overlay {
             let at = self.end_line_at();
-            if let Some(t) = ui.text_mut(line) {
+            if let Some(mut t) = ui.text_mut(line) {
                 t.geometry.offset = at;
             }
         }
         for side in [Side::You, Side::Foe] {
             let at = self.lantern_center(side) - Vec2::splat(LANTERN / 2.0);
-            if let Some(f) = ui.frame_mut(self.lanterns[side as usize].frame) {
+            if let Some(mut f) = ui.frame_mut(self.lanterns[side as usize].frame) {
                 f.geometry.offset = at;
             }
         }
-        if let Some(f) = ui.frame_mut(self.energy.panel) {
+        if let Some(mut f) = ui.frame_mut(self.energy.panel) {
             f.geometry.offset =
                 self.lantern_center(Side::You) + Vec2::new(-ENERGY_SIZE.x() / 2.0, 82.0);
         }
@@ -586,7 +586,7 @@ impl Table {
         if shaking {
             self.shake = (self.shake - dt * 30.0).max(0.0);
             let t = self.clock * 70.0;
-            if let Some(f) = ui.frame_mut(self.world) {
+            if let Some(mut f) = ui.frame_mut(self.world) {
                 f.geometry.offset = Vec2::new(t.sin(), (t * 1.7).cos()) * self.shake;
             }
         }
@@ -598,7 +598,7 @@ impl Table {
             // quick in, a pause, quick out
             let x = (2.0 * t - 1.0).powi(5) * self.window.x() * 0.7;
             let visible = self.banner_time > 0.0;
-            if let Some(text) = ui.text_mut(self.banner) {
+            if let Some(mut text) = ui.text_mut(self.banner) {
                 text.visible = visible;
                 text.geometry.offset = Vec2::new(x, self.window.y() / 2.0 - 40.0);
             }
@@ -609,7 +609,7 @@ impl Table {
                 let from = self.center_of(Target::Creature(id));
                 let way = self.cursor - from;
                 let length = (way.x() * way.x() + way.y() * way.y()).sqrt();
-                if let Some(f) = ui.frame_mut(self.aim) {
+                if let Some(mut f) = ui.frame_mut(self.aim) {
                     self.aiming = true;
                     f.visible = true;
                     f.geometry.width = Size::Px(length);
@@ -619,7 +619,7 @@ impl Table {
             }
             _ => {
                 if std::mem::take(&mut self.aiming)
-                    && let Some(f) = ui.frame_mut(self.aim)
+                    && let Some(mut f) = ui.frame_mut(self.aim)
                 {
                     f.visible = false;
                 }
@@ -647,7 +647,7 @@ impl Table {
             let row = energy.1 as f32 * (DOT + DOT_GAP) - DOT_GAP;
             let left = (ENERGY_SIZE.x() - row) / 2.0;
             for (i, &dot) in self.energy.dots.iter().enumerate() {
-                if let Some(f) = ui.frame_mut(dot) {
+                if let Some(mut f) = ui.frame_mut(dot) {
                     let color = if (i as i32) < energy.0 { ENERGY } else { SPENT };
                     f.visible = (i as i32) < energy.1;
                     f.geometry.offset = Vec2::new(left + i as f32 * (DOT + DOT_GAP), 30.0);
@@ -845,7 +845,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut app = App::new()
         .set_app_title("Lantern Duel")
         .set_window_size(1100.0, 760.0)
-        .set_min_window_size(900.0, 680.0);
+        .set_min_window_size(900.0, 680.0)
+        .with_wgpu_config(WgpuConfig::NO_BLOCKING);
 
     let waker = app.waker();
 
@@ -888,7 +889,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     .selectable(false)
                     .visible(false)
                     .build(ui);
-                if let Some(t) = ui.text_mut(banner) {
+                if let Some(mut t) = ui.text_mut(banner) {
                     t.geometry.layer = 150;
                 }
 

@@ -92,11 +92,11 @@ impl State {
         }
         self.width = size.x();
         self.height = size.y();
-        if let Some(frame) = ui.frame_mut(self.viewport) {
+        if let Some(mut frame) = ui.frame_mut(self.viewport) {
             frame.geometry.width = Size::Px(size.x());
             frame.geometry.height = Size::Px(size.y());
         }
-        if let Some(frame) = ui.frame_mut(self.spacer) {
+        if let Some(mut frame) = ui.frame_mut(self.spacer) {
             frame.geometry.width = Size::Px(size.x());
         }
     }
@@ -509,11 +509,11 @@ impl VirtualList {
                 .at(at),
         );
         if let Some(f) = on_mouse
-            && let Some(frame) = ui.frame_mut(list)
+            && let Some(mut frame) = ui.frame_mut(list)
         {
             frame.set_on_mouse(f);
         }
-        if let Some(frame) = ui.frame_mut(list) {
+        if let Some(mut frame) = ui.frame_mut(list) {
             frame.focus_on_click = focus_on_click;
             frame.escape = !stay_focused_on_escape;
             if let Some(f) = on_key {

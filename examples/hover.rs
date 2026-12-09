@@ -32,7 +32,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 })
                 .on_move(move |ui, pointer| {
                     let n = pointer.normalized();
-                    if let Some(l) = ui.text_mut(readout) {
+                    if let Some(mut l) = ui.text_mut(readout) {
                         l.text = format!(
                             "x {:.0}  y {:.0}   ({:.0}%, {:.0}%)",
                             pointer.local.x(),
@@ -44,7 +44,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                 })
                 .on_leave(move |ui| {
-                    if let Some(l) = ui.text_mut(readout_leave) {
+                    if let Some(mut l) = ui.text_mut(readout_leave) {
                         l.text = "left the area".to_string().into();
                     }
                 })

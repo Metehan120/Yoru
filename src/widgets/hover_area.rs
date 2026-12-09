@@ -218,11 +218,11 @@ impl HoverArea {
             ui.change_cursor(area, cursor);
         }
         if let Some(f) = on_mouse
-            && let Some(frame) = ui.frame_mut(area)
+            && let Some(mut frame) = ui.frame_mut(area)
         {
             frame.set_on_mouse(f);
         }
-        if let Some(frame) = ui.frame_mut(area) {
+        if let Some(mut frame) = ui.frame_mut(area) {
             frame.focus_on_click = focus_on_click;
             frame.escape = !stay_focused_on_escape;
             if let Some(f) = on_key {
@@ -246,14 +246,14 @@ impl HoverArea {
             });
         }
 
-        let Some(frame) = ui.frame_mut(area) else {
+        let Some(mut frame) = ui.frame_mut(area) else {
             return area;
         };
 
         let (background, highlight) = (style.background, style.highlight);
         frame.set_on_hover(move |ui, (s, _)| {
             s.color = highlight;
-            if let Some(m) = marker.and_then(|m| ui.frame_mut(m)) {
+            if let Some(mut m) = marker.and_then(|m| ui.frame_mut(m)) {
                 m.visible = true;
             }
             if let Some(f) = on_enter.as_mut() {
@@ -262,7 +262,7 @@ impl HoverArea {
         });
         frame.set_on_leave(move |ui, (s, _)| {
             s.color = background;
-            if let Some(m) = marker.and_then(|m| ui.frame_mut(m)) {
+            if let Some(mut m) = marker.and_then(|m| ui.frame_mut(m)) {
                 m.visible = false;
             }
             if let Some(f) = on_leave.as_mut() {
@@ -271,7 +271,7 @@ impl HoverArea {
         });
         let half = style.marker_size / 2.0;
         frame.set_on_move(move |ui, _, pointer| {
-            if let Some(m) = marker.and_then(|m| ui.frame_mut(m)) {
+            if let Some(mut m) = marker.and_then(|m| ui.frame_mut(m)) {
                 m.geometry.offset = Vec2::new(pointer.local.x() - half, pointer.local.y() - half);
             }
             if let Some(f) = on_move.as_mut() {

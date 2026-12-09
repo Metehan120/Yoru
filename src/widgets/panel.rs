@@ -83,13 +83,13 @@ impl Panel {
     }
 
     pub fn set_visible(ui: &mut Ui, id: NodeId, visible: bool) {
-        if let Some(f) = ui.frame_mut(id) {
+        if let Some(mut f) = ui.frame_mut(id) {
             f.visible = visible;
         }
     }
 
     pub fn set_width(ui: &mut Ui, id: NodeId, width: Size) {
-        if let Some(f) = ui.frame_mut(id) {
+        if let Some(mut f) = ui.frame_mut(id) {
             f.geometry.width = width;
         }
     }
