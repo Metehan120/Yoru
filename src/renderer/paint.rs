@@ -2,8 +2,13 @@
 //! elements into draw items.
 
 use crate::{
-    gpu::{Gpu, GradientStop, ImageItem, Layer, RectInstance, TextItem, Transform},
-    raw_elements::{Element, Geometry, NodeId, frame::Frame, layout::Axis, text::Text},
+    gpu::{ATLAS, Gpu, GradientStop, ImageItem, Layer, RectInstance, TextItem, Transform},
+    raw_elements::{
+        Element, Geometry, NodeId,
+        frame::{Frame, Pixels},
+        layout::Axis,
+        text::Text,
+    },
     renderer::timed,
     utils::{Area, Bounds, Color, Corners, Direction, Fit, Shape, Vec2},
 };
@@ -318,10 +323,27 @@ fn paint_frame(
     let Some(texture) = &mut frame.texture else {
         return;
     };
-    // uploaded on first use
-    if texture.image.is_none() {
-        let (w, h) = (texture.size.x() as u32, texture.size.y() as u32);
-        texture.image = gpu.load_image(&texture.texture, w, h);
+    match &mut texture.pixels {
+        // uploaded on first use
+        Pixels::Cpu(rgba) if texture.image.is_none() => {
+            let (w, h) = (texture.size.x() as u32, texture.size.y() as u32);
+            texture.image = gpu.load_image(rgba, w, h);
+        }
+        Pixels::Gpu(source) if texture.image.is_none() => {
+            let (w, h) = (texture.size.x() as u32, texture.size.y() as u32);
+            texture.image = gpu.load_gpu_image(source, w, h);
+        }
+        Pixels::Draw(painter) => {
+            // its space goes back before it asks for new, and it is drawn on every paint
+            texture.image = None;
+            let scale = gpu.scale();
+            let size = (area.size * scale).max(Vec2::splat(1.0));
+            let (w, h) = (size.x() as u32, size.y() as u32);
+            let (w, h) = (w.min(ATLAS), h.min(ATLAS));
+            texture.size = Vec2::new(w as f32, h as f32);
+            texture.image = painter.paint(gpu, w, h);
+        }
+        _ => {}
     }
     let Some(image) = &texture.image else {
         return;

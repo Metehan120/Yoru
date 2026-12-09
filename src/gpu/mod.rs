@@ -13,7 +13,7 @@ use crate::renderer::timed;
 use transform::TransformBuffer;
 pub use {
     frame_pipeline::{GradientStop, RectInstance},
-    image_pipeline::ImageItem,
+    image_pipeline::{ATLAS, ATLAS_FORMAT, ImageItem},
     text_pipeline::TextItem,
     transform::Transform,
 };
@@ -96,8 +96,11 @@ impl Shared {
         }))
         .map_err(|e| format!("no usable GPU: {e}"))?;
 
+        // lets an app hand in textures another API drew, such as a video decoder's output
+        let optional = wgpu::Features::VULKAN_EXTERNAL_MEMORY_DMA_BUF;
         let descriptor = wgpu::DeviceDescriptor {
             memory_hints: hint,
+            required_features: adapter.features() & optional,
             ..Default::default()
         };
         let (device, queue) = pollster::block_on(adapter.request_device(&descriptor))
@@ -224,25 +227,92 @@ impl Gpu {
         write_screen(&self.queue, &self.screen, &self.config, scale);
     }
 
+    /// The device and queue, for making textures to hand back through `load_gpu_image`.
+    pub fn device(&self) -> (wgpu::Device, wgpu::Queue) {
+        (self.device.clone(), self.queue.clone())
+    }
+
+    /// Physical pixels per logical one.
+    pub fn scale(&self) -> f32 {
+        self.scale
+    }
+
+    /// Frees what the dropped images held, so a new one can take the space.
+    fn reclaim(&mut self) {
+        for id in self.freed.borrow_mut().drain(..) {
+            self.images.unload(id.0);
+        }
+    }
+
+    fn handle(&mut self) -> ImageHandle {
+        let id = ImageId(self.next);
+        self.next += 1;
+        ImageHandle {
+            id,
+            freed: self.freed.clone(),
+        }
+    }
+
+    /// Copies the first `w` by `h` pixels of a texture of this GPU into the atlas, without the CPU
+    /// seeing them. The texture needs `ATLAS_FORMAT` (or its non-sRGB twin) and `COPY_SRC`.
+    /// `None` if it does not, or the atlas has no room. What is in it now is what is shown, later
+    /// changes are not.
+    pub fn load_gpu_image(
+        &mut self,
+        source: &wgpu::Texture,
+        w: u32,
+        h: u32,
+    ) -> Option<ImageHandle> {
+        self.draw_image(source, w, h, |_| {})
+    }
+
+    /// `load_gpu_image` after `draw` had a go at an encoder, which is submitted with the copy.
+    pub fn draw_image(
+        &mut self,
+        source: &wgpu::Texture,
+        w: u32,
+        h: u32,
+        draw: impl FnOnce(&mut wgpu::CommandEncoder),
+    ) -> Option<ImageHandle> {
+        let format = source.format();
+        let fits = source.width() >= w && source.height() >= h && w > 0 && h > 0;
+        let copyable = source.usage().contains(wgpu::TextureUsages::COPY_SRC)
+            && (format == ATLAS_FORMAT || format == wgpu::TextureFormat::Rgba8Unorm)
+            && source.sample_count() == 1
+            && w <= ATLAS
+            && h <= ATLAS;
+        if !(fits && copyable) {
+            return None;
+        }
+        self.reclaim();
+        let handle = self.handle();
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        draw(&mut encoder);
+        if !self
+            .images
+            .load_gpu(&self.device, &mut encoder, handle.id.0, source, w, h)
+        {
+            // nothing was copied, but what `draw` recorded still has to run
+            self.queue.submit([encoder.finish()]);
+            return None;
+        }
+        self.queue.submit([encoder.finish()]);
+        Some(handle)
+    }
+
     /// Uploads RGBA pixels. The image stays until the returned handle is dropped. `None` when the
     /// atlas has no room.
     pub fn load_image(&mut self, rgba: &[u8], w: u32, h: u32) -> Option<ImageHandle> {
         // freed space is reclaimed first, so replacing an image can reuse it
-        for id in self.freed.borrow_mut().drain(..) {
-            self.images.unload(id.0);
-        }
-        let id = ImageId(self.next);
+        self.reclaim();
+        let handle = self.handle();
         if !self
             .images
-            .load(&self.device, &self.queue, id.0, rgba, w, h)
+            .load(&self.device, &self.queue, handle.id.0, rgba, w, h)
         {
             return None;
         }
-        self.next += 1;
-        Some(ImageHandle {
-            id,
-            freed: self.freed.clone(),
-        })
+        Some(handle)
     }
 
     /// Presents a frame: layer by layer, in one render pass. Unless `changed`, what was uploaded

@@ -6,6 +6,7 @@ You describe the UI once, in plain Rust that reads like a declaration, and Yoru 
 
 It aims to keep what immediate mode is good at (wiring anything to anything, per-frame logic, dynamic UI with no bookkeeping) and what retained mode is good at (an idle app costs nothing, text input and selection keep their state, big trees stay cheap).
 
+- [Lantern Duel](#lantern-duel) and [Yoru Media Player](#yoru-media-player)
 - [Example](#example) and [features](#features)
 - [What retained GUIs usually get wrong](#what-retained-guis-usually-get-wrong)
 - [F.R.A.M.E.](#frame), the architecture, and [how Yoru works](#how-yoru-works)
@@ -24,6 +25,19 @@ cargo run --release --example duel
 A fanned hand that lifts under the pointer, cards that tilt as you drag them, attack lunges, screen shake, spell sparks and floating damage numbers, all out of frames, text and springs in a draw hook. Drag cards up to play them, drag a creature onto an enemy to attack, and put their lantern out before they put out yours.
 
 The whole game is about 1,600 lines ([`examples/duel`](examples/duel)), with the rules kept apart from the UI and tested on their own.
+
+## Yoru Media Player
+
+A video player in [`apps/yoru-media-player`](apps/yoru-media-player), its own crate on top of Yoru's public API and libmpv:
+
+```sh
+cd apps/yoru-media-player
+cargo run --release -- video.mkv
+```
+
+A seek bar, play and pause, volume, a file picker, Space and the arrow keys. mpv decodes with VA-API and renders with OpenGL into a texture that is imported into Yoru's Vulkan device as a dmabuf (`Image::set_gpu_texture`), so a frame stays on the GPU from decoder to screen. It needs libmpv, a VA-API driver and Vulkan on Linux. If the linker cannot find `libmpv.so`, set `MPV_LIB_DIR` to the folder that has it. It is under 1,000 lines with its tests.
+
+It is a demo of what Yoru can do, not an optimized or finished player, and not meant for everyday use.
 
 ## Example
 
@@ -420,7 +434,7 @@ Run it with `sh benchmarks/todo/run.sh` (add `36000` for the larger list).
 - [x] Two-axis scrolling
 - [x] Multiple windows
 - [x] Animation helpers
-- [ ] Custom GPU drawing (your own texture or render pass, for viewports, video and shader effects)
+- [x] Custom GPU drawing (your own wgpu texture or a `Canvas` to render into, for viewports, video and shader effects)
 - [ ] Accessibility (not in the near future, but still dont trust me)
 
 ## AI use

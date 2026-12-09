@@ -281,6 +281,7 @@ macro_rules! rounded_methods {
 #[macro_use]
 mod common;
 mod button;
+mod canvas;
 mod checkbox;
 mod dropdown;
 mod hover_area;
@@ -299,6 +300,7 @@ pub(crate) mod tooltip;
 mod virtual_list;
 pub use {
     button::*,
+    canvas::*,
     checkbox::*,
     dropdown::{Dropdown, DropdownHandle, DropdownStyle},
     hover_area::*,

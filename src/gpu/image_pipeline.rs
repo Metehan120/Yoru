@@ -16,7 +16,10 @@ use crate::{
 };
 
 /// Side of the image atlas in pixels.
-const ATLAS: u32 = 4096;
+pub const ATLAS: u32 = 4096;
+
+/// What the atlas holds, and so what a texture copied into it must be.
+pub const ATLAS_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
 
 /// One image as the GPU reads it, with its place in the atlas.
 #[repr(C)]
@@ -83,8 +86,15 @@ impl Atlas {
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8UnormSrgb,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            format: ATLAS_FORMAT,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_DST
+                // tests read it back
+                | if cfg!(test) {
+                    wgpu::TextureUsages::COPY_SRC
+                } else {
+                    wgpu::TextureUsages::empty()
+                },
             view_formats: &[],
         });
         let view = texture.create_view(&Default::default());
@@ -193,23 +203,12 @@ impl ImagePipeline {
         width: u32,
         height: u32,
     ) -> bool {
-        if self.regions.contains_key(&id) {
-            return true;
-        }
-        let Some(slot) = self
-            .allocator
-            .allocate(size2(width as i32 + 2, height as i32 + 2))
-        else {
+        let Some([x, y]) = self.reserve(device, id, width, height) else {
             return false;
         };
-        let (x, y) = (
-            slot.rectangle.min.x as u32 + 1,
-            slot.rectangle.min.y as u32 + 1,
-        );
-
-        let atlas = self
-            .atlas
-            .get_or_insert_with(|| Atlas::new(device, &self.pipeline, &self.screen));
+        let Some(atlas) = &self.atlas else {
+            return false;
+        };
         queue.write_texture(
             wgpu::TexelCopyTextureInfo {
                 texture: &atlas.texture,
@@ -229,9 +228,78 @@ impl ImagePipeline {
                 depth_or_array_layers: 1,
             },
         );
-
-        self.regions.insert(id, (slot.id, [x as f32, y as f32]));
         true
+    }
+
+    /// `load` for a texture on the GPU: the copy is recorded on `encoder`, so the pixels never visit
+    /// the CPU. The texture must be `ATLAS_FORMAT` with `COPY_SRC`, which `Gpu` checks.
+    pub fn load_gpu(
+        &mut self,
+        device: &wgpu::Device,
+        encoder: &mut wgpu::CommandEncoder,
+        id: u64,
+        source: &wgpu::Texture,
+        width: u32,
+        height: u32,
+    ) -> bool {
+        let Some([x, y]) = self.reserve(device, id, width, height) else {
+            return false;
+        };
+        let Some(atlas) = &self.atlas else {
+            return false;
+        };
+        encoder.copy_texture_to_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: source,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            wgpu::TexelCopyTextureInfo {
+                texture: &atlas.texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d { x, y, z: 0 },
+                aspect: wgpu::TextureAspect::All,
+            },
+            wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+        );
+        true
+    }
+
+    /// Finds room for an image and its border, and the pixel it starts at. `None` if the atlas is
+    /// full. An image that is already there keeps its place.
+    fn reserve(
+        &mut self,
+        device: &wgpu::Device,
+        id: u64,
+        width: u32,
+        height: u32,
+    ) -> Option<[u32; 2]> {
+        if let Some(&(_, [x, y])) = self.regions.get(&id) {
+            return Some([x as u32, y as u32]);
+        }
+        let slot = self
+            .allocator
+            .allocate(size2(width as i32 + 2, height as i32 + 2))?;
+        let (x, y) = (
+            slot.rectangle.min.x as u32 + 1,
+            slot.rectangle.min.y as u32 + 1,
+        );
+        self.atlas
+            .get_or_insert_with(|| Atlas::new(device, &self.pipeline, &self.screen));
+        self.regions.insert(id, (slot.id, [x as f32, y as f32]));
+        Some([x, y])
+    }
+
+    /// For tests: the atlas, and the pixel an image starts at.
+    #[cfg(test)]
+    pub fn placed(&self, id: u64) -> Option<(&wgpu::Texture, [u32; 2])> {
+        let &(_, [x, y]) = self.regions.get(&id)?;
+        Some((&self.atlas.as_ref()?.texture, [x as u32, y as u32]))
     }
 
     /// Gives an image's space in the atlas back.

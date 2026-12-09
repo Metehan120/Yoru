@@ -1,16 +1,84 @@
 use std::sync::Arc;
 
 use crate::{
-    gpu::ImageHandle,
+    gpu::{ATLAS_FORMAT, Gpu, ImageHandle},
     mutable::{GeometryMut, StyleMut},
     raw_elements::{Drag, Geometry, TextEvent, events::Handlers},
     ui::Ui,
     utils::{Area, Color, Corners, Cursor, Direction, Fit, Shape, Size, Vec2},
 };
 
+/// Where the pixels of an image come from.
+pub(crate) enum Pixels {
+    Cpu(Arc<Vec<u8>>),
+    Gpu(wgpu::Texture),
+    Draw(Box<Painter>),
+}
+
+/// What a `Canvas` is given to draw on: a texture the size of the canvas in physical pixels. The
+/// commands go on `encoder`, which is submitted, followed by the copy that shows the result.
+pub struct CanvasTarget<'a> {
+    pub device: &'a wgpu::Device,
+    pub queue: &'a wgpu::Queue,
+    pub encoder: &'a mut wgpu::CommandEncoder,
+    pub texture: &'a wgpu::Texture,
+    /// A view of `texture`, to render into.
+    pub view: &'a wgpu::TextureView,
+    /// The size of `texture` in pixels.
+    pub size: (u32, u32),
+}
+
+pub(crate) struct Painter {
+    pub(crate) draw: Box<dyn FnMut(&mut CanvasTarget)>,
+    /// Kept between frames, and replaced when the canvas changes size.
+    pub(crate) target: Option<wgpu::Texture>,
+}
+
+impl Painter {
+    /// Runs the drawing on a texture of `w` by `h` and returns the image of the result.
+    pub(crate) fn paint(&mut self, gpu: &mut Gpu, w: u32, h: u32) -> Option<ImageHandle> {
+        let (device, queue) = gpu.device();
+        if self
+            .target
+            .as_ref()
+            .is_none_or(|t| (t.width(), t.height()) != (w, h))
+        {
+            self.target = Some(device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("canvas"),
+                size: wgpu::Extent3d {
+                    width: w,
+                    height: h,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: ATLAS_FORMAT,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                    | wgpu::TextureUsages::TEXTURE_BINDING
+                    | wgpu::TextureUsages::COPY_SRC,
+                view_formats: &[],
+            }));
+        }
+        let texture = self.target.as_ref()?;
+        let view = texture.create_view(&Default::default());
+        let draw = &mut self.draw;
+        gpu.draw_image(texture, w, h, |encoder| {
+            draw(&mut CanvasTarget {
+                device: &device,
+                queue: &queue,
+                encoder,
+                texture,
+                view: &view,
+                size: (w, h),
+            })
+        })
+    }
+}
+
 /// The image of a frame.
 pub struct Texture {
-    pub texture: Arc<Vec<u8>>,
+    pub(crate) pixels: Pixels,
     pub size: Vec2,
     pub fit: Fit,
     /// The `[x, y, width, height]` in image pixels to show, or all of it.
@@ -29,15 +97,34 @@ impl Texture {
             return None;
         }
 
-        Some(Self {
-            texture: rgba,
+        Some(Self::with(Pixels::Cpu(rgba), width, height))
+    }
+
+    /// An image that already is a texture on the GPU, see `Gpu::load_gpu_image` for what it needs.
+    /// `None` if the size is zero.
+    pub fn from_gpu(texture: wgpu::Texture, width: u32, height: u32) -> Option<Self> {
+        (width != 0 && height != 0).then(|| Self::with(Pixels::Gpu(texture), width, height))
+    }
+
+    /// An image `draw` paints, see `Canvas`.
+    pub(crate) fn drawn(draw: impl FnMut(&mut CanvasTarget) + 'static) -> Self {
+        let painter = Painter {
+            draw: Box::new(draw),
+            target: None,
+        };
+        Self::with(Pixels::Draw(Box::new(painter)), 1, 1)
+    }
+
+    fn with(pixels: Pixels, width: u32, height: u32) -> Self {
+        Self {
+            pixels,
             size: Vec2::new(width as f32, height as f32),
             fit: Fit::Stretch,
             source: None,
             tint: Color::rgb(255, 255, 255),
             pixelated: false,
             image: None,
-        })
+        }
     }
 
     /// The part of the image that is shown: `source` kept inside the image.

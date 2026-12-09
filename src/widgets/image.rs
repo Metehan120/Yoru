@@ -73,6 +73,49 @@ impl Image {
     frame_methods!();
     rounded_methods!();
 
+    /// Replaces a built image with a texture on the GPU, which is copied without the CPU seeing the
+    /// pixels. The texture comes from the device of `Ui::gpu`, is `Rgba8Unorm` or `Rgba8UnormSrgb`
+    /// with `COPY_SRC`, and at least `width` by `height`. Nothing changes if it does not fit.
+    ///
+    /// What the texture holds when the image is next drawn is shown. To show later changes, call
+    /// this again.
+    ///
+    /// ```
+    /// # use yoru::{widgets::Image, wgpu};
+    /// # fn demo(ui: &mut yoru::Ui, image: yoru::NodeId) {
+    /// let Some((device, _)) = ui.gpu() else { return };
+    /// let texture = device.create_texture(&wgpu::TextureDescriptor {
+    ///     label: None,
+    ///     size: wgpu::Extent3d { width: 256, height: 256, depth_or_array_layers: 1 },
+    ///     mip_level_count: 1,
+    ///     sample_count: 1,
+    ///     dimension: wgpu::TextureDimension::D2,
+    ///     format: wgpu::TextureFormat::Rgba8UnormSrgb,
+    ///     usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+    ///     view_formats: &[],
+    /// });
+    /// Image::set_gpu_texture(ui, image, texture, 256, 256);
+    /// # }
+    /// ```
+    pub fn set_gpu_texture(
+        ui: &mut Ui,
+        id: NodeId,
+        texture: wgpu::Texture,
+        width: u32,
+        height: u32,
+    ) {
+        if let Some(mut f) = ui.frame_mut(id) {
+            let mut next = Texture::from_gpu(texture, width, height).map(Box::new);
+            if let (Some(next), Some(old)) = (&mut next, &f.texture) {
+                next.fit = old.fit;
+                next.source = old.source;
+                next.tint = old.tint;
+                next.pixelated = old.pixelated;
+            }
+            f.texture = next;
+        }
+    }
+
     /// Replaces the pixels of a built image, keeping how it is shown.
     pub fn set_pixels(ui: &mut Ui, id: NodeId, rgba: Arc<Vec<u8>>, width: u32, height: u32) {
         if let Some(mut f) = ui.frame_mut(id) {

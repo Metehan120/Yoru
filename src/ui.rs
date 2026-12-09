@@ -907,6 +907,18 @@ impl Ui<'_> {
         self.tree.clear_children(id)
     }
 
+    /// Draws again on the next frame, for a change nothing is told about, such as what a `Canvas`
+    /// shows. It does not lay out again.
+    pub fn repaint(&mut self, id: NodeId) {
+        self.tree.nodes.repaint(id);
+    }
+
+    /// The GPU device and queue the window draws with, to make textures for
+    /// `Image::set_gpu_texture`. `None` before the window opened.
+    pub fn gpu(&self) -> Option<(wgpu::Device, wgpu::Queue)> {
+        self.tree.gpu.as_ref().map(|gpu| gpu.device())
+    }
+
     /// Lays the tree out and draws it again on the next frame.
     pub fn relayout(&mut self) {
         self.tree.nodes.relayout_mutator();

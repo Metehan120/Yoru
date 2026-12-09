@@ -1,0 +1,17 @@
+[package]
+name = "yoru-media-player"
+version = "0.1.0"
+edition = "2024"
+description = "A media player built with yoru and libmpv"
+
+[dependencies]
+yoru = { path = "../.." }
+libmpv2 = "7"
+libmpv2-sys = "4"
+libloading = "0.8"
+rfd = "0.18.0"
+
+[workspace]
+
+[dev-dependencies]
+pollster = "1"

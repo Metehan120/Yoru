@@ -33,4 +33,6 @@ pub use gpu_config::*;
 
 pub mod widgets;
 pub use unicode_segmentation;
+/// The version of wgpu yoru draws with, for the textures `Image::set_gpu_texture` and `Canvas` use.
+pub use wgpu;
 pub mod mutable;
