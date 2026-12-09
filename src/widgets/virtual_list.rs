@@ -3,6 +3,7 @@ use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
 use crate::{
     Ui,
     input::{KeyEvent, MouseEvent},
+    mutable::FrameMut,
     raw_elements::{KeyHandler, MouseHandler},
     raw_elements::{NodeId, frame::Frame},
     utils::{Color, Size, Vec2},
@@ -203,7 +204,7 @@ impl State {
                 continue;
             };
             if (row.y - y).abs() > 0.01
-                && let Some(mut frame) = ui.frame_mut(row.id)
+                && let Some(mut frame) = ui.frame_mut(row.id).map(FrameMut::no_relayout)
             {
                 row.y = y;
                 frame.geometry.offset = Vec2::new(0.0, y);
@@ -213,7 +214,7 @@ impl State {
 
         let total = self.total_height();
         if (total - self.total).abs() > 0.01
-            && let Some(mut spacer) = ui.frame_mut(self.spacer)
+            && let Some(mut spacer) = ui.frame_mut(self.spacer).map(FrameMut::no_relayout)
         {
             self.total = total;
             spacer.geometry.height = Size::Px(total);

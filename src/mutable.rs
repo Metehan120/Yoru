@@ -48,6 +48,12 @@ macro_rules! element_mut {
                 self.tree.nodes.relayout_mutator();
             }
 
+            /// Writes through this don't mark the tree. Call `Ui::relayout` if they should show.
+            pub fn no_relayout(mut self) -> Self {
+                self.mutated = true;
+                self
+            }
+
             /// The element to change. The first call marks the tree.
             pub fn borrow_mut(&mut self) -> &mut $element {
                 if !self.mutated {
