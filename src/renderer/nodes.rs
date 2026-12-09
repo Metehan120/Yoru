@@ -97,6 +97,11 @@ impl Nodes {
         }
     }
 
+    /// `repaint` for a node known to be alive. Never borrows a node.
+    pub fn repaint_mutator(&mut self) {
+        self.dirty = true;
+    }
+
     /// `relayout` for a node known to be alive. Never borrows a node.
     pub fn relayout_mutator(&mut self) {
         self.dirty = true;

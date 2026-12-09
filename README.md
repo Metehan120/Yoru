@@ -2,13 +2,16 @@
 
 A small GPU-accelerated GUI framework in Rust, retained from the ground up with immediate-style capabilities.
 
-You describe the UI once, in plain Rust that reads like a declaration, and Yoru keeps it as a tree. From then on you change the nodes you care about. There is no markup language, view function, diffing, message type or reactive system between your code and what is on screen.
+You describe the UI once, in plain Rust that reads like a declaration, and Yoru keeps it as a tree. From then on you change the nodes you care about, from any callback, by id. There is no markup language, view function, diffing, message type or reactive system between your code and what is on screen.
 
-- [F.R.A.M.E.](#frame), the architecture
+It aims to keep what immediate mode is good at (wiring anything to anything, per-frame logic, dynamic UI with no bookkeeping) and what retained mode is good at (an idle app costs nothing, text input and selection keep their state, big trees stay cheap).
+
 - [Example](#example) and [features](#features)
-- [How Yoru works](#how-yoru-works)
+- [What retained GUIs usually get wrong](#what-retained-guis-usually-get-wrong)
+- [F.R.A.M.E.](#frame), the architecture, and [how Yoru works](#how-yoru-works)
 - [Compared to other toolkits](#compared-to-other-toolkits)
 - [Performance](#performance) and [benchmarks](#benchmarks)
+- [ARCHITECTURE.md](ARCHITECTURE.md) for the details
 
 ## Lantern Duel
 
@@ -127,6 +130,25 @@ cargo doc --open
 - A missing display or GPU is an error from `app.run()`, not a panic
 - Configurable present mode and frame latency (`WgpuConfig`), and window size, minimum size, resizable and the app id (`set_app_id`, for the taskbar) in the app builder
 
+## What retained GUIs usually get wrong
+
+Retained GUIs (Qt Widgets, GTK, the DOM) have well-known problems, and immediate mode (egui, Dear ImGui) exists because of them. Yoru keeps the tree and tries to avoid the problems one by one:
+
+| The usual problem | What Yoru tries |
+|---|---|
+| Widgets are objects with owners, so wiring one to another means `Rc<RefCell<..>>`, parent pointers and borrow checker fights | A node is plain data in an arena, reached by a `Copy` id. A closure captures the id, and `ui.frame_mut(id)` gets you the node |
+| A callback cannot touch the tree it belongs to | A handler is taken out of its node while it runs and lent the whole tree as `&mut Ui`, so it can add, remove or restyle anything, itself included |
+| Dangling references to removed widgets | Ids carry a generation. A stale id finds nothing, calls on it do nothing, and removing a node removes its children, tasks and animations |
+| Dynamic UI (popups, tooltips, lists) means add-and-remove bookkeeping | Nodes are added and removed on the live tree, `ui.clear_children` rebuilds a list, and `VirtualList` builds only the visible rows |
+| Per-frame logic (animation, dragging, physics) does not fit event callbacks | Draw hooks, animations and `on_update` run each frame on the same tree, with no second mode |
+| Custom widgets are second-class | Four public elements, and the built-in widgets use nothing else. Even `VirtualList` is written against the public `Ui` |
+| Invalidation is easy to get wrong: stale pixels, missed marks, partial repaint bugs | One dirty flag per window. Writing through `frame_mut` marks it, reading does not, and a change redoes the whole visible tree, so there is no region to get wrong |
+| Big trees are slow to lay out | Sizes are cached and dropped with one increment, off-screen subtrees are skipped, and hit targets come out of the layout |
+
+And the other way around, it tries to cover what immediate mode struggles with: an idle Yoru app sleeps and redraws the last frame's layers without any layout or upload, text input and selection keep their state on the node instead of in a widget id, and a layout can use the size it had last frame.
+
+What it does not solve: keeping the UI in step with your data is still your job, a change costs in proportion to what is on screen (there is no partial repaint), and there is no accessibility or custom GPU drawing yet. [ARCHITECTURE.md](ARCHITECTURE.md) has the full list.
+
 ## How Yoru works
 
 ## F.R.A.M.E.
@@ -173,11 +195,11 @@ Every node is one of these:
 
 All four share one `Geometry`: the size asked for, the offset, layer, rotation, clipping and scrolling, and where the last layout put it. A circle is a frame with a shape, an image is a frame with a texture, and a scroll area is a node whose geometry scrolls. Widgets are not a fifth kind. A `Button` is a frame with a text child and three handlers, and anything the widgets do, your own code can do through `yoru::raw_elements`. Even `VirtualList`, which builds only the rows you can see, never reaches into the tree: it is made of the same `Ui` calls you have.
 
-### Nodes and ids
+### Nodes, ids and changes
 
-Nodes live in a generational arena. A `NodeId` is a slot number and a generation, 8 bytes and `Copy`, so closures capture it freely. Looking it up is an array index, and the id of a removed node finds nothing, even after its slot is used again. Removing a node takes its children, tasks and animations with it. Each node also keeps its root, so `ui.root_of(id)` does not walk up the tree.
+Nodes live in a generational arena. A `NodeId` is a slot number and a generation, 8 bytes and `Copy`, so closures capture it freely. Looking it up is an array index, and the id of a removed node finds nothing, even after its slot is used again. Each node also keeps its root, so `ui.root_of(id)` does not walk up the tree.
 
-`Ui` is the only way in: a borrow of the window's tree plus the parent that new nodes go under. `ui.frame_mut(id)` hands out a `FrameMut` that derefs to the element. Reading through it marks nothing, and writing marks the tree as changed.
+`Ui` is the only way in: a borrow of the window's tree plus the parent that new nodes go under. `ui.frame_mut(id)` hands out a `FrameMut` that derefs to the element. Reading through it marks nothing, and the first write marks the tree as changed. `borrow_mut_style()` and `borrow_mut_geometry()` borrow one part and mark by what it can change: a frame's style only repaints, which keeps the cached sizes. `no_relayout()` writes without marking, for code that calls `ui.relayout()` once afterwards.
 
 A `FrameMut` holds `&mut` to its element next to `&mut` to the tree, using `unsafe` inside. Miri reports no UB there under Stacked Borrows or Tree Borrows. You cannot remove a node you still hold, as the wrapper keeps the `Ui` borrowed.
 
@@ -187,7 +209,7 @@ A `FrameMut` holds `&mut` to its element next to `&mut` to the tree, using `unsa
 
 A handler is a `FnMut` stored on its node. When it runs, Yoru takes it out of the node, lends it the whole tree as `&mut Ui`, and puts it back afterwards unless it was replaced or the node is gone. That is why a callback can add, remove or restyle anything, including itself, with no reference counting between widgets.
 
-Handlers such as `on_click` and `on_hover` on a raw element also get copies of its own style and geometry to edit, as `StyleMut` and `GeometryMut`. Reading them costs nothing. Writing to one marks the tree, and the copies are written back when the handler returns. A handler that only reads causes no redraw.
+Handlers such as `on_click` and `on_hover` on a raw element also get copies of its own style and geometry to edit, as `StyleMut` and `GeometryMut`. Reading them costs nothing. Writing to one marks the tree, and the copies are written back when the handler returns. A handler that only reads causes no redraw, and one that only changes a frame's style repaints without dropping the cached sizes.
 
 Input goes to the topmost node under the cursor that wants it: higher layers first, then the one drawn last. It does not bubble up to parents, except that a wheel can pass through to what is behind. Hit targets are collected during layout, so finding one never walks the tree.
 
@@ -213,8 +235,6 @@ There is no partial repaint. A change redoes the walk over everything visible an
 
 Painting produces layers. Children of a frame sit one layer above it, and `.layer(n)` raises a node further. Each layer is drawn as rects, then images, then text, with one instanced draw call for each. Because of that order, overlapping siblings in the same layer do not cover each other the way you may expect; give the one on top a higher layer.
 
-### Rects, text and images
-
 - **Rects** are instanced quads whose corners, borders, shadows, gradients and shapes are signed distance fields in the fragment shader, so they stay sharp at any scale
 - **Text** is shaped and wrapped by [cosmic-text](https://github.com/pop-os/cosmic-text) and drawn by Yoru. A shaped text is kept while it is on screen, and glyphs live in an atlas that drops the least recently used ones
 - **Images** share a texture atlas, and their space is freed when the node that holds them goes away
@@ -222,6 +242,8 @@ Painting produces layers. Children of a frame sit one layer above it, and `.laye
 ### Windows
 
 Each window has its own tree, and all of them share one GPU device. A callback holds only its own window's tree, so work for another window is queued with `ui.in_window` and runs right after.
+
+The rest, with the data structures and the reasons behind them (the arena, the size version counter, how a layout settles, the GPU buffers, the aliasing rules and how to check them with Miri), is in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Compared to other toolkits
 

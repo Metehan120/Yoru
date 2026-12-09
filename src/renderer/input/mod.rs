@@ -10,7 +10,7 @@ use winit::{event::MouseButton, keyboard::ModifiersState};
 pub use global::{EventId, Globals};
 
 use crate::{
-    mutable::{GeometryMut, StyleMut, Tracked},
+    mutable::{Change, GeometryMut, StyleMut, Tracked},
     raw_elements::{
         Drag, Element, NodeId, Pointer, Styled,
         events::{Handlers, InputHandlers, Interest},
@@ -234,10 +234,10 @@ impl RenderTree {
             std::mem::take(&mut self.input.touched),
         );
 
-        let changed = Cell::new(false);
+        let changed = Cell::new(Change::None);
         let own = (
-            Tracked::new(&mut style, &changed),
-            Tracked::new(&mut geometry, &changed),
+            Tracked::new(&mut style, &changed, E::STYLE),
+            Tracked::new(&mut geometry, &changed, Change::Layout),
         );
         run(&mut self.ui(), &mut handler, own);
 
@@ -249,7 +249,7 @@ impl RenderTree {
             .and_then(|node| E::of(&mut node.element))
         {
             let (own_style, own_geometry, handlers) = element.parts();
-            if changed.get() && !touched {
+            if changed.get() != Change::None && !touched {
                 *own_style = style;
                 *own_geometry = geometry;
             }
@@ -257,8 +257,10 @@ impl RenderTree {
                 slot(handlers).get_or_insert(handler);
             }
         }
-        if changed.get() {
-            self.nodes.relayout(id);
+        match changed.get() {
+            Change::None => {}
+            Change::Paint => self.nodes.repaint(id),
+            Change::Layout => self.nodes.relayout(id),
         }
         true
     }

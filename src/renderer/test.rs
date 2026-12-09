@@ -8,6 +8,7 @@ use crate::{
     Ui,
     gpu::Transform,
     input::{MouseButton, MouseKind},
+    mutable::{GeometryMut, StyleMut},
     raw_elements::{
         NodeId,
         events::Interest,
@@ -543,30 +544,92 @@ fn the_ui_can_ask_for_a_layout() {
     assert!(tree.nodes.is_dirty());
 }
 
-#[test]
-fn a_handler_marks_the_tree_only_when_it_writes() {
-    for writes in [false, true] {
-        let mut tree = RenderTree::new();
-        let mut button = Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK);
-        button.set_on_click(move |_, (mut style, _)| {
-            if writes {
-                style.radius = 3.0.into();
-            } else {
-                let _ = style.radius;
-            }
-        });
-        let id = tree.ui().frame(button);
-        tree.scene.transforms.push(Transform::IDENTITY);
-        tree.nodes.node_mut(id).element.geometry_mut().size = Vec2::splat(10.0);
-        tree.scene.targets.push(Target {
-            id,
-            layer: 0,
-            clip: Bounds::EVERYTHING,
-            transform: 0,
-        });
+/// Clicks a frame whose handler is `f`, and returns whether the tree was marked and whether the
+/// cached sizes were dropped.
+fn click_with(
+    f: impl FnMut(
+        &mut Ui,
+        (
+            StyleMut<'_, crate::raw_elements::frame::Style>,
+            GeometryMut<'_>,
+        ),
+    ) + 'static,
+) -> (bool, bool) {
+    let mut tree = RenderTree::new();
+    let mut button = Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK);
+    button.set_on_click(f);
+    let id = tree.ui().frame(button);
+    tree.scene.transforms.push(Transform::IDENTITY);
+    tree.nodes.node_mut(id).element.geometry_mut().size = Vec2::splat(10.0);
+    tree.scene.targets.push(Target {
+        id,
+        layer: 0,
+        clip: Bounds::EVERYTHING,
+        transform: 0,
+    });
 
-        tree.nodes.dirty = false;
-        assert!(tree.click(Vec2::splat(5.0)));
-        assert_eq!(tree.nodes.is_dirty(), writes);
+    tree.nodes.dirty = false;
+    let sizes = tree.nodes.sizes;
+    assert!(tree.click(Vec2::splat(5.0)));
+    (tree.nodes.is_dirty(), tree.nodes.sizes != sizes)
+}
+
+#[test]
+fn a_handler_marks_the_tree_by_what_it_writes() {
+    let read = click_with(|_, (style, geometry)| {
+        let _ = (style.radius, geometry.size);
+    });
+    assert_eq!(read, (false, false));
+
+    let paint = click_with(|_, (mut style, _)| style.radius = 3.0.into());
+    assert_eq!(paint, (true, false));
+
+    let layout = click_with(|_, (_, mut geometry)| geometry.offset = Vec2::splat(1.0));
+    assert_eq!(layout, (true, true));
+}
+
+#[test]
+fn a_wrapper_marks_by_the_part_it_borrows() {
+    let mut tree = RenderTree::new();
+    let frame = tree
+        .ui()
+        .frame(Frame::new(Size::Px(1.0), Size::Px(1.0), BLACK));
+    let text = tree.ui().text(crate::raw_elements::text::Text::new(
+        String::new(),
+        Size::Px(1.0),
+        Size::Px(1.0),
+        16.0,
+        BLACK,
+    ));
+    let (dirty, sizes) = (
+        |tree: &RenderTree| tree.nodes.is_dirty(),
+        |tree: &RenderTree| tree.nodes.sizes,
+    );
+
+    tree.nodes.dirty = false;
+    let before = sizes(&tree);
+    tree.ui()
+        .frame_mut(frame)
+        .unwrap()
+        .borrow_mut_style()
+        .radius = 2.0.into();
+    assert!(dirty(&tree) && sizes(&tree) == before);
+
+    // a geometry write after a style write still asks for the layout
+    {
+        let mut ui = tree.ui();
+        let mut wrapper = ui.frame_mut(frame).unwrap();
+        wrapper.borrow_mut_style().radius = 3.0.into();
+        wrapper.borrow_mut_geometry().offset = Vec2::splat(1.0);
     }
+    assert!(sizes(&tree) > before);
+
+    tree.nodes.dirty = false;
+    let before = sizes(&tree);
+    tree.ui()
+        .text_mut(text)
+        .unwrap()
+        .borrow_mut_style()
+        .font_size = 20.0;
+    assert!(dirty(&tree) && sizes(&tree) > before);
 }

@@ -11,12 +11,12 @@ categories = ["gui", "rendering"]
 
 [dependencies]
 wgpu = "=30"
-winit = "0.30"
+winit = "0"
 bytemuck = "1"
-pollster = "1.0.3"
-hashlink = "0.12.2"
-cosmic-text = "0.19"
-etagere = "0.3"
+pollster = "1"
+hashlink = "0"
+cosmic-text = "=0.19"
+etagere = "=0.3"
 unicode-segmentation = "1"
 arboard = { version = "3", default-features = false }
 

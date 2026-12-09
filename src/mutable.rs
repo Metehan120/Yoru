@@ -1,5 +1,6 @@
 //! What `Ui::frame_mut` and the like return. Each derefs to its element, so fields and methods are
-//! used directly. Reading marks nothing. The first write lays the tree out again.
+//! used directly. Reading marks nothing. The first write lays the tree out again, unless it goes
+//! through `borrow_mut_style` on a frame, which only repaints.
 //!
 //! # Aliasing
 //!
@@ -18,7 +19,11 @@ use std::{
 
 use crate::{
     layout::{GridLayout, StackLayout},
-    raw_elements::{Geometry, frame::Frame, text::Text},
+    raw_elements::{
+        Geometry,
+        frame::{self, Frame},
+        text::{self, Text},
+    },
     renderer::render_tree::RenderTree,
 };
 
@@ -28,8 +33,8 @@ macro_rules! element_mut {
         pub struct $name<'a> {
             element: &'a mut $element,
             tree: &'a mut RenderTree,
-            /// Set once `borrow_mut` has marked the tree.
-            mutated: bool,
+            /// The most the tree has been marked for through this.
+            marked: Change,
         }
 
         impl<'a> $name<'a> {
@@ -37,61 +42,113 @@ macro_rules! element_mut {
                 Self {
                     element,
                     tree,
-                    mutated: false,
+                    marked: Change::None,
+                }
+            }
+
+            /// Marks the tree, unless this has already marked it for as much.
+            #[inline]
+            fn mark(&mut self, asks: Change) {
+                if asks > self.marked {
+                    match asks {
+                        Change::None => {}
+                        Change::Paint => self.tree.nodes.repaint_mutator(),
+                        Change::Layout => self.tree.nodes.relayout_mutator(),
+                    }
+                    self.marked = asks;
                 }
             }
 
             /// The element, without marking anything.
+            #[inline]
             pub fn borrow(&self) -> &$element {
                 self.element
             }
 
             /// Marks the tree to be laid out and drawn again.
+            #[inline]
             pub fn relayout(&mut self) {
                 self.tree.nodes.relayout_mutator();
+                self.marked = Change::Layout;
             }
 
             /// Writes through this don't mark the tree. Call `Ui::relayout` if they should show.
             pub fn no_relayout(mut self) -> Self {
-                self.mutated = true;
+                self.marked = Change::Layout;
                 self
             }
 
-            /// The element to change. The first call marks the tree.
+            /// The element to change. The first call marks the tree to be laid out again.
+            #[inline]
             pub fn borrow_mut(&mut self) -> &mut $element {
-                if !self.mutated {
-                    self.mutated = true;
-                    self.tree.nodes.relayout_mutator();
-                }
+                self.mark(Change::Layout);
                 self.element
+            }
+
+            /// Only the geometry to change, which asks for a layout.
+            #[inline]
+            pub fn borrow_mut_geometry(&mut self) -> &mut Geometry {
+                self.mark(Change::Layout);
+                &mut self.element.geometry
             }
         }
 
         impl Deref for $name<'_> {
             type Target = $element;
 
+            #[inline]
             fn deref(&self) -> &$element {
                 self.borrow()
             }
         }
 
         impl DerefMut for $name<'_> {
+            #[inline]
             fn deref_mut(&mut self) -> &mut $element {
                 self.borrow_mut()
             }
         }
     };
+    // for an element with a style, and what a write to it asks for
+    ($name:ident, $element:ty, $style:ty, $asks:expr) => {
+        element_mut!($name, $element);
+
+        impl $name<'_> {
+            /// Only the style to change. A frame's asks for a repaint, which keeps the cached sizes,
+            /// and a text's for a layout, since its size can change.
+            #[inline]
+            pub fn borrow_mut_style(&mut self) -> &mut $style {
+                self.mark($asks);
+                &mut self.element.style
+            }
+        }
+    };
 }
 
-element_mut!(FrameMut, Frame);
-element_mut!(TextMut, Text);
+element_mut!(FrameMut, Frame, frame::Style, Change::Paint);
+// the font size changes the size of the text
+element_mut!(TextMut, Text, text::Style, Change::Layout);
 element_mut!(StackMut, StackLayout);
 element_mut!(GridMut, GridLayout);
 
-/// A value in a handler that notes when it is written to. Reading does not count.
+/// What a handler's writes ask for. The larger one wins.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default, Debug)]
+pub(crate) enum Change {
+    #[default]
+    None,
+    /// Draw again, with the cached sizes kept.
+    Paint,
+    /// Lay out again, with the cached sizes dropped.
+    Layout,
+}
+
+/// A value in a handler that notes when it is written to, and how much that asks for. Reading does
+/// not count. A geometry always asks for a layout. A frame's style only for a repaint, a text's
+/// style for a layout too, since its size can change the size.
 pub struct Tracked<'a, T> {
     value: &'a mut T,
-    changed: &'a Cell<bool>,
+    changed: &'a Cell<Change>,
+    asks: Change,
 }
 
 /// The style a handler gets, see `Tracked`.
@@ -100,15 +157,21 @@ pub type StyleMut<'a, S> = Tracked<'a, S>;
 pub type GeometryMut<'a> = Tracked<'a, Geometry>;
 
 impl<'a, T> Tracked<'a, T> {
-    pub(crate) const fn new(value: &'a mut T, changed: &'a Cell<bool>) -> Self {
-        Self { value, changed }
+    pub(crate) const fn new(value: &'a mut T, changed: &'a Cell<Change>, asks: Change) -> Self {
+        Self {
+            value,
+            changed,
+            asks,
+        }
     }
 
     /// Lends it on, so it can be passed to a function and used again afterwards.
+    #[inline]
     pub fn reborrow(&mut self) -> Tracked<'_, T> {
         Tracked {
             value: &mut *self.value,
             changed: self.changed,
+            asks: self.asks,
         }
     }
 }
@@ -116,14 +179,16 @@ impl<'a, T> Tracked<'a, T> {
 impl<T> Deref for Tracked<'_, T> {
     type Target = T;
 
+    #[inline]
     fn deref(&self) -> &T {
         self.value
     }
 }
 
 impl<T> DerefMut for Tracked<'_, T> {
+    #[inline]
     fn deref_mut(&mut self) -> &mut T {
-        self.changed.set(true);
+        self.changed.set(self.changed.get().max(self.asks));
         self.value
     }
 }

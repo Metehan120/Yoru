@@ -1,6 +1,9 @@
 //! The elements everything is made of: frames, texts, rows, columns and grids.
 
-use crate::utils::{Area, Cursor, Size, Vec2};
+use crate::{
+    mutable::Change,
+    utils::{Area, Cursor, Size, Vec2},
+};
 
 /// The builders of everything that owns a `Geometry` and can be hidden.
 macro_rules! geometry_builders {
@@ -269,6 +272,8 @@ impl Element {
 /// An element whose handlers get its own style and geometry to change.
 pub(crate) trait Styled {
     type Style: Copy + 'static;
+    /// What a write to the style asks for.
+    const STYLE: Change;
 
     fn of(element: &mut Element) -> Option<&mut Self>;
 
@@ -282,9 +287,10 @@ pub(crate) trait Styled {
 }
 
 macro_rules! styled {
-    ($type:ident, $style:ty) => {
+    ($type:ident, $style:ty, $change:expr) => {
         impl Styled for $type {
             type Style = $style;
+            const STYLE: Change = $change;
 
             fn of(element: &mut Element) -> Option<&mut Self> {
                 match element {
@@ -304,8 +310,9 @@ macro_rules! styled {
     };
 }
 
-styled!(Frame, frame::Style);
-styled!(Text, text::Style);
+styled!(Frame, frame::Style, Change::Paint);
+// the font size changes the size of the text
+styled!(Text, text::Style, Change::Layout);
 
 #[cfg(test)]
 mod test;
