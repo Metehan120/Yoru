@@ -37,7 +37,7 @@ cargo run --release -- video.mkv
 
 A seek bar, play and pause, volume, a file picker, Space and the arrow keys. mpv decodes with VA-API and renders with OpenGL into a texture that is imported into Yoru's Vulkan device as a dmabuf (`Image::set_gpu_texture`), so a frame stays on the GPU from decoder to screen. It needs libmpv, a VA-API driver and Vulkan on Linux. If the linker cannot find `libmpv.so`, set `MPV_LIB_DIR` to the folder that has it. It is about 1,000 lines.
 
-It is a demo of what Yoru can do, not an optimized or finished player, and not meant for everyday use.
+It is written by AI, and is a demo of what Yoru can do, not an optimized or finished player, and not meant for everyday use.
 
 ## Example
 
