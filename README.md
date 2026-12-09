@@ -171,7 +171,7 @@ Every node is one of these:
 | `StackLayout` | Places its children in a row or column |
 | `GridLayout` | Places its children in a wrapping grid |
 
-All four share one `Geometry`: the size asked for, the offset, layer, rotation, clipping and scrolling, and where the last layout put it. A circle is a frame with a shape, an image is a frame with a texture, and a scroll area is a node whose geometry scrolls. Widgets are not a fifth kind. A `Button` is a frame with a text child and three handlers, and anything the widgets do, your own code can do through `yoru::raw_elements`.
+All four share one `Geometry`: the size asked for, the offset, layer, rotation, clipping and scrolling, and where the last layout put it. A circle is a frame with a shape, an image is a frame with a texture, and a scroll area is a node whose geometry scrolls. Widgets are not a fifth kind. A `Button` is a frame with a text child and three handlers, and anything the widgets do, your own code can do through `yoru::raw_elements`. Even `VirtualList`, which builds only the rows you can see, never reaches into the tree: it is made of the same `Ui` calls you have.
 
 ### Nodes and ids
 
