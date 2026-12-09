@@ -534,3 +534,11 @@ fn an_element_stays_writable_after_marking() {
     frame.visible = true;
     assert!(frame.visible);
 }
+
+#[test]
+fn the_ui_can_ask_for_a_layout() {
+    let mut tree = RenderTree::new();
+    tree.nodes.dirty = false;
+    tree.ui().relayout();
+    assert!(tree.nodes.is_dirty());
+}

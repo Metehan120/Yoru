@@ -196,6 +196,7 @@ impl State {
     }
 
     fn place(&mut self, ui: &mut Ui) {
+        let mut changed = false;
         let moves: Vec<(usize, f32)> = self.rows.keys().map(|&i| (i, self.offset(i))).collect();
         for (i, y) in moves {
             let Some(row) = self.rows.get_mut(&i) else {
@@ -206,6 +207,7 @@ impl State {
             {
                 row.y = y;
                 frame.geometry.offset = Vec2::new(0.0, y);
+                changed = true;
             }
         }
 
@@ -215,6 +217,12 @@ impl State {
         {
             self.total = total;
             spacer.geometry.height = Size::Px(total);
+            changed = true;
+        }
+
+        // unconditionally, this would redraw on every sync
+        if changed {
+            ui.relayout();
         }
     }
 

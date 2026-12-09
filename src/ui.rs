@@ -906,4 +906,9 @@ impl Ui<'_> {
     pub fn clear_children(&mut self, id: NodeId) -> bool {
         self.tree.clear_children(id)
     }
+
+    /// Lays the tree out and draws it again on the next frame.
+    pub fn relayout(&mut self) {
+        self.tree.nodes.relayout_mutator();
+    }
 }
