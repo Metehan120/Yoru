@@ -181,7 +181,7 @@ An idle frame skips step 4 and the upload in step 5 and draws the layers already
 
 **Culling.** Before visiting a child, `reaches` checks whether any part of it can be seen inside the clip, counting its shadow and rotation. A child that cannot is skipped with its whole subtree. Off-screen elements cost about 15 ns each, and a scrolled list never pays for the part out of view.
 
-**Settling.** Some results depend on the layout they feed: an `Auto` grid sizes itself from the previous frame's width, and a scroll offset can become invalid when the content shrinks. When that happens the pass marks itself unsettled and runs again, up to three passes. If it still has not settled, the tree stays dirty and the next frame continues. A grid that changes size drops the cached sizes again (`sizes` is bumped) before the next pass.
+**Settling.** Some results depend on the layout they feed: an `Auto` grid sizes its columns from the previous frame's width, and a scroll offset can become invalid when the content shrinks. When that happens the pass marks itself unsettled and runs again, up to three passes. If it still has not settled, the tree stays dirty and the next frame continues. A grid only asks for another pass when its own size depends on its width (an `Auto` side and a width that is not `Px`) and that width changed. A grid that changes size drops the cached sizes again (`sizes` is bumped) before the next pass.
 
 ## Painting: scene, layers and hit targets
 
@@ -214,7 +214,11 @@ Scene {
 
 **Text** is shaped and wrapped by cosmic-text and drawn by Yoru. A shaped text is kept while it is on screen. Glyphs are rasterized into an atlas (etagere) that evicts the least recently used glyph, and never one used in the current frame.
 
-**Images** share a texture atlas. Their space is freed when the node holding them is removed or their pixels are replaced.
+**Images** share a texture atlas. Their space is freed when the node holding them is removed or their pixels are replaced. A texture's pixels come from one of three places (`Pixels`): RGBA bytes on the CPU, uploaded once with `write_texture`; a `wgpu::Texture` from the same device (`Image::set_gpu_texture`), copied into the atlas with `copy_texture_to_texture` so the pixels never visit the CPU; or a `Canvas`. The GPU copy needs `Rgba8Unorm` or `Rgba8UnormSrgb` with `COPY_SRC` and is checked first, so a texture that does not fit changes nothing.
+
+**Canvas** is the way to draw with your own wgpu. When its node is painted, the closure gets a `CanvasTarget` (device, queue, an encoder and a texture the size of the node in physical pixels, kept between frames and recreated on resize), records its commands, and the same encoder then copies the result into the atlas and is submitted. Its image is released and made again at every paint, so a canvas draws whenever the window draws; `Canvas::redraw` or `ui.animate` ask for a frame when nothing else changed. It runs during the layout walk, so it costs GPU time on any dirty frame.
+
+**Foreign textures.** Yoru asks wgpu for `VULKAN_EXTERNAL_MEMORY_DMA_BUF` when the adapter has it, so another API's output can be imported without a copy. `ui.gpu()` returns the device and queue to make textures with, and `yoru::wgpu` is the pinned wgpu. `apps/yoru-media-player` is the worked example: mpv decodes with VA-API and renders with OpenGL into a texture exported as a dmabuf, which wgpu imports through `texture_from_dmabuf_fd` and `set_gpu_texture` shows. Frames stay on the GPU from decoder to screen. The import takes single-plane buffers only, and the app has to make its own graphics context current before using it, since the window's graphics start later and can unbind it.
 
 **An idle frame** acquires the surface texture, encodes the pass over the buffers already uploaded, submits and presents. No layout, no upload, no CPU-side instance work.
 
@@ -311,7 +315,7 @@ Immediate mode has its own limits, and retention is what handles them: an idle a
 
 ## Testing
 
-Unit tests live in a `test.rs` inside the module's folder (`renderer/test.rs`, `raw_elements/test.rs`, `gpu/test.rs`) and integration tests in `tests/`. The renderer tests build a `RenderTree` without a window or a GPU and drive it directly: nodes, dirty marking, handlers, input against hand-built hit targets, tasks and animations. Layout itself needs a `Gpu` to fill the scene, so it is exercised by the examples and benchmarks.
+Unit tests live in a `test.rs` inside the module's folder (`renderer/test.rs`, `raw_elements/test.rs`, `gpu/test.rs`) and integration tests in `tests/`. The renderer tests build a `RenderTree` without a window or a GPU and drive it directly: nodes, dirty marking, handlers, input against hand-built hit targets, tasks and animations. Layout itself needs a `Gpu` to fill the scene, so it is exercised by the examples and benchmarks. The atlas copy is tested on a headless device, and skips itself where there is no GPU. The media player's tests play generated clips through the dmabuf path and read the pixels back.
 
 ```sh
 cargo test

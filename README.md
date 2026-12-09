@@ -342,6 +342,8 @@ With the `profile` feature, the CPU time of each part of a frame is printed on e
 cargo run --release --features profile --example duel
 ```
 
+Your own wgpu drawing and textures from other APIs go through `Canvas` and `Image::set_gpu_texture`, see [ARCHITECTURE.md](ARCHITECTURE.md#the-gpu).
+
 Built on [winit](https://github.com/rust-windowing/winit), [wgpu](https://github.com/gfx-rs/wgpu) and [cosmic-text](https://github.com/pop-os/cosmic-text). Developed on Linux (Wayland).
 
 ## Benchmarks
