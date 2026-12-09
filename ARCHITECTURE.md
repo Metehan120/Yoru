@@ -121,7 +121,7 @@ if let Some(mut frame) = ui.frame_mut(card) {
 - **Reading marks nothing.** `Deref` just returns the element.
 - **The first write marks the tree**, through `DerefMut` or `borrow_mut()`. Later writes through the same wrapper cost nothing extra.
 - **`borrow_mut_style()` and `borrow_mut_geometry()`** borrow one part and mark by what it can change. Geometry asks for a layout. A frame's style only asks for a repaint, so the cached sizes survive; a text's style asks for a layout, since its font size can change its size. The wrapper remembers the most it has asked for and marks again only when a write asks for more. Writing through `DerefMut` (`frame.style.color = x`) borrows the whole element and asks for a layout, so the cheap path is opt-in. Stack and grid wrappers have no style, so only `borrow_mut_geometry`.
-- **`#[inline]`** is on all of these, so a call from another crate can still fold into one store.
+- **`#[inline(always)]`** is on `mark`, `borrow_mut`, `borrow_mut_style`, `borrow_mut_geometry` and `deref_mut`, and `#[inline]` on the reads, so a call from another crate is inlined and marks right after each other have a chance to fold into one store.
 - **`no_relayout()`** returns a wrapper whose writes do not mark, for code that writes many things and calls `ui.relayout()` once, or that changes something that should not cause a redraw. `VirtualList` repositions its rows this way.
 - **`ui.relayout()`** asks for a layout directly.
 

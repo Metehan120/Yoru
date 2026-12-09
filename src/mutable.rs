@@ -47,7 +47,7 @@ macro_rules! element_mut {
             }
 
             /// Marks the tree, unless this has already marked it for as much.
-            #[inline]
+            #[inline(always)]
             fn mark(&mut self, asks: Change) {
                 if asks > self.marked {
                     match asks {
@@ -79,14 +79,14 @@ macro_rules! element_mut {
             }
 
             /// The element to change. The first call marks the tree to be laid out again.
-            #[inline]
+            #[inline(always)]
             pub fn borrow_mut(&mut self) -> &mut $element {
                 self.mark(Change::Layout);
                 self.element
             }
 
             /// Only the geometry to change, which asks for a layout.
-            #[inline]
+            #[inline(always)]
             pub fn borrow_mut_geometry(&mut self) -> &mut Geometry {
                 self.mark(Change::Layout);
                 &mut self.element.geometry
@@ -103,7 +103,7 @@ macro_rules! element_mut {
         }
 
         impl DerefMut for $name<'_> {
-            #[inline]
+            #[inline(always)]
             fn deref_mut(&mut self) -> &mut $element {
                 self.borrow_mut()
             }
@@ -116,7 +116,7 @@ macro_rules! element_mut {
         impl $name<'_> {
             /// Only the style to change. A frame's asks for a repaint, which keeps the cached sizes,
             /// and a text's for a layout, since its size can change.
-            #[inline]
+            #[inline(always)]
             pub fn borrow_mut_style(&mut self) -> &mut $style {
                 self.mark($asks);
                 &mut self.element.style
