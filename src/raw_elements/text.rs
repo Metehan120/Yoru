@@ -3,6 +3,7 @@ use std::sync::Arc;
 use crate::{
     Ui,
     gpu::TextItem,
+    mutable::{GeometryMut, StyleMut},
     raw_elements::{Drag, Geometry, events::Handlers},
     utils::{Bounds, Color, Cursor, Font, Look, Size, Span, Spans, TextAlign},
 };
@@ -76,7 +77,7 @@ impl Text {
     /// ```
     pub fn set_on_drag<F>(&mut self, f: F)
     where
-        F: FnMut(&mut Ui, (&mut Style, &mut Geometry), &Drag) + 'static,
+        F: FnMut(&mut Ui, (StyleMut<'_, Style>, GeometryMut<'_>), &Drag) + 'static,
     {
         self.handlers_mut().drag = Some(Box::new(f));
     }

@@ -77,8 +77,8 @@ impl Panel {
     pub fn hover(mut self, color: Color) -> Self {
         let base = self.frame.style.color;
         let handlers = self.frame.handlers_mut();
-        chain(&mut handlers.hover, move |_, (s, _)| s.color = color);
-        chain(&mut handlers.leave, move |_, (s, _)| s.color = base);
+        chain(&mut handlers.hover, move |_, (mut s, _)| s.color = color);
+        chain(&mut handlers.leave, move |_, (mut s, _)| s.color = base);
         self
     }
 

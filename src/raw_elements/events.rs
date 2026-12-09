@@ -5,15 +5,16 @@ use std::path::PathBuf;
 use winit::event::{KeyEvent, MouseButton};
 
 use crate::{
-    raw_elements::{Geometry, NodeId},
+    mutable::{GeometryMut, StyleMut},
+    raw_elements::NodeId,
     ui::Ui,
     utils::Vec2,
 };
 
 /// Gets the element's own style and geometry to change.
-pub type Handler<S> = Box<dyn FnMut(&mut Ui, (&mut S, &mut Geometry))>;
-pub type MoveHandler<S> = Box<dyn FnMut(&mut Ui, (&mut S, &mut Geometry), &Pointer)>;
-pub type DragHandler<S> = Box<dyn FnMut(&mut Ui, (&mut S, &mut Geometry), &Drag)>;
+pub type Handler<S> = Box<dyn FnMut(&mut Ui, (StyleMut<'_, S>, GeometryMut<'_>))>;
+pub type MoveHandler<S> = Box<dyn FnMut(&mut Ui, (StyleMut<'_, S>, GeometryMut<'_>), &Pointer)>;
+pub type DragHandler<S> = Box<dyn FnMut(&mut Ui, (StyleMut<'_, S>, GeometryMut<'_>), &Drag)>;
 /// Gets the id of its node.
 pub type UpdateHandler = Box<dyn FnMut(&mut Ui, NodeId)>;
 pub type TextHandler = Box<dyn FnMut(&mut Ui, &TextEvent)>;
@@ -205,13 +206,19 @@ macro_rules! handler_setters {
         /// # use yoru::{raw_elements::frame::Frame, utils::{Color, Size}};
         /// # fn demo(ui: &mut yoru::Ui) {
         /// let mut card = Frame::new(Size::Px(100.0), Size::Px(100.0), Color::hex(0x181A20));
-        /// card.set_on_click(|_, (style, _)| style.color = Color::hex(0x7C5CFF));
+        /// card.set_on_click(|_, (mut style, _)| style.color = Color::hex(0x7C5CFF));
         /// ui.frame(card);
         /// # }
         /// ```
         pub fn set_on_click<F>(&mut self, f: F)
         where
-            F: FnMut(&mut $crate::Ui, (&mut $style, &mut $crate::raw_elements::Geometry)) + 'static,
+            F: FnMut(
+                    &mut $crate::Ui,
+                    (
+                        $crate::mutable::StyleMut<'_, $style>,
+                        $crate::mutable::GeometryMut<'_>,
+                    ),
+                ) + 'static,
         {
             self.handlers_mut().click = Some(Box::new(f));
         }
@@ -222,13 +229,19 @@ macro_rules! handler_setters {
         /// # use yoru::{raw_elements::frame::Frame, utils::{Color, Size}};
         /// # fn demo(ui: &mut yoru::Ui) {
         /// let mut card = Frame::new(Size::Px(100.0), Size::Px(100.0), Color::hex(0x181A20));
-        /// card.set_on_hover(|_, (style, _)| style.color = Color::hex(0x2E313B));
+        /// card.set_on_hover(|_, (mut style, _)| style.color = Color::hex(0x2E313B));
         /// ui.frame(card);
         /// # }
         /// ```
         pub fn set_on_hover<F>(&mut self, f: F)
         where
-            F: FnMut(&mut $crate::Ui, (&mut $style, &mut $crate::raw_elements::Geometry)) + 'static,
+            F: FnMut(
+                    &mut $crate::Ui,
+                    (
+                        $crate::mutable::StyleMut<'_, $style>,
+                        $crate::mutable::GeometryMut<'_>,
+                    ),
+                ) + 'static,
         {
             self.handlers_mut().hover = Some(Box::new(f));
         }
@@ -239,13 +252,19 @@ macro_rules! handler_setters {
         /// # use yoru::{raw_elements::frame::Frame, utils::{Color, Size}};
         /// # fn demo(ui: &mut yoru::Ui) {
         /// let mut card = Frame::new(Size::Px(100.0), Size::Px(100.0), Color::hex(0x181A20));
-        /// card.set_on_leave(|_, (style, _)| style.color = Color::hex(0x181A20));
+        /// card.set_on_leave(|_, (mut style, _)| style.color = Color::hex(0x181A20));
         /// ui.frame(card);
         /// # }
         /// ```
         pub fn set_on_leave<F>(&mut self, f: F)
         where
-            F: FnMut(&mut $crate::Ui, (&mut $style, &mut $crate::raw_elements::Geometry)) + 'static,
+            F: FnMut(
+                    &mut $crate::Ui,
+                    (
+                        $crate::mutable::StyleMut<'_, $style>,
+                        $crate::mutable::GeometryMut<'_>,
+                    ),
+                ) + 'static,
         {
             self.handlers_mut().leave = Some(Box::new(f));
         }
@@ -260,13 +279,19 @@ macro_rules! handler_setters {
         /// let mut card = Frame::new(Size::Px(100.0), Size::Px(100.0), Color::hex(0x181A20));
         /// card.focus_on_click = true;
         /// card.set_on_key(|_, _, _| {});
-        /// card.set_on_focus(|_, (style, _)| style.border = 2.0);
+        /// card.set_on_focus(|_, (mut style, _)| style.border = 2.0);
         /// ui.frame(card);
         /// # }
         /// ```
         pub fn set_on_focus<F>(&mut self, f: F)
         where
-            F: FnMut(&mut $crate::Ui, (&mut $style, &mut $crate::raw_elements::Geometry)) + 'static,
+            F: FnMut(
+                    &mut $crate::Ui,
+                    (
+                        $crate::mutable::StyleMut<'_, $style>,
+                        $crate::mutable::GeometryMut<'_>,
+                    ),
+                ) + 'static,
         {
             self.handlers_mut().focus = Some(Box::new(f));
         }
@@ -279,13 +304,19 @@ macro_rules! handler_setters {
         /// let mut card = Frame::new(Size::Px(100.0), Size::Px(100.0), Color::hex(0x181A20));
         /// card.focus_on_click = true;
         /// card.set_on_key(|_, _, _| {});
-        /// card.set_on_blur(|_, (style, _)| style.border = 0.0);
+        /// card.set_on_blur(|_, (mut style, _)| style.border = 0.0);
         /// ui.frame(card);
         /// # }
         /// ```
         pub fn set_on_blur<F>(&mut self, f: F)
         where
-            F: FnMut(&mut $crate::Ui, (&mut $style, &mut $crate::raw_elements::Geometry)) + 'static,
+            F: FnMut(
+                    &mut $crate::Ui,
+                    (
+                        $crate::mutable::StyleMut<'_, $style>,
+                        $crate::mutable::GeometryMut<'_>,
+                    ),
+                ) + 'static,
         {
             self.handlers_mut().blur = Some(Box::new(f));
         }
@@ -304,7 +335,10 @@ macro_rules! handler_setters {
         where
             F: FnMut(
                     &mut $crate::Ui,
-                    (&mut $style, &mut $crate::raw_elements::Geometry),
+                    (
+                        $crate::mutable::StyleMut<'_, $style>,
+                        $crate::mutable::GeometryMut<'_>,
+                    ),
                     &$crate::input::Pointer,
                 ) + 'static,
         {

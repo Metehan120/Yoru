@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use crate::{
     gpu::ImageHandle,
+    mutable::{GeometryMut, StyleMut},
     raw_elements::{Drag, Geometry, TextEvent, events::Handlers},
     ui::Ui,
     utils::{Area, Color, Corners, Cursor, Direction, Fit, Shape, Size, Vec2},
@@ -87,7 +88,7 @@ pub struct Style {
 /// let mut card = Frame::new(Size::Px(200.0), Size::Px(120.0), Color::hex(0x181A20))
 ///     .radius(12)
 ///     .at(Vec2::new(24.0, 24.0));
-/// card.set_on_click(|_, (style, _)| style.color = Color::hex(0x2E313B));
+/// card.set_on_click(|_, (mut style, _)| style.color = Color::hex(0x2E313B));
 /// let card = ui.frame(card);
 /// # }
 /// ```
@@ -249,7 +250,7 @@ impl Frame {
     /// # use yoru::{raw_elements::frame::Frame, utils::{Color, Size}};
     /// # fn demo(ui: &mut yoru::Ui) {
     /// let mut knob = Frame::new(Size::Px(40.0), Size::Px(40.0), Color::hex(0x7C5CFF)).circle();
-    /// knob.set_on_drag(|_, (_, geometry), drag| {
+    /// knob.set_on_drag(|_, (_, mut geometry), drag| {
     ///     geometry.offset = geometry.offset + drag.delta;
     /// });
     /// ui.frame(knob);
@@ -257,7 +258,7 @@ impl Frame {
     /// ```
     pub fn set_on_drag<F>(&mut self, f: F)
     where
-        F: FnMut(&mut Ui, (&mut Style, &mut Geometry), &Drag) + 'static,
+        F: FnMut(&mut Ui, (StyleMut<'_, Style>, GeometryMut<'_>), &Drag) + 'static,
     {
         self.handlers_mut().drag = Some(Box::new(f));
     }

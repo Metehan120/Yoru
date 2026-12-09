@@ -203,8 +203,8 @@ impl DropdownHandle {
                         .at(Vec2::new(0.0, i as f32 * row))
                         .radius(style.radius);
                     item.cursor = Some(Cursor::Click);
-                    item.set_on_hover(move |_, (s, _)| s.color = style.hover);
-                    item.set_on_leave(move |_, (s, _)| s.color = rest);
+                    item.set_on_hover(move |_, (mut s, _)| s.color = style.hover);
+                    item.set_on_leave(move |_, (mut s, _)| s.color = rest);
                     let handle = self.clone();
                     item.set_on_click(move |ui, _| handle.pick(ui, i));
                     let item = ui.frame(item);
@@ -357,8 +357,8 @@ impl Dropdown {
 
         let inner = handle.clone();
         if let Some(mut frame) = ui.frame_mut(root) {
-            frame.set_on_hover(move |_, (s, _)| s.color = style.hover);
-            frame.set_on_leave(move |_, (s, _)| s.color = style.background);
+            frame.set_on_hover(move |_, (mut s, _)| s.color = style.hover);
+            frame.set_on_leave(move |_, (mut s, _)| s.color = style.background);
             frame.set_on_click(move |ui, _| inner.open(ui));
         }
         handle

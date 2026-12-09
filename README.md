@@ -187,7 +187,7 @@ A `FrameMut` holds `&mut` to its element next to `&mut` to the tree, using `unsa
 
 A handler is a `FnMut` stored on its node. When it runs, Yoru takes it out of the node, lends it the whole tree as `&mut Ui`, and puts it back afterwards unless it was replaced or the node is gone. That is why a callback can add, remove or restyle anything, including itself, with no reference counting between widgets.
 
-Handlers such as `on_click` and `on_hover` on a raw element also get copies of its own style and geometry to edit, which are written back when they return.
+Handlers such as `on_click` and `on_hover` on a raw element also get copies of its own style and geometry to edit, as `StyleMut` and `GeometryMut`. Reading them costs nothing. Writing to one marks the tree, and the copies are written back when the handler returns. A handler that only reads causes no redraw.
 
 Input goes to the topmost node under the cursor that wants it: higher layers first, then the one drawn last. It does not bubble up to parents, except that a wheel can pass through to what is behind. Hit targets are collected during layout, so finding one never walks the tree.
 

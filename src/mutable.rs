@@ -11,11 +11,14 @@
 //! Miri reports no UB under Stacked Borrows or Tree Borrows for the `FrameMut` tests. The other
 //! wrappers come from the same macro.
 
-use std::ops::{Deref, DerefMut};
+use std::{
+    cell::Cell,
+    ops::{Deref, DerefMut},
+};
 
 use crate::{
     layout::{GridLayout, StackLayout},
-    raw_elements::{frame::Frame, text::Text},
+    raw_elements::{Geometry, frame::Frame, text::Text},
     renderer::render_tree::RenderTree,
 };
 
@@ -84,3 +87,43 @@ element_mut!(FrameMut, Frame);
 element_mut!(TextMut, Text);
 element_mut!(StackMut, StackLayout);
 element_mut!(GridMut, GridLayout);
+
+/// A value in a handler that notes when it is written to. Reading does not count.
+pub struct Tracked<'a, T> {
+    value: &'a mut T,
+    changed: &'a Cell<bool>,
+}
+
+/// The style a handler gets, see `Tracked`.
+pub type StyleMut<'a, S> = Tracked<'a, S>;
+/// The geometry a handler gets, see `Tracked`.
+pub type GeometryMut<'a> = Tracked<'a, Geometry>;
+
+impl<'a, T> Tracked<'a, T> {
+    pub(crate) const fn new(value: &'a mut T, changed: &'a Cell<bool>) -> Self {
+        Self { value, changed }
+    }
+
+    /// Lends it on, so it can be passed to a function and used again afterwards.
+    pub fn reborrow(&mut self) -> Tracked<'_, T> {
+        Tracked {
+            value: &mut *self.value,
+            changed: self.changed,
+        }
+    }
+}
+
+impl<T> Deref for Tracked<'_, T> {
+    type Target = T;
+
+    fn deref(&self) -> &T {
+        self.value
+    }
+}
+
+impl<T> DerefMut for Tracked<'_, T> {
+    fn deref_mut(&mut self) -> &mut T {
+        self.changed.set(true);
+        self.value
+    }
+}

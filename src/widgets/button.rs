@@ -123,8 +123,8 @@ impl ButtonHandle {
 
 fn hover_colors(frame: &mut Frame, style: ButtonStyle) {
     let (background, hover) = (style.background, style.hover);
-    frame.set_on_hover(move |_, (s, _)| s.color = hover);
-    frame.set_on_leave(move |_, (s, _)| s.color = background);
+    frame.set_on_hover(move |_, (mut s, _)| s.color = hover);
+    frame.set_on_leave(move |_, (mut s, _)| s.color = background);
 }
 
 /// A clickable box with a centered label that changes color on hover.

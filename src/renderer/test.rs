@@ -542,3 +542,31 @@ fn the_ui_can_ask_for_a_layout() {
     tree.ui().relayout();
     assert!(tree.nodes.is_dirty());
 }
+
+#[test]
+fn a_handler_marks_the_tree_only_when_it_writes() {
+    for writes in [false, true] {
+        let mut tree = RenderTree::new();
+        let mut button = Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK);
+        button.set_on_click(move |_, (mut style, _)| {
+            if writes {
+                style.radius = 3.0.into();
+            } else {
+                let _ = style.radius;
+            }
+        });
+        let id = tree.ui().frame(button);
+        tree.scene.transforms.push(Transform::IDENTITY);
+        tree.nodes.node_mut(id).element.geometry_mut().size = Vec2::splat(10.0);
+        tree.scene.targets.push(Target {
+            id,
+            layer: 0,
+            clip: Bounds::EVERYTHING,
+            transform: 0,
+        });
+
+        tree.nodes.dirty = false;
+        assert!(tree.click(Vec2::splat(5.0)));
+        assert_eq!(tree.nodes.is_dirty(), writes);
+    }
+}

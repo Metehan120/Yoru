@@ -251,7 +251,7 @@ impl HoverArea {
         };
 
         let (background, highlight) = (style.background, style.highlight);
-        frame.set_on_hover(move |ui, (s, _)| {
+        frame.set_on_hover(move |ui, (mut s, _)| {
             s.color = highlight;
             if let Some(mut m) = marker.and_then(|m| ui.frame_mut(m)) {
                 m.visible = true;
@@ -260,7 +260,7 @@ impl HoverArea {
                 f(ui);
             }
         });
-        frame.set_on_leave(move |ui, (s, _)| {
+        frame.set_on_leave(move |ui, (mut s, _)| {
             s.color = background;
             if let Some(mut m) = marker.and_then(|m| ui.frame_mut(m)) {
                 m.visible = false;

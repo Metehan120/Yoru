@@ -3,15 +3,16 @@ mod keyboard;
 mod mouse;
 mod select;
 
-use std::time::Instant;
+use std::{cell::Cell, time::Instant};
 
 use winit::{event::MouseButton, keyboard::ModifiersState};
 
 pub use global::{EventId, Globals};
 
 use crate::{
+    mutable::{GeometryMut, StyleMut, Tracked},
     raw_elements::{
-        Drag, Element, Geometry, NodeId, Pointer, Styled,
+        Drag, Element, NodeId, Pointer, Styled,
         events::{Handlers, InputHandlers, Interest},
         frame::Frame,
         layout::Axis,
@@ -213,7 +214,7 @@ impl RenderTree {
         &mut self,
         id: NodeId,
         slot: fn(&mut Handlers<E::Style>) -> &mut Option<H>,
-        run: impl FnOnce(&mut Ui, &mut H, (&mut E::Style, &mut Geometry)),
+        run: impl FnOnce(&mut Ui, &mut H, (StyleMut<'_, E::Style>, GeometryMut<'_>)),
     ) -> bool {
         let Some(element) = self
             .nodes
@@ -233,7 +234,12 @@ impl RenderTree {
             std::mem::take(&mut self.input.touched),
         );
 
-        run(&mut self.ui(), &mut handler, (&mut style, &mut geometry));
+        let changed = Cell::new(false);
+        let own = (
+            Tracked::new(&mut style, &changed),
+            Tracked::new(&mut geometry, &changed),
+        );
+        run(&mut self.ui(), &mut handler, own);
 
         let touched = self.input.touched;
         (self.input.firing, self.input.touched) = outer;
@@ -243,7 +249,7 @@ impl RenderTree {
             .and_then(|node| E::of(&mut node.element))
         {
             let (own_style, own_geometry, handlers) = element.parts();
-            if !touched {
+            if changed.get() && !touched {
                 *own_style = style;
                 *own_geometry = geometry;
             }
@@ -251,7 +257,9 @@ impl RenderTree {
                 slot(handlers).get_or_insert(handler);
             }
         }
-        self.nodes.relayout(id);
+        if changed.get() {
+            self.nodes.relayout(id);
+        }
         true
     }
 }

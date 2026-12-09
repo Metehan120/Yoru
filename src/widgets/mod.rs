@@ -1,17 +1,21 @@
 //! Ready-made controls. Each is a builder that adds frames and texts to a `Ui`, and most return a
 //! handle to read and change what they built.
 
-use crate::{Ui, raw_elements::Geometry, raw_elements::Handler};
+use crate::{
+    Ui,
+    mutable::{GeometryMut, StyleMut},
+    raw_elements::Handler,
+};
 
 /// Adds a handler to a slot without dropping the one already there, so `Panel::hover` and
 /// `on_hover` work together.
 fn chain<S: 'static>(
     slot: &mut Option<Handler<S>>,
-    mut next: impl FnMut(&mut Ui, (&mut S, &mut Geometry)) + 'static,
+    mut next: impl FnMut(&mut Ui, (StyleMut<'_, S>, GeometryMut<'_>)) + 'static,
 ) {
     *slot = Some(match slot.take() {
-        Some(mut first) => Box::new(move |ui, (style, geometry)| {
-            first(ui, (&mut *style, &mut *geometry));
+        Some(mut first) => Box::new(move |ui, (mut style, mut geometry)| {
+            first(ui, (style.reborrow(), geometry.reborrow()));
             next(ui, (style, geometry));
         }),
         None => Box::new(next),

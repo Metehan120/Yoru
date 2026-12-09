@@ -323,12 +323,12 @@ impl<'a> Tabs<'a> {
         for (i, head) in heads.into_iter().enumerate() {
             let (hover, leave, click) = (handle.clone(), handle.clone(), handle.clone());
             if let Some(mut f) = ui.frame_mut(head) {
-                f.set_on_hover(move |_, (s, _)| {
+                f.set_on_hover(move |_, (mut s, _)| {
                     if hover.current.get() != i {
                         s.color = hover.style.get().hover;
                     }
                 });
-                f.set_on_leave(move |_, (s, _)| {
+                f.set_on_leave(move |_, (mut s, _)| {
                     if leave.current.get() != i {
                         s.color = leave.style.get().idle;
                     }

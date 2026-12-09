@@ -370,17 +370,17 @@ fn listen(
     }
 
     let field = handle.field.clone();
-    frame.set_on_focus(move |ui, (style, _)| {
+    frame.set_on_focus(move |ui, (mut style, _)| {
         let blinking = field.clone();
         let mut field = field.borrow_mut();
-        let period = field.focus(ui, style);
+        let period = field.focus(ui, &mut style);
         field.blinking = Some(ui.every(root, period, move |ui, _| {
             blinking.borrow_mut().blink(ui);
         }));
     });
 
     let field = handle.field.clone();
-    frame.set_on_blur(move |ui, (style, _)| field.borrow_mut().blur(ui, style));
+    frame.set_on_blur(move |ui, (mut style, _)| field.borrow_mut().blur(ui, &mut style));
 
     let field = handle.field.clone();
     ui.on_update(root, move |ui, _| field.borrow_mut().blink(ui));
