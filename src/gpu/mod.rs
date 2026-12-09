@@ -266,6 +266,37 @@ impl Gpu {
         self.draw_image(source, w, h, |_| {})
     }
 
+    /// Draws a texture of this GPU as it is, with no copy and no room taken in the atlas, so it
+    /// may be larger than the atlas and what is in it when drawn is what is shown. The texture
+    /// needs `TEXTURE_BINDING` and `ATLAS_FORMAT` or its non-sRGB twin. `None` if it does not, or
+    /// `w` by `h` is not inside it. It is drawn after the other images of its layer.
+    pub fn load_gpu_image_in_place(
+        &mut self,
+        source: wgpu::Texture,
+        w: u32,
+        h: u32,
+    ) -> Option<ImageHandle> {
+        let format = source.format();
+        let usable = source
+            .usage()
+            .contains(wgpu::TextureUsages::TEXTURE_BINDING)
+            && (format == ATLAS_FORMAT || format == wgpu::TextureFormat::Rgba8Unorm)
+            && source.sample_count() == 1
+            && source.dimension() == wgpu::TextureDimension::D2
+            && source.depth_or_array_layers() == 1
+            && source.width() >= w
+            && source.height() >= h
+            && w > 0
+            && h > 0;
+        if !usable {
+            return None;
+        }
+        self.reclaim();
+        let handle = self.handle();
+        self.images.load_in_place(&self.device, handle.id.0, source);
+        Some(handle)
+    }
+
     /// `load_gpu_image` after `draw` had a go at an encoder, which is submitted with the copy.
     pub fn draw_image(
         &mut self,

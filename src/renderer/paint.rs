@@ -333,6 +333,10 @@ fn paint_frame(
             let (w, h) = (texture.size.x() as u32, texture.size.y() as u32);
             texture.image = gpu.load_gpu_image(source, w, h);
         }
+        Pixels::InPlace(source) if texture.image.is_none() => {
+            let (w, h) = (texture.size.x() as u32, texture.size.y() as u32);
+            texture.image = gpu.load_gpu_image_in_place(source.clone(), w, h);
+        }
         Pixels::Draw(painter) => {
             // its space goes back before it asks for new, and it is drawn on every paint
             texture.image = None;

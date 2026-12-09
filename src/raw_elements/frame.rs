@@ -12,6 +12,8 @@ use crate::{
 pub(crate) enum Pixels {
     Cpu(Arc<Vec<u8>>),
     Gpu(wgpu::Texture),
+    /// Drawn from the texture itself, see `Gpu::load_gpu_image_in_place`.
+    InPlace(wgpu::Texture),
     Draw(Box<Painter>),
 }
 
@@ -104,6 +106,12 @@ impl Texture {
     /// `None` if the size is zero.
     pub fn from_gpu(texture: wgpu::Texture, width: u32, height: u32) -> Option<Self> {
         (width != 0 && height != 0).then(|| Self::with(Pixels::Gpu(texture), width, height))
+    }
+
+    /// An image drawn from a texture on the GPU as it is, see `Gpu::load_gpu_image_in_place` for
+    /// what it needs. `None` if the size is zero.
+    pub fn in_place(texture: wgpu::Texture, width: u32, height: u32) -> Option<Self> {
+        (width != 0 && height != 0).then(|| Self::with(Pixels::InPlace(texture), width, height))
     }
 
     /// An image `draw` paints, see `Canvas`.

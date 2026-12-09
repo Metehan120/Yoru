@@ -35,7 +35,7 @@ cd apps/yoru-media-player
 cargo run --release -- video.mkv
 ```
 
-A seek bar, play and pause, volume, a file picker, Space and the arrow keys. mpv decodes with VA-API and renders with OpenGL into a texture that is imported into Yoru's Vulkan device as a dmabuf (`Image::set_gpu_texture`), so a frame stays on the GPU from decoder to screen. It needs libmpv, a VA-API driver and Vulkan on Linux. If the linker cannot find `libmpv.so`, set `MPV_LIB_DIR` to the folder that has it. It is about 1,000 lines.
+A seek bar, play and pause, volume, a file picker, Space and the arrow keys. mpv decodes with VA-API and renders with OpenGL into a texture that is imported into Yoru's Vulkan device as a dmabuf (`Image::set_gpu_texture_in_place`), so a frame stays on the GPU from decoder to screen. It needs libmpv, a VA-API driver and Vulkan on Linux. If the linker cannot find `libmpv.so`, set `MPV_LIB_DIR` to the folder that has it. It is about 1,000 lines.
 
 It is written by AI, and is a demo of what Yoru can do, not an optimized or finished player, and not meant for everyday use.
 
@@ -342,7 +342,7 @@ With the `profile` feature, the CPU time of each part of a frame is printed on e
 cargo run --release --features profile --example duel
 ```
 
-Your own wgpu drawing and textures from other APIs go through `Canvas` and `Image::set_gpu_texture`, see [ARCHITECTURE.md](ARCHITECTURE.md#the-gpu).
+Your own wgpu drawing and textures from other APIs go through `Canvas`, `Image::set_gpu_texture` and `Image::set_gpu_texture_in_place`, see [ARCHITECTURE.md](ARCHITECTURE.md#the-gpu).
 
 Built on [winit](https://github.com/rust-windowing/winit) 0.31 (a beta, used for its Wayland drag-and-drop; Yoru does its own drawing, so winit is mostly windowing and input and a beta should rarely cause trouble), [wgpu](https://github.com/gfx-rs/wgpu) and [cosmic-text](https://github.com/pop-os/cosmic-text). Developed on Linux (Wayland).
 

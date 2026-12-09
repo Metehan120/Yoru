@@ -212,7 +212,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 if let Some((device, _)) = ui.gpu()
                     && let Some(frame) = player.frame(&device)
                 {
-                    Image::set_gpu_texture(ui, video, frame.texture, frame.width, frame.height);
+                    Image::set_gpu_texture_in_place(
+                        ui,
+                        video,
+                        frame.texture,
+                        frame.width,
+                        frame.height,
+                    );
                 }
 
                 let label = if player.paused() { "Play" } else { "Pause" };

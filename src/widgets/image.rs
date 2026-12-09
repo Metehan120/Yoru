@@ -4,7 +4,7 @@ use crate::{
     Ui,
     raw_elements::{
         NodeId,
-        frame::{Frame, Texture},
+        frame::{Frame, Pixels, Texture},
     },
     utils::{Color, Fit, Size, Vec2},
 };
@@ -114,6 +114,62 @@ impl Image {
             }
             f.texture = next;
         }
+    }
+
+    /// `set_gpu_texture` without the copy into the atlas: the image is drawn from `texture`
+    /// itself, so it may be larger than the atlas and what the texture holds when the frame is
+    /// drawn is what is shown. Calling it again with the same texture only draws again, which is
+    /// how to show a texture that is written to every frame, like video.
+    ///
+    /// The texture needs `TEXTURE_BINDING` and the format `Rgba8UnormSrgb` or `Rgba8Unorm`, which
+    /// holds sRGB values. Nothing is shown otherwise. Of the images in a layer, the ones drawn in
+    /// place come last.
+    ///
+    /// ```no_run
+    /// # use yoru::{Ui, widgets::Image, NodeId};
+    /// # fn demo(ui: &mut Ui, image: NodeId) {
+    /// let (device, _) = ui.gpu().unwrap();
+    /// let texture = device.create_texture(&yoru::wgpu::TextureDescriptor {
+    ///     label: None,
+    ///     size: yoru::wgpu::Extent3d { width: 256, height: 256, depth_or_array_layers: 1 },
+    ///     mip_level_count: 1,
+    ///     sample_count: 1,
+    ///     dimension: yoru::wgpu::TextureDimension::D2,
+    ///     format: yoru::wgpu::TextureFormat::Rgba8UnormSrgb,
+    ///     usage: yoru::wgpu::TextureUsages::RENDER_ATTACHMENT
+    ///         | yoru::wgpu::TextureUsages::TEXTURE_BINDING,
+    ///     view_formats: &[],
+    /// });
+    /// Image::set_gpu_texture_in_place(ui, image, texture, 256, 256);
+    /// # }
+    /// ```
+    pub fn set_gpu_texture_in_place(
+        ui: &mut Ui,
+        id: NodeId,
+        texture: wgpu::Texture,
+        width: u32,
+        height: u32,
+    ) {
+        let Some(mut f) = ui.frame_mut(id) else {
+            return;
+        };
+        if let Some(old) = &f.texture
+            && let Pixels::InPlace(held) = &old.pixels
+            && *held == texture
+            && old.size == Vec2::new(width as f32, height as f32)
+        {
+            drop(f);
+            ui.repaint(id);
+            return;
+        }
+        let mut next = Texture::in_place(texture, width, height).map(Box::new);
+        if let (Some(next), Some(old)) = (&mut next, &f.texture) {
+            next.fit = old.fit;
+            next.source = old.source;
+            next.tint = old.tint;
+            next.pixelated = old.pixelated;
+        }
+        f.texture = next;
     }
 
     /// Replaces the pixels of a built image, keeping how it is shown.

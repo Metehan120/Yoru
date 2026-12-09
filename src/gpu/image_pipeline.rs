@@ -33,7 +33,8 @@ struct Instance {
     clip: crate::utils::Bounds,
     tint: Color,
     transform: u32,
-    pixelated: u32,
+    /// Bit 0: sample texel centers. Bit 1: the values are sRGB in a format that does not decode.
+    flags: u32,
 }
 
 /// An image to draw, named by the id it was loaded under. The other fields are as in
@@ -52,7 +53,8 @@ pub struct ImageItem {
     pub pixelated: bool,
 }
 
-/// Where to sample a `source` of the image at `origin`, as a UV position and size.
+/// Where to sample a `source` of the image at `origin` in a texture of the size `texture`, as a UV
+/// position and size.
 ///
 /// Smoothing samples from the centers of the outer texels, so nothing outside the source bleeds
 /// in. Pixelated sampling covers the texels whole, stopping just short of the next one.
@@ -60,12 +62,13 @@ pub(super) fn uv(
     origin: [f32; 2],
     [x, y, w, h]: [f32; 4],
     pixelated: bool,
+    texture: [f32; 2],
 ) -> ([f32; 2], [f32; 2]) {
     let (inset, shrink) = if pixelated { (0.0, 0.01) } else { (0.5, 1.0) };
-    let s = ATLAS as f32;
+    let [sx, sy] = texture;
     (
-        [(origin[0] + x + inset) / s, (origin[1] + y + inset) / s],
-        [(w - shrink).max(0.0) / s, (h - shrink).max(0.0) / s],
+        [(origin[0] + x + inset) / sx, (origin[1] + y + inset) / sy],
+        [(w - shrink).max(0.0) / sx, (h - shrink).max(0.0) / sy],
     )
 }
 
@@ -75,7 +78,12 @@ struct Atlas {
 }
 
 impl Atlas {
-    fn new(device: &wgpu::Device, pipeline: &wgpu::RenderPipeline, screen: &wgpu::Buffer) -> Self {
+    fn new(
+        device: &wgpu::Device,
+        pipeline: &wgpu::RenderPipeline,
+        screen: &wgpu::Buffer,
+        sampler: &wgpu::Sampler,
+    ) -> Self {
         let texture = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("image atlas"),
             size: wgpu::Extent3d {
@@ -98,38 +106,53 @@ impl Atlas {
             view_formats: &[],
         });
         let view = texture.create_view(&Default::default());
-        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
-            mag_filter: wgpu::FilterMode::Linear,
-            min_filter: wgpu::FilterMode::Linear,
-            ..Default::default()
-        });
-        let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: None,
-            layout: &pipeline.get_bind_group_layout(0),
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: screen.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::TextureView(&view),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 2,
-                    resource: wgpu::BindingResource::Sampler(&sampler),
-                },
-            ],
-        });
-
+        let bind = bind(device, pipeline, screen, &view, sampler);
         Self { texture, bind }
     }
+}
+
+fn bind(
+    device: &wgpu::Device,
+    pipeline: &wgpu::RenderPipeline,
+    screen: &wgpu::Buffer,
+    view: &wgpu::TextureView,
+    sampler: &wgpu::Sampler,
+) -> wgpu::BindGroup {
+    device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: None,
+        layout: &pipeline.get_bind_group_layout(0),
+        entries: &[
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: screen.as_entire_binding(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 1,
+                resource: wgpu::BindingResource::TextureView(view),
+            },
+            wgpu::BindGroupEntry {
+                binding: 2,
+                resource: wgpu::BindingResource::Sampler(sampler),
+            },
+        ],
+    })
+}
+
+/// An image drawn from the texture it came in, instead of from the atlas.
+struct External {
+    bind: wgpu::BindGroup,
+    size: [f32; 2],
+    /// The texture holds sRGB values but not in an sRGB format.
+    decode: bool,
+    /// Keeps the texture alive for as long as it is drawn.
+    _texture: wgpu::Texture,
 }
 
 /// Owns the image atlas and draws from it.
 pub struct ImagePipeline {
     pipeline: wgpu::RenderPipeline,
     screen: wgpu::Buffer,
+    sampler: wgpu::Sampler,
     /// How the pipeline reads the transform list, see `TransformBuffer`.
     pub transforms: wgpu::BindGroupLayout,
     /// Created with the first image, as it is large.
@@ -137,6 +160,14 @@ pub struct ImagePipeline {
     allocator: AtlasAllocator,
     /// Per image id: its allocation, and the pixel in the atlas it starts at.
     regions: HashMap<u64, (AllocId, [f32; 2]), DefaultHashBuilder>,
+    /// Images drawn in place, by id.
+    external: HashMap<u64, External, DefaultHashBuilder>,
+    /// Per layer, how many of its instances come from the atlas. The in-place ones follow them.
+    atlas_counts: Vec<u32>,
+    /// The ids of the in-place images of every layer, in instance order.
+    in_place: Vec<u64>,
+    /// Per layer, where its in-place images end in `in_place`.
+    in_place_ends: Vec<usize>,
     instances: Instances<Instance>,
     scratch: Vec<Instance>,
     ends: Vec<usize>,
@@ -182,7 +213,16 @@ impl ImagePipeline {
             transforms: pipeline.get_bind_group_layout(1),
             pipeline,
             screen: screen.clone(),
+            sampler: device.create_sampler(&wgpu::SamplerDescriptor {
+                mag_filter: wgpu::FilterMode::Linear,
+                min_filter: wgpu::FilterMode::Linear,
+                ..Default::default()
+            }),
             atlas: None,
+            external: HashMap::default(),
+            atlas_counts: Vec::new(),
+            in_place: Vec::new(),
+            in_place_ends: Vec::new(),
             allocator: AtlasAllocator::new(size2(ATLAS as i32, ATLAS as i32)),
             regions: HashMap::default(),
             instances: Instances::new(device, "image instances", 64),
@@ -270,6 +310,23 @@ impl ImagePipeline {
         true
     }
 
+    /// Draws an image from `texture` itself, with no copy and no room in the atlas. The texture
+    /// must be `TEXTURE_BINDING`, single sampled, and `ATLAS_FORMAT` or its plain twin. Its
+    /// contents are read when drawing, so changes to it show.
+    pub fn load_in_place(&mut self, device: &wgpu::Device, id: u64, texture: wgpu::Texture) {
+        let view = texture.create_view(&Default::default());
+        let size = [texture.width() as f32, texture.height() as f32];
+        self.external.insert(
+            id,
+            External {
+                bind: bind(device, &self.pipeline, &self.screen, &view, &self.sampler),
+                size,
+                decode: texture.format() != ATLAS_FORMAT,
+                _texture: texture,
+            },
+        );
+    }
+
     /// Finds room for an image and its border, and the pixel it starts at. `None` if the atlas is
     /// full. An image that is already there keeps its place.
     fn reserve(
@@ -290,9 +347,15 @@ impl ImagePipeline {
             slot.rectangle.min.y as u32 + 1,
         );
         self.atlas
-            .get_or_insert_with(|| Atlas::new(device, &self.pipeline, &self.screen));
+            .get_or_insert_with(|| Atlas::new(device, &self.pipeline, &self.screen, &self.sampler));
         self.regions.insert(id, (slot.id, [x as f32, y as f32]));
         Some([x, y])
+    }
+
+    /// For tests: how many images of the last `prepare` are drawn in place, and from the atlas.
+    #[cfg(test)]
+    pub fn counts(&self) -> (usize, u32) {
+        (self.in_place.len(), self.atlas_counts.iter().sum())
     }
 
     /// For tests: the atlas, and the pixel an image starts at.
@@ -307,17 +370,24 @@ impl ImagePipeline {
         if let Some((slot, _)) = self.regions.remove(&id) {
             self.allocator.deallocate(slot);
         }
+        self.external.remove(&id);
     }
 
-    /// Builds the instances of every layer. Images that are not loaded are left out.
+    /// Builds the instances of every layer: the atlas images, then the ones drawn in place.
+    /// Images that are not loaded are left out.
     pub fn prepare(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, layers: &[Layer]) {
         let data = &mut self.scratch;
         data.clear();
         self.ends.clear();
+        self.atlas_counts.clear();
+        self.in_place.clear();
+        self.in_place_ends.clear();
+        let atlas = [ATLAS as f32; 2];
         for layer in layers {
+            let start = data.len();
             data.extend(layer.images.iter().filter_map(|i| {
                 let &(_, origin) = self.regions.get(&i.id)?;
-                let (uv_pos, uv_size) = uv(origin, i.source, i.pixelated);
+                let (uv_pos, uv_size) = uv(origin, i.source, i.pixelated, atlas);
                 Some(Instance {
                     pos: i.pos,
                     size: i.size,
@@ -327,16 +397,42 @@ impl ImagePipeline {
                     clip: i.clip,
                     tint: i.tint,
                     transform: i.transform,
-                    pixelated: i.pixelated.into(),
+                    flags: i.pixelated.into(),
                 })
             }));
+            self.atlas_counts.push((data.len() - start) as u32);
+            // most windows have none, and then the images need no second look
+            let looking = if self.external.is_empty() {
+                &[][..]
+            } else {
+                &layer.images
+            };
+            for i in looking {
+                let Some(external) = self.external.get(&i.id) else {
+                    continue;
+                };
+                let (uv_pos, uv_size) = uv([0.0; 2], i.source, i.pixelated, external.size);
+                data.push(Instance {
+                    pos: i.pos,
+                    size: i.size,
+                    radius: i.radius,
+                    uv_pos,
+                    uv_size,
+                    clip: i.clip,
+                    tint: i.tint,
+                    transform: i.transform,
+                    flags: u32::from(i.pixelated) | u32::from(external.decode) << 1,
+                });
+                self.in_place.push(i.id);
+            }
+            self.in_place_ends.push(self.in_place.len());
             self.ends.push(data.len());
         }
         let layers = split(data, &self.ends);
         self.instances.upload(device, queue, layers);
     }
 
-    /// Draws one layer's images.
+    /// Draws one layer's images, the in-place ones after the others.
     pub fn draw(
         &self,
         pass: &mut wgpu::RenderPass<'_>,
@@ -344,16 +440,25 @@ impl ImagePipeline {
         bound: &mut Bound,
         transforms: &wgpu::BindGroup,
     ) {
-        let (Some(range), Some(atlas)) = (self.instances.range(layer), &self.atlas) else {
+        let Some(range) = self.instances.range(layer) else {
             return;
         };
         if *bound != Bound::Images {
             pass.set_pipeline(&self.pipeline);
-            pass.set_bind_group(0, &atlas.bind, &[]);
             pass.set_bind_group(1, transforms, &[]);
             pass.set_vertex_buffer(0, self.instances.slice());
             *bound = Bound::Images;
         }
-        pass.draw(0..6, range);
+        let split = range.start + self.atlas_counts[layer];
+        if let (Some(atlas), true) = (&self.atlas, split > range.start) {
+            pass.set_bind_group(0, &atlas.bind, &[]);
+            pass.draw(0..6, range.start..split);
+        }
+        let first = layer.checked_sub(1).map_or(0, |l| self.in_place_ends[l]);
+        let mine = &self.in_place[first..self.in_place_ends[layer]];
+        for (at, id) in (split..).zip(mine) {
+            pass.set_bind_group(0, &self.external[id].bind, &[]);
+            pass.draw(0..6, at..at + 1);
+        }
     }
 }

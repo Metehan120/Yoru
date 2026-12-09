@@ -81,8 +81,14 @@ fn fs(in: Out) -> @location(0) vec4f {
     let d = length(max(q, vec2f(0.0))) + min(max(q.x, q.y), 0.0) - radius;
     // landing on a texel's center gives that texel alone, even with a linear sampler
     let texels = vec2f(textureDimensions(atlas));
-    let uv = select(in.uv, (floor(in.uv * texels) + 0.5) / texels, in.pixelated != 0u);
-    let color = textureSample(atlas, samp, uv) * in.tint;
+    let uv = select(in.uv, (floor(in.uv * texels) + 0.5) / texels, (in.pixelated & 1u) != 0u);
+    var color = textureSample(atlas, samp, uv);
+    // a texture of its own that holds sRGB values in a plain format is decoded here
+    if (in.pixelated & 2u) != 0u {
+        let c = color.rgb;
+        color = vec4f(select(pow((c + 0.055) / 1.055, vec3f(2.4)), c / 12.92, c <= vec3f(0.04045)), color.a);
+    }
+    color = color * in.tint;
     let p = in.clip.xy / screen.z;
     let inside = f32(all(p >= in.outer.xy) && all(p < in.outer.zw));
     return vec4f(color.rgb, color.a * clamp(0.5 - d * screen.z, 0.0, 1.0) * inside);
