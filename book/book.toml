@@ -13,7 +13,7 @@ preferred-dark-theme = "coal"
 additional-css = ["theme/yoru.css"]
 additional-js = ["theme/yoru.js"]
 git-repository-url = "https://github.com/metehan120/yoru"
-site-url = "/book/"
+site-url = "/yoru/book/"
 
 [output.html.search]
 enable = true
