@@ -10,7 +10,6 @@
 | `src/window.rs` | Window ids, options and requests between windows |
 | `src/raw_elements/` | The four elements, geometry, handlers, scrollbars |
 | `src/widgets/` | The built-in widgets, one file each |
-| `src/theme/` | `Theme` and `Palette`: every widget's style in one place |
 | `src/renderer/` | The tree: arena, nodes, layout, painting, input, tasks, animations, profiling |
 | `src/gpu/` | wgpu: the three pipelines, atlases, transforms, shaders in `wgsl/` |
 | `src/utils/` | Colors, geometry, easing, shapes, text layout |

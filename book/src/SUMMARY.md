@@ -17,7 +17,6 @@
 - [Time and animation](time-and-animation.md)
 - [Windows and app settings](windows.md)
 - [Custom widgets](custom-widgets.md)
-- [Themes](themes.md)
 - [Drawing with the GPU](gpu-drawing.md)
 
 # How Yoru works
