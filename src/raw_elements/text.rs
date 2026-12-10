@@ -1,3 +1,5 @@
+//! `Text`, the element behind every piece of text, and how it looks.
+
 use std::sync::Arc;
 
 use crate::{

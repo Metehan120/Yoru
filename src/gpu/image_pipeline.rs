@@ -16,7 +16,10 @@ use crate::{
 };
 
 /// Side of the image atlas in pixels.
-pub const ATLAS: u32 = 4096;
+const ATLAS: u32 = 4096;
+
+/// The longest side an image in the atlas can have, as it keeps a pixel of space around it.
+pub const ATLAS_MAX: u32 = ATLAS - 2;
 
 /// What the atlas holds, and so what a texture copied into it must be.
 pub const ATLAS_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
@@ -53,22 +56,16 @@ pub struct ImageItem {
     pub pixelated: bool,
 }
 
-/// Where to sample a `source` of the image at `origin` in a texture of the size `texture`, as a UV
-/// position and size.
-///
-/// Smoothing samples from the centers of the outer texels, so nothing outside the source bleeds
-/// in. Pixelated sampling covers the texels whole, stopping just short of the next one.
+/// A `source` of the image at `origin` in a texture of the size `texture`, as a UV position and
+/// size. The shader keeps its samples half a texel inside, so nothing around the source bleeds in.
 pub(super) fn uv(
     origin: [f32; 2],
     [x, y, w, h]: [f32; 4],
-    pixelated: bool,
-    texture: [f32; 2],
+    [sx, sy]: [f32; 2],
 ) -> ([f32; 2], [f32; 2]) {
-    let (inset, shrink) = if pixelated { (0.0, 0.01) } else { (0.5, 1.0) };
-    let [sx, sy] = texture;
     (
-        [(origin[0] + x + inset) / sx, (origin[1] + y + inset) / sy],
-        [(w - shrink).max(0.0) / sx, (h - shrink).max(0.0) / sy],
+        [(origin[0] + x) / sx, (origin[1] + y) / sy],
+        [w / sx, h / sy],
     )
 }
 
@@ -387,7 +384,7 @@ impl ImagePipeline {
             let start = data.len();
             data.extend(layer.images.iter().filter_map(|i| {
                 let &(_, origin) = self.regions.get(&i.id)?;
-                let (uv_pos, uv_size) = uv(origin, i.source, i.pixelated, atlas);
+                let (uv_pos, uv_size) = uv(origin, i.source, atlas);
                 Some(Instance {
                     pos: i.pos,
                     size: i.size,
@@ -411,7 +408,7 @@ impl ImagePipeline {
                 let Some(external) = self.external.get(&i.id) else {
                     continue;
                 };
-                let (uv_pos, uv_size) = uv([0.0; 2], i.source, i.pixelated, external.size);
+                let (uv_pos, uv_size) = uv([0.0; 2], i.source, external.size);
                 data.push(Instance {
                     pos: i.pos,
                     size: i.size,

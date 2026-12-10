@@ -1,0 +1,54 @@
+# Elements and the tree
+
+## Elements
+
+`raw_elements/` holds what a node can be. There are four, in one enum:
+
+| Element | Holds |
+|---|---|
+| `Frame` | style (color, radius, border, gradient, shadow, shape), texture, handlers, flags (`block_input`, `focus_on_click`, `escape`) |
+| `Text` | the text and its style, selection and handlers |
+| `StackLayout` | axis, gap, padding, alignment, justification |
+| `GridLayout` | columns or minimum cell width, gap, padding |
+
+Each has a `Geometry`: the size asked for, the offset, layer, rotation, clip and scroll, plus what the last layout wrote back (position, size, content size). Layout and hit testing only look at geometry, which is why one set of rules covers position, clipping, scrolling and input for everything.
+
+## Nodes and the arena
+
+```text
+NodeId { index: u32, generation: u32 }        8 bytes, Copy
+
+Arena   { slots, free, floor }
+Slot    { generation, node: Option<Node> }
+Node    { element, parent, root, children: Vec<NodeId>, wanted }
+Nodes   { arena, roots: Vec<NodeId>, dirty: bool, sizes: u64 }
+```
+
+`renderer/arena.rs`, `renderer/nodes.rs`.
+
+- **Lookup is an index.** `slots[id.index]`, then a generation compare. No hashing.
+- **Removal bumps the slot's generation**, so every old copy of the id stops finding anything, even after the slot is reused. A slot that runs out of generations is retired, so an old id can never match again.
+- **Methods given a dead id do nothing** and say so in their return value.
+- **Removing a node removes its subtree** with an explicit stack, so deep trees cannot overflow the call stack, and drops the tasks and animations owned by anything removed.
+- **`root` is stored at insert**, copied from the parent, since nodes never change parents.
+- **Roots are a `Vec`**, because their order is their draw order: all roots start at layer 0, so a popup added later draws over earlier roots.
+- **`shrink` cuts empty slots off the end.** A live node cannot move, because ids hold its index. `ui.shrink_memory()` calls it.
+
+Each window's arena starts its generations at a different number, so an id from one window finds nothing in another.
+
+## `Ui`, the only way in
+
+`Ui` (`ui.rs`) is a handle to one window's tree, plus the parent that new nodes go under:
+
+```rust,noplayground
+pub struct Ui<'a> {
+    tree: TreeCell<'a>,        // the window's RenderTree
+    parent: Option<NodeId>,
+}
+```
+
+`ui.frame`, `ui.text`, `ui.stack` and `ui.grid` insert a node under the current parent and return its id. `ui.child_of(id, ..)` runs a closure with `id` as the parent. Builders and closures nest the way the UI does, but this is ordinary code that runs once. Nothing calls those closures again.
+
+## Layers
+
+A new node's layer is its own `.layer(n)` plus its parent's layer, plus one if the parent is a `Frame`. That is how children draw over their parent without anyone setting layers by hand.

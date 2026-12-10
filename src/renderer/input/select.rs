@@ -1,3 +1,5 @@
+//! Selecting text with the mouse and keyboard.
+
 use winit::keyboard::Key;
 
 use crate::{

@@ -1,3 +1,5 @@
+//! Handlers for the whole window, which run whatever has the focus or is under the cursor.
+
 use std::{cell::RefCell, rc::Rc};
 
 use crate::{

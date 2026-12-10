@@ -24,7 +24,11 @@ pub fn layout_text(
     buffer.set_size(Some(width), None);
     set_text(&mut buffer, text, look, default, align_of(align));
     buffer.shape_until_scroll(fonts, false);
+    lines_of(&buffer, text, width, align)
+}
 
+/// The caret and selection positions of an already shaped text.
+pub fn lines_of(buffer: &Buffer, text: &str, width: f32, align: TextAlign) -> TextLayout {
     // `line_i` counts paragraphs, so glyph offsets are relative to where each starts
     let paragraphs = paragraph_starts(text, buffer.lines.iter().map(|line| line.text()));
 

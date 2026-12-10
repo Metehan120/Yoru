@@ -1,0 +1,41 @@
+# Examples and demos
+
+Clone the repository and run an example with `cargo run --release --example <name>`:
+
+| Example | What it shows |
+|---|---|
+| `anime` | A sidebar and a wrapping grid of cards with hover and click, inside a scroll area |
+| `todo` | A todo app from the widgets: text input, tabs, checkboxes and a virtual list. Pass `36k` or `250k` for a very large list, and `plain` to turn the virtual list off |
+| `widgets` | Most of the widgets on one screen |
+| `windows` | Opens more windows, which send messages back to the first |
+| `editor` | A small code editor with highlighting, selection, undo and open and save: `-- src/ui.rs` |
+| `duel` | Lantern Duel |
+
+## Lantern Duel
+
+A playable card battle against the computer, built with nothing but Yoru's public API. Cards lift under the pointer, tilt as you drag them, and attacks lunge with screen shake, sparks and floating damage numbers, all out of frames, text and springs in a draw hook. The whole game is about 1,600 lines, with the rules kept apart from the UI and tested on their own.
+
+```sh
+cargo run --release --example duel
+```
+
+## Yoru Media Player
+
+A video player in `apps/yoru-media-player`, its own crate on top of Yoru's public API and libmpv. It has a seek bar, play and pause, volume, a file picker, file drop and keys. mpv decodes with VA-API, and each frame stays on the GPU until it is shown, see [Drawing with the GPU](gpu-drawing.md).
+
+```sh
+cd apps/yoru-media-player
+cargo run --release -- video.mkv
+```
+
+It needs libmpv, a VA-API driver and Vulkan on Linux. If the linker cannot find `libmpv.so`, set `MPV_LIB_DIR` to the folder that has it.
+
+It is written by AI, and is a demo of what Yoru can do, not an optimized or finished player, and not meant for everyday use.
+
+## Profiling
+
+With the `profile` feature, the CPU time of each part of a frame is printed on exit, and `ui.get_recordings()` returns it while running:
+
+```sh
+cargo run --release --features profile --example duel
+```

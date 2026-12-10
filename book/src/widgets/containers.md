@@ -1,0 +1,72 @@
+# Containers and lists
+
+A widget that holds other widgets takes a closure that adds its children.
+
+## Panel
+
+A box with children. It is what most of a window is made of:
+
+```rust,ignore
+Panel::new(Size::Px(400.0), Size::Px(300.0), Color::hex(0x181A20))
+    .radius(10)
+    .border(1.0, Color::hex(0x2E313B))
+    .scrollable(true)
+    .build(ui, |ui| {
+        Text::new("Inside the panel").build(ui);
+    });
+```
+
+`.block_input(true)` stops clicks, hover and the wheel from reaching what is behind it, for popups and modals. `.hover(color)` changes color under the pointer.
+
+## ScrollArea
+
+A scrolling column, or a row with `.horizontal(true)`:
+
+```rust,ignore
+let log = ScrollArea::new(Size::Px(320.0), Size::Px(200.0))
+    .gap(4.0)
+    .padding(8.0)
+    .build(ui, |_| {});
+
+log.add(ui, |ui| {
+    Text::new("one more line").build(ui);
+});
+log.scroll_to(ui, Vec2::new(0.0, 0.0));
+log.clear(ui);
+```
+
+## VirtualList
+
+For long lists. It builds only the rows that are on screen, plus a little around them, so a list with tens of thousands of items stays cheap:
+
+```rust,ignore
+let list = VirtualList::new(320.0, 400.0)
+    .count(100_000)
+    .row(|ui, index, _| {
+        Text::new(&format!("item {index}")).build(ui);
+    })
+    .build(ui);
+
+list.set_count(ui, 200_000);
+list.refresh(ui);
+```
+
+- The row closure is called when a row comes into view, with its index. Take the content from your own data.
+- Rows can have different heights. The list measures each row it builds and estimates the rest.
+- The list does not watch your data. Call `set_count` when the number of items changes, and `refresh` when their content does.
+- A row's own state is gone once it scrolls away, so keep state in your data.
+- `.fit(|window| size)` resizes the list with the window.
+
+## HoverArea
+
+A region that reports the pointer entering, moving and leaving, over all of its children, with an optional marker that follows it:
+
+```rust,ignore
+HoverArea::new(Size::Px(300.0), Size::Px(160.0))
+    .on_enter(|_| println!("in"))
+    .on_leave(|_| println!("out"))
+    .on_move(|_, pointer| println!("{:?}", pointer.local))
+    .build(ui, |ui| {
+        Text::new("hover me").build(ui);
+    });
+```

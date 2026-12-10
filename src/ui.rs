@@ -1,3 +1,5 @@
+//! `Ui`, the only way to read or change a window's tree. Handlers get one, and so does `App::setup`.
+
 use std::{
     cell::{RefCell, UnsafeCell},
     ops::{Deref, DerefMut},
@@ -641,14 +643,14 @@ impl Ui<'_> {
         f: F,
     ) -> TaskId {
         let mut f = Some(f);
-        let once = move |ui: &mut Ui, id| {
+        let once = move |ui: &mut Ui| {
             if let Some(f) = f.take() {
                 f(ui, id);
             }
         };
         let tree = &mut *self.tree;
         tree.tasks
-            .schedule(&tree.nodes, id, delay, None, Box::new(once))
+            .schedule(&tree.nodes, Some(id), delay, None, Box::new(once))
     }
 
     /// Runs `f` every `period`, at least a millisecond, until cancelled or the node `id` is removed.
@@ -669,9 +671,50 @@ impl Ui<'_> {
         period: Duration,
         f: F,
     ) -> TaskId {
+        let mut f = f;
+        let tree = &mut *self.tree;
+        tree.tasks.schedule(
+            &tree.nodes,
+            Some(id),
+            period,
+            Some(period),
+            Box::new(move |ui| f(ui, id)),
+        )
+    }
+
+    /// `after` for a task of no node: it lives until it ran, was cancelled or the window closed.
+    ///
+    /// ```
+    /// # use std::time::Duration;
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// ui.timeout(Duration::from_secs(2), |ui| ui.set_title("still here"));
+    /// # }
+    /// ```
+    pub fn timeout<F: FnOnce(&mut Ui) + 'static>(&mut self, delay: Duration, f: F) -> TaskId {
+        let mut f = Some(f);
+        let once = move |ui: &mut Ui| {
+            if let Some(f) = f.take() {
+                f(ui);
+            }
+        };
         let tree = &mut *self.tree;
         tree.tasks
-            .schedule(&tree.nodes, id, period, Some(period), Box::new(f))
+            .schedule(&tree.nodes, None, delay, None, Box::new(once))
+    }
+
+    /// `every` for a task of no node: it runs until cancelled or the window closes.
+    ///
+    /// ```
+    /// # use std::time::Duration;
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let autosave = ui.interval(Duration::from_secs(60), |_| println!("saved"));
+    /// ui.cancel(autosave);
+    /// # }
+    /// ```
+    pub fn interval<F: FnMut(&mut Ui) + 'static>(&mut self, period: Duration, f: F) -> TaskId {
+        let tree = &mut *self.tree;
+        tree.tasks
+            .schedule(&tree.nodes, None, period, Some(period), Box::new(f))
     }
 
     /// Calls `f` once per frame for `duration`, with the progress from 0 to 1 shaped by `ease`. The

@@ -1,5 +1,46 @@
-//! Ready-made controls. Each is a builder that adds frames and texts to a `Ui`, and most return a
-//! handle to read and change what they built.
+//! Ready-made controls.
+//!
+//! A widget is a builder that adds elements to a window. For example a `Button` is a box with a
+//! text inside and a few handlers. The widgets here only use the public API, so you can make your
+//! own the same way, see [`crate::raw_elements`].
+//!
+//! # Builders and handles
+//!
+//! Every widget is made in two steps. `Button::new("Save", 120.0, 36.0)` describes it, and
+//! `.build(ui)` adds it to the window and gives you a handle. In between you can chain options:
+//! `.at(..)` for a position, `.style(..)` for colors and sizes, and `.on_click(..)`, `.on_change(..)`
+//! or similar for what happens. Inside a row, column or grid, the layout places the widget and
+//! `.at` is not needed.
+//!
+//! Keep the handle if you want to change the widget later:
+//!
+//! ```
+//! # use yoru::widgets::{Button, Slider, Text};
+//! # fn demo(ui: &mut yoru::Ui) {
+//! let volume = Slider::new(240.0).value(0.8).build(ui);
+//! let save = Button::new("Save", 120.0, 36.0)
+//!     .on_click(move |ui| volume.set_value(ui, 0.0))
+//!     .build(ui);
+//! save.set_text(ui, "Saved");
+//!
+//! // a plain `Text` and a few others return the `NodeId` itself
+//! let label = Text::new("hello").build(ui);
+//! Text::set_text(ui, label, "bye");
+//! # }
+//! ```
+//!
+//! A widget that holds other widgets, such as `Panel`, takes a closure that adds its children:
+//! `.build(ui, |ui| { .. })`.
+//!
+//! The handle can also swap a callback later (`set_on_change` and the like). A callback may use its
+//! own widget while it runs, and since it is `FnMut` it can keep its own counters.
+//!
+//! # The widgets
+//!
+//! Text and input: `Text`, `TextInput`, `PasswordInput`. Buttons and choices: `Button`, `Checkbox`,
+//! `Toggle`, `Dropdown`, `Slider`, `Tabs`. Display: `Image`, `Canvas`, `Rect` and the other shapes,
+//! `ProgressBar`, `Tooltip`. Containers: `Panel`, `ScrollArea`, `HoverArea`, and `VirtualList`, for
+//! long lists, which only builds the rows that are on screen.
 
 use crate::{
     Ui,

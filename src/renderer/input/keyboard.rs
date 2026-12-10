@@ -1,3 +1,5 @@
+//! The focus, key presses and text from the keyboard or the input method.
+
 use winit::keyboard::{Key, NamedKey};
 
 use super::Event;

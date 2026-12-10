@@ -106,7 +106,7 @@ impl Meter {
 
     /// Call once per frame. Returns true when done, after printing the results.
     pub fn frame(&mut self) -> bool {
-        // egui draws once more after being asked to close
+        // a toolkit may draw once more after being asked to close
         if self.done {
             return true;
         }

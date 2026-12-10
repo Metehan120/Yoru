@@ -1,0 +1,11 @@
+# Roadmap
+
+Done: relative positioning and layout, text, images, clipping and scrolling, hover, borders, keyboard input and focus, scrollbars, grids, gradients, text input (caret, editing, selection, clipboard, IME, multi-line, passwords), dirty tracking and hit targets, virtualized lists, timed tasks, mouse cursors, raw mouse input, texture loading, window-wide handlers, HiDPI, custom fonts, right-to-left text, rotation and shadows, two-axis scrolling, multiple windows, animations, and custom GPU drawing.
+
+Not yet:
+
+- [ ] Accessibility. Not in the near future.
+
+## About AI
+
+Yoru is built collaboratively with AI: the widgets and examples are written by AI, and much of the renderer is AI-assisted. Architecture, design direction, testing and benchmarking are by the author.

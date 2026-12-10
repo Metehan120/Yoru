@@ -1,3 +1,6 @@
+//! `TextInput`: a field with a caret, selection, clipboard and input method support. `editor` is
+//! the text and caret logic, with no UI, and `field` is how it is shown and driven.
+
 mod editor;
 mod field;
 #[cfg(test)]

@@ -1,0 +1,30 @@
+# Introduction
+
+Yoru is a small GPU-accelerated GUI framework for Rust. You build the interface once, as a tree of elements, and change the parts you care about from any callback.
+
+This book covers all of it: how to build apps with Yoru, how Yoru works inside, and how to work on it. It assumes you know basic Rust (closures, `move`, `Rc` and `RefCell`), and nothing about GUI toolkits.
+
+## Retained, immediate, and Yoru
+
+There are two common ways to build a UI.
+
+- **Immediate mode** (egui, Dear ImGui): your UI code runs again for every frame and describes what is on screen right now. It is easy to write and to wire together, but nothing is kept between frames except your own data.
+- **Retained mode** (Qt, GTK, the browser's DOM): you build the UI once, as a tree that stays alive, and change the parts that need it. An idle app can do nothing, but wiring one widget to another tends to get awkward, since widgets are objects with owners.
+
+Yoru is **retained** underneath: a tree that stays, with cached sizes, kept text shaping and no work when nothing changed. It tries to be changed the **immediate** way: any callback can reach any element by a `Copy` id, and per-frame code runs in draw hooks on the same tree.
+
+You own your data, Yoru owns the UI, and you write the line that connects them.
+
+## What you need
+
+- A recent Rust toolchain
+- A GPU with a Vulkan driver
+- Linux. Yoru is developed on Wayland and has not been tried on other systems
+
+## The three parts
+
+- **Using Yoru** goes from a first window to widgets, layout, input, animation and drawing with the GPU. Read it in order the first time.
+- **How Yoru works** follows a change from your callback to the pixels. You do not need it to build apps, but it explains why Yoru behaves as it does.
+- **Working on Yoru** is where things live, how they are tested, and what Yoru does not do.
+
+The API reference is built with `cargo doc --open`, and has an example on most items.

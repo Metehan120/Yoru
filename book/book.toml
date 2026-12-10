@@ -1,0 +1,19 @@
+[book]
+title = "The Yoru Book"
+description = "Learn Yoru, a small GPU-accelerated GUI framework for Rust"
+language = "en"
+src = "src"
+
+[build]
+build-dir = "../website/book"
+
+[output.html]
+default-theme = "coal"
+preferred-dark-theme = "coal"
+additional-css = ["theme/yoru.css"]
+additional-js = ["theme/yoru.js"]
+git-repository-url = "https://github.com/metehan120/yoru"
+site-url = "/book/"
+
+[output.html.search]
+enable = true

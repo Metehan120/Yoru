@@ -1,3 +1,6 @@
+//! `App`, which owns the windows and runs the event loop. It turns winit's events into the tree's
+//! input, draws a frame when something asked for one, and sleeps otherwise.
+
 use crate::{
     gpu::{Gpu, Shared},
     gpu_config::WgpuConfig,

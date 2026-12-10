@@ -198,6 +198,7 @@ Scene {
 ```
 
 - A **layer** is one stacking level. Within it, rects draw first, then images, then text; the next layer goes over all three. Overlapping siblings in the same layer therefore do not cover each other the way you might expect, and the one on top needs a higher layer.
+- **Scrollbar thumbs** go over the highest layer anything inside the scrolling node reaches, so its content cannot cover them, while higher layers, such as a popup's, do.
 - `Scene::begin` clears the layers but keeps their capacity, so a steady-state layout allocates nothing.
 - **Hit targets are recorded during layout**, in paint order, with their layer, clip and transform. Input never walks the tree.
 - `fresh` is set by a layout and cleared once the GPU has uploaded it. It is the only thing that decides whether a frame uploads.
@@ -216,7 +217,7 @@ Scene {
 
 **Images** share a texture atlas. Their space is freed when the node holding them is removed or their pixels are replaced. A texture's pixels come from one of three places (`Pixels`): RGBA bytes on the CPU, uploaded once with `write_texture`; a `wgpu::Texture` from the same device (`Image::set_gpu_texture`), copied into the atlas with `copy_texture_to_texture` so the pixels never visit the CPU; a texture drawn in place (`Image::set_gpu_texture_in_place`), which is bound as it is, with no copy and no atlas space, so it can be larger than the atlas; or a `Canvas`. An in-place image gets its own draw call, after the atlas images of its layer. A `Rgba8Unorm` one is decoded from sRGB in the shader. The GPU copy needs `Rgba8Unorm` or `Rgba8UnormSrgb` with `COPY_SRC` and is checked first, so a texture that does not fit changes nothing.
 
-**Canvas** is the way to draw with your own wgpu. When its node is painted, the closure gets a `CanvasTarget` (device, queue, an encoder and a texture the size of the node in physical pixels, kept between frames and recreated on resize), records its commands, and the same encoder then copies the result into the atlas and is submitted. Its image is released and made again at every paint, so a canvas draws whenever the window draws; `Canvas::redraw` or `ui.animate` ask for a frame when nothing else changed. It runs during the layout walk, so it costs GPU time on any dirty frame.
+**Canvas** is the way to draw with your own wgpu. When its node is painted, the closure gets a `CanvasTarget` (device, queue, an encoder and a texture the size of the node in physical pixels, kept between frames and recreated on resize), records its commands, and the same encoder then copies the result into the atlas and is submitted. Its image is released and made again once per layout, so a canvas draws whenever the window draws; `Canvas::redraw` or `ui.animate` ask for a frame when nothing else changed. It runs during the layout walk, so it costs GPU time on any dirty frame.
 
 **Foreign textures.** Yoru asks wgpu for `VULKAN_EXTERNAL_MEMORY_DMA_BUF` when the adapter has it, so another API's output can be imported without a copy. `ui.gpu()` returns the device and queue to make textures with, and `yoru::wgpu` is the pinned wgpu. `apps/yoru-media-player` is the worked example: mpv decodes with VA-API and renders with OpenGL into a texture exported as a dmabuf, which wgpu imports through `texture_from_dmabuf_fd` and `set_gpu_texture_in_place` shows. Frames stay on the GPU from decoder to screen. The import takes single-plane buffers only, and the app has to make its own graphics context current before using it, since the window's graphics start later and can unbind it.
 
@@ -242,7 +243,7 @@ Sizes and input are in logical pixels and follow the display scale; text and edg
 
 All of it runs on the UI thread, with no thread or sleep of its own.
 
-- **Tasks** (`renderer/tasks.rs`): `ui.after` and `ui.every` store the due time. The event loop is told the nearest due time (`ControlFlow::WaitUntil`) and runs due tasks when it wakes. A task belongs to a node and is dropped with it. A repeating task has a minimum period so it can never stop the loop from sleeping.
+- **Tasks** (`renderer/tasks.rs`): `ui.after` and `ui.every` store the due time. The event loop is told the nearest due time (`ControlFlow::WaitUntil`) and runs due tasks when it wakes. A task from `after` or `every` belongs to a node and is dropped with it; one from `timeout` or `interval` belongs to the window. A repeating task has a minimum period so it can never stop the loop from sleeping.
 - **Animations** (`renderer/animation.rs`): `ui.animate(id, duration, ease, f)` calls `f(ui, id, t)` once per frame with `t` eased from 0 to 1. While one runs, the loop keeps asking for frames. They stop with `ui.cancel` or with their node.
 - **Draw hooks** (`ui.add_on_draw`): run at the start of every frame that is drawn.
 - **Update handlers** (`on_update`): per node, run each frame after the animations.
@@ -315,7 +316,7 @@ Immediate mode has its own limits, and retention is what handles them: an idle a
 
 ## Testing
 
-Unit tests live in a `test.rs` inside the module's folder (`renderer/test.rs`, `raw_elements/test.rs`, `gpu/test.rs`) and integration tests in `tests/`. The renderer tests build a `RenderTree` without a window or a GPU and drive it directly: nodes, dirty marking, handlers, input against hand-built hit targets, tasks and animations. Layout itself needs a `Gpu` to fill the scene, so it is exercised by the examples and benchmarks. The atlas copy is tested on a headless device, and skips itself where there is no GPU. The media player's tests play generated clips through the dmabuf path and read the pixels back.
+Unit tests live in a `test.rs` inside the module's folder (`renderer/test.rs`, `raw_elements/test.rs`, `gpu/test.rs`) and integration tests in `tests/`. The renderer tests build a `RenderTree` without a window or a GPU and drive it directly: nodes, dirty marking, handlers, input against hand-built hit targets, tasks and animations. Layout itself needs a `Gpu` to fill the scene, so it is exercised by the examples and benchmarks. The atlas copy is tested on a headless device, and skips itself where there is no GPU.
 
 ```sh
 cargo test

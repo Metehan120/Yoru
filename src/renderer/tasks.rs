@@ -6,8 +6,9 @@ use std::time::{Duration, Instant};
 use hashlink::LinkedHashMap;
 
 use crate::{
-    raw_elements::{NodeId, UpdateHandler},
+    raw_elements::NodeId,
     renderer::{next_id, nodes::Nodes, render_tree::RenderTree},
+    ui::Ui,
 };
 
 /// The shortest period of a repeating task. A zero period would keep the event loop from sleeping.
@@ -17,15 +18,18 @@ const MIN_PERIOD: Duration = Duration::from_millis(1);
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct TaskId(pub(super) u64);
 
+pub(crate) type TaskHandler = Box<dyn FnMut(&mut Ui)>;
+
 struct Task {
-    /// The node the task belongs to. The task is dropped together with it.
-    owner: NodeId,
+    /// The node the task belongs to, which it is dropped together with. Without one it lives as
+    /// long as the window.
+    owner: Option<NodeId>,
     /// When it runs next.
     at: Instant,
     /// `Some` for a repeating task.
     period: Option<Duration>,
     /// Taken out while it runs, so the handler can borrow the whole tree.
-    f: Option<UpdateHandler>,
+    f: Option<TaskHandler>,
 }
 
 #[derive(Default)]
@@ -39,13 +43,13 @@ impl Scheduler {
     pub fn schedule(
         &mut self,
         nodes: &Nodes,
-        owner: NodeId,
+        owner: Option<NodeId>,
         delay: Duration,
         period: Option<Duration>,
-        f: UpdateHandler,
+        f: TaskHandler,
     ) -> TaskId {
         let id = TaskId(next_id());
-        if nodes.contains(owner) {
+        if owner.is_none_or(|id| nodes.contains(id)) {
             let task = Task {
                 owner,
                 at: Instant::now() + delay,
@@ -63,7 +67,8 @@ impl Scheduler {
     }
 
     pub fn drop_orphans(&mut self, nodes: &Nodes) {
-        self.tasks.retain(|_, task| nodes.contains(task.owner));
+        self.tasks
+            .retain(|_, task| task.owner.is_none_or(|id| nodes.contains(id)));
     }
 
     pub fn next_deadline(&self) -> Option<Instant> {
@@ -90,12 +95,11 @@ impl RenderTree {
             let Some(task) = self.tasks.tasks.get_mut(&id) else {
                 continue;
             };
-            let owner = task.owner;
             let Some(mut f) = task.f.take() else {
                 continue;
             };
 
-            f(&mut self.ui(), owner);
+            f(&mut self.ui());
             ran = true;
 
             let Some(task) = self.tasks.tasks.get_mut(&id) else {

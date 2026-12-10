@@ -650,3 +650,77 @@ fn window_controls_do_nothing_before_the_window_exists() {
     ui.set_title("x");
     assert!(!ui.is_fullscreen() && !ui.is_maximized());
 }
+
+#[test]
+fn a_task_of_no_node_runs_and_outlives_nodes() {
+    use std::time::{Duration, Instant};
+
+    let mut tree = RenderTree::new();
+    let runs = Rc::new(std::cell::Cell::new(0));
+    let (once, again) = (runs.clone(), runs.clone());
+    let mut ui = tree.ui();
+    ui.timeout(Duration::ZERO, move |_| once.set(once.get() + 1));
+    let repeating = ui.interval(Duration::ZERO, move |_| again.set(again.get() + 10));
+
+    // removing nodes drops only what belongs to them
+    tree.tasks.drop_orphans(&tree.nodes);
+    let later = Instant::now() + Duration::from_secs(1);
+    assert!(tree.run_tasks(later));
+    assert_eq!(runs.get(), 11);
+
+    assert!(tree.ui().cancel(repeating));
+    assert!(!tree.run_tasks(later + Duration::from_secs(1)));
+}
+
+#[test]
+fn a_scrollbar_is_over_its_content_and_under_popups() {
+    let mut tree = RenderTree::new();
+    let mut clickable = || {
+        let mut frame = Frame::new(Size::Px(100.0), Size::Px(100.0), BLACK);
+        frame.set_on_click(|_, _| {});
+        tree.ui().frame(frame)
+    };
+    // a list, an item of it a layer up, and a popup
+    let (list, item, popup) = (clickable(), clickable(), clickable());
+    for id in [list, item, popup] {
+        tree.nodes.node_mut(id).element.geometry_mut().size = Vec2::splat(100.0);
+    }
+    let geometry = tree.nodes.node_mut(list).element.geometry_mut();
+    geometry.scrollable = true;
+    geometry.content = Vec2::new(100.0, 400.0);
+    let geometry = *geometry;
+    let thumb = geometry.thumb(Axis::Vertical).unwrap().center();
+
+    tree.scene.begin();
+    for (id, layer) in [(list, 0), (item, 1)] {
+        tree.scene.targets.push(Target {
+            id,
+            layer,
+            clip: Bounds::EVERYTHING,
+            transform: 0,
+        });
+    }
+    // the item is the highest thing inside the list
+    let over = Context {
+        clip: Bounds::EVERYTHING,
+        layer: 1,
+        transform: 0,
+    };
+    tree.scene.push_thumb(list, &geometry, over);
+    tree.scene.finish();
+    let drawn: Vec<usize> = tree.scene.layers.iter().map(|l| l.rects.len()).collect();
+    assert_eq!(drawn, [0, 0, 0, 1]);
+
+    tree.press(thumb);
+    assert!(tree.input.dragging.is_some());
+
+    tree.input.dragging = None;
+    tree.scene.targets.push(Target {
+        id: popup,
+        layer: 256,
+        clip: Bounds::EVERYTHING,
+        transform: 0,
+    });
+    tree.press(thumb);
+    assert!(tree.input.dragging.is_none());
+}

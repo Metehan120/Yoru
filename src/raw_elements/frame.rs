@@ -1,3 +1,5 @@
+//! `Frame`, the element behind every box, shape and image, and the `Texture` it may show.
+
 use std::sync::Arc;
 
 use crate::{
@@ -34,6 +36,8 @@ pub(crate) struct Painter {
     pub(crate) draw: Box<dyn FnMut(&mut CanvasTarget)>,
     /// Kept between frames, and replaced when the canvas changes size.
     pub(crate) target: Option<wgpu::Texture>,
+    /// The layout it last drew in.
+    pub(crate) layout: Option<u64>,
 }
 
 impl Painter {
@@ -119,6 +123,7 @@ impl Texture {
         let painter = Painter {
             draw: Box::new(draw),
             target: None,
+            layout: None,
         };
         Self::with(Pixels::Draw(Box::new(painter)), 1, 1)
     }

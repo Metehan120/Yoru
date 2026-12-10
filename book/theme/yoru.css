@@ -1,0 +1,56 @@
+/* Yoru night theme, on top of mdBook's dark "coal" theme */
+.coal, .navy, .ayu {
+  --bg: #08090c;
+  --fg: #d7d9e2;
+  --sidebar-bg: #0c0d12;
+  --sidebar-fg: #9a9daa;
+  --sidebar-non-existant: #5b5e6c;
+  --sidebar-active: #a58cff;
+  --sidebar-spacer: #1d1b2e;
+  --scrollbar: #2a2540;
+  --icons: #9a9daa;
+  --icons-hover: #e8e9ee;
+  --links: #a58cff;
+  --inline-code-color: #c9b8ff;
+  --theme-popup-bg: #15161c;
+  --theme-popup-border: #2a2540;
+  --theme-hover: #1d1b2e;
+  --quote-bg: #11121a;
+  --quote-border: #7c5cff;
+  --table-border-color: #2a2540;
+  --table-header-bg: #15161c;
+  --table-alternate-bg: #0d0e14;
+  --searchbar-border-color: #2a2540;
+  --searchbar-bg: #15161c;
+  --searchbar-fg: #e8e9ee;
+  --searchbar-shadow-color: #7c5cff55;
+  --searchresults-header-fg: #9a9daa;
+  --searchresults-border-color: #2a2540;
+  --searchresults-li-bg: #15161c;
+  --search-mark-bg: #7c5cff66;
+}
+/* mdBook sets 1rem to 10px, so sizes here are in px */
+.coal { --content-max-width: 860px; }
+.coal h1, .coal h2, .coal h3 { color: #ffffff; }
+.coal .menu-title { color: #e8e9ee; }
+.coal pre {
+  background: #15161c;
+  border: 1px solid #2a2540;
+  border-radius: 0.8rem;
+}
+.coal pre > code { background: transparent; padding: 1rem 1.2rem; overflow-x: auto; }
+.coal :not(pre) > code { background: #15161c; border-radius: 0.4rem; padding: 0.1em 0.4em; }
+.coal blockquote { border-inline-start: 3px solid #7c5cff; border-radius: 0 0.6rem 0.6rem 0; }
+.coal .sidebar .chapter li.chapter-item.expanded > a.active,
+.coal .sidebar .chapter li a.active {
+  background: #241d4a;
+  border-radius: 0.5rem;
+  padding: 0.15rem 0.5rem;
+}
+.coal table { border-radius: 0.6rem; }
+/* highlight.js colors: violet keywords, amber strings */
+.coal .hljs { color: #d7d9e2; }
+.coal .hljs-keyword, .coal .hljs-built_in, .coal .hljs-type { color: #a58cff; }
+.coal .hljs-string, .coal .hljs-number, .coal .hljs-literal { color: #ffb454; }
+.coal .hljs-comment { color: #6b6e7c; }
+.coal .hljs-title, .coal .hljs-function { color: #e8e9ee; }

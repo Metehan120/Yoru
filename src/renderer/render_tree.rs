@@ -267,7 +267,20 @@ impl RenderTree {
             timed!(Layout);
             draw::layout(&mut self.nodes, scene, gpu, self.window.size());
         }
-        let drawn = gpu.draw(&scene.layers, &scene.transforms, &scene.stops, scene.fresh);
+        let window = self.window.handle.as_deref();
+        // on Wayland this paces redraws, so a hidden window gets none and cannot block the others
+        let notify = || {
+            if let Some(window) = window {
+                window.pre_present_notify();
+            }
+        };
+        let drawn = gpu.draw(
+            &scene.layers,
+            &scene.transforms,
+            &scene.stops,
+            scene.fresh,
+            notify,
+        );
         scene.fresh &= !drawn;
         drawn
     }

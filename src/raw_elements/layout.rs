@@ -1,3 +1,6 @@
+//! `StackLayout` and `GridLayout`, the elements that place their children, and the `Padding`,
+//! alignment and justification they share.
+
 use crate::raw_elements::Geometry;
 use crate::utils::{Size, Vec2};
 

@@ -20,7 +20,7 @@ use crate::{
     gpu::{Bound, Layer},
     utils::{Font, Look, Spans, TextAlign, TextLayout},
 };
-use layout::{layout_text, set_text, shape};
+use layout::{layout_text, lines_of, set_text, shape};
 use renderer::GlyphRenderer;
 
 /// A text to draw: what to shape, and where and how to show it.
@@ -210,6 +210,19 @@ impl TextPipeline {
             look,
             default,
         )
+    }
+
+    /// `layout` of a text that is drawn, with the shaping kept for drawing it, so a selection
+    /// does not shape it again on every frame.
+    pub fn layout_of(&mut self, item: &TextItem) -> TextLayout {
+        let (fonts, default, frame) = (&mut self.fonts, self.default, self.frame);
+        let shaped = self.cache.entry(Key::of(item)).or_insert_with(|| Shaped {
+            _text: item.text.clone(),
+            _spans: item.spans.clone(),
+            buffer: shape(fonts, item, default),
+            frame,
+        });
+        lines_of(&shaped.buffer, &item.text, item.size[0], item.align)
     }
 
     /// The width of the widest line of a text without wrapping.

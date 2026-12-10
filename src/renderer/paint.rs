@@ -2,7 +2,7 @@
 //! elements into draw items.
 
 use crate::{
-    gpu::{ATLAS, Gpu, GradientStop, ImageItem, Layer, RectInstance, TextItem, Transform},
+    gpu::{ATLAS_MAX, Gpu, GradientStop, ImageItem, Layer, RectInstance, TextItem, Transform},
     raw_elements::{
         Element, Geometry, NodeId,
         frame::{Frame, Pixels},
@@ -32,6 +32,7 @@ pub(crate) struct Target {
 
 #[derive(Default)]
 pub(crate) struct Scene {
+    /// Two per layer: its content, then the scrollbar thumbs drawn over it.
     pub layers: Vec<Layer>,
     pub transforms: Vec<Transform>,
     /// Of all gradients with more than two colors.
@@ -40,7 +41,10 @@ pub(crate) struct Scene {
     pub targets: Vec<Target>,
     /// Set by a layout, cleared once the GPU has the new layers.
     pub fresh: bool,
-    thumbs: Vec<RectInstance>,
+    /// The layer the thumbs of each scrolling node are over.
+    bars: Vec<(NodeId, u16)>,
+    /// Counts the finished layouts.
+    layouts: u64,
     /// How many of `layers` this frame reached.
     used: usize,
 }
@@ -198,29 +202,27 @@ impl Scene {
     pub fn begin(&mut self) {
         self.layers.iter_mut().for_each(Layer::clear);
         self.targets.clear();
-        self.thumbs.clear();
+        self.bars.clear();
         self.transforms.clear();
         self.stops.clear();
         self.transforms.push(Transform::IDENTITY);
         self.used = 0;
     }
 
-    /// Scrollbar thumbs go in a layer after all others, so no content can cover them.
     pub fn finish(&mut self) {
-        if !self.thumbs.is_empty() {
-            if self.layers.len() == self.used {
-                self.layers.push(Layer::default());
-            }
-            // swapped, so both lists keep their room
-            std::mem::swap(&mut self.layers[self.used].rects, &mut self.thumbs);
-            self.used += 1;
-        }
         self.layers.truncate(self.used);
+        self.layouts += 1;
         self.fresh = true;
     }
 
     pub fn target(&self, id: NodeId) -> Option<&Target> {
         self.targets.iter().find(|target| target.id == id)
+    }
+
+    /// The layer a scrolling target's thumbs are over, which only higher ones cover.
+    pub fn bar_layer(&self, target: &Target) -> u16 {
+        let bar = self.bars.iter().find(|(id, _)| *id == target.id);
+        bar.map_or(target.layer, |&(_, layer)| layer)
     }
 
     /// A window position in the unrotated space a node's geometry is in.
@@ -252,24 +254,26 @@ impl Scene {
         self.transforms.push(own);
     }
 
-    fn layer(&mut self, layer: u16) -> &mut Layer {
-        let count = layer as usize + 1;
-        if self.layers.len() < count {
-            self.layers.resize_with(count, Layer::default);
+    /// Where in `layers` a layer's content or thumbs go, made if it is not there yet.
+    fn layer(&mut self, layer: u16, thumbs: bool) -> usize {
+        let at = layer as usize * 2 + usize::from(thumbs);
+        if self.layers.len() <= at {
+            self.layers.resize_with(at + 1, Layer::default);
         }
-        self.used = self.used.max(count);
-        &mut self.layers[layer as usize]
+        self.used = self.used.max(at + 1);
+        at
     }
 
     /// Pushes what an element draws and records it as a target. Its geometry is already set.
     pub fn paint(&mut self, id: NodeId, element: &mut Element, ctx: Context, gpu: &mut Gpu) {
         let on_screen = ctx.clip.overlaps(element.geometry().area().bounds());
-        self.layer(ctx.layer);
-        let out = &mut self.layers[ctx.layer as usize];
+        let at = self.layer(ctx.layer, false);
+        let out = &mut self.layers[at];
+        let layout = self.layouts;
         match element {
             Element::Frame(frame) => {
                 timed!(PaintFrames);
-                paint_frame(out, &mut self.stops, frame, ctx, on_screen, gpu)
+                paint_frame(out, &mut self.stops, frame, ctx, on_screen, layout, gpu)
             }
             Element::Text(text) if on_screen => {
                 timed!(PaintTexts);
@@ -287,12 +291,16 @@ impl Scene {
         }
     }
 
-    pub fn push_thumb(&mut self, geometry: &Geometry, ctx: Context) {
+    /// Thumbs go over the layer in `ctx`, which is the highest anything inside the node reaches,
+    /// so its content cannot cover them. Higher layers, such as a popup's, still do.
+    pub fn push_thumb(&mut self, id: NodeId, geometry: &Geometry, ctx: Context) {
+        self.bars.push((id, ctx.layer));
         let color = Color::rgba(255, 255, 255, 90);
         for axis in [Axis::Vertical, Axis::Horizontal] {
             if let Some(thumb) = geometry.thumb(axis) {
                 let radius = Corners::all(thumb.size.min_element() / 2.0);
-                self.thumbs.push(solid(thumb, color, radius, ctx));
+                let at = self.layer(ctx.layer, true);
+                self.layers[at].rects.push(solid(thumb, color, radius, ctx));
             }
         }
     }
@@ -304,6 +312,7 @@ fn paint_frame(
     frame: &mut Frame,
     ctx: Context,
     on_screen: bool,
+    layout: u64,
     gpu: &mut Gpu,
 ) {
     // the shadow can be on screen while the frame is not, and goes first to be under it
@@ -338,14 +347,19 @@ fn paint_frame(
             texture.image = gpu.load_gpu_image_in_place(source.clone(), w, h);
         }
         Pixels::Draw(painter) => {
-            // its space goes back before it asks for new, and it is drawn on every paint
-            texture.image = None;
             let scale = gpu.scale();
             let size = (area.size * scale).max(Vec2::splat(1.0));
             let (w, h) = (size.x() as u32, size.y() as u32);
-            let (w, h) = (w.min(ATLAS), h.min(ATLAS));
-            texture.size = Vec2::new(w as f32, h as f32);
-            texture.image = painter.paint(gpu, w, h);
+            let (w, h) = (w.min(ATLAS_MAX), h.min(ATLAS_MAX));
+            let size = Vec2::new(w as f32, h as f32);
+            // drawn on every layout, but once, however many passes that takes to settle
+            if painter.layout != Some(layout) || texture.size != size || texture.image.is_none() {
+                // its space goes back before it asks for new
+                texture.image = None;
+                texture.size = size;
+                texture.image = painter.paint(gpu, w, h);
+                painter.layout = Some(layout);
+            }
         }
         _ => {}
     }
@@ -367,16 +381,15 @@ fn paint_frame(
 }
 
 fn paint_text(out: &mut Layer, text: &Text, ctx: Context, gpu: &mut Gpu) {
-    let area = text.geometry.area();
+    let item = TextItem {
+        clip: ctx.clip,
+        transform: ctx.transform,
+        ..text.to_item()
+    };
     // the selection is rects of the same layer, which draw under its text
     if let Some((from, to)) = text.selected_range() {
-        let layout = gpu.text_layout(
-            &text.text,
-            text.style.font_size,
-            area.size.x(),
-            text.align,
-            text.look(),
-        );
+        let area = text.geometry.area();
+        let layout = gpu.drawn_text_layout(&item);
         let clipped = Context {
             clip: ctx.clip.intersect(area.bounds()),
             ..ctx
@@ -387,9 +400,5 @@ fn paint_text(out: &mut Layer, text: &Text, ctx: Context, gpu: &mut Gpu) {
                 .push(solid(mark, text.selection_color, Corners::ZERO, clipped));
         }
     }
-    out.texts.push(TextItem {
-        clip: ctx.clip,
-        transform: ctx.transform,
-        ..text.to_item()
-    });
+    out.texts.push(item);
 }

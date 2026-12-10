@@ -1,0 +1,84 @@
+# Time and animation
+
+Everything here runs on the UI thread, with no thread or sleep of its own.
+
+## Tasks
+
+```rust,ignore
+let save = Button::new("Saved", 120.0, 36.0).build(ui);
+
+// once, after two seconds
+ui.after(save.root, Duration::from_secs(2), move |ui, _| save.set_text(ui, "Save"));
+
+// every half second, until cancelled
+let blink = ui.every(save.root, Duration::from_millis(500), |_, _| {});
+ui.cancel(blink);
+```
+
+A task from `after` or `every` belongs to an element and is dropped with it. For one that belongs to the window, use `timeout` and `interval`:
+
+```rust,ignore
+ui.timeout(Duration::from_secs(2), |ui| ui.set_title("still here"));
+let autosave = ui.interval(Duration::from_secs(60), |_| println!("saved"));
+ui.cancel(autosave);
+```
+
+## Animations
+
+`ui.animate` calls your closure once per frame for the duration, with the progress `t` from 0 to 1, shaped by an easing (`Linear`, `In`, `Out`, `InOut` or `Back`):
+
+```rust,ignore
+let card = Rect::new(Size::Px(100.0), Size::Px(100.0), Color::hex(0x7C5CFF)).build(ui);
+ui.animate(card, Duration::from_millis(300), Ease::Out, |ui, id, t| {
+    if let Some(mut frame) = ui.frame_mut(id) {
+        frame.geometry.offset = Vec2::ZERO.lerp(Vec2::new(200.0, 0.0), t);
+    }
+});
+```
+
+`Color` and `Vec2` have `lerp`. Frames are drawn as long as an animation runs, and not otherwise. `ui.cancel` stops one.
+
+## Per-frame code
+
+For things that move on their own, like a game or a spring, use a draw hook:
+
+```rust,ignore
+let hook = ui.add_on_draw(|ui| {
+    // runs at the start of every frame that is drawn
+});
+ui.remove_on_draw(hook);
+```
+
+`on_update` does the same for one element. A hook runs when a frame is drawn and does not cause one. To keep it running, ask for the next frame with a `Waker`.
+
+## From other threads
+
+`app.waker()` gives a `Waker` you can send to another thread. `request_redraw()` on it wakes the event loop, and your draw hook can pick up the result:
+
+```rust,ignore
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let mut app = App::new();
+    let waker = app.waker();
+    let (send, receive) = std::sync::mpsc::channel::<String>();
+
+    std::thread::spawn(move || {
+        if send.send("loaded".to_string()).is_ok() {
+            waker.request_redraw();
+        }
+    });
+
+    app.setup(move |ui| {
+        let status = Text::new("loading").build(ui);
+        ui.add_on_draw(move |ui| {
+            if let Ok(message) = receive.try_recv() {
+                Text::set_text(ui, status, &message);
+            }
+        });
+    });
+    app.run()
+}
+```
+
+## A hidden window
+
+With vsync, the system stops asking a window you cannot see for frames. Its animations, draw hooks and update handlers wait until it is visible again. Tasks keep running.

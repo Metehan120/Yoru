@@ -1,3 +1,5 @@
+//! `WindowId` and `WindowOptions`, for opening and addressing windows.
+
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use crate::{Ui, renderer::render_tree::RenderTree, utils::Font, utils::Vec2};

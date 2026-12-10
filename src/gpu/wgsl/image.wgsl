@@ -16,7 +16,8 @@ struct Out {
     @location(0) local: vec2f,
     @location(1) @interpolate(flat) size: vec2f,
     @location(2) @interpolate(flat) radius: vec4f,
-    @location(3) uv: vec2f,
+    // where the source is in the texture, as a position and size
+    @location(3) @interpolate(flat) source: vec4f,
     @location(4) @interpolate(flat) outer: vec4f,
     @location(5) @interpolate(flat) tint: vec4f,
     @location(6) @interpolate(flat) pixelated: u32,
@@ -45,7 +46,6 @@ fn vs(
     let hi = max(min(pos + size + fringe, bounds.zw), lo);
     let world = mix(lo, hi, corners[i]);
     let local = world - pos;
-    let t = clamp(local / max(size, vec2f(1e-6)), vec2f(0.0), vec2f(1.0));
 
     let tr = transforms[transform];
     let placed = vec2f(
@@ -64,7 +64,7 @@ fn vs(
         local,
         size,
         radius,
-        uv_pos + t * uv_size,
+        vec4f(uv_pos, uv_size),
         tr.clip,
         vec4f(linear, tint.a),
         pixelated,
@@ -79,9 +79,15 @@ fn fs(in: Out) -> @location(0) vec4f {
     let radius = min(select(side.x, side.y, in.local.y > half.y), min(half.x, half.y));
     let q = abs(in.local - half) - half + radius;
     let d = length(max(q, vec2f(0.0))) + min(max(q.x, q.y), 0.0) - radius;
-    // landing on a texel's center gives that texel alone, even with a linear sampler
     let texels = vec2f(textureDimensions(atlas));
-    let uv = select(in.uv, (floor(in.uv * texels) + 0.5) / texels, (in.pixelated & 1u) != 0u);
+    // the box shows the whole source, so at its own size every pixel lands on a texel. Samples
+    // stay half a texel inside, so filtering does not pick up what is around it
+    let across = clamp(in.local / max(in.size, vec2f(1e-6)), vec2f(0.0), vec2f(1.0));
+    let half_texel = 0.5 / texels;
+    let end = in.source.xy + in.source.zw - half_texel;
+    let at = max(min(in.source.xy + across * in.source.zw, end), in.source.xy + half_texel);
+    // landing on a texel's center gives that texel alone, even with a linear sampler
+    let uv = select(at, (floor(at * texels) + 0.5) / texels, (in.pixelated & 1u) != 0u);
     var color = textureSample(atlas, samp, uv);
     // a texture of its own that holds sRGB values in a plain format is decoded here
     if (in.pixelated & 2u) != 0u {

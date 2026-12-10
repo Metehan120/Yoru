@@ -72,6 +72,8 @@ struct Pass<'a> {
     scene: &'a mut Scene,
     gpu: &'a mut Gpu,
     unsettled: bool,
+    /// The highest layer reached by the subtree being walked.
+    highest: u16,
 }
 
 /// Lays the tree out into the scene. If it does not settle, the tree stays dirty so the next
@@ -86,6 +88,7 @@ pub(crate) fn layout(nodes: &mut Nodes, scene: &mut Scene, gpu: &mut Gpu, window
             scene: &mut *scene,
             gpu: &mut *gpu,
             unsettled: false,
+            highest: 0,
         };
         pass.roots(window);
         unsettled = pass.unsettled;
@@ -143,6 +146,8 @@ impl Pass<'_> {
         }
         let node = self.nodes.node_mut(id);
         self.scene.paint(id, &mut node.element, context, self.gpu);
+        // this node's subtree is measured on its own, and then counts towards its parent's
+        let outside = std::mem::replace(&mut self.highest, context.layer);
         // taken out so the tree can be borrowed while walking them
         let children = std::mem::take(&mut node.children);
 
@@ -183,8 +188,13 @@ impl Pass<'_> {
                 g.scroll = scroll;
                 self.unsettled = true;
             }
-            self.scene.push_thumb(g, context);
+            let over = Context {
+                layer: self.highest,
+                ..context
+            };
+            self.scene.push_thumb(id, g, over);
         }
+        self.highest = self.highest.max(outside);
     }
 
     /// Culled children are skipped with their whole subtree.

@@ -1,0 +1,42 @@
+# The GPU renderer
+
+`gpu/`. One render pass per frame, with three pipelines: rects, images and text. For each layer in order, each pipeline draws its instances, and state that is already bound is not bound again.
+
+All positions come in as logical pixels and become physical ones here.
+
+## Instance buffers
+
+`gpu/instances.rs`. Each pipeline has one buffer holding every layer's instances back to back, plus where each layer ends. An upload writes each non-empty layer in order, and grows the buffer to the next power of two only when needed. Drawing a layer is a range of that buffer.
+
+## Rects
+
+`gpu/frame_pipeline.rs`, `wgsl/frame.wgsl`. Every box and shape is one instanced quad. Corner radii (each its own), borders, shadows, gradients and shapes (ellipse, triangle, polygon, star, ring, pie slice) are signed distance fields in the fragment shader, so edges are antialiased at any scale and a shape is one instance, not a mesh.
+
+A shadow is a second instance of the same shape with a soft edge. Gradients with more than two colors read their stops from a storage buffer.
+
+## Rotation and clipping
+
+`gpu/transform.rs`. Nodes keep their unrotated positions. Rotations are composed on the CPU into a list, and each instance carries only an index into it. The vertex shader turns the finished quad.
+
+Clipping shrinks the quad itself where it can, so clipped pixels are never shaded. The upright clip around a rotated node is checked per pixel.
+
+## Images
+
+`gpu/image_pipeline.rs`, `wgsl/image.wgsl`. Images share one 4096 × 4096 atlas, packed with `etagere` and created with the first image. Each image has a pixel of space around it. The shader keeps samples half a texel inside the shown part, so filtering never reaches a neighbor, and an image at its own size lands exactly on its texels.
+
+Space is freed when the node holding an image is removed or its pixels are replaced or unloaded: dropping the handle queues the id, and the next load reclaims it. Yoru does not evict images on its own.
+
+A texture's pixels come from one of four places:
+
+| Source | How it gets on screen |
+|---|---|
+| RGBA bytes | Uploaded once with `write_texture` |
+| A `wgpu::Texture` | Copied into the atlas on the GPU |
+| A texture in place | Bound as it is, with its own draw call |
+| A `Canvas` | Your commands, then a copy into the atlas |
+
+A canvas is drawn once per layout, even when the layout takes several passes.
+
+## Presenting
+
+The surface prefers an sRGB format, and the shaders blend in linear color. The requested present mode is used if the surface has it, and otherwise the closest automatic one.

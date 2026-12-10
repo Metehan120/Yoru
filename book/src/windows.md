@@ -1,0 +1,69 @@
+# Windows and app settings
+
+## The app
+
+```rust,ignore
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let mut app = App::new()
+        .set_app_title("Player")
+        .set_app_id("dev.example.player")
+        .set_window_size(960.0, 540.0)
+        .set_min_window_size(480.0, 270.0)
+        .set_resizable(true)
+        .with_wgpu_config(WgpuConfig::LOW_LATENCY.with_memory(MemoryHint::Efficiency));
+
+    app.setup(|ui| {
+        Text::new("hello").build(ui);
+    });
+    app.run()
+}
+```
+
+## Presenting frames
+
+`WgpuConfig` sets how frames reach the screen:
+
+| Preset | Meaning |
+|---|---|
+| `LOW_LATENCY` | Vsync with one frame queued. The default |
+| `HIGH_THROUGHPUT` | Vsync with two frames queued: smoother under load, one frame later on screen |
+| `NO_BLOCKING` | Mailbox: draws without waiting for the display, which shows the newest frame |
+
+## More than one window
+
+`ui.open_window` opens another window and the closure builds it. Each window has its own tree, so ids from one mean nothing in another. To change the first window from the second, queue the work with `ui.in_window`:
+
+```rust,ignore
+let status = Text::new("waiting").build(ui);
+ui.open_window(WindowOptions::new("Settings").size(320.0, 200.0), move |ui| {
+    Button::new("Done", 120.0, 36.0)
+        .on_click(move |ui| {
+            ui.in_window(WindowId::MAIN, move |ui| Text::set_text(ui, status, "done"));
+            ui.close();
+        })
+        .build(ui);
+});
+```
+
+`ui.close()` closes the current window, and closing the main one quits the app. Fonts loaded in one window are available in the others.
+
+## Window controls
+
+```rust,ignore
+ui.set_title("Player");
+ui.set_fullscreen(!ui.is_fullscreen());
+ui.set_maximized(true);
+ui.set_minimized(false);
+ui.set_decorations(false);
+ui.set_resizable(false);
+```
+
+`ui.window_size()` and `ui.scale_factor()` describe the window.
+
+## Memory
+
+Removing elements frees their space in the tree for reuse. `ui.shrink_memory()` gives back the unused end of it after removing a lot.
+
+## Reaching winit
+
+For anything else, `unsafe { ui.raw_window() }` returns the winit window. It is `unsafe` by contract, not because it can break memory: Yoru does not watch what you do to the window, and assumes you leave the cursor, the input method area and closing to it. Read the safety notes on the method first.

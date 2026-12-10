@@ -1,3 +1,11 @@
+//! Input: which element an event goes to, and what happens to it.
+//!
+//! Hit testing scans the targets recorded during the last layout instead of walking the tree. Of
+//! the targets under the cursor that want the event, the one on the highest layer wins, and there is
+//! no bubbling. `mouse` handles the pointer, `keyboard` the focus and keys, `select` text selection,
+//! and `global` the window-wide handlers. Handlers are run by `fire`, which gives them copies of
+//! their node's style and geometry and marks the tree by what they wrote.
+
 mod global;
 mod keyboard;
 mod mouse;
@@ -145,9 +153,17 @@ impl RenderTree {
         })
     }
 
-    /// The scrollbar under the cursor, with `slack` extra pixels to each side.
+    /// The scrollbar under the cursor, with `slack` extra pixels to each side. What takes input
+    /// in a layer above the bar covers it.
     fn thumb_at(&self, cursor: Vec2, slack: f32) -> Option<(NodeId, Axis)> {
+        let highest = self
+            .reachable(cursor)
+            .map(|(target, _)| target.layer)
+            .max()?;
         self.reachable(cursor).find_map(|(target, element)| {
+            if self.scene.bar_layer(target) < highest {
+                return None;
+            }
             let local = self.scene.transforms[target.transform as usize].invert(cursor);
             let under = |axis: Axis| {
                 element.geometry().thumb(axis).is_some_and(|thumb| {

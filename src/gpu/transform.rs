@@ -1,3 +1,5 @@
+//! Rotations, composed on the CPU, so a draw item only carries an index.
+
 use crate::utils::{Bounds, Vec2};
 
 /// Where a rotated node and everything under it end up on screen. Nodes keep their unrotated

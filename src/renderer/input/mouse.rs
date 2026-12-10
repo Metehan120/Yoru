@@ -1,3 +1,5 @@
+//! The pointer: hover, clicks, drags, the wheel and the cursor icon.
+
 use std::time::{Duration, Instant};
 
 use super::{Dragging, Event};

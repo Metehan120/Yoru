@@ -1,3 +1,19 @@
+//! The tree of elements behind each window, and what is done with it each frame. Nothing here is
+//! public, so this is for people working on Yoru itself.
+//!
+//! - `render_tree`: one window's state, with its nodes, input, tasks and the GPU once it exists.
+//! - `nodes` and `arena`: the tree. Ids are a slot and a generation, so a lookup is an array index
+//!   and the id of a removed node finds nothing.
+//! - `layout` and `draw`: measuring, and the pass that places every node and fills the `Scene`. It
+//!   runs again, up to three times, when a result depends on the layout it feeds.
+//! - `paint`: turns elements into draw items, layers and hit targets.
+//! - `input`: finds what an event goes to, using the hit targets from the last layout.
+//! - `tasks` and `animation`: timed work, run on the UI thread when the event loop wakes.
+//!
+//! A change marks the tree dirty, `relayout` when a size may have changed and `repaint` when not,
+//! and the next frame lays out and uploads only if it is marked. Otherwise the frame is drawn from
+//! what the GPU already holds.
+
 pub(crate) mod animation;
 pub(crate) mod arena;
 pub(crate) mod draw;

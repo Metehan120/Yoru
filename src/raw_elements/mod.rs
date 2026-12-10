@@ -1,4 +1,52 @@
-//! The elements everything is made of: frames, texts, rows, columns and grids.
+//! The elements everything is made of. You can build a whole interface from widgets without ever
+//! touching these, and come here to make something custom.
+//!
+//! Every item in a window is a node of a tree, and each node holds one of four elements:
+//!
+//! - [`frame::Frame`]: a filled, bordered, shadowed or textured rect, with handlers. Circles, stars
+//!   and images are frames too, with a `Shape` or a texture. It can have children.
+//! - [`text::Text`]: a text and how it looks, with selection and handlers.
+//! - [`layout::StackLayout`]: a row or column that places its children.
+//! - [`layout::GridLayout`]: a grid of wrapping cells that places its children.
+//!
+//! Each has a [`Geometry`]: how big it wants to be, where it sits in its parent, its layer
+//! (what is drawn above what), rotation, clipping and scrolling, and the position and size the
+//! last layout gave it. Everything about placement lives there, so the same rules apply to every
+//! element.
+//!
+//! # Handlers
+//!
+//! `set_on_click`, `set_on_hover`, `set_on_key` and the like store a closure in the element. A
+//! handler gets `&mut Ui`, so it can add, remove or change any element, itself included. It also
+//! gets its own element's style and geometry to edit directly, such as the color on hover. The
+//! window is redrawn only if the handler changed something.
+//!
+//! # Building your own
+//!
+//! A widget is just a function that adds elements. This one makes a hoverable pill with a label,
+//! from the same parts the built-in widgets use:
+//!
+//! ```
+//! # use yoru::{
+//! #     NodeId, Ui,
+//! #     raw_elements::frame::Frame,
+//! #     utils::{Color, Size},
+//! #     widgets::Text,
+//! # };
+//! fn badge(ui: &mut Ui, label: &str) -> NodeId {
+//!     let mut frame = Frame::new(Size::Px(120.0), Size::Px(32.0), Color::hex(0x181A20)).radius(16);
+//!     frame.set_on_hover(|_, (mut style, _)| style.color = Color::hex(0x2E313B));
+//!     let badge = ui.frame(frame);
+//!     ui.child_of(badge, |ui| {
+//!         Text::new(label).build(ui);
+//!     });
+//!     badge
+//! }
+//! ```
+//!
+//! Later changes go through `ui.frame_mut(id)` and `ui.text_mut(id)`. They notice what was written,
+//! and redo the layout only if a size could have changed, otherwise just the drawing. See
+//! [`crate::mutable`].
 
 use crate::{
     mutable::Change,

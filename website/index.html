@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Yoru, a small GPU-accelerated GUI framework for Rust</title>
+  <meta name="description" content="Yoru is a small retained-mode GUI framework for Rust that draws with wgpu. Build the UI once, change it from any callback by id.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 40'%3E%3Crect x='7' y='8' width='18' height='22' rx='6' fill='%23ffb454'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <a class="brand" href="./">
+        <svg viewBox="0 0 32 40" aria-hidden="true"><path d="M12 6c0-3 8-3 8 0" fill="none" stroke="#9a9daa" stroke-width="1.6" stroke-linecap="round"/><rect x="9" y="6" width="14" height="3" rx="1.5" fill="#3a3d49"/><path d="M7 12c0-3 3-4 9-4s9 1 9 4v14c0 3-3 4-9 4s-9-1-9-4z" fill="#ffb454"/><path d="M7 17h18M7 22h18" stroke="#e08a2e" stroke-width="1.4"/><rect x="10" y="30" width="12" height="3" rx="1.5" fill="#3a3d49"/></svg>
+        Yoru
+      </a>
+      <nav class="tabs">
+        <a class="tab active" href="./">Home</a>
+        <a class="tab" href="book/index.html">Book</a>
+        <a class="tab" href="book/getting-started.html">Getting started</a>
+        <a class="tab" href="book/examples.html">Examples</a>
+        <a class="tab" href="https://github.com/metehan120/yoru">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="hero">
+      <div>
+        <h1>A small GUI framework for <em>the night.</em></h1>
+        <p class="lead">Yoru is a GPU-accelerated GUI framework for Rust. You build the UI once, then change it from any callback by id. No view functions, no messages, and an idle app costs almost nothing.</p>
+        <div class="actions">
+          <a class="btn big" href="book/getting-started.html">Get started</a>
+          <a class="btn big outline" href="book/index.html">Read the book</a>
+        </div>
+      </div>
+
+      <div class="code">
+        <div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="file">main.rs</span></div>
+<pre><span class="k">use</span> yoru::{App, utils::Vec2, widgets::{Button, Text}};
+
+<span class="k">fn</span> main() -&gt; Result&lt;(), Box&lt;<span class="k">dyn</span> std::error::Error&gt;&gt; {
+    <span class="k">let mut</span> app = App::new();
+
+    app.setup(|ui| {
+        <span class="k">let</span> status = Text::new(<span class="s">"idle"</span>).at(Vec2::new(20.0, 20.0)).build(ui);
+
+        <span class="k">let mut</span> clicks = 0;
+        Button::new(<span class="s">"Click me"</span>, 200.0, 48.0)
+            .at(Vec2::new(20.0, 60.0))
+            .on_click(<span class="k">move</span> |ui| {
+                clicks += 1;
+                Text::set_text(ui, status,
+                    &amp;format!(<span class="s">"clicked {clicks} times"</span>));
+            })
+            .build(ui);
+    });
+
+    app.run()
+}</pre>
+      </div>
+    </section>
+
+    <section>
+      <h2>The widgets, as they look</h2>
+      <p class="sub">This page is made of Yoru's default widget styles: the same colors, radii and sizes. These ones work, so you can try them. Hover the button for a tooltip.</p>
+
+      <div class="demo">
+        <div class="panel">
+          <h3>Button</h3>
+          <div class="row">
+            <span class="tip" data-tip="the example above"><button class="btn big" id="counter">Click me</button></span>
+            <span class="status" id="counter-text">idle</span>
+          </div>
+          <h3>Text input</h3>
+          <input class="input" id="name" placeholder="Your name" autocomplete="off">
+          <span class="status" id="hello">type something</span>
+          <h3>Dropdown</h3>
+          <div class="dropdown">
+            <button type="button"><span id="picked">Pick a widget</span><span>&#9662;</span></button>
+            <ul><li>Button</li><li>Slider</li><li>Toggle</li><li>VirtualList</li></ul>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h3>Slider and progress bar</h3>
+          <input class="slider" id="slider" type="range" min="0" max="100" value="50" aria-label="Value">
+          <div class="progress"><i id="fill"></i></div>
+          <span class="status"><b id="percent">50%</b></span>
+          <h3>Toggle and checkbox</h3>
+          <div class="row">
+            <button class="toggle" id="toggle" role="switch" aria-checked="false" aria-label="Toggle"></button>
+            <span class="status" id="toggle-text">off</span>
+            <label class="check"><input type="checkbox" id="check"><span class="box"></span>Checkbox</label>
+            <span class="status" id="check-text">unchecked</span>
+          </div>
+          <h3>Tabs</h3>
+          <div class="tabs" id="tabs">
+            <button class="tab active">Retained</button>
+            <button class="tab">Immediate</button>
+            <button class="tab">Yoru</button>
+          </div>
+          <span class="status" data-page="0">A tree that stays, with cached sizes and no work when idle.</span>
+          <span class="status" data-page="1" hidden>Code that runs again every frame, easy to wire together.</span>
+          <span class="status" data-page="2" hidden>A tree that stays, changed from any callback by a <code>Copy</code> id.</span>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Why Yoru</h2>
+      <p class="sub">Retained underneath, changed the immediate way.</p>
+      <div class="cards">
+        <div class="panel"><h3>Changed from anywhere</h3><p>Any callback can reach any element by a <code>Copy</code> id, with no <code>Rc&lt;RefCell&gt;</code> between widgets.</p></div>
+        <div class="panel"><h3>Idle costs nothing</h3><p>A frame is drawn only when something changed. Sizes are cached, off-screen elements are skipped, and an unchanged tree redraws what the GPU already has.</p></div>
+        <div class="panel"><h3>It notices what you changed</h3><p>You never say what to redraw. Reading marks nothing, and a style change only repaints instead of laying everything out again.</p></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Four elements</h2>
+      <p class="sub">Every widget is made of these, and they are all public, so your own widgets are not second-class.</p>
+      <div class="elements">
+        <div class="panel"><h3>Frame</h3><p>A box: color, shape, border, gradient, shadow, texture and handlers.</p></div>
+        <div class="panel"><h3>Text</h3><p>Shaped text that can be selected, with handlers.</p></div>
+        <div class="panel"><h3>StackLayout</h3><p>Places its children in a row or a column.</p></div>
+        <div class="panel"><h3>GridLayout</h3><p>Places its children in a grid that wraps.</p></div>
+      </div>
+    </section>
+
+    <section class="cta">
+      <h2>Build your interface once.</h2>
+      <p class="sub" style="margin-inline:auto">Change only what moves.</p>
+      <a class="btn big" href="book/getting-started.html">Get started</a>
+    </section>
+  </main>
+
+  <footer>
+    MIT licensed &middot; <a href="https://github.com/metehan120/yoru">source on GitHub</a> &middot; developed on Linux (Wayland)
+  </footer>
+  <script src="yoru.js"></script>
+</body>
+</html>

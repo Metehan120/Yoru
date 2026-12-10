@@ -86,7 +86,9 @@ fn fs(in: Out) -> @location(0) vec4f {
     // upright glyphs sit on whole pixels, so `uv` lands on texel centers
     if in.flags >> 1u == 0u {
         if colored {
-            return textureLoad(colors, vec2i(in.uv), 0);
+            // its own colors, as see-through as the text
+            let c = textureLoad(colors, vec2i(in.uv), 0);
+            return vec4f(c.rgb, c.a * in.color.a);
         }
         return vec4f(in.color.rgb, in.color.a * textureLoad(masks, vec2i(in.uv), 0).r);
     }
@@ -109,7 +111,7 @@ fn fs(in: Out) -> @location(0) vec4f {
     );
     let inside = f32(all(in.clip.xy >= in.outer.xy) && all(in.clip.xy < in.outer.zw));
     if colored {
-        return vec4f(sample.rgb / max(sample.a, 1e-5), sample.a * inside);
+        return vec4f(sample.rgb / max(sample.a, 1e-5), sample.a * in.color.a * inside);
     }
     return vec4f(in.color.rgb, in.color.a * sample.a * inside);
 }

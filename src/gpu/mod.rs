@@ -13,7 +13,7 @@ use crate::renderer::timed;
 use transform::TransformBuffer;
 pub use {
     frame_pipeline::{GradientStop, RectInstance},
-    image_pipeline::{ATLAS, ATLAS_FORMAT, ImageItem},
+    image_pipeline::{ATLAS_FORMAT, ATLAS_MAX, ImageItem},
     text_pipeline::TextItem,
     transform::Transform,
 };
@@ -310,8 +310,8 @@ impl Gpu {
         let copyable = source.usage().contains(wgpu::TextureUsages::COPY_SRC)
             && (format == ATLAS_FORMAT || format == wgpu::TextureFormat::Rgba8Unorm)
             && source.sample_count() == 1
-            && w <= ATLAS
-            && h <= ATLAS;
+            && w <= ATLAS_MAX
+            && h <= ATLAS_MAX;
         if !(fits && copyable) {
             return None;
         }
@@ -332,8 +332,11 @@ impl Gpu {
     }
 
     /// Uploads RGBA pixels. The image stays until the returned handle is dropped. `None` when the
-    /// atlas has no room.
+    /// atlas has no room, or `rgba` does not hold `w` by `h` pixels.
     pub fn load_image(&mut self, rgba: &[u8], w: u32, h: u32) -> Option<ImageHandle> {
+        if rgba.len() as u64 != u64::from(w) * u64::from(h) * 4 {
+            return None;
+        }
         // freed space is reclaimed first, so replacing an image can reuse it
         self.reclaim();
         let handle = self.handle();
@@ -347,7 +350,7 @@ impl Gpu {
     }
 
     /// Presents a frame: layer by layer, in one render pass. Unless `changed`, what was uploaded
-    /// last time is drawn again.
+    /// last time is drawn again. With vsync, `before_present` runs right before the frame is shown.
     /// Returns false if the frame was skipped and should be retried.
     pub fn draw(
         &mut self,
@@ -355,6 +358,7 @@ impl Gpu {
         transforms: &[Transform],
         stops: &[GradientStop],
         changed: bool,
+        before_present: impl FnOnce(),
     ) -> bool {
         use wgpu::CurrentSurfaceTexture as Frame;
         timed!(acquire = Acquire);
@@ -412,6 +416,13 @@ impl Gpu {
             self.queue.submit([encoder.finish()]);
         }
         timed!(Present);
+        // without vsync frames are not held to the display's pace
+        if matches!(
+            self.config.present_mode,
+            PresentMode::AutoVsync | PresentMode::Fifo | PresentMode::FifoRelaxed
+        ) {
+            before_present();
+        }
         self.queue.present(frame);
         true
     }
@@ -456,6 +467,11 @@ impl Gpu {
         look: Look,
     ) -> TextLayout {
         self.text.layout(text, font_size, width, align, look)
+    }
+
+    /// `text_layout` of a text that is drawn, which shares its shaping.
+    pub fn drawn_text_layout(&mut self, item: &TextItem) -> TextLayout {
+        self.text.layout_of(item)
     }
 
     /// The width of a text without wrapping.

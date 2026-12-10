@@ -1,9 +1,9 @@
 use crate::{
     gpu::{
-        Transform,
-        image_pipeline::{ATLAS_FORMAT, ImagePipeline, uv},
+        Bound, Layer, Transform,
+        image_pipeline::{ATLAS_FORMAT, ATLAS_MAX, ImageItem, ImagePipeline},
     },
-    utils::Vec2,
+    utils::{Bounds, Color, Corners, Vec2},
 };
 
 fn close(a: [f32; 2], b: [f32; 2]) -> bool {
@@ -20,17 +20,6 @@ fn rotation_turns_around_the_center() {
         turned.invert(Vec2::new(10.0, 20.0)).get(),
         [20.0, 10.0]
     ));
-}
-
-#[test]
-fn smoothing_stays_half_a_texel_inside_the_source() {
-    let (pos, size) = uv([1.0, 1.0], [2.0, 0.0, 4.0, 4.0], false, [4096.0; 2]);
-    assert!(close([pos[0] * 4096.0, pos[1] * 4096.0], [3.5, 1.5]));
-    assert!(close([size[0] * 4096.0, size[1] * 4096.0], [3.0, 3.0]));
-
-    let (pos, size) = uv([1.0, 1.0], [2.0, 0.0, 4.0, 4.0], true, [4096.0; 2]);
-    assert!(close([pos[0] * 4096.0, pos[1] * 4096.0], [3.0, 1.0]));
-    assert!(close([size[0] * 4096.0, size[1] * 4096.0], [3.99, 3.99]));
 }
 
 /// A device without a window, or `None` where there is no GPU to test on.
@@ -124,9 +113,6 @@ fn a_gpu_texture_lands_in_the_atlas_unchanged() {
 
 #[test]
 fn an_image_drawn_in_place_takes_no_room_in_the_atlas() {
-    use super::{Layer, image_pipeline::ImageItem};
-    use crate::utils::{Bounds, Color, Corners};
-
     let Some((device, queue)) = headless() else {
         return;
     };
@@ -167,4 +153,168 @@ fn an_image_drawn_in_place_takes_no_room_in_the_atlas() {
     };
     images.prepare(&device, &queue, &[layer]);
     assert_eq!(images.counts(), (0, 0));
+}
+
+/// Draws `source` of an image of black and white columns into a box `width` by 4 at the left of
+/// a target, and returns what a row of it came out as.
+fn striped_row(source: [f32; 4], width: u32, pixelated: bool) -> Option<Vec<u8>> {
+    let (device, queue) = headless()?;
+    let screen = device.create_buffer(&wgpu::BufferDescriptor {
+        label: None,
+        size: 16,
+        usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    });
+    // the target is 64 wide, as rows of a buffer copy are 256 bytes
+    queue.write_buffer(&screen, 0, bytemuck::cast_slice(&[64.0f32, 4.0, 1.0, 0.0]));
+    let mut images = ImagePipeline::new(&device, ATLAS_FORMAT, &screen);
+    let stripes: Vec<u8> = (0..16 * 4)
+        .flat_map(|i| {
+            let v = if i % 2 == 0 { 255 } else { 0 };
+            [v, v, v, 255]
+        })
+        .collect();
+    assert!(images.load(&device, &queue, 1, &stripes, 16, 4));
+
+    let transforms = device.create_buffer(&wgpu::BufferDescriptor {
+        label: None,
+        size: size_of::<Transform>() as u64,
+        usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    });
+    queue.write_buffer(&transforms, 0, bytemuck::cast_slice(&[Transform::IDENTITY]));
+    let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: None,
+        layout: &images.transforms,
+        entries: &[wgpu::BindGroupEntry {
+            binding: 0,
+            resource: transforms.as_entire_binding(),
+        }],
+    });
+    let layer = Layer {
+        images: vec![ImageItem {
+            id: 1,
+            pos: [0.0; 2],
+            size: [width as f32, 4.0],
+            radius: Corners::ZERO,
+            clip: Bounds::EVERYTHING,
+            transform: 0,
+            source,
+            tint: Color::rgb(255, 255, 255),
+            pixelated,
+        }],
+        ..Layer::default()
+    };
+    images.prepare(&device, &queue, &[layer]);
+
+    let target = device.create_texture(&wgpu::TextureDescriptor {
+        label: None,
+        size: wgpu::Extent3d {
+            width: 64,
+            height: 4,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: ATLAS_FORMAT,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+        view_formats: &[],
+    });
+    let view = target.create_view(&Default::default());
+    let mut encoder = device.create_command_encoder(&Default::default());
+    {
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: &view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            ..Default::default()
+        });
+        images.draw(&mut pass, 0, &mut Bound::Nothing, &bind);
+    }
+    let out = device.create_buffer(&wgpu::BufferDescriptor {
+        label: None,
+        size: 256 * 4,
+        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+        mapped_at_creation: false,
+    });
+    encoder.copy_texture_to_buffer(
+        target.as_image_copy(),
+        wgpu::TexelCopyBufferInfo {
+            buffer: &out,
+            layout: wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(256),
+                rows_per_image: None,
+            },
+        },
+        target.size(),
+    );
+    queue.submit([encoder.finish()]);
+    out.slice(..).map_async(wgpu::MapMode::Read, |r| r.unwrap());
+    device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+    let data = out.slice(..).get_mapped_range().unwrap();
+    Some((0..width as usize).map(|x| data[256 + x * 4]).collect())
+}
+
+#[test]
+fn an_image_at_its_own_size_is_sharp() {
+    let stripes: Vec<u8> = (0..16).map(|i| if i % 2 == 0 { 255 } else { 0 }).collect();
+    for pixelated in [false, true] {
+        if let Some(row) = striped_row([0.0, 0.0, 16.0, 4.0], 16, pixelated) {
+            assert_eq!(row, stripes);
+        }
+    }
+}
+
+#[test]
+fn a_stretched_source_takes_nothing_from_around_it() {
+    // one white column, with a black one on each side
+    for pixelated in [false, true] {
+        if let Some(row) = striped_row([2.0, 0.0, 1.0, 4.0], 32, pixelated) {
+            assert_eq!(row, [255; 32]);
+        }
+    }
+}
+
+#[test]
+fn the_longest_image_the_atlas_takes_leaves_room_for_its_border() {
+    let Some((device, queue)) = headless() else {
+        return;
+    };
+    let screen = device.create_buffer(&wgpu::BufferDescriptor {
+        label: None,
+        size: 16,
+        usage: wgpu::BufferUsages::UNIFORM,
+        mapped_at_creation: false,
+    });
+    let mut images = ImagePipeline::new(&device, ATLAS_FORMAT, &screen);
+    let row = vec![0; (ATLAS_MAX as usize + 1) * 4];
+    assert!(!images.load(&device, &queue, 1, &row, ATLAS_MAX + 1, 1));
+    assert!(images.load(&device, &queue, 2, &row[4..], ATLAS_MAX, 1));
+}
+
+#[test]
+fn every_pipeline_builds() {
+    use super::{frame_pipeline::RectPipeline, text_pipeline::TextPipeline};
+
+    let Some((device, _)) = headless() else {
+        return;
+    };
+    let screen = device.create_buffer(&wgpu::BufferDescriptor {
+        label: None,
+        size: 16,
+        usage: wgpu::BufferUsages::UNIFORM,
+        mapped_at_creation: false,
+    });
+    // the shaders are only checked when a pipeline is made, and a mistake panics
+    RectPipeline::new(&device, ATLAS_FORMAT, &screen);
+    ImagePipeline::new(&device, ATLAS_FORMAT, &screen);
+    TextPipeline::new(&device, ATLAS_FORMAT, &screen);
 }
