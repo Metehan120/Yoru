@@ -230,7 +230,7 @@ Retained GUIs also have known problems, and Yoru tries to avoid them one by one:
 | Custom widgets are second-class | Four public elements, and the built-in widgets use nothing else |
 | Invalidation is easy to get wrong: stale pixels, missed marks | One dirty flag per window. Writing through `frame_mut` marks it, reading does not |
 
-What it does not solve: keeping the UI in step with your data is still your job, a change costs in proportion to what is on screen, and there is no accessibility support yet. [ARCHITECTURE.md](ARCHITECTURE.md) has the full list, and the data structures and reasons behind all of the above.
+What it does not solve: keeping the UI in step with your data is still your job, a change costs in proportion to what is on screen, and there is no built-in accessibility support. [ARCHITECTURE.md](ARCHITECTURE.md) has the full list, and the data structures and reasons behind all of the above.
 
 ### Four elements
 
@@ -284,7 +284,7 @@ What sets Yoru apart is the combination:
 - **Immediate-style when you want it.** Draw hooks, springs and rebuilding a subtree work on the same retained tree, without a second mode
 - **Cost follows what you do.** Nothing runs behind your back to find out what changed
 
-The price is that keeping the UI in step with your data is your job. If you would rather have it derived from state automatically, iced, egui or Slint will suit you better. Yoru also has no accessibility support yet, and is developed on Linux (Wayland) only.
+The price is that keeping the UI in step with your data is your job. If you would rather have it derived from state automatically, iced, egui or Slint will suit you better. Yoru is also developed on Linux (Wayland) only.
 
 Built on [winit](https://github.com/rust-windowing/winit) 0.31 (a beta, used for its Wayland drag-and-drop; Yoru does its own drawing, so winit is mostly windowing and input and a beta should rarely cause trouble), [wgpu](https://github.com/gfx-rs/wgpu) and [cosmic-text](https://github.com/pop-os/cosmic-text).
 
@@ -321,7 +321,6 @@ Built on [winit](https://github.com/rust-windowing/winit) 0.31 (a beta, used for
 - [x] Multiple windows
 - [x] Animation helpers
 - [x] Custom GPU drawing (your own wgpu texture or a `Canvas` to render into, for viewports, video and shader effects)
-- [ ] Accessibility (not in the near future, but still dont trust me)
 
 ## AI use
 
