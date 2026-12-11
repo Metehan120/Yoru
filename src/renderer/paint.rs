@@ -7,7 +7,7 @@ use crate::{
         Element, Geometry, NodeId,
         frame::{Frame, Pixels},
         layout::Axis,
-        text::Text,
+        text::RawText,
     },
     renderer::timed,
     utils::{Area, Bounds, Color, Corners, Direction, Fit, Shape, Vec2},
@@ -513,7 +513,7 @@ fn paint_frame(
     });
 }
 
-fn paint_text(out: &mut Layer, text: &Text, ctx: Context, gpu: &mut Gpu) {
+fn paint_text(out: &mut Layer, text: &RawText, ctx: Context, gpu: &mut Gpu) {
     let item = TextItem {
         clip: ctx.clip,
         transform: ctx.transform,

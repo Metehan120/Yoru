@@ -39,7 +39,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let y = 170.0 + i as f32 * 44.0;
                 let initial = channels.borrow()[i];
                 ui.text(
-                    text::Text::new(
+                    text::RawText::new(
                         name.to_string(),
                         Size::Px(24.0),
                         Size::Px(24.0),
@@ -49,7 +49,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     .at(Vec2::new(40.0, y)),
                 );
                 let value = ui.text(
-                    text::Text::new(
+                    text::RawText::new(
                         ((initial * 255.0) as u8).to_string(),
                         Size::Px(40.0),
                         Size::Px(24.0),

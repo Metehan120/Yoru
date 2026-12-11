@@ -613,7 +613,7 @@ fn a_wrapper_marks_by_the_part_it_borrows() {
     let frame = tree
         .ui()
         .frame(Frame::new(Size::Px(1.0), Size::Px(1.0), BLACK));
-    let text = tree.ui().text(crate::raw_elements::text::Text::new(
+    let text = tree.ui().text(crate::raw_elements::text::RawText::new(
         String::new(),
         Size::Px(1.0),
         Size::Px(1.0),

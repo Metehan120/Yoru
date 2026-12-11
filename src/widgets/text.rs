@@ -338,7 +338,7 @@ impl Text {
     pub fn build(self, ui: &mut Ui) -> NodeId {
         let height = self.height.unwrap_or(Size::Px(line_height(self.font_size)));
         let mut element =
-            text::Text::new(self.text, self.width, height, self.font_size, self.color)
+            text::RawText::new(self.text, self.width, height, self.font_size, self.color)
                 .font(self.font)
                 .align(self.align)
                 .visible(self.visible)

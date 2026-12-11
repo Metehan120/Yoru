@@ -22,7 +22,7 @@ use crate::{
     raw_elements::{
         Geometry,
         frame::{self, Frame},
-        text::{self, Text},
+        text::{self, RawText},
     },
     renderer::render_tree::RenderTree,
 };
@@ -127,7 +127,7 @@ macro_rules! element_mut {
 
 element_mut!(FrameMut, Frame, frame::Style, Change::Paint);
 // the font size changes the size of the text
-element_mut!(TextMut, Text, text::Style, Change::Layout);
+element_mut!(TextMut, RawText, text::Style, Change::Layout);
 element_mut!(StackMut, StackLayout);
 element_mut!(GridMut, GridLayout);
 

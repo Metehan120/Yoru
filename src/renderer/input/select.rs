@@ -3,7 +3,7 @@
 use winit::keyboard::Key;
 
 use crate::{
-    raw_elements::{Element, NodeId, events::Interest, text::Text},
+    raw_elements::{Element, NodeId, events::Interest, text::RawText},
     renderer::{input::Dragging, render_tree::RenderTree},
     utils::{TextLayout, Vec2, block_at, extend_words, word_at},
 };
@@ -21,7 +21,7 @@ impl RenderTree {
         (!covered).then_some(found)
     }
 
-    fn text_of(&self, id: NodeId) -> Option<&Text> {
+    fn text_of(&self, id: NodeId) -> Option<&RawText> {
         match &self.nodes.get(id)?.element {
             Element::Text(l) => Some(l),
             _ => None,

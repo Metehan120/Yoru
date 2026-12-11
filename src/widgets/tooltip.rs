@@ -162,9 +162,10 @@ impl TooltipHandle {
             .border(style.border_width, style.border_color);
         panel.style.shadow = style.shadow;
         panel.geometry.layer = LAYER;
-        let label = text::Text::new(content, Size::Px(width), Size::Px(height), size, style.text)
-            .font(style.font)
-            .at(style.padding);
+        let label =
+            text::RawText::new(content, Size::Px(width), Size::Px(height), size, style.text)
+                .font(style.font)
+                .at(style.padding);
 
         // a root of its own, so no parent clips it
         let ui = &mut Ui {

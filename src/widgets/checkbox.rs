@@ -231,7 +231,7 @@ impl Checkbox {
         ui.child_of(root, |ui| {
             outer = ui.frame(part(style.empty));
             mark = ui.frame(part(style.mark));
-            text = ui.text(text::Text::new(
+            text = ui.text(text::RawText::new(
                 label,
                 Size::Fill,
                 Size::Px(0.0),

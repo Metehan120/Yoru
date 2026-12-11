@@ -240,7 +240,7 @@ Every node is one of these:
 | Element | What it is |
 |---|---|
 | `Frame` | A box: color, shape, border, gradient, shadow, texture, input handlers |
-| `Text` | Shaped text, selectable, with input handlers |
+| `RawText` | Shaped text, selectable, with input handlers |
 | `StackLayout` | Places its children in a row or column |
 | `GridLayout` | Places its children in a wrapping grid |
 

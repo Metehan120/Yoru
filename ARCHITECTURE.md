@@ -44,7 +44,7 @@ The whole design follows from three decisions:
 | Element | Holds |
 |---|---|
 | `Frame` | style (color, radius, border, gradient, shadow, shape, texture), handlers, flags (`block_input`, `focus_on_click`, `escape`) |
-| `Text` | the text and its style, selection and handlers |
+| `RawText` | the text and its style, selection and handlers |
 | `StackLayout` | axis, gap, padding, alignment, justification |
 | `GridLayout` | columns or minimum cell width, gap, padding |
 
@@ -52,7 +52,7 @@ Each has a `Geometry`: the size asked for (`Px`, `Fill`, `Percent`, `Auto`), the
 
 A circle is a frame with a shape, an image is a frame with a texture, and a scroll area is a node whose geometry scrolls. Widgets (`widgets/`) are builders that add some of these four to a `Ui`. They have no private access: a `Button` is a frame, a text child and three handlers, and `VirtualList` is written entirely against the public `Ui`. A widget you write yourself is the same kind of thing as the built-in ones.
 
-`Frame` and `Text` share the `Styled` trait, which exposes `(style, geometry, handlers)` so that input code can be written once for both.
+`Frame` and `RawText` share the `Styled` trait, which exposes `(style, geometry, handlers)` so that input code can be written once for both.
 
 ## Nodes and the arena
 
@@ -152,7 +152,7 @@ frame.set_on_hover(|ui, (mut style, _)| style.color = HOVER);
 4. if something was written and the handler did not edit its own node through `Ui` meanwhile (`touched`), write the copies back,
 5. mark the tree by what was asked: nothing for `None`, `repaint` for `Paint`, `relayout` for `Layout`.
 
-A geometry write asks for a layout. A style write on a `Frame` only asks for a repaint, since no frame style can change a size, so the cached sizes survive a hover colour. A style write on a `Text` asks for a layout, because the font size can change its size. A handler that only reads causes no redraw. The copies exist so the handler can have both its own style and the full `&mut Ui`: a `&mut` into the arena next to a `&mut Ui` over the same arena would dangle as soon as the handler added a node and the `Vec` grew.
+A geometry write asks for a layout. A style write on a `Frame` only asks for a repaint, since no frame style can change a size, so the cached sizes survive a hover colour. A style write on a `RawText` asks for a layout, because the font size can change its size. A handler that only reads causes no redraw. The copies exist so the handler can have both its own style and the full `&mut Ui`: a `&mut` into the arena next to a `&mut Ui` over the same arena would dangle as soon as the handler added a node and the `Vec` grew.
 
 `touched` covers the case where a handler reaches its own node through `Ui` (`frame_mut(own_id)`) while also holding the copies. The `Ui` edit wins, and the stale copies are not written over it.
 
@@ -238,7 +238,7 @@ Sizes and input are in logical pixels and follow the display scale; text and edg
 
 **Focus** goes to a text input on click, and to anything marked `focus_on_click`; the rest are focused from code (`ui.focus`). Escape unfocuses unless the node asks to stay focused.
 
-**Text selection and IME** are handled per `Text` and `TextInput`: a press selects, double click takes a word, triple click a block, and the input method's composition text reaches the focused node through `text`. Combined emoji and accents are edited as one character.
+**Text selection and IME** are handled per `RawText` and `TextInput`: a press selects, double click takes a word, triple click a block, and the input method's composition text reaches the focused node through `text`. Combined emoji and accents are edited as one character.
 
 **Window-wide handlers** (`ui.on_keyboard_event`, `ui.on_mouse_event`, `on_file_drop`, `on_window_focus`, `on_close`) run for every event whatever is focused or under the cursor.
 

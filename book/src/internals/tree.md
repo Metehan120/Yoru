@@ -7,7 +7,7 @@
 | Element | Holds |
 |---|---|
 | `Frame` | style (color, radius, border, gradient, shadow, shape), texture, handlers, flags (`block_input`, `focus_on_click`, `escape`) |
-| `Text` | the text and its style, selection and handlers |
+| `RawText` | the text and its style, selection and handlers |
 | `StackLayout` | axis, gap, padding, alignment, justification |
 | `GridLayout` | columns or minimum cell width, gap, padding |
 

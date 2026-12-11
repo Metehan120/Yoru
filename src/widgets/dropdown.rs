@@ -229,9 +229,9 @@ impl DropdownHandle {
 }
 
 /// A line of text centered in a row of the style's height.
-fn line(text: String, width: f32, style: &DropdownStyle) -> text::Text {
+fn line(text: String, width: f32, style: &DropdownStyle) -> text::RawText {
     let height = line_height(style.font_size);
-    text::Text::new(
+    text::RawText::new(
         text,
         Size::Px(width.max(0.0)),
         Size::Px(height),

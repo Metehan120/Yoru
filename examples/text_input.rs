@@ -17,7 +17,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
         ui.child_of(root, |ui| {
             let typed = ui.text(
-                text::Text::new(
+                text::RawText::new(
                     "typed: ".to_string(),
                     Size::Px(420.0),
                     Size::Px(24.0),
@@ -27,7 +27,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .at(Vec2::new(40.0, 100.0)),
             );
             let submitted = ui.text(
-                text::Text::new(
+                text::RawText::new(
                     "submitted: ".to_string(),
                     Size::Px(420.0),
                     Size::Px(24.0),

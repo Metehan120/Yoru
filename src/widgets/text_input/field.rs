@@ -68,7 +68,7 @@ impl Field {
             clip = ui.frame(part(Color::rgba(0, 0, 0, 0)).clip(true));
             ui.child_of(clip, |ui| {
                 let label = |text: String, color: Color| {
-                    text::Text::new(text, Size::Px(0.0), Size::Px(0.0), style.font_size, color)
+                    text::RawText::new(text, Size::Px(0.0), Size::Px(0.0), style.font_size, color)
                 };
                 hint = ui.text(label(placeholder, style.placeholder));
                 text = ui.text(label(String::new(), style.text));

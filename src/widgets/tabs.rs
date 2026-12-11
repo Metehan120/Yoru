@@ -277,7 +277,7 @@ impl<'a> Tabs<'a> {
             for (label, content) in tabs {
                 let head = ui.frame(part(style.idle));
                 ui.child_of(head, |ui| {
-                    labels.push(ui.text(text::Text::new(
+                    labels.push(ui.text(text::RawText::new(
                         label,
                         Size::Px(0.0),
                         Size::Px(0.0),

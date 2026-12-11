@@ -39,7 +39,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
         ui.child_of(root, |ui| {
             let status = ui.text(
-                text::Text::new(
+                text::RawText::new(
                     "nothing yet".to_string(),
                     Size::Px(420.0),
                     Size::Px(24.0),

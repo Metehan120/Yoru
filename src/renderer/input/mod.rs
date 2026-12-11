@@ -24,7 +24,7 @@ use crate::{
         events::{Handlers, InputHandlers, Interest},
         frame::Frame,
         layout::Axis,
-        text::Text,
+        text::RawText,
     },
     renderer::{paint::Target, render_tree::RenderTree},
     ui::Ui,
@@ -205,7 +205,7 @@ impl RenderTree {
     fn fire(&mut self, id: NodeId, event: Event) -> bool {
         match self.nodes.get(id).map(|node| &node.element) {
             Some(Element::Frame(_)) => self.fire_as::<Frame>(id, event),
-            Some(Element::Text(_)) => self.fire_as::<Text>(id, event),
+            Some(Element::Text(_)) => self.fire_as::<RawText>(id, event),
             _ => false,
         }
     }

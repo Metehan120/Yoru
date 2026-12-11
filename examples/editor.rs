@@ -677,7 +677,7 @@ impl Editor {
     }
 
     fn label(&mut self, ui: &mut Ui, text: &str, color: Color, at: Vec2, width: f32) {
-        let mut label = text::Text::new(
+        let mut label = text::RawText::new(
             String::new(),
             Size::Px(width),
             Size::Px(LINE_H),

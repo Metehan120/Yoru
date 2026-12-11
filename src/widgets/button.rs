@@ -219,7 +219,7 @@ impl Button {
 
         let mut label_id = root;
         ui.child_of(root, |ui| {
-            label_id = ui.text(text::Text::new(
+            label_id = ui.text(text::RawText::new(
                 label,
                 Size::Px(0.0),
                 Size::Px(0.0),

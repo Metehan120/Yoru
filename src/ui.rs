@@ -19,7 +19,7 @@ use crate::{
         events::Interest,
         frame::Frame,
         layout::{GridLayout, StackLayout},
-        text::Text,
+        text::RawText,
     },
     renderer::render_tree::RenderTree,
     utils::{Area, Cursor, Ease, Font, TextAlign, TextLayout, Vec2},
@@ -86,13 +86,13 @@ impl Ui<'_> {
     /// Adds a text under the current parent.
     ///
     /// ```
-    /// # use yoru::{raw_elements::text::Text, utils::{Color, Size}};
+    /// # use yoru::{raw_elements::text::RawText, utils::{Color, Size}};
     /// # fn demo(ui: &mut yoru::Ui) {
-    /// let label = Text::new("hi".into(), Size::Px(80.0), Size::Px(24.0), 16.0, Color::hex(0xFFFFFF));
+    /// let label = RawText::new("hi".into(), Size::Px(80.0), Size::Px(24.0), 16.0, Color::hex(0xFFFFFF));
     /// let label = ui.text(label);
     /// # }
     /// ```
-    pub fn text(&mut self, text: Text) -> NodeId {
+    pub fn text(&mut self, text: RawText) -> NodeId {
         self.add(Element::Text(text))
     }
 

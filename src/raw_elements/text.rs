@@ -1,4 +1,4 @@
-//! `Text`, the element behind every piece of text, and how it looks.
+//! `RawText`, the element behind every piece of text, and how it looks.
 
 use std::sync::Arc;
 
@@ -21,7 +21,7 @@ pub struct Style {
 }
 
 /// The element behind all text. Unlike the `Text` widget it is not selectable by default.
-pub struct Text {
+pub struct RawText {
     pub text: Arc<String>,
     pub visible: bool,
     pub align: TextAlign,
@@ -41,7 +41,7 @@ pub struct Text {
     pub escape: bool,
 }
 
-impl Text {
+impl RawText {
     pub fn new(text: String, width: Size, height: Size, font_size: f32, color: Color) -> Self {
         Self {
             text: Arc::new(text),
@@ -70,9 +70,9 @@ impl Text {
     handler_setters!(Style);
 
     /// ```
-    /// # use yoru::{raw_elements::text::Text, utils::{Color, Size}};
+    /// # use yoru::{raw_elements::text::RawText, utils::{Color, Size}};
     /// # fn demo(ui: &mut yoru::Ui) {
-    /// let mut label = Text::new("42".into(), Size::Px(80.0), Size::Px(24.0), 16.0, Color::hex(0xFFFFFF));
+    /// let mut label = RawText::new("42".into(), Size::Px(80.0), Size::Px(24.0), 16.0, Color::hex(0xFFFFFF));
     /// label.set_on_drag(|_, _, drag| println!("{}", drag.delta.x()));
     /// ui.text(label);
     /// # }
@@ -85,9 +85,9 @@ impl Text {
     }
 
     /// ```
-    /// # use yoru::{raw_elements::text::Text, utils::{Color, Size}};
+    /// # use yoru::{raw_elements::text::RawText, utils::{Color, Size}};
     /// # fn demo(ui: &mut yoru::Ui) {
-    /// let mut label = Text::new("42".into(), Size::Px(80.0), Size::Px(24.0), 16.0, Color::hex(0xFFFFFF));
+    /// let mut label = RawText::new("42".into(), Size::Px(80.0), Size::Px(24.0), 16.0, Color::hex(0xFFFFFF));
     /// label.set_on_wheel(|_, dy| {
     ///     println!("{dy}");
     ///     true

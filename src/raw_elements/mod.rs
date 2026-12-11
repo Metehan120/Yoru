@@ -5,7 +5,7 @@
 //!
 //! - [`frame::Frame`]: a filled, bordered, shadowed or textured rect, with handlers. Circles, stars
 //!   and images are frames too, with a `Shape` or a texture. It can have children.
-//! - [`text::Text`]: a text and how it looks, with selection and handlers.
+//! - [`text::RawText`]: a text and how it looks, with selection and handlers.
 //! - [`layout::StackLayout`]: a row or column that places its children.
 //! - [`layout::GridLayout`]: a grid of wrapping cells that places its children.
 //!
@@ -122,7 +122,7 @@ pub use events::{
 use events::{Handlers, InputHandlers, Interest};
 use frame::Frame;
 use layout::{GridLayout, StackLayout};
-use text::Text;
+use text::RawText;
 
 /// The box of an element: what it asks for, and where the last layout put it.
 #[derive(Clone, Copy)]
@@ -227,7 +227,7 @@ impl Geometry {
 /// What a node is.
 pub(crate) enum Element {
     Frame(Frame),
-    Text(Text),
+    Text(RawText),
     Stack(StackLayout),
     Grid(GridLayout),
 }
@@ -335,14 +335,14 @@ pub(crate) trait Styled {
 }
 
 macro_rules! styled {
-    ($type:ident, $style:ty, $change:expr) => {
+    ($type:ident, $variant:ident, $style:ty, $change:expr) => {
         impl Styled for $type {
             type Style = $style;
             const STYLE: Change = $change;
 
             fn of(element: &mut Element) -> Option<&mut Self> {
                 match element {
-                    Element::$type(e) => Some(e),
+                    Element::$variant(e) => Some(e),
                     _ => None,
                 }
             }
@@ -358,9 +358,9 @@ macro_rules! styled {
     };
 }
 
-styled!(Frame, frame::Style, Change::Paint);
+styled!(Frame, Frame, frame::Style, Change::Paint);
 // the font size changes the size of the text
-styled!(Text, text::Style, Change::Layout);
+styled!(RawText, Text, text::Style, Change::Layout);
 
 #[cfg(test)]
 mod test;
