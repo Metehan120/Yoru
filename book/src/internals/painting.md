@@ -8,6 +8,7 @@ struct Scene {
     transforms: Vec<Transform>, // rotations, referenced by index
     stops: Vec<GradientStop>,   // for gradients with more than two colors
     targets: Vec<Target>,       // hit targets, in paint order
+    cells: Vec<Vec<u32>>,       // a grid over the window, for finding targets near a point
     fresh: bool,                // the GPU has not seen this layout yet
 }
 ```
@@ -28,7 +29,9 @@ A texture is uploaded to the atlas the first time its frame is painted on screen
 
 ## Hit targets
 
-While painting, every node on screen that takes input or scrolls is recorded with its layer, clip and transform. Input reads this list and never walks the tree.
+While painting, every node on screen that takes input or scrolls is recorded with its layer, clip, transform and box. Input reads this list and never walks the tree.
+
+Each target is also filed in a grid of 64-pixel squares over the window, in every square its box touches. A pointer event reads one square, so the cost depends on how many targets are near the cursor, not on how many there are. With no window size, or a window of more than 65,536 squares, the grid is skipped and every target is checked.
 
 ## Reuse
 

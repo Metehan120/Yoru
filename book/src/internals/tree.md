@@ -28,7 +28,8 @@ Nodes   { arena, roots: Vec<NodeId>, dirty: bool, sizes: u64 }
 
 - **Lookup is an index.** `slots[id.index]`, then a generation compare. No hashing.
 - **Removal bumps the slot's generation**, so every old copy of the id stops finding anything, even after the slot is reused. A slot that runs out of generations is retired, so an old id can never match again.
-- **Methods given a dead id do nothing** and say so in their return value.
+- **Methods given a dead id do nothing** and say so in their return value. Adding under a removed parent adds nothing and returns an id that finds nothing.
+- **Removing a node lets go of it**: if it was focused, hovered, selected or holding a drag, that is cleared, and the input method is turned off.
 - **Removing a node removes its subtree** with an explicit stack, so deep trees cannot overflow the call stack, and drops the tasks and animations owned by anything removed.
 - **`root` is stored at insert**, copied from the parent, since nodes never change parents.
 - **Roots are a `Vec`**, because their order is their draw order: all roots start at layer 0, so a popup added later draws over earlier roots.

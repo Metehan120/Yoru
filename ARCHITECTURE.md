@@ -69,7 +69,8 @@ Nodes   { arena, roots: Vec<NodeId>, dirty: bool, sizes: u64 }
 
 - **Lookup is an index.** `slots[id.index]`, then a generation compare. No hashing.
 - **Removal bumps the slot's generation**, so every old copy of the id stops finding anything, even after the slot is reused. A slot that runs out of generations is retired instead of reused, so an old id can never match again.
-- **Methods given a dead id do nothing** and say so in their return value. A closure that captured an id of a node that was since removed is harmless.
+- **Methods given a dead id do nothing** and say so in their return value. A closure that captured an id of a node that was since removed is harmless, and so is adding under a removed parent: nothing is added and the id returned finds nothing.
+- **Removing a node lets go of it**: if it was focused, hovered, selected or holding a drag, that is cleared, and the input method is turned off.
 - **Removing a node removes its subtree** with an explicit stack (deep trees cannot overflow the call stack), and drops the tasks and animations owned by anything removed (`drop_orphans`).
 - **`root` is stored at insert**, copied from the parent, since nodes never change parents. `ui.root_of(id)` is a field read.
 - **Roots are a `Vec`**, not arena entries, because their order is their draw order: all roots start at layer 0, so a popup added later draws over earlier roots.
@@ -193,6 +194,7 @@ Scene {
     transforms: Vec<Transform>, // rotations, referenced by index
     stops: Vec<GradientStop>,   // for gradients with more than two colors
     targets: Vec<Target>,       // hit targets, in paint order
+    cells: Vec<Vec<u32>>,       // a grid over the window, for finding targets near a point
     fresh: bool,                // the GPU has not seen this layout yet
 }
 ```
@@ -200,7 +202,8 @@ Scene {
 - A **layer** is one stacking level. Within it, rects draw first, then images, then text; the next layer goes over all three. Overlapping siblings in the same layer therefore do not cover each other the way you might expect, and the one on top needs a higher layer.
 - **Scrollbar thumbs** go over the highest layer anything inside the scrolling node reaches, so its content cannot cover them, while higher layers, such as a popup's, do.
 - `Scene::begin` clears the layers but keeps their capacity, so a steady-state layout allocates nothing.
-- **Hit targets are recorded during layout**, in paint order, with their layer, clip and transform. Input never walks the tree.
+- **Hit targets are recorded during layout**, in paint order, with their layer, clip, transform and box. Input never walks the tree.
+- **A grid of 64-pixel squares** over the window holds the targets that touch each square. A pointer event reads one square, so its cost follows the targets near the cursor, not the total. With no window size, or more than 65,536 squares, the grid is skipped and every target is checked.
 - `fresh` is set by a layout and cleared once the GPU has uploaded it. It is the only thing that decides whether a frame uploads.
 
 ## The GPU
@@ -229,7 +232,7 @@ Sizes and input are in logical pixels and follow the display scale; text and edg
 
 `renderer/input/`.
 
-**Hit testing** scans the on-screen hit targets, not the tree. Among the targets under the cursor that want the event, the one on the highest layer wins, and among equals the one painted last. A node with `block_input` that does not want the event still hides what is behind it, which is how popups and modals work. Lookups take about a microsecond because the target list only changes when the tree does.
+**Hit testing** looks at the on-screen hit targets near the cursor, not the tree. Among the targets under the cursor that want the event, the one on the highest layer wins, and among equals the one painted last. A node with `block_input` that does not want the event still hides what is behind it, which is how popups and modals work. The targets near the cursor come from the grid in the scene, so a lookup takes under a microsecond even with 100,000 targets, and the grid is only refilled when the layout changes.
 
 **No bubbling.** An event goes to the one node that wants it. A wheel can pass through to what is behind when its handler returns false.
 

@@ -118,6 +118,7 @@ Clone the repository and run them with `cargo run --release --example <name>`:
 | `anime` | A sidebar and a wrapping grid of cards with hover and click, inside a scroll area |
 | `todo` | A todo app from the widgets: text input, tabs, checkboxes and a virtual list. Pass `36k` or `250k` for a very large list, and `plain` to turn the virtual list off |
 | `widgets` | Most of the widgets on one screen, including a multi-line text input and a dropdown |
+| `mutations` | Adding and removing nodes by id while the app runs, and what a removed id answers |
 | `windows` | Opens more windows, which send messages back to the first |
 | `editor` | A small code editor: highlighting, line numbers, soft wrap, selection, clipboard, undo and redo, and open and save. Run it as `-- src/ui.rs` |
 | `duel` | Lantern Duel, below |
