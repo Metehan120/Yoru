@@ -15,7 +15,7 @@ use std::time::Instant;
 
 use crate::{
     gpu::Gpu,
-    raw_elements::{NodeId, frame::Frame, layout::StackLayout, text::Text},
+    raw_elements::{NodeId, frame::Frame, layout::StackLayout, text::RawText},
     renderer::render_tree::RenderTree,
     utils::{Color, Size, Vec2},
 };
@@ -59,9 +59,9 @@ fn root(tree: &mut RenderTree) -> NodeId {
         .frame(Frame::new(Size::Fill, Size::Fill, Color::rgb(10, 10, 14)))
 }
 
-fn text(content: &str) -> Text {
+fn text(content: &str) -> RawText {
     let color = Color::rgb(230, 230, 230);
-    Text::new(content.into(), Size::Px(60.0), Size::Px(18.0), 13.0, color)
+    RawText::new(content.into(), Size::Px(60.0), Size::Px(18.0), 13.0, color)
 }
 
 fn grid(i: usize) -> Vec2 {
