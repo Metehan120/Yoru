@@ -1,7 +1,8 @@
 //! Shaping text with cosmic-text, and turning a shaped line into caret and selection positions.
 
 use cosmic_text::{
-    Align, Attrs, Buffer, Color, Family, FontSystem, LayoutRun, Metrics, Shaping, Style, Weight,
+    Align, Attrs, AttrsList, Buffer, BufferLine, Color, Family, FontSystem, LayoutRun, LineEnding,
+    LineIter, Metrics, Scroll, Shaping, Style, Weight,
 };
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -186,22 +187,27 @@ fn family(font: Font, default: Font) -> Family<'static> {
     }
 }
 
-/// Gives a buffer its text, with the font and styles of `look`.
-pub fn set_text(buffer: &mut Buffer, text: &str, look: Look, default: Font, align: Option<Align>) {
-    let styled = |mut attrs: Attrs<'static>, bold: bool, italic: bool| {
-        if bold {
-            attrs = attrs.weight(Weight::BOLD);
-        }
-        if italic {
-            attrs = attrs.style(Style::Italic);
-        }
-        attrs
-    };
-    let base = styled(
+fn styled(mut attrs: Attrs<'static>, bold: bool, italic: bool) -> Attrs<'static> {
+    if bold {
+        attrs = attrs.weight(Weight::BOLD);
+    }
+    if italic {
+        attrs = attrs.style(Style::Italic);
+    }
+    attrs
+}
+
+fn base(look: &Look, default: Font) -> Attrs<'static> {
+    styled(
         Attrs::new().family(family(look.font, default)),
         look.bold,
         look.italic,
-    );
+    )
+}
+
+/// Gives a buffer its text, with the font and styles of `look`.
+pub fn set_text(buffer: &mut Buffer, text: &str, look: Look, default: Font, align: Option<Align>) {
+    let base = base(&look, default);
     let Some(spans) = look.spans else {
         buffer.set_text(text, &base, Shaping::Advanced, align);
         return;
@@ -223,18 +229,84 @@ pub fn set_text(buffer: &mut Buffer, text: &str, look: Look, default: Font, alig
     buffer.set_rich_text(pieces, &base, Shaping::Advanced, align);
 }
 
+fn look_of(item: &TextItem) -> Look<'_> {
+    Look {
+        font: item.font,
+        bold: item.bold,
+        italic: item.italic,
+        spans: item.spans.as_deref(),
+    }
+}
+
 /// Shapes and wraps an item's text in its box.
 pub fn shape(fonts: &mut FontSystem, item: &TextItem, default: Font) -> Buffer {
     let metrics = Metrics::new(item.font_size, item.font_size * 1.25);
     let mut buffer = Buffer::new(fonts, metrics);
     buffer.set_size(Some(item.size[0]), Some(item.size[1]));
-    let look = Look {
-        font: item.font,
-        bold: item.bold,
-        italic: item.italic,
-        spans: item.spans.as_deref(),
-    };
-    set_text(&mut buffer, &item.text, look, default, align_of(item.align));
+    set_text(
+        &mut buffer,
+        &item.text,
+        look_of(item),
+        default,
+        align_of(item.align),
+    );
     buffer.shape_until_scroll(fonts, false);
     buffer
+}
+
+/// `shape`, reusing a buffer that was shaped for a text with the same look and box. Lines it
+/// already has are kept with their shaping, so an edit only shapes the lines that changed.
+pub fn reshape(fonts: &mut FontSystem, buffer: &mut Buffer, item: &TextItem, default: Font) {
+    let look = look_of(item);
+    let align = align_of(item.align);
+    if look.spans.is_some() {
+        set_text(buffer, &item.text, look, default, align);
+    } else {
+        let attrs = AttrsList::new(&base(&look, default));
+        let text = &item.text;
+        let mut lines: Vec<(&str, LineEnding)> = LineIter::new(text)
+            .map(|(range, ending)| (&text[range], ending))
+            .collect();
+        // like `Buffer::set_text`, the last line has no ending
+        if lines
+            .last()
+            .is_none_or(|&(_, ending)| ending != LineEnding::None)
+        {
+            lines.push(("", LineEnding::None));
+        }
+
+        let old = &buffer.lines;
+        let same = |line: &BufferLine, &(text, ending): &(&str, LineEnding)| {
+            line.text() == text && line.ending() == ending && line.attrs_list() == &attrs
+        };
+        let before = old
+            .iter()
+            .zip(&lines)
+            .take_while(|(a, b)| same(a, b))
+            .count();
+        let after = old[before..]
+            .iter()
+            .rev()
+            .zip(lines[before..].iter().rev())
+            .take_while(|(a, b)| same(a, b))
+            .count();
+        let changed = lines[before..lines.len() - after]
+            .iter()
+            .map(|&(text, ending)| {
+                let mut line = BufferLine::new(text, ending, attrs.clone(), Shaping::Advanced);
+                line.set_align(align);
+                line
+            });
+        let end = old.len() - after;
+        buffer.lines.splice(before..end, changed);
+        // new lines are not marked as needing shaping, so without a change the buffer would not
+        // look at them. A change of scroll makes it, and keeps the shaping it has.
+        let away = Scroll {
+            vertical: 1.0,
+            ..Scroll::default()
+        };
+        buffer.set_scroll(away);
+        buffer.set_scroll(Scroll::default());
+    }
+    buffer.shape_until_scroll(fonts, false);
 }

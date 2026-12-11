@@ -216,7 +216,7 @@ Scene {
 
 **The pass**: for each layer in order, rects, then images, then text, each as one instanced draw. Binding state is tracked, so unchanged pipelines are not rebound.
 
-**Text** is shaped and wrapped by cosmic-text and drawn by Yoru. A shaped text is kept while it is on screen. Glyphs are rasterized into an atlas (etagere) that evicts the least recently used glyph, and never one used in the current frame.
+**Text** is shaped and wrapped by cosmic-text and drawn by Yoru. A shaped text is kept while it is on screen, and a changed one reshapes only the lines that changed. Glyphs are rasterized into an atlas (etagere) that evicts the least recently used glyph, and never one used in the current frame.
 
 **Images** share a texture atlas. Their space is freed when the node holding them is removed or their pixels are replaced. A texture's pixels come from one of three places (`Pixels`): RGBA bytes on the CPU, uploaded once with `write_texture`; a `wgpu::Texture` from the same device (`Image::set_gpu_texture`), copied into the atlas with `copy_texture_to_texture` so the pixels never visit the CPU; a texture drawn in place (`Image::set_gpu_texture_in_place`), which is bound as it is, with no copy and no atlas space, so it can be larger than the atlas; or a `Canvas`. An in-place image gets its own draw call, after the atlas images of its layer. A `Rgba8Unorm` one is decoded from sRGB in the shader. The GPU copy needs `Rgba8Unorm` or `Rgba8UnormSrgb` with `COPY_SRC` and is checked first, so a texture that does not fit changes nothing.
 

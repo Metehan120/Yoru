@@ -20,7 +20,7 @@ use crate::{
     gpu::{Bound, Layer},
     utils::{Font, Look, Spans, TextAlign, TextLayout},
 };
-use layout::{layout_text, lines_of, set_text, shape};
+use layout::{layout_text, lines_of, reshape, set_text, shape};
 use renderer::GlyphRenderer;
 
 /// A text to draw: what to shape, and where and how to show it.
@@ -60,6 +60,12 @@ struct Key {
 }
 
 impl Key {
+    /// What a buffer can be reused for: the same look and box, whatever the words. Texts with
+    /// spans are left out, their spans change with their words.
+    fn look(&self) -> Option<Self> {
+        (self.spans == 0).then_some(Self { text: 0, ..*self })
+    }
+
     fn of(item: &TextItem) -> Self {
         Self {
             text: Arc::as_ptr(&item.text) as usize,
@@ -99,13 +105,31 @@ pub struct TextPipeline {
 
 impl TextPipeline {
     pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat, screen: &wgpu::Buffer) -> Self {
-        Self {
+        let mut text = Self {
             fonts: FontSystem::new(),
             swash: SwashCache::new(),
             renderer: GlyphRenderer::new(device, format, screen),
             cache: HashMap::default(),
             frame: 0,
             default: Font::Default,
+        };
+        text.load_faces();
+        text
+    }
+
+    /// Loads the regular and bold faces of the default font, which takes milliseconds the first
+    /// time a face is used, so that it happens here and not in a frame.
+    fn load_faces(&mut self) {
+        for bold in [false, true] {
+            let look = Look {
+                font: Font::Default,
+                bold,
+                italic: false,
+                spans: None,
+            };
+            let mut buffer = Buffer::new(&mut self.fonts, Metrics::new(14.0, 18.0));
+            set_text(&mut buffer, "a", look, self.default, None);
+            buffer.shape_until_scroll(&mut self.fonts, false);
         }
     }
 
@@ -119,6 +143,7 @@ impl TextPipeline {
     pub fn set_default_font(&mut self, font: Font) {
         self.default = font;
         self.cache.clear();
+        self.load_faces();
     }
 
     /// Shapes what is new, forgets what is no longer drawn, and builds the glyph quads. `width`
@@ -136,18 +161,47 @@ impl TextPipeline {
         let frame = self.frame;
 
         // shape only texts we haven't seen with the same text/font size/box
+        let mut new = Vec::new();
         for item in layers.iter().flat_map(|l| &l.texts) {
-            let fonts = &mut self.fonts;
-            let default = self.default;
-            self.cache
-                .entry(Key::of(item))
-                .and_modify(|s| s.frame = frame)
-                .or_insert_with(|| Shaped {
-                    _text: item.text.clone(),
-                    _spans: item.spans.clone(),
-                    buffer: shape(fonts, item, default),
-                    frame,
-                });
+            match self.cache.get_mut(&Key::of(item)) {
+                Some(shaped) => shaped.frame = frame,
+                None => new.push(item),
+            }
+        }
+        if !new.is_empty() {
+            // the texts that are gone, by look, for the new ones to reuse
+            let mut gone: HashMap<Key, Vec<Key>, DefaultHashBuilder> = HashMap::default();
+            for (key, _) in self.cache.iter().filter(|(_, s)| s.frame != frame) {
+                if let Some(look) = key.look() {
+                    gone.entry(look).or_default().push(*key);
+                }
+            }
+            for item in new {
+                let key = Key::of(item);
+                if self.cache.contains_key(&key) {
+                    continue;
+                }
+                let old = key
+                    .look()
+                    .and_then(|look| gone.get_mut(&look)?.pop())
+                    .and_then(|old| self.cache.remove(&old));
+                let buffer = match old {
+                    Some(mut old) => {
+                        reshape(&mut self.fonts, &mut old.buffer, item, self.default);
+                        old.buffer
+                    }
+                    None => shape(&mut self.fonts, item, self.default),
+                };
+                self.cache.insert(
+                    key,
+                    Shaped {
+                        _text: item.text.clone(),
+                        _spans: item.spans.clone(),
+                        buffer,
+                        frame,
+                    },
+                );
+            }
         }
         self.cache.retain(|_, s| s.frame == frame);
 

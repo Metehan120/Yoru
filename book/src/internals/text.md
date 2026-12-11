@@ -6,6 +6,10 @@
 
 Shaping is the expensive step, so a shaped text is kept while it is on screen and forgotten when it is not. The key is the string, font, size, style, box and alignment. The string is compared by address, which is cheap, and safe because the cache keeps it alive. Color is not part of the key, so recoloring does not shape again.
 
+A text whose string changed takes over the buffer of one that left the screen with the same font, size, style, box and alignment, usually its own old version. Lines that are the same at the start and at the end keep their shaping, so typing into a long text shapes one line, not all of them. Texts with spans are shaped from scratch.
+
+The regular and bold faces of the default font are loaded when a window's pipeline is made, since loading a face takes a few milliseconds and would otherwise land on the first frame that uses it.
+
 A selected text uses the same shaped buffer for its highlight rects.
 
 ## The glyph atlas
