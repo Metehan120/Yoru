@@ -16,7 +16,7 @@ use crate::{
 ///     .scrollable(true)
 ///     .scrollable_x(true)
 ///     .build(ui, |ui| {
-///         Rect::new(Size::Px(900.0), Size::Px(700.0), Color::hex(0x7C5CFF)).build(ui);
+///         Rect::new(Size::Px(900.0), Size::Px(700.0), Color::hex(0xFFB454)).build(ui);
 ///     });
 /// # }
 /// ```

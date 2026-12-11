@@ -13,14 +13,13 @@ use yoru::{
     input::{ElementState, FileDrop, Key, NamedKey},
     layout::StackLayout,
     utils::{Color, Fit, Size},
-    widgets::{Button, ButtonStyle, Image, Panel, Slider, Text},
+    widgets::{Button, Image, Panel, Slider, Text},
 };
 
 use mpv::Player;
 
 const BG: Color = Color::hex(0x08090C);
 const BAR: Color = Color::hex(0x15161C);
-const ACCENT: Color = Color::hex(0x7C5CFF);
 const MUTED: Color = Color::hex(0x9A9DAA);
 
 const SEEK_STEP: f64 = 5.0;
@@ -116,14 +115,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                             }
                                         })
                                         .build(ui);
-                                    play = Some(
-                                        Button::new("Play", 80.0, 36.0)
-                                            .style(ButtonStyle {
-                                                background: ACCENT,
-                                                ..ButtonStyle::default()
-                                            })
-                                            .build(ui),
-                                    );
+                                    play = Some(Button::new("Play", 80.0, 36.0).build(ui));
                                     hardware = Some(Button::new("HW: auto", 110.0, 36.0).build(ui));
                                     time = Some(
                                         Text::new("00:00 / 00:00")

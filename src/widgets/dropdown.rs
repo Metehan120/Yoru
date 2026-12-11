@@ -1,5 +1,6 @@
 use std::{cell::RefCell, rc::Rc};
 
+use crate::widgets::{ACCENT, ON_ACCENT};
 use crate::{
     Ui,
     input::{ElementState, Key, NamedKey},
@@ -23,6 +24,8 @@ pub struct DropdownStyle {
     pub hover: Color,
     pub list: Color,
     pub selected: Color,
+    /// The text of the selected row.
+    pub selected_text: Color,
     pub text: Color,
     pub placeholder: Color,
     pub border_color: Color,
@@ -39,7 +42,8 @@ impl Default for DropdownStyle {
             background: Color::hex(0x22242C),
             hover: Color::hex(0x2E313B),
             list: Color::hex(0x1B1D24),
-            selected: Color::hex(0x7C5CFF),
+            selected: ACCENT,
+            selected_text: ON_ACCENT,
             text: Color::hex(0xFFFFFF),
             placeholder: Color::hex(0x9A9DAA),
             border_color: Color::hex(0x3A3D48),
@@ -194,22 +198,28 @@ impl DropdownHandle {
             let list = ui.frame(list);
             ui.child_of(list, |ui| {
                 for (i, option) in state.options.iter().enumerate() {
-                    let rest = if state.selected == Some(i) {
-                        style.selected
+                    let selected = state.selected == Some(i);
+                    // the selected row keeps its color under the pointer, its text is for that one
+                    let (rest, hover) = if selected {
+                        (style.selected, style.selected)
                     } else {
-                        style.list
+                        (style.list, style.hover)
                     };
                     let mut item = Frame::new(Size::Px(width), Size::Px(row), rest)
                         .at(Vec2::new(0.0, i as f32 * row))
                         .radius(style.radius);
                     item.cursor = Some(Cursor::Click);
-                    item.set_on_hover(move |_, (mut s, _)| s.color = style.hover);
+                    item.set_on_hover(move |_, (mut s, _)| s.color = hover);
                     item.set_on_leave(move |_, (mut s, _)| s.color = rest);
                     let handle = self.clone();
                     item.set_on_click(move |ui, _| handle.pick(ui, i));
                     let item = ui.frame(item);
                     ui.child_of(item, |ui| {
-                        ui.text(line(option.clone(), width - 2.0 * PADDING, &style));
+                        let mut label = line(option.clone(), width - 2.0 * PADDING, &style);
+                        if selected {
+                            label.style.color = style.selected_text;
+                        }
+                        ui.text(label);
                     });
                 }
             });

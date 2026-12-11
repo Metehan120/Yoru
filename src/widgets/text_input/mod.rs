@@ -8,6 +8,7 @@ mod test;
 
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
+use crate::widgets::ACCENT;
 use crate::{
     Ui, clipboard,
     raw_elements::{KeyHandler, NodeId},
@@ -46,8 +47,8 @@ impl Default for TextInputStyle {
             text: Color::hex(0xFFFFFF),
             placeholder: Color::hex(0x9A9DAA),
             caret: Color::hex(0xFFFFFF),
-            selection: Color::rgba(124, 92, 255, 110),
-            focus: Color::hex(0x7C5CFF),
+            selection: Color::rgba(255, 180, 84, 90),
+            focus: ACCENT,
             border_color: Color::hex(0x22242C),
             border_width: 0.0,
             focus_width: 2.0,

@@ -82,7 +82,7 @@ pub(crate) fn layout(nodes: &mut Nodes, scene: &mut Scene, gpu: &mut Gpu, window
     nodes.dirty = false;
     let mut unsettled = false;
     for _ in 0..MAX_PASSES {
-        scene.begin();
+        scene.begin(window);
         let mut pass = Pass {
             nodes: &mut *nodes,
             scene: &mut *scene,

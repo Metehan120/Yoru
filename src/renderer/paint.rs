@@ -28,6 +28,8 @@ pub(crate) struct Target {
     pub clip: Bounds,
     /// `clip` and the node's geometry are in the unrotated space of this transform.
     pub transform: u32,
+    /// The node's box as of the layout, so a point can be tested without looking the node up.
+    pub area: Bounds,
 }
 
 #[derive(Default)]
@@ -37,8 +39,17 @@ pub(crate) struct Scene {
     pub transforms: Vec<Transform>,
     /// Of all gradients with more than two colors.
     pub stops: Vec<GradientStop>,
-    /// In paint order.
+    /// In paint order. Added with `add_target`, which also files them under the cells they cover.
     pub targets: Vec<Target>,
+    /// A grid of `CELL` squares over the window, each holding the targets that cover it as indices
+    /// into `targets`, in paint order. A point only has to be tried against its own cell. Empty
+    /// without a window, and then every target is tried.
+    cells: Vec<Vec<u32>>,
+    columns: usize,
+    rows: usize,
+    /// Where each node's target is, by the slot of its id. An entry can be left over from an
+    /// earlier layout, so the id found there is checked.
+    slot_target: Vec<u32>,
     /// Set by a layout, cleared once the GPU has the new layers.
     pub fresh: bool,
     /// The layer the thumbs of each scrolling node are over.
@@ -47,6 +58,44 @@ pub(crate) struct Scene {
     layouts: u64,
     /// How many of `layers` this frame reached.
     used: usize,
+}
+
+/// The side of a cell of the grid targets are filed in, in logical pixels.
+const CELL: f32 = 64.0;
+/// The most cells a window gets, beyond which targets are just scanned.
+const MAX_CELLS: usize = 1 << 16;
+
+/// The targets a point can be on, in paint order, from its cell or from all of them.
+pub(crate) struct Candidates<'a> {
+    targets: &'a [Target],
+    ids: Ids<'a>,
+}
+
+enum Ids<'a> {
+    Cell(std::slice::Iter<'a, u32>),
+    All(std::ops::Range<usize>),
+}
+
+impl<'a> Iterator for Candidates<'a> {
+    type Item = &'a Target;
+
+    fn next(&mut self) -> Option<&'a Target> {
+        let at = match &mut self.ids {
+            Ids::Cell(ids) => *ids.next()? as usize,
+            Ids::All(ids) => ids.next()?,
+        };
+        Some(&self.targets[at])
+    }
+}
+
+impl DoubleEndedIterator for Candidates<'_> {
+    fn next_back(&mut self) -> Option<Self::Item> {
+        let at = match &mut self.ids {
+            Ids::Cell(ids) => *ids.next_back()? as usize,
+            Ids::All(ids) => ids.next_back()?,
+        };
+        Some(&self.targets[at])
+    }
 }
 
 /// Whether anything of an element can be seen inside the clip, counting its shadow and rotation.
@@ -199,9 +248,22 @@ pub(crate) fn shadow_rect(frame: &Frame, ctx: Context) -> Option<RectInstance> {
 }
 
 impl Scene {
-    pub fn begin(&mut self) {
+    pub fn begin(&mut self, window: Vec2) {
         self.layers.iter_mut().for_each(Layer::clear);
         self.targets.clear();
+        let count = |side: f32| (side / CELL).ceil().max(0.0) as usize;
+        let (columns, rows) = (count(window.x()), count(window.y()));
+        let (columns, rows) = match columns.checked_mul(rows) {
+            Some(cells) if cells <= MAX_CELLS => (columns, rows),
+            _ => (0, 0),
+        };
+        if (columns, rows) == (self.columns, self.rows) {
+            self.cells.iter_mut().for_each(Vec::clear);
+        } else {
+            self.cells.clear();
+            self.cells.resize_with(columns * rows, Vec::new);
+            (self.columns, self.rows) = (columns, rows);
+        }
         self.bars.clear();
         self.transforms.clear();
         self.stops.clear();
@@ -216,7 +278,73 @@ impl Scene {
     }
 
     pub fn target(&self, id: NodeId) -> Option<&Target> {
-        self.targets.iter().find(|target| target.id == id)
+        let at = *self.slot_target.get(id.index as usize)?;
+        self.targets
+            .get(at as usize)
+            .filter(|target| target.id == id)
+    }
+
+    /// Records where a node takes input.
+    pub fn add_target(&mut self, target: Target) {
+        let at = self.targets.len() as u32;
+        let slot = target.id.index as usize;
+        if self.slot_target.len() <= slot {
+            self.slot_target.resize(slot + 1, u32::MAX);
+        }
+        self.slot_target[slot] = at;
+        self.file(&target, at);
+        self.targets.push(target);
+    }
+
+    /// Puts the index of a target in every cell it can be hit in. The box is the one of the
+    /// target in the window, with a pixel to spare, as a point is tested after rounding.
+    fn file(&mut self, target: &Target, at: u32) {
+        if self.cells.is_empty() {
+            return;
+        }
+        let local = target.area.intersect(target.clip);
+        let (start, end) = (local.start(), local.end());
+        if start.x() >= end.x() || start.y() >= end.y() {
+            return;
+        }
+        let seen = self.transforms[target.transform as usize].bounds(local);
+        let (start, end) = (
+            seen.start() - Vec2::splat(1.0),
+            seen.end() + Vec2::splat(1.0),
+        );
+        let (width, height) = (self.columns as f32 * CELL, self.rows as f32 * CELL);
+        if end.x() <= 0.0 || end.y() <= 0.0 || start.x() >= width || start.y() >= height {
+            return;
+        }
+        let cell = |v: f32, count: usize| ((v / CELL).max(0.0) as usize).min(count - 1);
+        let (x, y) = (
+            cell(start.x(), self.columns)..=cell(end.x(), self.columns),
+            cell(start.y(), self.rows)..=cell(end.y(), self.rows),
+        );
+        for row in y {
+            for column in x.clone() {
+                self.cells[row * self.columns + column].push(at);
+            }
+        }
+    }
+
+    /// The targets `cursor` can be on, in paint order: a superset, to be tried with `hit`.
+    pub fn candidates(&self, cursor: Vec2) -> Candidates<'_> {
+        let ids = if self.cells.is_empty() {
+            Ids::All(0..self.targets.len())
+        } else {
+            let (x, y) = (cursor.x() / CELL, cursor.y() / CELL);
+            // NaN and what is off the window fail the tests, and nothing is hit there
+            if x >= 0.0 && y >= 0.0 && (x as usize) < self.columns && (y as usize) < self.rows {
+                Ids::Cell(self.cells[y as usize * self.columns + x as usize].iter())
+            } else {
+                Ids::Cell([].iter())
+            }
+        };
+        Candidates {
+            targets: &self.targets,
+            ids,
+        }
     }
 
     /// The layer a scrolling target's thumbs are over, which only higher ones cover.
@@ -233,10 +361,14 @@ impl Scene {
         }
     }
 
-    pub fn contains(&self, target: &Target, geometry: &Geometry, cursor: Vec2) -> bool {
+    /// Whether `cursor` is on the target, from what the target holds alone.
+    #[inline]
+    pub fn hit(&self, target: &Target, cursor: Vec2) -> bool {
         let transform = &self.transforms[target.transform as usize];
         let local = transform.invert(cursor);
-        transform.clip.contains(cursor) && target.clip.contains(local) && geometry.contains(local)
+        transform.clip.contains(cursor)
+            && target.clip.contains(local)
+            && target.area.contains(local)
     }
 
     /// Adds the transform of a node rotated around the middle of its box, and moves the context
@@ -282,11 +414,12 @@ impl Scene {
             _ => {}
         }
         if on_screen && (element.interactive() || element.geometry().scrolls()) {
-            self.targets.push(Target {
+            self.add_target(Target {
                 id,
                 layer: ctx.layer,
                 clip: ctx.clip,
                 transform: ctx.transform,
+                area: element.geometry().area().bounds(),
             });
         }
     }

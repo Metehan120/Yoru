@@ -9,7 +9,7 @@ Input goes to the topmost element under the cursor that wants it. It does **not*
 ## Dragging
 
 ```rust,ignore
-Rect::new(Size::Px(40.0), Size::Px(40.0), Color::hex(0x7C5CFF))
+Rect::new(Size::Px(40.0), Size::Px(40.0), Color::hex(0xFFB454))
     .on_drag(|_, drag| {
         if drag.phase == DragPhase::Move {
             println!("moved by {:?}, {:?} in total", drag.delta, drag.total);

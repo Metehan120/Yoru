@@ -1,5 +1,6 @@
 use std::{cell::Cell, rc::Rc};
 
+use crate::widgets::{ACCENT, ON_ACCENT};
 use crate::{
     Ui,
     raw_elements::{NodeId, frame::Frame, text},
@@ -29,9 +30,9 @@ impl Default for TabsStyle {
         Self {
             idle: Color::hex(0x22242C),
             hover: Color::hex(0x2B2E38),
-            active: Color::hex(0x7C5CFF),
+            active: ACCENT,
             text: Color::hex(0x9A9DAA),
-            active_text: Color::hex(0xFFFFFF),
+            active_text: ON_ACCENT,
             header_height: 36.0,
             gap: 4.0,
             radius: 8,

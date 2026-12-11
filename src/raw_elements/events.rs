@@ -206,7 +206,7 @@ macro_rules! handler_setters {
         /// # use yoru::{raw_elements::frame::Frame, utils::{Color, Size}};
         /// # fn demo(ui: &mut yoru::Ui) {
         /// let mut card = Frame::new(Size::Px(100.0), Size::Px(100.0), Color::hex(0x181A20));
-        /// card.set_on_click(|_, (mut style, _)| style.color = Color::hex(0x7C5CFF));
+        /// card.set_on_click(|_, (mut style, _)| style.color = Color::hex(0xFFB454));
         /// ui.frame(card);
         /// # }
         /// ```

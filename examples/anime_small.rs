@@ -10,8 +10,9 @@ const SIDEBAR: Color = Color::hex(0x17181E);
 const IDLE: Color = Color::hex(0x22242C);
 const CARD: Color = Color::hex(0x181A20);
 const CARD_HOVER: Color = Color::hex(0x23262F);
-const ACTIVE: Color = Color::hex(0x7C5CFF);
-const ACTIVE_HOVER: Color = Color::hex(0x9479FF);
+const ACTIVE: Color = Color::hex(0xFFB454);
+const ACTIVE_HOVER: Color = Color::hex(0xFFC474);
+const ON_ACTIVE: Color = Color::hex(0x15130E);
 const MUTED: Color = Color::hex(0x9A9DAA);
 
 const SHOWS: [(&str, u32, u32); 12] = [
@@ -60,6 +61,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                             background: if active { ACTIVE } else { IDLE },
                                             hover: if active { ACTIVE_HOVER } else { CARD_HOVER },
                                             border_color: if active { ACTIVE } else { IDLE },
+                                            text: if active {
+                                                ON_ACTIVE
+                                            } else {
+                                                Color::hex(0xFFFFFF)
+                                            },
                                             align: TextAlign::Left,
                                             padding: 14.0,
                                             ..ButtonStyle::default()

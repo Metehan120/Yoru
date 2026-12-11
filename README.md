@@ -46,7 +46,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .style(ButtonStyle {
                 radius: 12,
                 border_width: 2.0,
-                border_color: Color::hex(0x5B3FE0),
+                border_color: Color::hex(0xD98E2B),
                 ..ButtonStyle::default()
             })
             .on_click(move |ui| {

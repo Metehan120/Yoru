@@ -59,7 +59,7 @@ impl Text {
             selectable: false,
             focus_on_click: false,
             selection: None,
-            selection_color: Color::rgba(124, 92, 255, 110),
+            selection_color: Color::rgba(255, 180, 84, 90),
             handlers: None,
             escape: true,
             spans: None,

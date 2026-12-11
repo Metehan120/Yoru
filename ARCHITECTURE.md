@@ -113,7 +113,7 @@ The cost of that choice: after a size-affecting change, the next layout re-measu
 
 ```rust
 if let Some(mut frame) = ui.frame_mut(card) {
-    frame.style.color = Color::hex(0x7C5CFF);   // the first write marks the tree
+    frame.style.color = Color::hex(0xFFB454);   // the first write marks the tree
     frame.geometry.width = Size::Px(160.0);
 }
 ```

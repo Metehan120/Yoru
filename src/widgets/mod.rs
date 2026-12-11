@@ -46,7 +46,16 @@ use crate::{
     Ui,
     mutable::{GeometryMut, StyleMut},
     raw_elements::Handler,
+    utils::Color,
 };
+
+/// Yoru's amber, the default for what is selected, filled or focused.
+pub const ACCENT: Color = Color::hex(0xFFB454);
+/// [`ACCENT`] under the pointer.
+pub const ACCENT_HOVER: Color = Color::hex(0xFFC474);
+/// The default for text and marks on top of [`ACCENT`], where white is hard to read. A style
+/// that swaps in a dark background should set its text color too.
+pub const ON_ACCENT: Color = Color::hex(0x15130E);
 
 /// Adds a handler to a slot without dropping the one already there, so `Panel::hover` and
 /// `on_hover` work together.
@@ -113,7 +122,7 @@ macro_rules! frame_methods {
         /// ```
         /// # use yoru::{widgets::Rect, utils::{Color, Size}};
         /// # fn demo(ui: &mut yoru::Ui) {
-        /// Rect::new(Size::Px(100.0), Size::Px(100.0), Color::hex(0x7C5CFF))
+        /// Rect::new(Size::Px(100.0), Size::Px(100.0), Color::hex(0xFFB454))
         ///     .on_click(|_| println!("clicked"))
         ///     .build(ui);
         /// # }
@@ -134,7 +143,7 @@ macro_rules! frame_methods {
         /// ```
         /// # use yoru::{widgets::Rect, utils::{Color, Size}};
         /// # fn demo(ui: &mut yoru::Ui) {
-        /// Rect::new(Size::Px(100.0), Size::Px(100.0), Color::hex(0x7C5CFF))
+        /// Rect::new(Size::Px(100.0), Size::Px(100.0), Color::hex(0xFFB454))
         ///     .on_hover(|_| println!("over"))
         ///     .build(ui);
         /// # }
@@ -150,7 +159,7 @@ macro_rules! frame_methods {
         /// ```
         /// # use yoru::{widgets::Rect, utils::{Color, Size}};
         /// # fn demo(ui: &mut yoru::Ui) {
-        /// Rect::new(Size::Px(100.0), Size::Px(100.0), Color::hex(0x7C5CFF))
+        /// Rect::new(Size::Px(100.0), Size::Px(100.0), Color::hex(0xFFB454))
         ///     .on_leave(|_| println!("gone"))
         ///     .build(ui);
         /// # }
@@ -168,7 +177,7 @@ macro_rules! frame_methods {
         /// ```
         /// # use yoru::{widgets::Rect, utils::{Color, Size}};
         /// # fn demo(ui: &mut yoru::Ui) {
-        /// Rect::new(Size::Px(100.0), Size::Px(100.0), Color::hex(0x7C5CFF))
+        /// Rect::new(Size::Px(100.0), Size::Px(100.0), Color::hex(0xFFB454))
         ///     .on_move(|_, pointer| println!("{:?}", pointer.normalized().get()))
         ///     .build(ui);
         /// # }
@@ -184,7 +193,7 @@ macro_rules! frame_methods {
         /// ```
         /// # use yoru::{widgets::Rect, utils::{Color, Size}, input::DragPhase};
         /// # fn demo(ui: &mut yoru::Ui) {
-        /// Rect::new(Size::Px(100.0), Size::Px(100.0), Color::hex(0x7C5CFF))
+        /// Rect::new(Size::Px(100.0), Size::Px(100.0), Color::hex(0xFFB454))
         ///     .on_drag(|_, drag| {
         ///         if drag.phase == DragPhase::End {
         ///             println!("moved by {:?}", drag.total.get());
@@ -208,7 +217,7 @@ macro_rules! frame_methods {
         /// ```
         /// # use yoru::{widgets::Rect, utils::{Color, Size}};
         /// # fn demo(ui: &mut yoru::Ui) {
-        /// Rect::new(Size::Px(100.0), Size::Px(100.0), Color::hex(0x7C5CFF))
+        /// Rect::new(Size::Px(100.0), Size::Px(100.0), Color::hex(0xFFB454))
         ///     .on_wheel(|_, dy| {
         ///         println!("{dy}");
         ///         true
@@ -228,7 +237,7 @@ macro_rules! frame_methods {
         /// ```
         /// # use yoru::{widgets::Rect, utils::{Color, Size}, input::MouseKind};
         /// # fn demo(ui: &mut yoru::Ui) {
-        /// Rect::new(Size::Px(100.0), Size::Px(100.0), Color::hex(0x7C5CFF))
+        /// Rect::new(Size::Px(100.0), Size::Px(100.0), Color::hex(0xFFB454))
         ///     .on_mouse(|_, _, event| {
         ///         if let MouseKind::Press(button) = event.kind {
         ///             println!("{button:?} at {:?}", event.local.get());
@@ -265,7 +274,7 @@ macro_rules! frame_methods {
         /// ```
         /// # use yoru::{widgets::Rect, utils::{Color, Size}, input::{ElementState, Key, NamedKey}};
         /// # fn demo(ui: &mut yoru::Ui) {
-        /// Rect::new(Size::Px(100.0), Size::Px(100.0), Color::hex(0x7C5CFF))
+        /// Rect::new(Size::Px(100.0), Size::Px(100.0), Color::hex(0xFFB454))
         ///     .focus_on_click(true)
         ///     .on_key(|_, _, event| {
         ///         if event.state == ElementState::Pressed && event.logical_key == Key::Named(NamedKey::Enter) {

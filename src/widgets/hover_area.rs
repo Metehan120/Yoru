@@ -1,3 +1,4 @@
+use crate::widgets::ACCENT;
 use crate::{
     Ui,
     input::{KeyEvent, MouseEvent},
@@ -25,7 +26,7 @@ impl Default for HoverAreaStyle {
         Self {
             background: Color::rgba(0, 0, 0, 0),
             highlight: Color::rgba(255, 255, 255, 18),
-            marker: Color::hex(0x7C5CFF),
+            marker: ACCENT,
             marker_size: 14.0,
             marker_layer: 8,
             show_marker: true,

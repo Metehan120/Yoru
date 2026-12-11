@@ -14,7 +14,7 @@ Every element has a `NodeId`. It is small and `Copy`, so a closure can capture i
 let title = Text::new("Hello").build(ui);
 
 if let Some(mut text) = ui.text_mut(title) {
-    text.style.color = Color::hex(0x7C5CFF);
+    text.style.color = Color::hex(0xFFB454);
 }
 
 ui.remove_element(title);

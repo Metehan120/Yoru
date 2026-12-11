@@ -49,7 +49,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                 })
                 .build(ui, |ui| {
-                    Rect::new(Size::Px(420.0), Size::Px(240.0), Color::hex(0x7C5CFF))
+                    Rect::new(Size::Px(420.0), Size::Px(240.0), Color::hex(0xFFB454))
                         .gradient(Color::hex(0x3FA9FF), 135.0)
                         .radius(14)
                         .build(ui);

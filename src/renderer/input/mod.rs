@@ -113,8 +113,12 @@ impl RenderTree {
     /// A higher layer wins, and on a tie the later one, which is drawn on top.
     fn top_where(&self, cursor: Vec2, wanted: impl Fn(&Element) -> bool) -> Option<NodeId> {
         let mut best: Option<&Target> = None;
-        for target in &self.scene.targets {
+        for target in self.scene.candidates(cursor) {
             if best.is_some_and(|best| target.layer < best.layer) {
+                continue;
+            }
+            // the point first, which needs no node, so what is far away costs little
+            if !self.scene.hit(target, cursor) {
                 continue;
             }
             // removed nodes are skipped
@@ -122,10 +126,7 @@ impl RenderTree {
                 continue;
             };
             let element = &node.element;
-            if element.visible()
-                && (wanted(element) || element.blocks_input())
-                && self.scene.contains(target, element.geometry(), cursor)
-            {
+            if element.visible() && (wanted(element) || element.blocks_input()) {
                 best = Some(target);
             }
         }
@@ -136,11 +137,12 @@ impl RenderTree {
 
     /// The targets under the cursor, last painted first.
     fn under(&self, cursor: Vec2) -> impl Iterator<Item = (&Target, &Element)> {
-        self.scene.targets.iter().rev().filter_map(move |target| {
-            let element = &self.nodes.get(target.id)?.element;
-            (element.visible() && self.scene.contains(target, element.geometry(), cursor))
-                .then_some((target, element))
-        })
+        let hits = self.scene.candidates(cursor).rev();
+        hits.filter(move |target| self.scene.hit(target, cursor))
+            .filter_map(move |target| {
+                let element = &self.nodes.get(target.id)?.element;
+                element.visible().then_some((target, element))
+            })
     }
 
     /// `under`, down to the first element that blocks input.

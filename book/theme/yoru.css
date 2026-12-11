@@ -1,56 +1,56 @@
-/* Yoru night theme, on top of mdBook's dark "coal" theme */
+/* Yoru night theme, on top of mdBook's dark "coal" theme. Same palette as the website. */
 .coal, .navy, .ayu {
-  --bg: #08090c;
-  --fg: #d7d9e2;
-  --sidebar-bg: #0c0d12;
-  --sidebar-fg: #9a9daa;
-  --sidebar-non-existant: #5b5e6c;
-  --sidebar-active: #a58cff;
-  --sidebar-spacer: #1d1b2e;
-  --scrollbar: #2a2540;
-  --icons: #9a9daa;
-  --icons-hover: #e8e9ee;
-  --links: #a58cff;
-  --inline-code-color: #c9b8ff;
-  --theme-popup-bg: #15161c;
-  --theme-popup-border: #2a2540;
-  --theme-hover: #1d1b2e;
-  --quote-bg: #11121a;
-  --quote-border: #7c5cff;
-  --table-border-color: #2a2540;
-  --table-header-bg: #15161c;
-  --table-alternate-bg: #0d0e14;
-  --searchbar-border-color: #2a2540;
-  --searchbar-bg: #15161c;
-  --searchbar-fg: #e8e9ee;
-  --searchbar-shadow-color: #7c5cff55;
-  --searchresults-header-fg: #9a9daa;
-  --searchresults-border-color: #2a2540;
-  --searchresults-li-bg: #15161c;
-  --search-mark-bg: #7c5cff66;
+  --bg: #111111;
+  --fg: #d6d6d6;
+  --sidebar-bg: #151515;
+  --sidebar-fg: #9a9a9a;
+  --sidebar-non-existant: #5e5e5e;
+  --sidebar-active: #ffb454;
+  --sidebar-spacer: #2a2a2a;
+  --scrollbar: #333333;
+  --icons: #9a9a9a;
+  --icons-hover: #eeeeee;
+  --links: #ffb454;
+  --inline-code-color: #f0d9a8;
+  --theme-popup-bg: #1a1a1a;
+  --theme-popup-border: #333333;
+  --theme-hover: #2a2a2a;
+  --quote-bg: #161616;
+  --quote-border: #ffb454;
+  --table-border-color: #333333;
+  --table-header-bg: #1a1a1a;
+  --table-alternate-bg: #141414;
+  --searchbar-border-color: #333333;
+  --searchbar-bg: #1a1a1a;
+  --searchbar-fg: #eeeeee;
+  --searchbar-shadow-color: #ffb45455;
+  --searchresults-header-fg: #9a9a9a;
+  --searchresults-border-color: #333333;
+  --searchresults-li-bg: #1a1a1a;
+  --search-mark-bg: #ffb45466;
 }
 /* mdBook sets 1rem to 10px, so sizes here are in px */
 .coal { --content-max-width: 860px; }
 .coal h1, .coal h2, .coal h3 { color: #ffffff; }
-.coal .menu-title { color: #e8e9ee; }
+.coal .menu-title { color: #eeeeee; }
 .coal pre {
-  background: #15161c;
-  border: 1px solid #2a2540;
+  background: #1a1a1a;
+  border: 1px solid #333333;
   border-radius: 0.8rem;
 }
 .coal pre > code { background: transparent; padding: 1rem 1.2rem; overflow-x: auto; }
-.coal :not(pre) > code { background: #15161c; border-radius: 0.4rem; padding: 0.1em 0.4em; }
-.coal blockquote { border-inline-start: 3px solid #7c5cff; border-radius: 0 0.6rem 0.6rem 0; }
+.coal :not(pre) > code { background: #1a1a1a; border-radius: 0.4rem; padding: 0.1em 0.4em; }
+.coal blockquote { border-inline-start: 3px solid #ffb454; border-radius: 0 0.6rem 0.6rem 0; }
 .coal .sidebar .chapter li.chapter-item.expanded > a.active,
 .coal .sidebar .chapter li a.active {
-  background: #241d4a;
+  background: #2e2a20;
   border-radius: 0.5rem;
   padding: 0.15rem 0.5rem;
 }
 .coal table { border-radius: 0.6rem; }
-/* highlight.js colors: violet keywords, amber strings */
-.coal .hljs { color: #d7d9e2; }
-.coal .hljs-keyword, .coal .hljs-built_in, .coal .hljs-type { color: #a58cff; }
+/* highlight.js colors: muted blue keywords, amber strings */
+.coal .hljs { color: #d6d6d6; }
+.coal .hljs-keyword, .coal .hljs-built_in, .coal .hljs-type { color: #8fb8de; }
 .coal .hljs-string, .coal .hljs-number, .coal .hljs-literal { color: #ffb454; }
-.coal .hljs-comment { color: #6b6e7c; }
-.coal .hljs-title, .coal .hljs-function { color: #e8e9ee; }
+.coal .hljs-comment { color: #6b6b6b; }
+.coal .hljs-title, .coal .hljs-function { color: #eeeeee; }

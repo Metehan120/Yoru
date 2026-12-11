@@ -27,8 +27,9 @@ const IDLE: Color = Color::hex(0x22242C);
 const CARD: Color = Color::hex(0x181A20);
 const CARD_HOVER: Color = Color::hex(0x23262F);
 const COVER_BG: Color = Color::hex(0x2A2D36);
-const ACTIVE: Color = Color::hex(0x7C5CFF);
-const ACTIVE_HOVER: Color = Color::hex(0x9479FF);
+const ACTIVE: Color = Color::hex(0xFFB454);
+const ACTIVE_HOVER: Color = Color::hex(0xFFC474);
+const ON_ACTIVE: Color = Color::hex(0x15130E);
 const WHITE: Color = Color::hex(0xFFFFFF);
 const MUTED: Color = Color::hex(0x9A9DAA);
 
@@ -343,6 +344,7 @@ fn nav_style(active: bool) -> ButtonStyle {
         background: if active { ACTIVE } else { IDLE },
         hover: if active { ACTIVE_HOVER } else { CARD_HOVER },
         border_color: if active { ACTIVE } else { IDLE },
+        text: if active { ON_ACTIVE } else { WHITE },
         align: TextAlign::Left,
         padding: 14.0,
         ..ButtonStyle::default()
@@ -535,6 +537,7 @@ fn detail_panel(ui: &mut Ui, b: &mut Built) {
                     background: ACTIVE,
                     hover: ACTIVE_HOVER,
                     border_color: ACTIVE,
+                    text: ON_ACTIVE,
                     font_size: 14.0,
                     ..ButtonStyle::default()
                 })
@@ -543,6 +546,7 @@ fn detail_panel(ui: &mut Ui, b: &mut Built) {
                 .at(Vec2::new(20.0 + inner - 100.0, 470.0))
                 .style(ButtonStyle {
                     background: IDLE,
+                    text: WHITE,
                     hover: CARD_HOVER,
                     border_color: IDLE,
                     font_size: 14.0,

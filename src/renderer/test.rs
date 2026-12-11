@@ -17,7 +17,7 @@ use crate::{
     },
     renderer::{
         layout::Share,
-        paint::{Context, Fitted, Target, fit_image, frame_rect, push_rect, shadow_rect},
+        paint::{Context, Fitted, Scene, Target, fit_image, frame_rect, push_rect, shadow_rect},
         render_tree::RenderTree,
     },
     utils::{Area, Bounds, Color, Direction, Ease, Fit, Shape, Size, Vec2},
@@ -150,16 +150,25 @@ fn a_blocker_hides_what_is_behind_it() {
     tree.scene.transforms.push(Transform::IDENTITY);
     for id in [behind, blocker] {
         tree.nodes.node_mut(id).element.geometry_mut().size = Vec2::splat(10.0);
-        tree.scene.targets.push(Target {
+        tree.scene.add_target(Target {
             id,
             layer: 0,
             clip: Bounds::EVERYTHING,
             transform: 0,
+            area: tree.nodes.node(id).element.geometry().area().bounds(),
         });
     }
 
     assert!(!tree.click(Vec2::splat(5.0)));
-    tree.scene.targets.pop();
+    // laid out again without the blocker
+    tree.scene.targets.clear();
+    tree.scene.add_target(Target {
+        id: behind,
+        layer: 0,
+        clip: Bounds::EVERYTHING,
+        transform: 0,
+        area: tree.nodes.node(behind).element.geometry().area().bounds(),
+    });
     assert!(tree.click(Vec2::splat(5.0)));
 }
 
@@ -181,11 +190,12 @@ fn a_click_focuses_only_what_asks_for_it() {
     let id = tree.ui().frame(frame);
     tree.scene.transforms.push(Transform::IDENTITY);
     tree.nodes.node_mut(id).element.geometry_mut().size = Vec2::splat(10.0);
-    tree.scene.targets.push(Target {
+    tree.scene.add_target(Target {
         id,
         layer: 0,
         clip: Bounds::EVERYTHING,
         transform: 0,
+        area: tree.nodes.node(id).element.geometry().area().bounds(),
     });
     let click = |tree: &mut RenderTree| {
         tree.click(Vec2::splat(5.0));
@@ -211,11 +221,12 @@ fn a_hover_color_and_a_hover_handler_both_run() {
         .build(&mut tree.ui(), |_| {});
     tree.scene.transforms.push(Transform::IDENTITY);
     tree.nodes.node_mut(id).element.geometry_mut().size = Vec2::splat(10.0);
-    tree.scene.targets.push(Target {
+    tree.scene.add_target(Target {
         id,
         layer: 0,
         clip: Bounds::EVERYTHING,
         transform: 0,
+        area: tree.nodes.node(id).element.geometry().area().bounds(),
     });
 
     tree.hover(Vec2::splat(5.0));
@@ -233,11 +244,18 @@ fn widgets_pass_on_raw_mouse_events() {
         .build(&mut tree.ui());
     tree.scene.transforms.push(Transform::IDENTITY);
     tree.nodes.node_mut(button.root).element.geometry_mut().size = Vec2::splat(10.0);
-    tree.scene.targets.push(Target {
+    tree.scene.add_target(Target {
         id: button.root,
         layer: 0,
         clip: Bounds::EVERYTHING,
         transform: 0,
+        area: tree
+            .nodes
+            .node(button.root)
+            .element
+            .geometry()
+            .area()
+            .bounds(),
     });
 
     tree.mouse(MouseKind::Press(MouseButton::Right), Vec2::splat(5.0));
@@ -561,11 +579,12 @@ fn click_with(
     let id = tree.ui().frame(button);
     tree.scene.transforms.push(Transform::IDENTITY);
     tree.nodes.node_mut(id).element.geometry_mut().size = Vec2::splat(10.0);
-    tree.scene.targets.push(Target {
+    tree.scene.add_target(Target {
         id,
         layer: 0,
         clip: Bounds::EVERYTHING,
         transform: 0,
+        area: tree.nodes.node(id).element.geometry().area().bounds(),
     });
 
     tree.nodes.dirty = false;
@@ -691,13 +710,14 @@ fn a_scrollbar_is_over_its_content_and_under_popups() {
     let geometry = *geometry;
     let thumb = geometry.thumb(Axis::Vertical).unwrap().center();
 
-    tree.scene.begin();
+    tree.scene.begin(Vec2::ZERO);
     for (id, layer) in [(list, 0), (item, 1)] {
-        tree.scene.targets.push(Target {
+        tree.scene.add_target(Target {
             id,
             layer,
             clip: Bounds::EVERYTHING,
             transform: 0,
+            area: tree.nodes.node(id).element.geometry().area().bounds(),
         });
     }
     // the item is the highest thing inside the list
@@ -715,12 +735,201 @@ fn a_scrollbar_is_over_its_content_and_under_popups() {
     assert!(tree.input.dragging.is_some());
 
     tree.input.dragging = None;
-    tree.scene.targets.push(Target {
+    tree.scene.add_target(Target {
         id: popup,
         layer: 256,
         clip: Bounds::EVERYTHING,
         transform: 0,
+        area: tree.nodes.node(popup).element.geometry().area().bounds(),
     });
     tree.press(thumb);
     assert!(tree.input.dragging.is_none());
+}
+
+#[test]
+fn adding_under_a_removed_node_does_nothing() {
+    let mut tree = RenderTree::new();
+    let parent = tree
+        .ui()
+        .frame(Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK));
+    tree.remove_element(parent);
+    let roots = tree.nodes.roots.len();
+
+    let mut ui = tree.ui();
+    let mut added = Vec::new();
+    ui.child_of(parent, |ui| {
+        added.push(ui.frame(Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK)));
+        added.push(Text::new("lost").build(ui));
+        // a widget builds many nodes under each other, and its handle goes on working
+        let button = Button::new("lost", 80.0, 30.0).build(ui);
+        button.set_text(ui, "still lost");
+        assert!(ui.parent_area().is_none());
+    });
+    assert!(added.iter().all(|&id| ui.frame_mut(id).is_none()));
+    assert!(added.iter().all(|&id| ui.text_mut(id).is_none()));
+    assert_eq!(tree.nodes.roots.len(), roots);
+}
+
+#[test]
+fn removing_the_focused_node_drops_what_pointed_at_it() {
+    let mut tree = RenderTree::new();
+    let node = tree
+        .ui()
+        .frame(Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK));
+    tree.set_focus(Some(node));
+    tree.input.selection = Some(node);
+    tree.input.captured = Some(node);
+    tree.input.hovered = Some(node);
+
+    tree.remove_element(node);
+    assert!(tree.input.focused.is_none());
+    assert!(tree.input.selection.is_none());
+    assert!(tree.input.captured.is_none());
+    assert!(tree.input.hovered.is_none());
+}
+
+/// Run with `cargo test --release --lib bench_hit_testing -- --ignored --nocapture`.
+#[test]
+#[ignore = "a benchmark, not a check"]
+fn bench_hit_testing() {
+    use std::hint::black_box;
+
+    println!(
+        "{:>9} {:>14} {:>14} {:>14}",
+        "targets", "move (ns)", "press (ns)", "filing (ns/t)"
+    );
+    for count in [100usize, 1_000, 10_000, 100_000] {
+        let mut tree = RenderTree::new();
+        let columns = (count as f32).sqrt().ceil() as usize;
+        tree.scene.begin(Vec2::splat(columns as f32 * 10.0));
+        for i in 0..count {
+            let mut frame = Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK);
+            frame.set_on_click(|_, _| {});
+            frame.set_on_hover(|_, _| {});
+            frame.set_on_leave(|_, _| {});
+            let id = tree.ui().frame(frame);
+            let g = tree.nodes.node_mut(id).element.geometry_mut();
+            g.pos = Vec2::new((i % columns) as f32 * 10.0, (i / columns) as f32 * 10.0);
+            g.size = Vec2::splat(10.0);
+            tree.scene.add_target(Target {
+                id,
+                layer: 0,
+                clip: Bounds::EVERYTHING,
+                transform: 0,
+                area: tree.nodes.node(id).element.geometry().area().bounds(),
+            });
+        }
+        // two cells far apart, so every move leaves one node and enters the other
+        let a = Vec2::new(5.0, 5.0);
+        let b = Vec2::new(columns as f32 * 10.0 - 5.0, columns as f32 * 10.0 - 5.0);
+
+        let rounds = (2_000_000 / count).max(20);
+        let time = |mut each: Box<dyn FnMut(&mut RenderTree, Vec2)>, tree: &mut RenderTree| {
+            for _ in 0..rounds / 10 + 1 {
+                each(tree, a);
+                each(tree, b);
+            }
+            let start = Instant::now();
+            for _ in 0..rounds {
+                each(tree, black_box(a));
+                each(tree, black_box(b));
+            }
+            start.elapsed().as_nanos() as f64 / (rounds * 2) as f64
+        };
+        let moved = time(
+            Box::new(|tree, at| {
+                black_box(tree.hover(at));
+                tree.update_cursor(at);
+            }),
+            &mut tree,
+        );
+        let pressed = time(
+            Box::new(|tree, at| {
+                black_box(tree.press(at));
+                black_box(tree.release());
+            }),
+            &mut tree,
+        );
+        // what filing the targets costs a layout, per target
+        let filed: Vec<Target> = std::mem::take(&mut tree.scene.targets);
+        let window = Vec2::splat(columns as f32 * 10.0);
+        let start = Instant::now();
+        let layouts = (200_000 / count).max(3);
+        for _ in 0..layouts {
+            tree.scene.begin(black_box(window));
+            for target in &filed {
+                tree.scene.add_target(Target {
+                    id: target.id,
+                    layer: target.layer,
+                    clip: target.clip,
+                    transform: target.transform,
+                    area: target.area,
+                });
+            }
+        }
+        let filing = start.elapsed().as_nanos() as f64 / (layouts * count) as f64;
+        println!("{count:>9} {moved:>14.0} {pressed:>14.0} {filing:>14.1}");
+    }
+}
+
+/// The cells only narrow the targets down, so what they leave out must never be a hit.
+#[test]
+fn the_cell_grid_finds_what_a_scan_finds() {
+    let mut seed = 0x2545_F491_4F6C_DD1Du64;
+    let mut random = move |range: f32| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed >> 40) as f32 / (1u64 << 24) as f32 * range
+    };
+    let window = Vec2::new(640.0, 480.0);
+    let mut tree = RenderTree::new();
+    let mut scene = Scene::default();
+    scene.begin(window);
+    for i in 0..400 {
+        let id = tree
+            .ui()
+            .frame(Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK));
+        let area = Area::new(
+            Vec2::new(random(700.0) - 30.0, random(520.0) - 30.0),
+            Vec2::new(random(200.0), random(120.0)),
+        );
+        let mut transform = 0;
+        if i % 4 == 0 {
+            let mut turned = Transform::IDENTITY.rotated(area.center(), random(360.0));
+            // as `Scene::rotate` makes it, so nothing outside the window is hit
+            turned.clip = Bounds::new(Vec2::ZERO, window);
+            transform = scene.transforms.len() as u32;
+            scene.transforms.push(turned);
+        }
+        let clip = if i % 3 == 0 {
+            Bounds::new(Vec2::new(100.0, 80.0), Vec2::new(400.0, 300.0))
+        } else {
+            Bounds::new(Vec2::ZERO, window)
+        };
+        scene.add_target(Target {
+            id,
+            layer: 0,
+            clip,
+            transform,
+            area: area.bounds(),
+        });
+    }
+    for _ in 0..4000 {
+        let cursor = Vec2::new(random(760.0) - 60.0, random(580.0) - 60.0);
+        let by_scan: Vec<NodeId> = scene
+            .targets
+            .iter()
+            .filter(|target| scene.hit(target, cursor))
+            .map(|target| target.id)
+            .collect();
+        let by_cell: Vec<NodeId> = scene
+            .candidates(cursor)
+            .filter(|target| scene.hit(target, cursor))
+            .map(|target| target.id)
+            .collect();
+        assert_eq!(by_cell, by_scan, "at {:?}", cursor.get());
+        // and each is found again by its id
+        assert!(by_scan.iter().all(|&id| scene.target(id).is_some()));
+    }
 }

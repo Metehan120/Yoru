@@ -90,6 +90,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .style(ButtonStyle {
                     background: Color::rgba(0, 0, 0, 0),
                     hover: Color::hex(0x22242C),
+                    text: Color::hex(0xFFFFFF),
                     border_width: 2.0,
                     radius: 20,
                     ..ButtonStyle::default()

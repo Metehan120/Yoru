@@ -1,5 +1,6 @@
 use std::{cell::Cell, rc::Rc};
 
+use crate::widgets::{ACCENT, ON_ACCENT};
 use crate::{
     Ui,
     raw_elements::{NodeId, frame::Frame, text},
@@ -32,9 +33,9 @@ impl Default for CheckboxStyle {
         Self {
             empty: Color::hex(0x22242C),
             edge: Color::hex(0x3A3D49),
-            checked: Color::hex(0x7C5CFF),
-            checked_edge: Color::hex(0x7C5CFF),
-            mark: Color::hex(0xFFFFFF),
+            checked: ACCENT,
+            checked_edge: ACCENT,
+            mark: ON_ACCENT,
             text: Color::hex(0xFFFFFF),
             box_size: 20.0,
             radius: 5,

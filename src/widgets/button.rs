@@ -1,3 +1,4 @@
+use crate::widgets::{ACCENT, ACCENT_HOVER, ON_ACCENT};
 use crate::{
     Ui,
     raw_elements::{NodeId, frame::Frame, text},
@@ -23,10 +24,10 @@ pub struct ButtonStyle {
 impl Default for ButtonStyle {
     fn default() -> Self {
         Self {
-            background: Color::hex(0x7C5CFF),
-            hover: Color::hex(0x9479FF),
-            text: Color::hex(0xFFFFFF),
-            border_color: Color::hex(0x7C5CFF),
+            background: ACCENT,
+            hover: ACCENT_HOVER,
+            text: ON_ACCENT,
+            border_color: ACCENT,
             border_width: 0.0,
             radius: 8,
             font_size: 15.0,

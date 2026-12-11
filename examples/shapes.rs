@@ -8,7 +8,7 @@ use yoru::{
 
 const BG: Color = Color::hex(0x0F1014);
 const CARD: Color = Color::hex(0x181A20);
-const ACCENT: Color = Color::hex(0x7C5CFF);
+const ACCENT: Color = Color::hex(0xFFB454);
 const MUTED: Color = Color::hex(0x9A9DAA);
 
 fn gradient_image(size: u32) -> Arc<Vec<u8>> {

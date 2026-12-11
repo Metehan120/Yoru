@@ -826,6 +826,7 @@ fn welcome(ui: &mut Ui, table: &Shared, waker: &Waker) -> NodeId {
                 .style(ButtonStyle {
                     background: Color::hex(0x22242C),
                     hover: Color::hex(0x2E313B),
+                    text: Color::hex(0xFFFFFF),
                     ..ButtonStyle::default()
                 })
                 .on_click(|ui| ui.close())

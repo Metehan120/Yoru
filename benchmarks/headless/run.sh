@@ -132,7 +132,7 @@ fn bench() {
             }
         });
         measure("scroll 216k elements", &mut t, |t, i| {
-            if let Some(s) = t.ui().stack_mut(list) {
+            if let Some(mut s) = t.ui().stack_mut(list) {
                 s.geometry.scroll = Vec2::new(0.0, (i * 7) as f32);
             }
         });

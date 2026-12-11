@@ -265,7 +265,7 @@ impl Frame {
     /// ```
     /// # use yoru::{raw_elements::frame::Frame, utils::{Color, Size}};
     /// # fn demo(ui: &mut yoru::Ui) {
-    /// let sunset = Frame::new(Size::Px(200.0), Size::Px(80.0), Color::hex(0x7C5CFF))
+    /// let sunset = Frame::new(Size::Px(200.0), Size::Px(80.0), Color::hex(0xFFB454))
     ///     .gradient(Color::hex(0xFFD43B), 90.0)
     ///     .gradient_stop(0.5, Color::hex(0xE5484D));
     /// ui.frame(sunset);
@@ -349,7 +349,7 @@ impl Frame {
     /// ```
     /// # use yoru::{raw_elements::frame::Frame, utils::{Color, Size}};
     /// # fn demo(ui: &mut yoru::Ui) {
-    /// let mut knob = Frame::new(Size::Px(40.0), Size::Px(40.0), Color::hex(0x7C5CFF)).circle();
+    /// let mut knob = Frame::new(Size::Px(40.0), Size::Px(40.0), Color::hex(0xFFB454)).circle();
     /// knob.set_on_drag(|_, (_, mut geometry), drag| {
     ///     geometry.offset = geometry.offset + drag.delta;
     /// });
@@ -368,7 +368,7 @@ impl Frame {
     /// ```
     /// # use yoru::{raw_elements::frame::Frame, utils::{Color, Size}};
     /// # fn demo(ui: &mut yoru::Ui) {
-    /// let mut dial = Frame::new(Size::Px(40.0), Size::Px(40.0), Color::hex(0x7C5CFF));
+    /// let mut dial = Frame::new(Size::Px(40.0), Size::Px(40.0), Color::hex(0xFFB454));
     /// let mut value = 0.0;
     /// dial.set_on_wheel(move |_, dy| {
     ///     value += dy;

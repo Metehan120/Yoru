@@ -9,7 +9,7 @@ use crate::{
 /// ```
 /// # use yoru::{widgets::Rect, utils::{Color, Size, Vec2}};
 /// # fn demo(ui: &mut yoru::Ui) {
-/// Rect::new(Size::Px(200.0), Size::Px(120.0), Color::hex(0x7C5CFF))
+/// Rect::new(Size::Px(200.0), Size::Px(120.0), Color::hex(0xFFB454))
 ///     .radius(12)
 ///     .gradient(Color::hex(0x3E63DD), 90.0)
 ///     .shadow(Vec2::new(0.0, 4.0), 16.0, Color::rgba(0, 0, 0, 120))
@@ -157,7 +157,7 @@ impl Star {
 /// ```
 /// # use yoru::{widgets::Ring, utils::Color};
 /// # fn demo(ui: &mut yoru::Ui) {
-/// let progress = Ring::new(64.0, 8.0, Color::hex(0x7C5CFF)).sweep(0.0, 90.0).build(ui);
+/// let progress = Ring::new(64.0, 8.0, Color::hex(0xFFB454)).sweep(0.0, 90.0).build(ui);
 /// Ring::set_sweep(ui, progress, 0.0, 180.0);
 /// # }
 /// ```
@@ -188,7 +188,7 @@ impl Ring {
     /// # use yoru::{widgets::Ring, utils::{Color, Ease}};
     /// # fn demo(ui: &mut yoru::Ui) {
     /// # use std::time::Duration;
-    /// let spinner = Ring::new(48.0, 6.0, Color::hex(0x7C5CFF)).build(ui);
+    /// let spinner = Ring::new(48.0, 6.0, Color::hex(0xFFB454)).build(ui);
     /// ui.animate(spinner, Duration::from_secs(1), Ease::Out, |ui, id, t| {
     ///     Ring::set_sweep(ui, id, 0.0, 360.0 * t);
     /// });

@@ -28,7 +28,7 @@
   <main class="wrap">
     <section class="hero">
       <div>
-        <h1>A small GUI framework for <em>the night.</em></h1>
+        <h1>A small GUI framework for <em>the rust.</em></h1>
         <p class="lead">Yoru is a GPU-accelerated GUI framework for Rust. You build the UI once, then change it from any callback by id. No view functions, no messages, and an idle app costs almost nothing.</p>
         <div class="actions">
           <a class="btn big" href="book/getting-started.html">Get started</a>
@@ -37,7 +37,7 @@
       </div>
 
       <div class="code">
-        <div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="file">main.rs</span></div>
+        <div class="bar"><span class="file">main.rs</span></div>
 <pre><span class="k">use</span> yoru::{App, utils::Vec2, widgets::{Button, Text}};
 
 <span class="k">fn</span> main() -&gt; Result&lt;(), Box&lt;<span class="k">dyn</span> std::error::Error&gt;&gt; {
@@ -111,27 +111,52 @@
     <section>
       <h2>Why Yoru</h2>
       <p class="sub">Retained underneath, changed the immediate way.</p>
-      <div class="cards">
-        <div class="panel"><h3>Changed from anywhere</h3><p>Any callback can reach any element by a <code>Copy</code> id, with no <code>Rc&lt;RefCell&gt;</code> between widgets.</p></div>
-        <div class="panel"><h3>Idle costs nothing</h3><p>A frame is drawn only when something changed. Sizes are cached, off-screen elements are skipped, and an unchanged tree redraws what the GPU already has.</p></div>
-        <div class="panel"><h3>It notices what you changed</h3><p>You never say what to redraw. Reading marks nothing, and a style change only repaints instead of laying everything out again.</p></div>
+      <div class="rows">
+        <div class="item">
+          <div><h3>Changed from anywhere</h3><p>Any callback can reach any element by a <code>Copy</code> id, with no <code>Rc&lt;RefCell&gt;</code> between widgets.</p></div>
+          <div class="code snip"><pre><span class="k">let</span> status = Text::new(<span class="s">"idle"</span>).build(ui);
+<span class="c">// later, in any callback</span>
+Text::set_text(ui, status, <span class="s">"done"</span>);</pre></div>
+        </div>
+        <div class="item">
+          <div><h3>Idle costs nothing</h3><p>A frame is drawn only when something changed. Sizes are cached, off-screen elements are skipped, and an unchanged tree redraws what the GPU already has.</p></div>
+          <div class="code snip"><pre><span class="c">// no input, no change: no frame is drawn</span>
+app.run()</pre></div>
+        </div>
+        <div class="item">
+          <div><h3>It notices what you changed</h3><p>You never say what to redraw. Reading marks nothing, and a style change only repaints instead of laying everything out again.</p></div>
+          <div class="code snip"><pre><span class="c">// repaints only, no relayout</span>
+button.set_style(ui, style);</pre></div>
+        </div>
       </div>
     </section>
 
     <section>
       <h2>Four elements</h2>
       <p class="sub">Every widget is made of these, and they are all public, so your own widgets are not second-class.</p>
-      <div class="elements">
-        <div class="panel"><h3>Frame</h3><p>A box: color, shape, border, gradient, shadow, texture and handlers.</p></div>
-        <div class="panel"><h3>Text</h3><p>Shaped text that can be selected, with handlers.</p></div>
-        <div class="panel"><h3>StackLayout</h3><p>Places its children in a row or a column.</p></div>
-        <div class="panel"><h3>GridLayout</h3><p>Places its children in a grid that wraps.</p></div>
+      <div class="rows">
+        <div class="item">
+          <div><h3>Frame</h3><p>A box: color, shape, border, gradient, shadow, texture and handlers.</p></div>
+          <div class="code snip"><pre><span class="k">let</span> box = Frame::new(Size::Px(200.0), Size::Px(48.0), color);</pre></div>
+        </div>
+        <div class="item">
+          <div><h3>Text</h3><p>Shaped text that can be selected, with handlers.</p></div>
+          <div class="code snip"><pre><span class="k">let</span> label = Text::new(<span class="s">"hello"</span>).build(ui);</pre></div>
+        </div>
+        <div class="item">
+          <div><h3>StackLayout</h3><p>Places its children in a row or a column.</p></div>
+          <div class="code snip"><pre><span class="k">let</span> col = StackLayout::new(Axis::Vertical, Size::Fill, Size::Auto);</pre></div>
+        </div>
+        <div class="item">
+          <div><h3>GridLayout</h3><p>Places its children in a grid that wraps.</p></div>
+          <div class="code snip"><pre><span class="k">let</span> grid = GridLayout::new(Size::Fill, Size::Auto).columns(3);</pre></div>
+        </div>
       </div>
     </section>
-
     <section class="cta">
       <h2>Build your interface once.</h2>
       <p class="sub" style="margin-inline:auto">Change only what moves.</p>
+      <div class="code snip install"><pre>cargo add yoru --git https://github.com/metehan120/yoru</pre></div>
       <a class="btn big" href="book/getting-started.html">Get started</a>
     </section>
   </main>

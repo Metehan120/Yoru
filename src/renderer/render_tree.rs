@@ -322,12 +322,20 @@ impl RenderTree {
     }
 
     fn forget_removed(&mut self) {
-        if self
-            .input
-            .hovered
-            .is_some_and(|id| !self.nodes.contains(id))
-        {
+        let nodes = &self.nodes;
+        let gone = |id: &NodeId| !nodes.contains(*id);
+        if self.input.hovered.as_ref().is_some_and(gone) {
             self.input.hovered = None;
+        }
+        if self.input.selection.as_ref().is_some_and(gone) {
+            self.input.selection = None;
+        }
+        if self.input.captured.as_ref().is_some_and(gone) {
+            self.input.captured = None;
+        }
+        // through `set_focus`, so the input method is turned off with a text field that is gone
+        if self.input.focused.as_ref().is_some_and(gone) {
+            self.set_focus(None);
         }
         self.tasks.drop_orphans(&self.nodes);
         self.animations.drop_orphans(&self.nodes);

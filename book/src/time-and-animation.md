@@ -28,7 +28,7 @@ ui.cancel(autosave);
 `ui.animate` calls your closure once per frame for the duration, with the progress `t` from 0 to 1, shaped by an easing (`Linear`, `In`, `Out`, `InOut` or `Back`):
 
 ```rust,ignore
-let card = Rect::new(Size::Px(100.0), Size::Px(100.0), Color::hex(0x7C5CFF)).build(ui);
+let card = Rect::new(Size::Px(100.0), Size::Px(100.0), Color::hex(0xFFB454)).build(ui);
 ui.animate(card, Duration::from_millis(300), Ease::Out, |ui, id, t| {
     if let Some(mut frame) = ui.frame_mut(id) {
         frame.geometry.offset = Vec2::ZERO.lerp(Vec2::new(200.0, 0.0), t);

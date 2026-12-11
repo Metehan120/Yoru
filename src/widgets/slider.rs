@@ -1,5 +1,6 @@
 use std::{cell::Cell, rc::Rc};
 
+use crate::widgets::ACCENT;
 use crate::{
     Ui,
     raw_elements::{NodeId, frame::Frame},
@@ -25,7 +26,7 @@ impl Default for SliderStyle {
     fn default() -> Self {
         Self {
             track: Color::hex(0x23262F),
-            fill: Color::hex(0x7C5CFF),
+            fill: ACCENT,
             knob: Color::hex(0xFFFFFF),
             track_height: 6.0,
             track_radius: 3,

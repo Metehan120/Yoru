@@ -1,3 +1,4 @@
+use crate::widgets::ACCENT;
 use crate::{
     Ui,
     input::MouseEvent,
@@ -20,7 +21,7 @@ impl Default for ProgressBarStyle {
     fn default() -> Self {
         Self {
             track: Color::hex(0x23262F),
-            fill: Color::hex(0x7C5CFF),
+            fill: ACCENT,
             fill_gradient: None,
             height: 8.0,
             radius: None,

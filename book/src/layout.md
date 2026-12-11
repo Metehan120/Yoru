@@ -49,7 +49,7 @@ ui.stack(StackLayout::vertical(Size::Fill, Size::Fill).gap(12.0).padding(16.0), 
 ```rust,ignore
 ui.grid(GridLayout::new(Size::Fill, Size::Auto).min_cell(150.0).gap(16.0), |ui| {
     for _ in 0..12 {
-        Rect::new(Size::Px(150.0), Size::Px(200.0), Color::hex(0x7C5CFF)).build(ui);
+        Rect::new(Size::Px(150.0), Size::Px(200.0), Color::hex(0xFFB454)).build(ui);
     }
 });
 ```
@@ -71,7 +71,7 @@ Children are drawn above their parents. Within one layer, rects are drawn first,
 Any element can be rotated, in degrees, clockwise around the middle of its box. Its children, clipping and input follow it. Rotation does not change the space the element takes in a layout.
 
 ```rust,ignore
-let card = Rect::new(Size::Px(100.0), Size::Px(140.0), Color::hex(0x7C5CFF)).build(ui);
+let card = Rect::new(Size::Px(100.0), Size::Px(140.0), Color::hex(0xFFB454)).build(ui);
 if let Some(mut frame) = ui.frame_mut(card) {
     frame.geometry.rotation = 8.0;
 }

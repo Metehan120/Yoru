@@ -20,7 +20,7 @@ impl RenderTree {
             return escape_pressed && self.clear_selection();
         };
         let Some(escape) = self.nodes.get(id).and_then(|node| node.element.escape()) else {
-            self.input.focused = None;
+            self.set_focus(None);
             return false;
         };
         if escape_pressed && escape {

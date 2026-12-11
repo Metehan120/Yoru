@@ -40,7 +40,7 @@ For textures made on the GPU, including ones larger than the atlas, see [Drawing
 ## Shapes
 
 ```rust,ignore
-let color = Color::hex(0x7C5CFF);
+let color = Color::hex(0xFFB454);
 Rect::new(Size::Px(80.0), Size::Px(40.0), color).radius(8).build(ui);
 Circle::new(40.0, color).build(ui);
 Ellipse::new(Size::Px(80.0), Size::Px(40.0), color).build(ui);
@@ -54,7 +54,7 @@ Ring::set_sweep(ui, ring, 0.0, 90.0);
 Shapes are drawn mathematically, not from images, so they stay sharp at any size. All of them, and panels too, take borders, gradients and shadows:
 
 ```rust,ignore
-Rect::new(Size::Px(200.0), Size::Px(80.0), Color::hex(0x7C5CFF))
+Rect::new(Size::Px(200.0), Size::Px(80.0), Color::hex(0xFFB454))
     .radius(12)
     .gradient(Color::hex(0xFFD43B), 90.0)
     .gradient_stop(0.5, Color::hex(0xE5484D))

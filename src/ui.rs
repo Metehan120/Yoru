@@ -96,10 +96,14 @@ impl Ui<'_> {
         self.add(Element::Text(text))
     }
 
+    /// Under a parent that was removed nothing is added, and the id returned finds nothing, like
+    /// any other id of a removed node.
     fn add(&mut self, mut element: Element) -> NodeId {
         // children draw above frames, and at least as high as any parent
         if let Some(parent) = self.parent {
-            let parent = &self.tree.nodes.node(parent).element;
+            let Some(parent) = self.tree.nodes.get(parent).map(|node| &node.element) else {
+                return NodeId::DEAD;
+            };
             let above = matches!(parent, Element::Frame(_)) as u16;
             let base = parent.geometry().layer.saturating_add(above);
             let g = element.geometry_mut();
@@ -134,7 +138,7 @@ impl Ui<'_> {
 
     /// Where the last layout put the current parent. `None` at the top level.
     pub fn parent_area(&self) -> Option<Area> {
-        Some(self.tree.nodes.node(self.parent?).element.geometry().area())
+        Some(self.tree.nodes.get(self.parent?)?.element.geometry().area())
     }
 
     /// Adds the faces of a font file, for all windows. Returns the family of the first one, or `None`
@@ -462,7 +466,7 @@ impl Ui<'_> {
     ///     GridLayout::new(Size::Fill, Size::Auto).min_cell(150.0).gap(16.0),
     ///     |ui| {
     ///         for _ in 0..12 {
-    ///             ui.frame(Frame::new(Size::Px(150.0), Size::Px(200.0), Color::hex(0x7C5CFF)).radius(10));
+    ///             ui.frame(Frame::new(Size::Px(150.0), Size::Px(200.0), Color::hex(0xFFB454)).radius(10));
     ///         }
     ///     },
     /// );
@@ -482,7 +486,7 @@ impl Ui<'_> {
     /// # fn demo(ui: &mut yoru::Ui) {
     /// let card = Rect::new(Size::Px(100.0), Size::Px(100.0), Color::hex(0x181A20)).build(ui);
     /// if let Some(mut frame) = ui.frame_mut(card) {
-    ///     frame.style.color = Color::hex(0x7C5CFF);
+    ///     frame.style.color = Color::hex(0xFFB454);
     ///     frame.geometry.width = Size::Px(160.0);
     /// }
     /// # }
@@ -605,7 +609,7 @@ impl Ui<'_> {
     /// ```
     /// # use yoru::{widgets::Rect, utils::{Color, Size}};
     /// # fn demo(ui: &mut yoru::Ui) {
-    /// let dot = Rect::new(Size::Px(8.0), Size::Px(8.0), Color::hex(0x7C5CFF)).build(ui);
+    /// let dot = Rect::new(Size::Px(8.0), Size::Px(8.0), Color::hex(0xFFB454)).build(ui);
     /// ui.on_update(dot, |ui, id| {
     ///     let wide = ui.window_size().x() > 600.0;
     ///     if let Some(mut frame) = ui.frame_mut(id) {
@@ -725,7 +729,7 @@ impl Ui<'_> {
     /// # use yoru::{widgets::Rect, utils::{Color, Ease, Size, Vec2}};
     /// # fn demo(ui: &mut yoru::Ui) {
     /// # use std::time::Duration;
-    /// let card = Rect::new(Size::Px(100.0), Size::Px(100.0), Color::hex(0x7C5CFF)).build(ui);
+    /// let card = Rect::new(Size::Px(100.0), Size::Px(100.0), Color::hex(0xFFB454)).build(ui);
     /// ui.animate(card, Duration::from_millis(300), Ease::Out, |ui, id, t| {
     ///     if let Some(mut frame) = ui.frame_mut(id) {
     ///         frame.geometry.offset = Vec2::ZERO.lerp(Vec2::new(200.0, 0.0), t);
@@ -999,7 +1003,7 @@ impl Ui<'_> {
     /// let page = Panel::new(Size::Px(200.0), Size::Px(200.0), Color::hex(0x181A20))
     ///     .scrollable(true)
     ///     .build(ui, |ui| {
-    ///         Rect::new(Size::Fill, Size::Px(900.0), Color::hex(0x7C5CFF)).build(ui);
+    ///         Rect::new(Size::Fill, Size::Px(900.0), Color::hex(0xFFB454)).build(ui);
     ///     });
     ///
     /// ui.set_scroll(page, Vec2::new(0.0, f32::MAX));

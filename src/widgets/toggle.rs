@@ -1,5 +1,6 @@
 use std::{cell::Cell, rc::Rc, time::Duration};
 
+use crate::widgets::ACCENT;
 use crate::{
     Ui,
     raw_elements::{NodeId, frame::Frame},
@@ -25,7 +26,7 @@ impl Default for ToggleStyle {
     fn default() -> Self {
         Self {
             off: Color::hex(0x3A3D49),
-            on: Color::hex(0x7C5CFF),
+            on: ACCENT,
             knob: Color::hex(0xFFFFFF),
             width: 44.0,
             height: 24.0,
