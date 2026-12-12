@@ -64,7 +64,7 @@ A panel with `.scrollable(true)` scrolls vertically, and `.scrollable_x(true)` h
 
 ## Layers
 
-Children are drawn above their parents. Within one layer, rects are drawn first, then images, then text, so overlapping siblings in the same layer do not cover each other the way you might expect. Give the one on top a higher layer with `.layer(n)`, which counts from its parent.
+Children are drawn above their parents. Within one layer, rects are drawn first, then images, then text, so overlapping siblings in the same layer do not cover each other the way you might expect. Give the one on top a higher layer with `.layer(n)`, which counts from its parent, whether it is set when building or later through `frame_mut`.
 
 ## Rotation
 

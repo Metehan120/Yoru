@@ -89,7 +89,7 @@ pub struct Ui<'a> {
 
 `ui.frame(...)`, `ui.text(...)`, `ui.stack(layout, |ui| ..)` insert a node under the current parent and return its id. `ui.child_of(id, |ui| ..)` runs a closure with `id` as the parent, which is how a subtree is added later. Builders and closures nest the way the UI does, but this is ordinary code that runs once. Nothing calls those closures again.
 
-The layer of a new node is its parent's layer, plus one if the parent is a `Frame`. That is how children draw over their parent without anyone setting layers by hand.
+A node's `layer` counts from its parent's: layout draws it at the parent's layer, plus one if the parent is a `Frame`, plus its own `layer`. That is how children draw over their parent without anyone setting layers by hand, and since it is worked out in every layout, changing a node's layer later moves everything inside it too.
 
 ## Telling the tree something changed
 

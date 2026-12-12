@@ -123,6 +123,7 @@ impl Pass<'_> {
             return;
         }
         let is_grid = matches!(node.element, Element::Grid(_));
+        let is_frame = matches!(node.element, Element::Frame(_));
         let flow = Flow::of(&node.element, area.size);
         let g = node.element.geometry_mut();
         // only an `Auto` grid measures itself, and only its width picks the columns
@@ -136,7 +137,8 @@ impl Pass<'_> {
         }
         let g = *g;
 
-        context.layer = context.layer.max(g.layer);
+        // a layer counts from the parent's, so moving a node moves what is inside it
+        context.layer = context.layer.saturating_add(g.layer);
         if g.rotation != 0.0 {
             self.scene.rotate(&mut context, area, g.rotation);
         }
@@ -152,6 +154,8 @@ impl Pass<'_> {
         let children = std::mem::take(&mut node.children);
 
         let mut inner = context;
+        // children draw over a frame, its image included
+        inner.layer = inner.layer.saturating_add(is_frame as u16);
         if g.scrolls() || g.clip {
             inner.clip = context.clip.intersect(area.bounds());
         }

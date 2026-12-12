@@ -98,16 +98,12 @@ impl Ui<'_> {
 
     /// Under a parent that was removed nothing is added, and the id returned finds nothing, like
     /// any other id of a removed node.
-    fn add(&mut self, mut element: Element) -> NodeId {
-        // children draw above frames, and at least as high as any parent
-        if let Some(parent) = self.parent {
-            let Some(parent) = self.tree.nodes.get(parent).map(|node| &node.element) else {
-                return NodeId::DEAD;
-            };
-            let above = matches!(parent, Element::Frame(_)) as u16;
-            let base = parent.geometry().layer.saturating_add(above);
-            let g = element.geometry_mut();
-            g.layer = g.layer.saturating_add(base);
+    fn add(&mut self, element: Element) -> NodeId {
+        if self
+            .parent
+            .is_some_and(|parent| self.tree.nodes.get(parent).is_none())
+        {
+            return NodeId::DEAD;
         }
         self.tree.nodes.insert(element, self.parent)
     }

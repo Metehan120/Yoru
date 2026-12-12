@@ -86,8 +86,8 @@ pub struct Pose {
 
 pub struct Sprite {
     pub face_up: bool,
-    /// The frame first, then what is drawn on it with its height above the frame.
-    nodes: Vec<(NodeId, u16)>,
+    /// The card's frame. What is drawn on it are its children, so they move and layer with it.
+    face: NodeId,
     stats: Option<NodeId>,
     x: Spring,
     y: Spring,
@@ -99,33 +99,33 @@ pub struct Sprite {
 
 impl Sprite {
     pub fn new(ui: &mut Ui, world: NodeId, card: usize, face_up: bool, from: Vec2) -> Self {
-        let mut nodes = Vec::new();
+        let mut face = None;
         let mut stats = None;
         ui.child_of(world, |ui| {
             let back = Color::hex(0x2B2350);
             let color = if face_up { FACE } else { back };
-            let face = Panel::new(Size::Px(CARD.x()), Size::Px(CARD.y()), color)
-                .radius(10)
-                .border(2.0, EDGE)
-                .shadow(Vec2::new(0.0, 6.0), 14.0, Color::rgba(0, 0, 0, 140))
-                .at(from - CARD / 2.0)
-                .build(ui, |ui| {
-                    if face_up {
-                        stats = Some(build_face(ui, card, &mut nodes));
-                    } else {
-                        let emblem = Star::new(48.0, 6, GUARD)
-                            .inner(0.45)
-                            .at((CARD - Vec2::splat(48.0)) / 2.0)
-                            .build(ui);
-                        nodes.push((emblem, 1));
-                    }
-                });
-            nodes.insert(0, (face, 0));
+            face = Some(
+                Panel::new(Size::Px(CARD.x()), Size::Px(CARD.y()), color)
+                    .radius(10)
+                    .border(2.0, EDGE)
+                    .shadow(Vec2::new(0.0, 6.0), 14.0, Color::rgba(0, 0, 0, 140))
+                    .at(from - CARD / 2.0)
+                    .build(ui, |ui| {
+                        if face_up {
+                            stats = Some(build_face(ui, card));
+                        } else {
+                            Star::new(48.0, 6, GUARD)
+                                .inner(0.45)
+                                .at((CARD - Vec2::splat(48.0)) / 2.0)
+                                .build(ui);
+                        }
+                    }),
+            );
         });
 
         Self {
             face_up,
-            nodes,
+            face: face.unwrap(),
             stats,
             x: Spring::at(from.x()),
             y: Spring::at(from.y()),
@@ -145,7 +145,7 @@ impl Sprite {
     }
 
     pub fn remove(self, ui: &mut Ui) {
-        ui.remove_element(self.nodes[0].0);
+        ui.remove_element(self.face);
     }
 
     /// Moves toward the pose. Returns whether it is still moving.
@@ -156,18 +156,14 @@ impl Sprite {
 
         if self.layer != pose.layer {
             self.layer = pose.layer;
-            for &(id, above) in &self.nodes {
-                if let Some(mut f) = ui.frame_mut(id) {
-                    f.geometry.layer = pose.layer + above;
-                } else if let Some(mut t) = ui.text_mut(id) {
-                    t.geometry.layer = pose.layer + above;
-                }
+            if let Some(mut f) = ui.frame_mut(self.face) {
+                f.geometry.layer = pose.layer;
             }
         }
 
         // untouched nodes keep the frame cached
         if (moving || !self.placed)
-            && let Some(mut f) = ui.frame_mut(self.nodes[0].0)
+            && let Some(mut f) = ui.frame_mut(self.face)
         {
             f.geometry.offset = self.center() - CARD / 2.0;
             f.geometry.rotation = self.angle.value;
@@ -184,7 +180,7 @@ impl Sprite {
         }
         self.shown = Some(shown);
 
-        if let Some(mut f) = ui.frame_mut(self.nodes[0].0) {
+        if let Some(mut f) = ui.frame_mut(self.face) {
             let rest = if creature.guard { GUARD } else { EDGE };
             f.style.border = if can_act || creature.guard { 3.0 } else { 2.0 };
             f.style.border_color = if can_act { READY } else { rest };
@@ -201,25 +197,24 @@ impl Sprite {
 }
 
 /// Returns the line with the numbers.
-fn build_face(ui: &mut Ui, card: usize, nodes: &mut Vec<(NodeId, u16)>) -> NodeId {
+fn build_face(ui: &mut Ui, card: usize) -> NodeId {
     let info = &CARDS[card];
     let (color, shape) = ART[card];
-    let art = Rect::new(Size::Px(96.0), Size::Px(72.0), Color::hex(color))
+    Rect::new(Size::Px(96.0), Size::Px(72.0), Color::hex(color))
         .gradient(FACE, 180.0)
         .radius(7)
         .at(Vec2::new(8.0, 32.0))
         .build(ui);
     let white = Color::rgba(255, 255, 255, 215);
-    let emblem = Rect::new(Size::Px(44.0), Size::Px(44.0), white)
+    Rect::new(Size::Px(44.0), Size::Px(44.0), white)
         .shape(shape)
         .at(Vec2::new(34.0, 46.0))
         .build(ui);
-    let gem = Circle::new(24.0, Color::hex(0x3FA9FF))
+    Circle::new(24.0, Color::hex(0x3FA9FF))
         .at(Vec2::new(5.0, 5.0))
         .build(ui);
-    nodes.extend([(art, 1), (emblem, 2), (gem, 1)]);
 
-    let mut label = |ui: &mut Ui, text: &str, size: f32, at: Vec2, width: f32| {
+    let label = |ui: &mut Ui, text: &str, size: f32, at: Vec2, width: f32| {
         let id = Text::new(text)
             .font_size(size)
             .width(Size::Px(width))
@@ -227,7 +222,6 @@ fn build_face(ui: &mut Ui, card: usize, nodes: &mut Vec<(NodeId, u16)>) -> NodeI
             .selectable(false)
             .at(at)
             .build(ui);
-        nodes.push((id, 2));
         id
     };
     label(ui, &info.cost.to_string(), 14.0, Vec2::new(5.0, 6.0), 24.0);

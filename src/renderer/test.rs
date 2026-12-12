@@ -933,3 +933,21 @@ fn the_cell_grid_finds_what_a_scan_finds() {
         assert!(by_scan.iter().all(|&id| scene.target(id).is_some()));
     }
 }
+
+#[test]
+fn a_layer_is_kept_as_given_and_counted_from_the_parent_in_layout() {
+    let mut tree = RenderTree::new();
+    let mut ui = tree.ui();
+    let at = |layer| {
+        let mut frame = Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK);
+        frame.geometry.layer = layer;
+        frame
+    };
+    let parent = ui.frame(at(3));
+    let mut child = None;
+    ui.child_of(parent, |ui| child = Some(ui.frame(at(1))));
+    // nothing of the parent is baked in, so raising the parent later carries the child
+    let layer = |ui: &mut Ui, id| ui.frame_mut(id).map(|f| f.geometry.layer);
+    assert_eq!(layer(&mut ui, parent), Some(3));
+    assert_eq!(layer(&mut ui, child.unwrap()), Some(1));
+}

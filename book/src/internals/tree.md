@@ -52,4 +52,4 @@ pub struct Ui<'a> {
 
 ## Layers
 
-A new node's layer is its own `.layer(n)` plus its parent's layer, plus one if the parent is a `Frame`. That is how children draw over their parent without anyone setting layers by hand.
+A node is drawn at its parent's layer, plus one if the parent is a `Frame`, plus its own `.layer(n)`. That is how children draw over their parent without anyone setting layers by hand. It is worked out during layout, so changing a node's layer later, through `frame_mut` or the like, moves everything inside it too.
