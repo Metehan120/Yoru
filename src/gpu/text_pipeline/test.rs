@@ -1,7 +1,10 @@
 use cosmic_text::FontSystem;
 
 use super::layout::layout_text;
-use crate::utils::{Font, TextAlign};
+use crate::{
+    raw_elements::text::Style,
+    utils::{Color, Font, TextAlign, Weight},
+};
 
 #[test]
 fn offsets_hold_after_any_line_break() {
@@ -35,16 +38,15 @@ fn a_reused_buffer_shapes_like_a_new_one() {
     use crate::utils::Bounds;
     use std::sync::Arc;
 
-    let item = |text: &str, align: TextAlign, height: f32| TextItem {
+    let item = |text: &str, align: TextAlign, height: f32, max_lines: u16| TextItem {
         text: Arc::new(text.into()),
         pos: [0.0, 0.0],
         size: [120.0, height],
-        font_size: 14.0,
-        font: Font::Default,
-        bold: false,
-        italic: false,
+        style: Style {
+            max_lines,
+            ..Style::new(14.0, Color::hex(0xFFFFFF))
+        },
         spans: None,
-        color: [1.0; 4],
         clip: Bounds::EVERYTHING,
         align,
         transform: 0,
@@ -82,15 +84,17 @@ fn a_reused_buffer_shapes_like_a_new_one() {
         "\n\n",
         "x",
     ];
-    // a box with room for everything, and one that shows two lines
-    for (align, height) in [
-        (TextAlign::Left, 400.0),
-        (TextAlign::Center, 400.0),
-        (TextAlign::Left, 36.0),
+    // a box with room for everything, one that shows two lines, and a limit of two lines
+    for (align, height, max_lines) in [
+        (TextAlign::Left, 400.0, 0),
+        (TextAlign::Center, 400.0, 0),
+        (TextAlign::Left, 36.0, 0),
+        (TextAlign::Left, 400.0, 2),
     ] {
-        let mut buffer = shape(&mut fonts, &item(steps[0], align, height), Font::Default);
+        let first = item(steps[0], align, height, max_lines);
+        let mut buffer = shape(&mut fonts, &first, Font::Default);
         for step in &steps[1..] {
-            let next = item(step, align, height);
+            let next = item(step, align, height, max_lines);
             reshape(&mut fonts, &mut buffer, &next, Font::Default);
             let fresh = shape(&mut fonts, &next, Font::Default);
             assert_eq!(glyphs(&buffer), glyphs(&fresh), "{step:?}");
@@ -125,12 +129,12 @@ fn bench_text() {
         text: Arc::new(text),
         pos: [10.0, y],
         size,
-        font_size: 13.0,
-        font,
-        bold,
-        italic: false,
+        style: Style {
+            font,
+            weight: if bold { Weight::BOLD } else { Weight::NORMAL },
+            ..Style::new(13.0, Color::hex(0xFFFFFF))
+        },
         spans: None,
-        color: [1.0; 4],
         clip: Bounds::new(Vec2::ZERO, Vec2::new(1920.0, 1080.0)),
         align: TextAlign::Left,
         transform: 0,
@@ -212,4 +216,154 @@ fn bench_text() {
         let enter = frame(&mut text, mono(&entered));
         eprintln!("ui.rs, {name:<24} char typed {one:>10.3?}, enter {enter:>10.3?}");
     }
+}
+
+/// A text shaped in a box, with its style changed by `with`.
+fn shaped(
+    text: &str,
+    size: [f32; 2],
+    align: TextAlign,
+    spans: Option<Vec<crate::utils::Span>>,
+    with: impl FnOnce(&mut Style),
+) -> cosmic_text::Buffer {
+    use super::{TextItem, layout::shape};
+    use crate::utils::{Bounds, Spans};
+    use std::sync::Arc;
+
+    let mut style = Style::new(14.0, Color::hex(0xFFFFFF));
+    with(&mut style);
+    let spans = spans.map(|spans| Arc::new(Spans::new(spans)));
+    let item = TextItem {
+        text: spans
+            .as_ref()
+            .map_or_else(|| Arc::new(text.into()), |s| s.text.clone()),
+        pos: [0.0, 0.0],
+        size,
+        style,
+        spans,
+        clip: Bounds::EVERYTHING,
+        align,
+        transform: 0,
+    };
+    let mut fonts = FontSystem::new();
+    shape(&mut fonts, &item, Font::Default)
+}
+
+const LONG: &str = "the quick brown fox jumps over the lazy dog again and again";
+
+#[test]
+fn line_height_spacing_and_weight_reach_the_shaping() {
+    let plain = shaped("wide", [500.0, 100.0], TextAlign::Left, None, |_| {});
+    let styled = shaped("wide", [500.0, 100.0], TextAlign::Left, None, |s| {
+        s.line_height = 2.0;
+        s.letter_spacing = 3.0;
+        s.weight = Weight::SEMIBOLD;
+    });
+    let (plain, styled) = (
+        plain.layout_runs().next().unwrap(),
+        styled.layout_runs().next().unwrap(),
+    );
+    assert_eq!(styled.line_height, 28.0);
+    // three pixels after each of the four letters
+    assert!(
+        (styled.line_w - plain.line_w - 12.0).abs() < 2.0,
+        "{} {}",
+        plain.line_w,
+        styled.line_w
+    );
+    assert!(styled.glyphs.iter().all(|g| g.font_weight.0 == 600));
+}
+
+#[test]
+fn wrapping_follows_the_style() {
+    let lines = |wrap| {
+        shaped(LONG, [100.0, 500.0], TextAlign::Left, None, |s| {
+            s.wrap = wrap
+        })
+        .layout_runs()
+        .count()
+    };
+    use crate::utils::Wrap;
+    assert_eq!(lines(Wrap::None), 1);
+    let (words, glyphs) = (lines(Wrap::Word), lines(Wrap::Glyph));
+    assert!(
+        words > 1 && glyphs > 1 && glyphs <= words,
+        "{words} {glyphs}"
+    );
+}
+
+#[test]
+fn max_lines_and_ellipsis_cut_with_an_ellipsis() {
+    let dots = shaped("…", [100.0, 60.0], TextAlign::Left, None, |_| {});
+    let dots = dots.layout_runs().next().unwrap().glyphs[0].glyph_id;
+    // the lines drawn, and whether the last ends in an ellipsis
+    let cut = |text: &str, height: f32, limit: usize, with: fn(&mut Style)| {
+        let buffer = shaped(text, [100.0, height], TextAlign::Left, None, with);
+        let runs: Vec<_> = buffer.layout_runs().take(limit).collect();
+        let last = runs.last().unwrap().glyphs.last().unwrap().glyph_id;
+        (runs.len(), last == dots)
+    };
+    assert_eq!(cut(LONG, 500.0, 2, |s| s.max_lines = 2), (2, true));
+    // three lines of 17.5 pixels fit in 60
+    assert_eq!(cut(LONG, 60.0, 3, |s| s.ellipsis = true), (3, true));
+    assert_eq!(cut("fits", 60.0, 2, |s| s.max_lines = 2), (1, false));
+    // the limit is for the whole text, not each paragraph
+    let two = format!("first\n{LONG}");
+    assert_eq!(cut(&two, 500.0, 2, |s| s.max_lines = 2), (2, true));
+}
+
+#[test]
+fn justified_lines_reach_the_right_edge_but_the_last() {
+    let buffer = shaped(LONG, [150.0, 500.0], TextAlign::Justify, None, |_| {});
+    let rights: Vec<f32> = buffer
+        .layout_runs()
+        .map(|run| run.glyphs.iter().map(|g| g.x + g.w).fold(0.0, f32::max))
+        .collect();
+    let (last, full) = rights.split_last().unwrap();
+    assert!(full.iter().all(|&r| r > 140.0), "{rights:?}");
+    assert!(*last < 140.0, "{rights:?}");
+}
+
+#[test]
+fn spans_carry_size_decorations_and_their_index() {
+    use crate::utils::Span;
+    let buffer = shaped(
+        "",
+        [500.0, 100.0],
+        TextAlign::Left,
+        Some(vec![
+            Span::new("plain "),
+            Span::new("big").font_size(28.0).underline(),
+            Span::new(" gone")
+                .strikethrough()
+                .background(Color::hex(0x333333)),
+        ]),
+        |_| {},
+    );
+    let run = buffer.layout_runs().next().unwrap();
+    let sizes: Vec<(usize, f32)> = run
+        .glyphs
+        .iter()
+        .map(|g| (g.metadata, g.font_size))
+        .collect();
+    assert!(
+        sizes
+            .iter()
+            .all(|&(span, size)| (span == 2) == (size == 28.0)),
+        "{sizes:?}"
+    );
+    assert_eq!(sizes.first().map(|s| s.0), Some(1));
+    assert_eq!(sizes.last().map(|s| s.0), Some(3));
+    let lines: Vec<(bool, bool)> = run
+        .decorations
+        .iter()
+        .map(|d| {
+            let d = &d.data.text_decoration;
+            (
+                d.underline != cosmic_text::UnderlineStyle::None,
+                d.strikethrough,
+            )
+        })
+        .collect();
+    assert_eq!(lines, [(true, false), (false, true)]);
 }

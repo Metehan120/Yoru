@@ -161,7 +161,8 @@ It is written by AI, and is a demo of what Yoru can do, not an optimized or fini
 - Frames with rounded corners (each its own radius), borders, multi-stop linear gradients and drop shadows, as rects, circles, ellipses, triangles, polygons, stars, rings and pie slices, drawn with SDF instancing
 - `Fill`, `Px`, `Percent` and `Auto` (as big as the content) sizing
 - Vertical, horizontal and grid layouts with gaps and padding, which can scroll and clip; rows and columns also align and justify their children, and grids wrap to fit by minimum cell width or use a fixed column count
-- Text with alignment and wrapping (shaped with cosmic-text, Turkish, CJK and emoji work), bold, italic and rich text with per-span color and font
+- Text with alignment, justification and wrapping (shaped with cosmic-text, Turkish, CJK and emoji work), font weights, italic, underline, strikethrough, letter spacing, line height, and `max_lines` or an ellipsis to cut it off
+- Rich text with per-span color, font, size, weight, background and clickable links
 - Right-to-left and mixed-direction text, with carets, selection and clicking that follow it (layouts are not mirrored)
 - Fonts per text or widget style (sans-serif, serif, monospace or by name), an app-wide default, and your own font files with `ui.load_font`
 - Images with stretch, cover and contain fitting, source rects, tint and pixelated scaling, batched through a texture atlas, freed when their node is removed or their pixels replaced (or by hand with `ui.load_texture` and `ui.unload_texture`)

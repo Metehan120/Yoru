@@ -9,8 +9,15 @@ pub struct Span {
     pub text: String,
     pub color: Option<Color>,
     pub font: Option<Font>,
-    pub bold: bool,
+    pub font_size: Option<f32>,
+    pub weight: Option<Weight>,
     pub italic: bool,
+    pub underline: bool,
+    pub strikethrough: bool,
+    /// Filled behind its glyphs, line by line.
+    pub background: Option<Color>,
+    /// Given to the text's `on_link` when the span is clicked.
+    pub link: Option<Arc<str>>,
 }
 
 impl Span {
@@ -19,8 +26,13 @@ impl Span {
             text: text.into(),
             color: None,
             font: None,
-            bold: false,
+            font_size: None,
+            weight: None,
             italic: false,
+            underline: false,
+            strikethrough: false,
+            background: None,
+            link: None,
         }
     }
 
@@ -34,15 +46,81 @@ impl Span {
         self
     }
 
-    pub fn bold(mut self) -> Self {
-        self.bold = true;
+    pub fn font_size(mut self, font_size: f32) -> Self {
+        self.font_size = Some(font_size);
         self
+    }
+
+    pub fn weight(mut self, weight: Weight) -> Self {
+        self.weight = Some(weight);
+        self
+    }
+
+    pub fn bold(self) -> Self {
+        self.weight(Weight::BOLD)
     }
 
     pub fn italic(mut self) -> Self {
         self.italic = true;
         self
     }
+
+    pub fn underline(mut self) -> Self {
+        self.underline = true;
+        self
+    }
+
+    pub fn strikethrough(mut self) -> Self {
+        self.strikethrough = true;
+        self
+    }
+
+    pub fn background(mut self, color: Color) -> Self {
+        self.background = Some(color);
+        self
+    }
+
+    /// Makes the span clickable, with a hand cursor over it. `link` is what the text's `on_link`
+    /// gets, a URL or anything else that says what was clicked.
+    pub fn link(mut self, link: impl Into<Arc<str>>) -> Self {
+        self.link = Some(link.into());
+        self
+    }
+}
+
+/// How heavy a font is, from 100 to 900. A face that is not installed is stood in for by the
+/// nearest one that is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct Weight(pub u16);
+
+impl Weight {
+    pub const THIN: Self = Self(100);
+    pub const EXTRA_LIGHT: Self = Self(200);
+    pub const LIGHT: Self = Self(300);
+    pub const NORMAL: Self = Self(400);
+    pub const MEDIUM: Self = Self(500);
+    pub const SEMIBOLD: Self = Self(600);
+    pub const BOLD: Self = Self(700);
+    pub const EXTRA_BOLD: Self = Self(800);
+    pub const BLACK: Self = Self(900);
+}
+
+impl Default for Weight {
+    fn default() -> Self {
+        Self::NORMAL
+    }
+}
+
+/// Where a line too long for the box breaks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum Wrap {
+    /// Between words, or inside a word too long for a line of its own.
+    #[default]
+    Word,
+    /// Between any two letters.
+    Glyph,
+    /// Never, the text runs on and is cut off by the box.
+    None,
 }
 
 /// The style of a span, from where the one before it ends up to byte `end`.
@@ -51,8 +129,13 @@ pub(crate) struct Run {
     pub end: usize,
     pub color: Option<[u8; 4]>,
     pub font: Option<Font>,
-    pub bold: bool,
+    pub font_size: Option<f32>,
+    pub weight: Option<Weight>,
     pub italic: bool,
+    pub underline: bool,
+    pub strikethrough: bool,
+    pub background: Option<[u8; 4]>,
+    pub link: Option<Arc<str>>,
 }
 
 /// The styles of a rich text. They belong to one string, and are ignored once the text they were
@@ -71,14 +154,18 @@ impl Spans {
             .into_iter()
             .map(|span| {
                 text.push_str(&span.text);
+                let bytes = |c: Color| c.get_color().map(|v| (v * 255.0).round() as u8);
                 Run {
                     end: text.len(),
-                    color: span
-                        .color
-                        .map(|c| c.get_color().map(|v| (v * 255.0).round() as u8)),
+                    color: span.color.map(bytes),
                     font: span.font,
-                    bold: span.bold,
+                    font_size: span.font_size,
+                    weight: span.weight,
                     italic: span.italic,
+                    underline: span.underline,
+                    strikethrough: span.strikethrough,
+                    background: span.background.map(bytes),
+                    link: span.link,
                 }
             })
             .collect();
@@ -87,23 +174,54 @@ impl Spans {
             runs,
         }
     }
+
+    /// The span holding byte `at`.
+    pub fn run_at(&self, at: usize) -> Option<&Run> {
+        self.runs
+            .get(self.runs.partition_point(|run| run.end <= at))
+    }
 }
 
 /// Everything besides size and box that decides how a text is shaped.
 #[derive(Clone, Copy)]
 pub(crate) struct Look<'a> {
     pub font: Font,
-    pub bold: bool,
+    pub weight: Weight,
     pub italic: bool,
+    pub underline: bool,
+    pub strikethrough: bool,
+    /// In pixels.
+    pub letter_spacing: f32,
+    /// A multiple of the font size.
+    pub line_height: f32,
     pub spans: Option<&'a Spans>,
+}
+
+impl<'a> Look<'a> {
+    pub fn of(style: &crate::raw_elements::text::Style, spans: Option<&'a Spans>) -> Self {
+        Self {
+            font: style.font,
+            weight: style.weight,
+            italic: style.italic,
+            underline: style.underline,
+            strikethrough: style.strikethrough,
+            letter_spacing: style.letter_spacing,
+            line_height: style.line_height,
+            spans,
+        }
+    }
 }
 
 impl From<Font> for Look<'_> {
     fn from(font: Font) -> Self {
         Self {
             font,
-            bold: false,
+            weight: Weight::NORMAL,
             italic: false,
+            underline: false,
+            strikethrough: false,
+            letter_spacing: 0.0,
+            line_height: 1.25,
             spans: None,
         }
     }
@@ -162,6 +280,8 @@ pub enum TextAlign {
     Left,
     Center,
     Right,
+    /// Stretches the spaces of every line but the last of a paragraph to fill the width.
+    Justify,
 }
 
 /// One line of laid out text. `start` and `end` are byte indices, the rest is in pixels.
@@ -285,6 +405,21 @@ impl TextLayout {
                     line.cells.iter().any(|c| x >= c.2 && x < c.3)
                 }
         })
+    }
+
+    /// The start of the grapheme under a point, if the point is on one.
+    pub fn grapheme_at(&self, x: f32, y: f32) -> Option<usize> {
+        let line = self
+            .lines
+            .iter()
+            .find(|l| y >= l.top && y < l.top + l.height)?;
+        if !line.cells.is_empty() {
+            return line.cells.iter().find(|c| x >= c.2 && x < c.3).map(|c| c.0);
+        }
+        line.xs
+            .windows(2)
+            .find(|pair| x >= pair[0].1 && x < pair[1].1)
+            .map(|pair| pair[0].0)
     }
 
     /// The areas covering a byte range. A line that mixes directions can need more than one.

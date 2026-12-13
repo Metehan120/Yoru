@@ -22,6 +22,7 @@ pub type TextHandler = Box<dyn FnMut(&mut Ui, &TextEvent)>;
 pub type WheelHandler = Box<dyn FnMut(&mut Ui, f32) -> bool>;
 pub type KeyHandler = Box<dyn FnMut(&mut Ui, NodeId, &KeyEvent)>;
 pub type MouseHandler = Box<dyn FnMut(&mut Ui, NodeId, &MouseEvent)>;
+pub type LinkHandler = Box<dyn FnMut(&mut Ui, &str)>;
 
 /// What the mouse did.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -135,6 +136,8 @@ pub(crate) struct InputHandlers {
     pub wheel: Option<WheelHandler>,
     pub mouse: Option<MouseHandler>,
     pub update: Option<UpdateHandler>,
+    /// For texts, a click on a span made with `Span::link`.
+    pub link: Option<LinkHandler>,
 }
 
 /// Every handler of an element with style `S`. Elements box this, so the many nodes without
@@ -168,7 +171,7 @@ impl<S> Default for Handlers<S> {
 impl<S> Handlers<S> {
     pub fn listens(&self, interest: Interest) -> bool {
         match interest {
-            Interest::Click => self.click.is_some(),
+            Interest::Click => self.click.is_some() || self.input.link.is_some(),
             Interest::Drag => self.drag.is_some(),
             Interest::Hover => {
                 self.hover.is_some() || self.leave.is_some() || self.movement.is_some()

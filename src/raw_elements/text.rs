@@ -7,17 +7,53 @@ use crate::{
     gpu::TextItem,
     mutable::{GeometryMut, StyleMut},
     raw_elements::{Drag, Geometry, events::Handlers},
-    utils::{Bounds, Color, Cursor, Font, Look, Size, Span, Spans, TextAlign},
+    utils::{Bounds, Color, Cursor, Font, Size, Span, Spans, TextAlign, Weight, Wrap},
 };
 
 /// How a text looks.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Style {
     pub color: Color,
     pub font_size: f32,
     pub font: Font,
-    pub bold: bool,
+    pub weight: Weight,
     pub italic: bool,
+    pub underline: bool,
+    pub strikethrough: bool,
+    /// Extra room after every letter, in pixels. Negative tightens.
+    pub letter_spacing: f32,
+    /// The distance between lines as a multiple of `font_size`.
+    pub line_height: f32,
+    pub wrap: Wrap,
+    /// The most lines shown, the last ending in "…" if the text goes on. 0 is no limit.
+    pub max_lines: u16,
+    /// Whether text that runs out of the box ends in "…" at the last line that fits.
+    pub ellipsis: bool,
+}
+
+impl Style {
+    /// `font_size` at the usual line height, 1.25.
+    pub fn new(font_size: f32, color: Color) -> Self {
+        Self {
+            color,
+            font_size,
+            font: Font::Default,
+            weight: Weight::NORMAL,
+            italic: false,
+            underline: false,
+            strikethrough: false,
+            letter_spacing: 0.0,
+            line_height: 1.25,
+            wrap: Wrap::Word,
+            max_lines: 0,
+            ellipsis: false,
+        }
+    }
+
+    /// The distance between lines in pixels.
+    pub fn line_px(&self) -> f32 {
+        self.font_size * self.line_height
+    }
 }
 
 /// The element behind all text. Unlike the `Text` widget it is not selectable by default.
@@ -46,13 +82,7 @@ impl RawText {
         Self {
             text: Arc::new(text),
             geometry: Geometry::new(width, height),
-            style: Style {
-                color,
-                font_size,
-                font: Font::Default,
-                bold: false,
-                italic: false,
-            },
+            style: Style::new(font_size, color),
             visible: true,
             cursor: None,
             align: TextAlign::Left,
@@ -99,6 +129,21 @@ impl RawText {
         self.handlers_mut().input.wheel = Some(Box::new(f));
     }
 
+    /// Called with the link of a span made with `Span::link` when it is clicked.
+    ///
+    /// ```
+    /// # use yoru::{raw_elements::text::RawText, utils::{Color, Size, Span}};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let mut note = RawText::new(String::new(), Size::Fill, Size::Px(20.0), 15.0, Color::hex(0xFFFFFF))
+    ///     .rich([Span::new("see "), Span::new("the docs").underline().link("https://docs.rs")]);
+    /// note.set_on_link(|_, link| println!("open {link}"));
+    /// ui.text(note);
+    /// # }
+    /// ```
+    pub fn set_on_link<F: FnMut(&mut Ui, &str) + 'static>(&mut self, f: F) {
+        self.handlers_mut().input.link = Some(Box::new(f));
+    }
+
     pub fn centered(mut self, center: bool) -> Self {
         self.align = if center {
             TextAlign::Center
@@ -140,13 +185,56 @@ impl RawText {
         self
     }
 
-    pub fn bold(mut self) -> Self {
-        self.style.bold = true;
+    pub fn weight(mut self, weight: Weight) -> Self {
+        self.style.weight = weight;
         self
+    }
+
+    pub fn bold(self) -> Self {
+        self.weight(Weight::BOLD)
     }
 
     pub fn italic(mut self) -> Self {
         self.style.italic = true;
+        self
+    }
+
+    pub fn underline(mut self) -> Self {
+        self.style.underline = true;
+        self
+    }
+
+    pub fn strikethrough(mut self) -> Self {
+        self.style.strikethrough = true;
+        self
+    }
+
+    /// See `Style::letter_spacing`.
+    pub fn letter_spacing(mut self, px: f32) -> Self {
+        self.style.letter_spacing = px;
+        self
+    }
+
+    /// See `Style::line_height`.
+    pub fn line_height(mut self, line_height: f32) -> Self {
+        self.style.line_height = line_height;
+        self
+    }
+
+    pub fn wrap(mut self, wrap: Wrap) -> Self {
+        self.style.wrap = wrap;
+        self
+    }
+
+    /// See `Style::max_lines`.
+    pub fn max_lines(mut self, lines: u16) -> Self {
+        self.style.max_lines = lines;
+        self
+    }
+
+    /// See `Style::ellipsis`.
+    pub fn ellipsis(mut self) -> Self {
+        self.style.ellipsis = true;
         self
     }
 
@@ -172,27 +260,25 @@ impl RawText {
             .filter(|s| Arc::ptr_eq(&s.text, &self.text))
     }
 
-    pub(crate) fn look(&self) -> Look<'_> {
-        Look {
-            font: self.style.font,
-            bold: self.style.bold,
-            italic: self.style.italic,
-            spans: self.current_spans().map(|s| &**s),
-        }
+    /// The link of the span holding byte `at`.
+    pub(crate) fn link_at(&self, at: usize) -> Option<Arc<str>> {
+        self.current_spans()?.run_at(at)?.link.clone()
+    }
+
+    /// Whether any span is a link.
+    pub(crate) fn has_links(&self) -> bool {
+        self.current_spans()
+            .is_some_and(|s| s.runs.iter().any(|run| run.link.is_some()))
     }
 
     pub(crate) fn to_item(&self) -> TextItem {
         TextItem {
             text: self.text.clone(),
-            font_size: self.style.font_size,
-            font: self.style.font,
-            bold: self.style.bold,
-            italic: self.style.italic,
+            style: self.style,
             spans: self.current_spans().cloned(),
             size: self.geometry.size.get(),
             pos: self.geometry.pos.get(),
             transform: 0,
-            color: self.style.color.get_color(),
             clip: Bounds::ZERO,
             align: self.align,
         }

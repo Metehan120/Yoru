@@ -318,3 +318,127 @@ fn every_pipeline_builds() {
     ImagePipeline::new(&device, ATLAS_FORMAT, &screen);
     TextPipeline::new(&device, ATLAS_FORMAT, &screen);
 }
+
+#[test]
+fn span_backgrounds_and_underlines_are_drawn() {
+    use super::{TextItem, text_pipeline::TextPipeline};
+    use crate::{
+        raw_elements::text::Style,
+        utils::{Span, Spans, TextAlign},
+    };
+    use std::sync::Arc;
+
+    let Some((device, queue)) = headless() else {
+        return;
+    };
+    let (width, height) = (64u32, 24u32);
+    let screen = device.create_buffer(&wgpu::BufferDescriptor {
+        label: None,
+        size: 16,
+        usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    });
+    let size = [width as f32, height as f32, 1.0, 0.0];
+    queue.write_buffer(&screen, 0, bytemuck::cast_slice(&size));
+    let mut text = TextPipeline::new(&device, ATLAS_FORMAT, &screen);
+    let transforms = device.create_buffer(&wgpu::BufferDescriptor {
+        label: None,
+        size: size_of::<Transform>() as u64,
+        usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    });
+    queue.write_buffer(&transforms, 0, bytemuck::cast_slice(&[Transform::IDENTITY]));
+    let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: None,
+        layout: text.transforms(),
+        entries: &[wgpu::BindGroupEntry {
+            binding: 0,
+            resource: transforms.as_entire_binding(),
+        }],
+    });
+
+    // spaces have width but nothing to draw, so all that shows is what the spans add
+    let spans = Arc::new(Spans::new([
+        Span::new("    ").background(Color::rgb(255, 0, 0)),
+        Span::new("    ").underline(),
+    ]));
+    let layer = Layer {
+        texts: vec![TextItem {
+            text: spans.text.clone(),
+            pos: [0.0; 2],
+            size: [width as f32, height as f32],
+            style: Style::new(14.0, Color::rgb(255, 255, 255)),
+            spans: Some(spans),
+            clip: Bounds::EVERYTHING,
+            align: TextAlign::Left,
+            transform: 0,
+        }],
+        ..Layer::default()
+    };
+    text.prepare(&device, &queue, width, height, 1.0, &[layer]);
+
+    let target = device.create_texture(&wgpu::TextureDescriptor {
+        label: None,
+        size: wgpu::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: ATLAS_FORMAT,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+        view_formats: &[],
+    });
+    let view = target.create_view(&Default::default());
+    let mut encoder = device.create_command_encoder(&Default::default());
+    {
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: &view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            ..Default::default()
+        });
+        text.draw(&mut pass, 0, &mut Bound::Nothing, &bind);
+    }
+    let out = device.create_buffer(&wgpu::BufferDescriptor {
+        label: None,
+        size: 256 * height as u64,
+        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+        mapped_at_creation: false,
+    });
+    encoder.copy_texture_to_buffer(
+        target.as_image_copy(),
+        wgpu::TexelCopyBufferInfo {
+            buffer: &out,
+            layout: wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(256),
+                rows_per_image: None,
+            },
+        },
+        target.size(),
+    );
+    queue.submit([encoder.finish()]);
+    out.slice(..).map_async(wgpu::MapMode::Read, |r| r.unwrap());
+    device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+    let data = out.slice(..).get_mapped_range().unwrap();
+    let pixel = |x: usize, y: usize| &data[y * 256 + x * 4..][..3];
+
+    // the first four spaces are filled red on the whole line, the rest of the box is not
+    assert_eq!(pixel(2, 8), [255, 0, 0]);
+    assert_eq!(pixel(2, 20), [0, 0, 0]);
+    // the last four, about 16 to 32 pixels in, have a white line under them and nothing else
+    let underline = (0..height as usize)
+        .filter(|&y| pixel(24, y) == [255, 255, 255])
+        .count();
+    assert!((1..=2).contains(&underline), "{underline} rows");
+    assert_eq!(pixel(24, 3), [0, 0, 0]);
+}

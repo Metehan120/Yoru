@@ -45,6 +45,9 @@ impl RenderTree {
         }
         let mut at = self.top_where(mouse, |_| true);
         while let Some(id) = at {
+            if self.link_under(id, mouse).is_some() {
+                return Some(Cursor::Click);
+            }
             let node = self.nodes.get(id)?;
             let (parent, cursor) = (node.parent, node.element.cursor());
             // a text's box can be much wider than its text, so the default I-beam needs a closer look
@@ -118,7 +121,11 @@ impl RenderTree {
         let Some(id) = self.top(cursor, Interest::Click) else {
             return focus_changed;
         };
-        self.fire(id, Event::Click) || focus_changed
+        let linked = self.link_under(id, cursor).is_some_and(|link| {
+            self.invoke(id, |h| &mut h.link, |ui, f| f(ui, &link))
+                .is_some()
+        });
+        self.fire(id, Event::Click) || linked || focus_changed
     }
 
     /// A scrollbar wins over what is under it. Otherwise this starts a frame drag or a text

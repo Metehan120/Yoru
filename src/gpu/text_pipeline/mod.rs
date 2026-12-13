@@ -18,9 +18,10 @@ mod renderer;
 
 use crate::{
     gpu::{Bound, Layer},
-    utils::{Font, Look, Spans, TextAlign, TextLayout},
+    raw_elements::text::Style,
+    utils::{Font, Look, Spans, TextAlign, TextLayout, Weight, Wrap},
 };
-use layout::{layout_text, lines_of, reshape, set_text, shape};
+use layout::{layout_text, limit, lines_of, reshape, set_text, shape};
 use renderer::GlyphRenderer;
 
 /// A text to draw: what to shape, and where and how to show it.
@@ -31,12 +32,8 @@ pub struct TextItem {
     pub pos: [f32; 2],
     /// Size of that box, which wraps and cuts off the text.
     pub size: [f32; 2],
-    pub font_size: f32,
-    pub font: Font,
-    pub bold: bool,
-    pub italic: bool,
+    pub style: Style,
     pub(crate) spans: Option<Arc<Spans>>,
-    pub color: [f32; 4],
     /// `[left, top, right, bottom]` nothing is drawn outside of.
     pub clip: crate::utils::Bounds,
     pub align: TextAlign,
@@ -51,8 +48,15 @@ struct Key {
     text: usize,
     font_size: u32,
     font: Font,
-    bold: bool,
+    weight: Weight,
     italic: bool,
+    underline: bool,
+    strikethrough: bool,
+    letter_spacing: u32,
+    line_height: u32,
+    wrap: Wrap,
+    max_lines: u16,
+    ellipsis: bool,
     spans: usize,
     width: u32,
     height: u32,
@@ -67,12 +71,20 @@ impl Key {
     }
 
     fn of(item: &TextItem) -> Self {
+        let style = &item.style;
         Self {
             text: Arc::as_ptr(&item.text) as usize,
-            font_size: item.font_size.to_bits(),
-            font: item.font,
-            bold: item.bold,
-            italic: item.italic,
+            font_size: style.font_size.to_bits(),
+            font: style.font,
+            weight: style.weight,
+            italic: style.italic,
+            underline: style.underline,
+            strikethrough: style.strikethrough,
+            letter_spacing: style.letter_spacing.to_bits(),
+            line_height: style.line_height.to_bits(),
+            wrap: style.wrap,
+            max_lines: style.max_lines,
+            ellipsis: style.ellipsis,
             spans: item.spans.as_ref().map_or(0, |s| Arc::as_ptr(s) as usize),
             width: item.size[0].to_bits(),
             height: item.size[1].to_bits(),
@@ -120,15 +132,13 @@ impl TextPipeline {
     /// Loads the regular and bold faces of the default font, which takes milliseconds the first
     /// time a face is used, so that it happens here and not in a frame.
     fn load_faces(&mut self) {
-        for bold in [false, true] {
+        for weight in [Weight::NORMAL, Weight::BOLD] {
             let look = Look {
-                font: Font::Default,
-                bold,
-                italic: false,
-                spans: None,
+                weight,
+                ..Font::Default.into()
             };
             let mut buffer = Buffer::new(&mut self.fonts, Metrics::new(14.0, 18.0));
-            set_text(&mut buffer, "a", look, self.default, None);
+            set_text(&mut buffer, "a", 14.0, look, self.default, None);
             buffer.shape_until_scroll(&mut self.fonts, false);
         }
     }
@@ -239,7 +249,14 @@ impl TextPipeline {
     fn line(&mut self, text: &str, font_size: f32, font: Font) -> Buffer {
         let mut buffer = Buffer::new(&mut self.fonts, Metrics::new(font_size, font_size * 1.25));
         buffer.set_size(None, None);
-        set_text(&mut buffer, text, font.into(), self.default, None);
+        set_text(
+            &mut buffer,
+            text,
+            font_size,
+            font.into(),
+            self.default,
+            None,
+        );
         buffer.shape_until_scroll(&mut self.fonts, false);
         buffer
     }
@@ -276,7 +293,13 @@ impl TextPipeline {
             buffer: shape(fonts, item, default),
             frame,
         });
-        lines_of(&shaped.buffer, &item.text, item.size[0], item.align)
+        lines_of(
+            &shaped.buffer,
+            &item.text,
+            item.size[0],
+            item.align,
+            limit(item),
+        )
     }
 
     /// The width of the widest line of a text without wrapping.

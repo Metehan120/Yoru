@@ -115,8 +115,8 @@ pub(crate) use node_id::NodeId;
 
 pub(crate) use events::{Drag, DragPhase, FileDrop, MouseEvent, MouseKind, Pointer, TextEvent};
 pub use events::{
-    DragHandler, Handler, KeyHandler, MouseHandler, MoveHandler, TextHandler, UpdateHandler,
-    WheelHandler,
+    DragHandler, Handler, KeyHandler, LinkHandler, MouseHandler, MoveHandler, TextHandler,
+    UpdateHandler, WheelHandler,
 };
 
 use events::{Handlers, InputHandlers, Interest};

@@ -1,9 +1,9 @@
 use crate::{
     Ui,
     input::{Drag, KeyEvent},
-    raw_elements::WheelHandler,
     raw_elements::{KeyHandler, MouseEvent, MouseHandler, NodeId, Pointer, text},
-    utils::{Color, Cursor, Font, Size, Span, TextAlign, Vec2},
+    raw_elements::{LinkHandler, WheelHandler},
+    utils::{Color, Cursor, Font, Size, Span, TextAlign, Vec2, Weight, Wrap},
     widgets::common::line_height,
 };
 
@@ -25,9 +25,7 @@ use crate::{
 pub struct Text {
     cursor: Option<Cursor>,
     text: String,
-    font_size: f32,
-    font: Font,
-    color: Color,
+    style: text::Style,
     width: Size,
     height: Option<Size>,
     align: TextAlign,
@@ -35,9 +33,8 @@ pub struct Text {
     visible: bool,
     selectable: bool,
     selection_color: Option<Color>,
-    bold: bool,
-    italic: bool,
     spans: Option<Vec<Span>>,
+    on_link: Option<LinkHandler>,
     on_click: Option<Box<dyn FnMut(&mut Ui)>>,
     on_mouse: Option<MouseHandler>,
     focus_on_click: bool,
@@ -55,9 +52,7 @@ impl Text {
     pub fn new(text: &str) -> Self {
         Self {
             text: text.to_string(),
-            font_size: 15.0,
-            font: Font::Default,
-            color: Color::hex(0xFFFFFF),
+            style: text::Style::new(15.0, Color::hex(0xFFFFFF)),
             width: Size::Fill,
             height: None,
             align: TextAlign::Left,
@@ -66,9 +61,8 @@ impl Text {
             visible: true,
             selectable: true,
             selection_color: None,
-            bold: false,
-            italic: false,
             spans: None,
+            on_link: None,
             on_click: None,
             on_mouse: None,
             focus_on_click: false,
@@ -102,28 +96,108 @@ impl Text {
         }
     }
 
-    pub fn bold(mut self) -> Self {
-        self.bold = true;
+    pub fn weight(mut self, weight: Weight) -> Self {
+        self.style.weight = weight;
         self
     }
 
+    pub fn bold(self) -> Self {
+        self.weight(Weight::BOLD)
+    }
+
     pub fn italic(mut self) -> Self {
-        self.italic = true;
+        self.style.italic = true;
+        self
+    }
+
+    pub fn underline(mut self) -> Self {
+        self.style.underline = true;
+        self
+    }
+
+    pub fn strikethrough(mut self) -> Self {
+        self.style.strikethrough = true;
         self
     }
 
     pub fn font_size(mut self, font_size: f32) -> Self {
-        self.font_size = font_size;
+        self.style.font_size = font_size;
         self
     }
 
     pub fn font(mut self, font: Font) -> Self {
-        self.font = font;
+        self.style.font = font;
         self
     }
 
     pub fn color(mut self, color: Color) -> Self {
-        self.color = color;
+        self.style.color = color;
+        self
+    }
+
+    /// Extra room after every letter, in pixels. Negative tightens.
+    pub fn letter_spacing(mut self, px: f32) -> Self {
+        self.style.letter_spacing = px;
+        self
+    }
+
+    /// The distance between lines as a multiple of the font size, 1.25 unless set.
+    pub fn line_height(mut self, line_height: f32) -> Self {
+        self.style.line_height = line_height;
+        self
+    }
+
+    pub fn wrap(mut self, wrap: Wrap) -> Self {
+        self.style.wrap = wrap;
+        self
+    }
+
+    /// Shows at most `lines` lines, the last ending in "…" if the text goes on. Without a
+    /// `height` the text is made that many lines high.
+    ///
+    /// ```
+    /// # use yoru::{widgets::Text, utils::Size};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// Text::new("A synopsis far too long for the card it sits on, cut after two lines.")
+    ///     .width(Size::Px(180.0))
+    ///     .max_lines(2)
+    ///     .build(ui);
+    /// # }
+    /// ```
+    pub fn max_lines(mut self, lines: u16) -> Self {
+        self.style.max_lines = lines;
+        self
+    }
+
+    /// Ends the text in "…" at the last line that fits its box, or, with `Wrap::None`, where a
+    /// line runs out of width.
+    pub fn ellipsis(mut self) -> Self {
+        self.style.ellipsis = true;
+        self
+    }
+
+    /// The whole style at once.
+    pub fn style(mut self, style: text::Style) -> Self {
+        self.style = style;
+        self
+    }
+
+    /// Called with the link of a span made with `Span::link` when it is clicked. The cursor is a
+    /// hand over links.
+    ///
+    /// ```
+    /// # use yoru::{widgets::Text, utils::{Color, Span}};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// Text::rich([
+    ///     Span::new("read the "),
+    ///     Span::new("changelog").underline().color(Color::hex(0x7AA2F7)).link("changelog"),
+    /// ])
+    /// .on_link(|_, link| println!("open {link}"))
+    /// .build(ui);
+    /// # }
+    /// ```
+    pub fn on_link<F: FnMut(&mut Ui, &str) + 'static>(mut self, f: F) -> Self {
+        self.on_link = Some(Box::new(f));
         self
     }
 
@@ -336,16 +410,22 @@ impl Text {
     }
 
     pub fn build(self, ui: &mut Ui) -> NodeId {
-        let height = self.height.unwrap_or(Size::Px(line_height(self.font_size)));
-        let mut element =
-            text::RawText::new(self.text, self.width, height, self.font_size, self.color)
-                .font(self.font)
-                .align(self.align)
-                .visible(self.visible)
-                .selectable(self.selectable)
-                .at(self.at);
-        element.style.bold = self.bold;
-        element.style.italic = self.italic;
+        // the first line with the room widgets give text, as before line heights could be set
+        let line = self.style.line_px();
+        let more = self.style.max_lines.saturating_sub(1) as f32;
+        let first = line_height(self.style.font_size).max(line);
+        let height = self
+            .height
+            .unwrap_or(Size::Px((first + line * more).ceil()));
+        let mut element = text::RawText::new(self.text, self.width, height, 0.0, self.style.color)
+            .align(self.align)
+            .visible(self.visible)
+            .selectable(self.selectable)
+            .at(self.at);
+        element.style = self.style;
+        if let Some(f) = self.on_link {
+            element.set_on_link(f);
+        }
         if let Some(spans) = self.spans {
             element.set_spans(spans);
         }

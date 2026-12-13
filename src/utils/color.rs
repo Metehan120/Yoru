@@ -1,6 +1,6 @@
 /// An sRGB color with alpha.
 #[repr(transparent)]
-#[derive(Debug, Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+#[derive(Debug, Clone, Copy, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct Color([f32; 4]);
 
 impl Color {

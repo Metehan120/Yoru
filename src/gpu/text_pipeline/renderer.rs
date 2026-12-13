@@ -1,13 +1,17 @@
 //! Draws glyphs as one quad each, all layers sharing an instance buffer. Positions are whole
 //! physical pixels and bitmaps are read texel for texel, and quads are clipped here on the CPU.
 //! Rotated text is built the same way, upright, and the vertex shader turns the finished quads.
+//! Span backgrounds and lines through or under text are quads of one color in the same pass.
 
-use cosmic_text::{Buffer, FontSystem, SwashCache};
+use cosmic_text::{Buffer, FontSystem, LayoutRun, SwashCache, UnderlineStyle};
 
 use crate::gpu::{
     Bound, Layer, TextItem,
     instances::{Instances, split},
-    text_pipeline::atlas::{Atlas, Glyph},
+    text_pipeline::{
+        atlas::{Atlas, Glyph},
+        layout::limit,
+    },
 };
 
 /// One glyph quad, in physical pixels and atlas texels.
@@ -18,9 +22,14 @@ struct Instance {
     size: [u16; 2],
     uv: [u16; 2],
     color: [u8; 4],
-    /// The transform index above the lowest bit, which says the glyph is colored.
+    /// The transform index above `COLORED` and `SOLID`.
     flags: u32,
 }
+
+/// The glyph has its own colors, like an emoji.
+const COLORED: u32 = 1;
+/// Not a glyph but a rectangle of the instance's color.
+const SOLID: u32 = 2;
 
 /// Owns the glyph atlas and draws from it.
 pub struct GlyphRenderer {
@@ -155,7 +164,32 @@ impl GlyphRenderer {
                     ([left, top], [right, bottom])
                 };
 
-                let color = item.color.map(|c| (c * 255.0).round() as u8);
+                let color = item
+                    .style
+                    .color
+                    .get_color()
+                    .map(|c| (c * 255.0).round() as u8);
+                let backgrounds = item
+                    .spans
+                    .as_ref()
+                    .filter(|s| s.runs.iter().any(|run| run.background.is_some()));
+                // a rectangle relative to the box, in logical pixels
+                let fill = |from: [f32; 2], to: [f32; 2], color: [u8; 4], out: &mut Vec<_>| {
+                    let corner = |p: [f32; 2]| {
+                        [
+                            ((x + p[0]) * scale).round() as i32,
+                            ((y + p[1]) * scale).round() as i32,
+                        ]
+                    };
+                    out.extend(solid(
+                        corner(from),
+                        corner(to),
+                        min,
+                        max,
+                        color,
+                        item.transform,
+                    ));
+                };
 
                 let visible = |run: &cosmic_text::LayoutRun| {
                     let from = (y * scale + run.line_top * scale) as i32;
@@ -163,10 +197,21 @@ impl GlyphRenderer {
                 };
                 let runs = buffer(item)
                     .layout_runs()
+                    .take(limit(item).unwrap_or(usize::MAX))
                     .skip_while(|run| !visible(run))
                     .take_while(visible);
 
                 for run in runs {
+                    if let Some(spans) = backgrounds {
+                        for (left, right, index) in pieces(&run) {
+                            let background = spans.runs.get(index - 1).and_then(|r| r.background);
+                            if let Some(background) = background {
+                                let top = run.line_top;
+                                let bottom = top + run.line_height;
+                                fill([left, top], [right, bottom], background, &mut self.scratch);
+                            }
+                        }
+                    }
                     let line = (run.line_y * scale).round() as i32;
                     for glyph in run.glyphs {
                         let start = (x + glyph.x) * scale;
@@ -200,6 +245,9 @@ impl GlyphRenderer {
                             self.scratch.push(instance);
                         }
                     }
+                    decorate(&run, color, scale, |from, to, color| {
+                        fill(from, to, color, &mut self.scratch)
+                    });
                 }
             }
             self.ends.push(self.scratch.len());
@@ -267,6 +315,91 @@ fn clipped(
             glyph.uv[1] + (pos[1] - from[1]) as u16,
         ],
         color,
-        flags: transform << 1 | glyph.colored as u32,
+        flags: transform << 2 | if glyph.colored { COLORED } else { 0 },
     })
+}
+
+/// A rectangle from `from` to `to` cut to the area from `min` to `max`.
+fn solid(
+    from: [i32; 2],
+    to: [i32; 2],
+    min: [i32; 2],
+    max: [i32; 2],
+    color: [u8; 4],
+    transform: u32,
+) -> Option<Instance> {
+    let pos = [from[0].max(min[0]), from[1].max(min[1])];
+    let size = [to[0].min(max[0]) - pos[0], to[1].min(max[1]) - pos[1]];
+    if size[0] <= 0 || size[1] <= 0 {
+        return None;
+    }
+    Some(Instance {
+        pos,
+        size: size.map(|v| v as u16),
+        uv: [0, 0],
+        color,
+        flags: transform << 2 | SOLID,
+    })
+}
+
+/// The stretches of a line that belong to one span each, as `(left, right, span index + 1)`. Glyphs
+/// outside of any span have 0.
+fn pieces(run: &LayoutRun) -> Vec<(f32, f32, usize)> {
+    let mut pieces: Vec<(f32, f32, usize)> = Vec::new();
+    for glyph in run.glyphs {
+        let (left, right) = (glyph.x, glyph.x + glyph.w);
+        match pieces.last_mut() {
+            Some(last) if last.2 == glyph.metadata => {
+                last.0 = last.0.min(left);
+                last.1 = last.1.max(right);
+            }
+            _ => pieces.push((left, right, glyph.metadata)),
+        }
+    }
+    pieces.retain(|p| p.2 != 0);
+    pieces
+}
+
+/// The underlines and strikethroughs of a line, as rectangles relative to the box. They are at
+/// least a physical pixel thick.
+fn decorate(
+    run: &LayoutRun,
+    color: [u8; 4],
+    scale: f32,
+    mut fill: impl FnMut([f32; 2], [f32; 2], [u8; 4]),
+) {
+    for span in run.decorations {
+        let glyphs = &run.glyphs[span.glyph_range.clone()];
+        // right-to-left glyphs come in visual order, so the ends are found from all of them
+        let left = glyphs.iter().map(|g| g.x).fold(f32::INFINITY, f32::min);
+        let right = glyphs
+            .iter()
+            .map(|g| g.x + g.w)
+            .fold(f32::NEG_INFINITY, f32::max);
+        if right <= left {
+            continue;
+        }
+        let data = &span.data;
+        let decoration = &data.text_decoration;
+        let own = span.color_opt.map_or(color, |c| c.as_rgba());
+        let mut line = |metrics: cosmic_text::DecorationMetrics,
+                        color: Option<cosmic_text::Color>| {
+            let thick = (metrics.thickness * span.font_size).max(1.0 / scale);
+            let top = run.line_y - metrics.offset * span.font_size;
+            fill(
+                [left, top],
+                [right, top + thick],
+                color.map_or(own, |c| c.as_rgba()),
+            );
+        };
+        if decoration.underline != UnderlineStyle::None {
+            line(data.underline_metrics, decoration.underline_color_opt);
+        }
+        if decoration.strikethrough {
+            line(
+                data.strikethrough_metrics,
+                decoration.strikethrough_color_opt,
+            );
+        }
+    }
 }

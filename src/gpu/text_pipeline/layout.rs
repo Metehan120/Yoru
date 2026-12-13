@@ -1,14 +1,15 @@
 //! Shaping text with cosmic-text, and turning a shaped line into caret and selection positions.
 
 use cosmic_text::{
-    Align, Attrs, AttrsList, Buffer, BufferLine, Color, Family, FontSystem, LayoutRun, LineEnding,
-    LineIter, Metrics, Scroll, Shaping, Style, Weight,
+    Align, Attrs, AttrsList, Buffer, BufferLine, Color, Ellipsize, EllipsizeHeightLimit, Family,
+    FontSystem, LayoutRun, LineEnding, LineIter, Metrics, Scroll, Shaping, Style, UnderlineStyle,
+    Weight, Wrap,
 };
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::{
     gpu::TextItem,
-    utils::{Font, Look, TextAlign, TextLayout, TextLine},
+    utils::{self, Font, Look, TextAlign, TextLayout, TextLine},
 };
 
 /// The layout behind `TextPipeline::layout`, on its own so it can be tested without a GPU.
@@ -21,20 +22,27 @@ pub fn layout_text(
     look: Look,
     default: Font,
 ) -> TextLayout {
-    let mut buffer = Buffer::new(fonts, Metrics::new(font_size, font_size * 1.25));
+    let mut buffer = Buffer::new(fonts, Metrics::new(font_size, font_size * look.line_height));
     buffer.set_size(Some(width), None);
-    set_text(&mut buffer, text, look, default, align_of(align));
+    set_text(&mut buffer, text, font_size, look, default, align_of(align));
     buffer.shape_until_scroll(fonts, false);
-    lines_of(&buffer, text, width, align)
+    lines_of(&buffer, text, width, align, None)
 }
 
 /// The caret and selection positions of an already shaped text.
-pub fn lines_of(buffer: &Buffer, text: &str, width: f32, align: TextAlign) -> TextLayout {
+pub fn lines_of(
+    buffer: &Buffer,
+    text: &str,
+    width: f32,
+    align: TextAlign,
+    limit: Option<usize>,
+) -> TextLayout {
     // `line_i` counts paragraphs, so glyph offsets are relative to where each starts
     let paragraphs = paragraph_starts(text, buffer.lines.iter().map(|line| line.text()));
 
     let lines = buffer
         .layout_runs()
+        .take(limit.unwrap_or(usize::MAX))
         .map(|run| {
             let base = paragraphs.get(run.line_i).copied().unwrap_or(0);
             let (cells, mut xs) = positions(&run, base);
@@ -43,7 +51,7 @@ pub fn lines_of(buffer: &Buffer, text: &str, width: f32, align: TextAlign) -> Te
                 xs.push((
                     base,
                     match align {
-                        TextAlign::Left => 0.0,
+                        TextAlign::Left | TextAlign::Justify => 0.0,
                         TextAlign::Center => width / 2.0,
                         TextAlign::Right => width,
                     },
@@ -174,6 +182,7 @@ fn align_of(align: TextAlign) -> Option<Align> {
         TextAlign::Left => None,
         TextAlign::Center => Some(Align::Center),
         TextAlign::Right => Some(Align::Right),
+        TextAlign::Justify => Some(Align::Justified),
     }
 }
 
@@ -187,41 +196,86 @@ fn family(font: Font, default: Font) -> Family<'static> {
     }
 }
 
-fn styled(mut attrs: Attrs<'static>, bold: bool, italic: bool) -> Attrs<'static> {
-    if bold {
-        attrs = attrs.weight(Weight::BOLD);
-    }
-    if italic {
+/// The attributes of the whole text. Letter spacing is in ems for cosmic-text, so it depends on
+/// the size.
+fn base(look: &Look, font_size: f32, default: Font) -> Attrs<'static> {
+    let mut attrs = Attrs::new()
+        .family(family(look.font, default))
+        .weight(Weight(look.weight.0));
+    if look.italic {
         attrs = attrs.style(Style::Italic);
+    }
+    if look.underline {
+        attrs = attrs.underline(UnderlineStyle::Single);
+    }
+    if look.strikethrough {
+        attrs = attrs.strikethrough();
+    }
+    if look.letter_spacing != 0.0 && font_size > 0.0 {
+        attrs = attrs.letter_spacing(look.letter_spacing / font_size);
     }
     attrs
 }
 
-fn base(look: &Look, default: Font) -> Attrs<'static> {
-    styled(
-        Attrs::new().family(family(look.font, default)),
-        look.bold,
-        look.italic,
-    )
+/// The attributes of a span, on top of the text's. Its index is kept as metadata, so drawing can
+/// find a glyph's span.
+fn of_run(
+    base: &Attrs<'static>,
+    run: &utils::Run,
+    index: usize,
+    look: &Look,
+    font_size: f32,
+    default: Font,
+) -> Attrs<'static> {
+    let mut attrs = base.clone().metadata(index + 1);
+    if let Some(font) = run.font {
+        attrs = attrs.family(family(font, default));
+    }
+    if let Some(weight) = run.weight {
+        attrs = attrs.weight(Weight(weight.0));
+    }
+    if run.italic {
+        attrs = attrs.style(Style::Italic);
+    }
+    if run.underline {
+        attrs = attrs.underline(UnderlineStyle::Single);
+    }
+    if run.strikethrough {
+        attrs = attrs.strikethrough();
+    }
+    if let Some([r, g, b, a]) = run.color {
+        attrs = attrs.color(Color::rgba(r, g, b, a));
+    }
+    if let Some(size) = run
+        .font_size
+        .filter(|&size| size != font_size && size > 0.0)
+    {
+        attrs = attrs.metrics(Metrics::new(size, size * look.line_height));
+        if look.letter_spacing != 0.0 {
+            attrs = attrs.letter_spacing(look.letter_spacing / size);
+        }
+    }
+    attrs
 }
 
 /// Gives a buffer its text, with the font and styles of `look`.
-pub fn set_text(buffer: &mut Buffer, text: &str, look: Look, default: Font, align: Option<Align>) {
-    let base = base(&look, default);
+pub fn set_text(
+    buffer: &mut Buffer,
+    text: &str,
+    font_size: f32,
+    look: Look,
+    default: Font,
+    align: Option<Align>,
+) {
+    let base = base(&look, font_size, default);
     let Some(spans) = look.spans else {
         buffer.set_text(text, &base, Shaping::Advanced, align);
         return;
     };
 
     let mut start = 0;
-    let pieces = spans.runs.iter().map(|run| {
-        let mut attrs = styled(base.clone(), run.bold, run.italic);
-        if let Some(font) = run.font {
-            attrs = attrs.family(family(font, default));
-        }
-        if let Some([r, g, b, a]) = run.color {
-            attrs = attrs.color(Color::rgba(r, g, b, a));
-        }
+    let pieces = spans.runs.iter().enumerate().map(|(i, run)| {
+        let attrs = of_run(&base, run, i, &look, font_size, default);
         let piece = &text[start..run.end];
         start = run.end;
         (piece, attrs)
@@ -230,27 +284,75 @@ pub fn set_text(buffer: &mut Buffer, text: &str, look: Look, default: Font, alig
 }
 
 fn look_of(item: &TextItem) -> Look<'_> {
-    Look {
-        font: item.font,
-        bold: item.bold,
-        italic: item.italic,
-        spans: item.spans.as_deref(),
+    Look::of(&item.style, item.spans.as_deref())
+}
+
+/// The most lines an item shows, if it is cut off with an ellipsis.
+pub fn limit(item: &TextItem) -> Option<usize> {
+    let style = &item.style;
+    if style.max_lines > 0 {
+        Some(style.max_lines as usize)
+    } else if style.ellipsis {
+        Some(((item.size[1] / style.line_px()) as usize).max(1))
+    } else {
+        None
+    }
+}
+
+/// How a box cuts an item's text off, which `reshape` keeps from the buffer it reuses.
+fn fit(buffer: &mut Buffer, item: &TextItem) {
+    buffer.set_wrap(match item.style.wrap {
+        utils::Wrap::Word => Wrap::WordOrGlyph,
+        utils::Wrap::Glyph => Wrap::Glyph,
+        utils::Wrap::None => Wrap::None,
+    });
+    // cosmic-text limits each paragraph on its own, `cut` does the text as a whole
+    buffer.set_ellipsize(limit(item).map_or(Ellipsize::None, |lines| {
+        Ellipsize::End(EllipsizeHeightLimit::Lines(lines))
+    }));
+}
+
+/// Ends the paragraph that runs past the limit with an ellipsis where the limit falls in it. Lines
+/// after the limit are still there, and are not drawn.
+fn cut(fonts: &mut FontSystem, buffer: &mut Buffer, item: &TextItem) {
+    let Some(limit) = limit(item) else {
+        return;
+    };
+    let (font_size, wrap) = (buffer.metrics().font_size, buffer.wrap());
+    let (width, hinting, tab) = (buffer.size().0, buffer.hinting(), buffer.tab_width());
+    let mut before = 0;
+    for line in &mut buffer.lines {
+        let count = line.layout_opt().map_or(0, Vec::len);
+        if before + count > limit {
+            let left = limit - before;
+            if left > 0 && left < count {
+                let ellipsize = Ellipsize::End(EllipsizeHeightLimit::Lines(left));
+                line.reset_layout();
+                line.layout(fonts, font_size, width, wrap, ellipsize, None, tab, hinting);
+            }
+            break;
+        }
+        before += count;
     }
 }
 
 /// Shapes and wraps an item's text in its box.
 pub fn shape(fonts: &mut FontSystem, item: &TextItem, default: Font) -> Buffer {
-    let metrics = Metrics::new(item.font_size, item.font_size * 1.25);
+    let style = &item.style;
+    let metrics = Metrics::new(style.font_size, style.line_px());
     let mut buffer = Buffer::new(fonts, metrics);
     buffer.set_size(Some(item.size[0]), Some(item.size[1]));
+    fit(&mut buffer, item);
     set_text(
         &mut buffer,
         &item.text,
+        style.font_size,
         look_of(item),
         default,
         align_of(item.align),
     );
     buffer.shape_until_scroll(fonts, false);
+    cut(fonts, &mut buffer, item);
     buffer
 }
 
@@ -259,10 +361,11 @@ pub fn shape(fonts: &mut FontSystem, item: &TextItem, default: Font) -> Buffer {
 pub fn reshape(fonts: &mut FontSystem, buffer: &mut Buffer, item: &TextItem, default: Font) {
     let look = look_of(item);
     let align = align_of(item.align);
+    let font_size = item.style.font_size;
     if look.spans.is_some() {
-        set_text(buffer, &item.text, look, default, align);
+        set_text(buffer, &item.text, font_size, look, default, align);
     } else {
-        let attrs = AttrsList::new(&base(&look, default));
+        let attrs = AttrsList::new(&base(&look, font_size, default));
         let text = &item.text;
         let mut lines: Vec<(&str, LineEnding)> = LineIter::new(text)
             .map(|(range, ending)| (&text[range], ending))
@@ -299,6 +402,10 @@ pub fn reshape(fonts: &mut FontSystem, buffer: &mut Buffer, item: &TextItem, def
             });
         let end = old.len() - after;
         buffer.lines.splice(before..end, changed);
+        if limit(item).is_some() {
+            // a kept line may have been cut by `cut` for a limit that now falls elsewhere
+            buffer.lines.iter_mut().for_each(BufferLine::reset_layout);
+        }
         // new lines are not marked as needing shaping, so without a change the buffer would not
         // look at them. A change of scroll makes it, and keeps the shaping it has.
         let away = Scroll {
@@ -309,4 +416,5 @@ pub fn reshape(fonts: &mut FontSystem, buffer: &mut Buffer, item: &TextItem, def
         buffer.set_scroll(Scroll::default());
     }
     buffer.shape_until_scroll(fonts, false);
+    cut(fonts, buffer, item);
 }

@@ -385,7 +385,7 @@ impl Field {
             self.scroll = Vec2::new(x, 0.0);
             let align = match self.style.align {
                 TextAlign::Left if layout.is_rtl(0) => 1.0,
-                TextAlign::Left => 0.0,
+                TextAlign::Left | TextAlign::Justify => 0.0,
                 TextAlign::Center => 0.5,
                 TextAlign::Right => 1.0,
             };

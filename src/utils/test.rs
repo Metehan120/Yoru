@@ -50,3 +50,31 @@ fn only_a_hidden_cursor_has_no_icon() {
         Cursor::ResizeVertical.icon()
     );
 }
+
+#[test]
+fn a_point_finds_its_grapheme_and_span() {
+    use super::{Span, Spans, TextLayout, TextLine};
+
+    let line = TextLine {
+        top: 0.0,
+        height: 20.0,
+        start: 0,
+        end: 3,
+        xs: vec![(0, 0.0), (1, 10.0), (2, 20.0), (3, 30.0)],
+        cells: Vec::new(),
+        rtl: false,
+    };
+    let layout = TextLayout { lines: vec![line] };
+    assert_eq!(layout.grapheme_at(15.0, 5.0), Some(1));
+    assert_eq!(layout.grapheme_at(0.0, 5.0), Some(0));
+    assert_eq!(layout.grapheme_at(30.0, 5.0), None);
+    assert_eq!(layout.grapheme_at(15.0, 25.0), None);
+
+    let spans = Spans::new([Span::new("a"), Span::new("bc").link("x"), Span::new("d")]);
+    let link = |at| spans.run_at(at).and_then(|r| r.link.as_deref());
+    assert_eq!(
+        [link(0), link(1), link(2), link(3)],
+        [None, Some("x"), Some("x"), None]
+    );
+    assert!(spans.run_at(4).is_none());
+}

@@ -1,5 +1,7 @@
 //! Selecting text with the mouse and keyboard.
 
+use std::sync::Arc;
+
 use winit::keyboard::Key;
 
 use crate::{
@@ -49,13 +51,19 @@ impl RenderTree {
         let Element::Text(l) = &self.nodes.get(id)?.element else {
             return None;
         };
-        let (pos, width) = (l.geometry.pos, l.geometry.size.x());
-        // the node and the GPU are different fields, so the text can stay borrowed from the tree
-        let layout =
-            self.gpu
-                .as_mut()?
-                .text_layout(&l.text, l.style.font_size, width, l.align, l.look());
-        Some((layout, cursor - pos))
+        // the same shaping as drawing, which also keeps it for the next call
+        let layout = self.gpu.as_mut()?.drawn_text_layout(&l.to_item());
+        Some((layout, cursor - l.geometry.pos))
+    }
+
+    /// The link of the span under the cursor, if the text has links.
+    pub(super) fn link_under(&mut self, id: NodeId, cursor: Vec2) -> Option<Arc<str>> {
+        if !self.text_of(id)?.has_links() {
+            return None;
+        }
+        let (layout, at) = self.layout_under(id, cursor)?;
+        let index = layout.grapheme_at(at.x(), at.y())?;
+        self.text_of(id)?.link_at(index)
     }
 
     /// The byte index in a text closest to the cursor.

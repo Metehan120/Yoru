@@ -36,10 +36,10 @@ fn vs(
     @location(1) size: vec2u,
     @location(2) uv: vec2u,
     @location(3) color: vec4f,
-    // the transform index above the lowest bit, which says the glyph is colored
+    // the transform index above two bits: the glyph is colored, or the quad is one solid color
     @location(4) flags: u32,
 ) -> Out {
-    let index = flags >> 1u;
+    let index = flags >> 2u;
     // a rotated edge crosses pixels, so its quad gets a pixel of room to fade out in
     let room = select(0.0, 1.0, index != 0u);
     // a strip: top left, top right, bottom left, bottom right
@@ -83,8 +83,15 @@ fn texel(at: vec2f, texels: vec4f, colored: bool) -> vec4f {
 @fragment
 fn fs(in: Out) -> @location(0) vec4f {
     let colored = (in.flags & 1u) != 0u;
+    let rotated = in.flags >> 2u != 0u;
+    if (in.flags & 2u) != 0u {
+        // a rotated quad has a pixel of room around it, which a rectangle does not fill
+        let own = all(in.uv >= in.texels.xy) && all(in.uv < in.texels.zw);
+        let clipped = all(in.clip.xy >= in.outer.xy) && all(in.clip.xy < in.outer.zw);
+        return vec4f(in.color.rgb, in.color.a * f32(!rotated || (own && clipped)));
+    }
     // upright glyphs sit on whole pixels, so `uv` lands on texel centers
-    if in.flags >> 1u == 0u {
+    if !rotated {
         if colored {
             // its own colors, as see-through as the text
             let c = textureLoad(colors, vec2i(in.uv), 0);
