@@ -162,6 +162,32 @@ impl App {
     pub fn new() -> Self {
         Self::build()
     }
+
+    /// This app as a `DebugApp`, with everything set on it so far: the title, window size, fonts
+    /// and what `setup` built.
+    ///
+    /// ```no_run
+    /// use yoru::{App, widgets::Text};
+    ///
+    /// let mut app = App::new().set_app_title("Notes");
+    /// app.setup(|ui| {
+    ///     Text::new("hello").build(ui);
+    /// });
+    /// let mut app = app.get_as_debug_overlay();
+    /// app.run().unwrap();
+    /// ```
+    pub fn get_as_debug_overlay(self) -> DebugApp {
+        App {
+            screens: self.screens,
+            app_id: self.app_id,
+            fonts: self.fonts,
+            default_font: self.default_font,
+            el: self.el,
+            proxy: self.proxy,
+            wgpu: self.wgpu,
+            error: self.error,
+        }
+    }
 }
 
 impl DebugApp {
