@@ -172,7 +172,7 @@ impl RectPipeline {
             queue.write_buffer(&self.stops.buffer, 0, bytemuck::cast_slice(stops));
         }
         let rects = layers.iter().map(|layer| layer.rects.as_slice());
-        self.instances.upload(device, queue, rects);
+        self.instances.upload_layers(device, queue, rects);
     }
 
     /// Draws one layer's rects.

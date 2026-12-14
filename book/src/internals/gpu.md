@@ -6,7 +6,7 @@ All positions come in as logical pixels and become physical ones here.
 
 ## Instance buffers
 
-`gpu/instances.rs`. Each pipeline has one buffer holding every layer's instances back to back, plus where each layer ends. An upload writes each non-empty layer in order, and grows the buffer to the next power of two only when needed. Drawing a layer is a range of that buffer.
+`gpu/instances.rs`. Each pipeline has one buffer holding every layer's instances back to back, plus where each layer ends. Each populated instance buffer is updated with one queue write. Images and glyphs are already packed; separate rect layers are copied directly into WGPU staging memory. Buffers grow to the next power of two only when needed. Drawing a layer is a range of that buffer.
 
 ## Rects
 

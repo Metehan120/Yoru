@@ -212,7 +212,7 @@ Scene {
 
 **Rects** are instanced quads. Corner radii (each corner its own), borders, shadows, gradients and shapes (circle, ellipse, triangle, polygon, star, ring, pie slice) are signed distance fields evaluated in the fragment shader, so edges stay sharp at any scale and a shape is one instance, not a mesh.
 
-**Instance buffers** (`gpu/instances.rs`): each pipeline has one buffer holding every layer's instances back to back, plus the end offset of each layer. An upload writes each non-empty layer in order and grows the buffer to the next power of two only when needed. Drawing layer `i` is a range of that buffer.
+**Instance buffers** (`gpu/instances.rs`): each pipeline has one buffer holding every layer's instances back to back, plus the end offset of each layer. Each populated instance buffer is updated with one queue write. Images and glyphs are already packed; separate rect layers are copied directly into WGPU staging memory. Buffers grow to the next power of two only when needed. Drawing layer `i` is a range of that buffer.
 
 **The pass**: for each layer in order, rects, then images, then text, each as one instanced draw. Binding state is tracked, so unchanged pipelines are not rebound.
 

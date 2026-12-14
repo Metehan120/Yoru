@@ -20,14 +20,6 @@ fn buffer<T>(device: &wgpu::Device, label: &str, capacity: usize) -> wgpu::Buffe
     })
 }
 
-/// Cuts a flat list back into one slice per layer.
-pub(super) fn split<'a, T>(
-    data: &'a [T],
-    ends: &'a [usize],
-) -> impl Iterator<Item = &'a [T]> + Clone {
-    (0..ends.len()).map(move |i| &data[if i == 0 { 0 } else { ends[i - 1] }..ends[i]])
-}
-
 impl<T: bytemuck::Pod> Instances<T> {
     pub fn new(device: &wgpu::Device, label: &'static str, capacity: usize) -> Self {
         Self {
@@ -39,7 +31,31 @@ impl<T: bytemuck::Pod> Instances<T> {
         }
     }
 
-    pub fn upload<'a>(
+    fn reserve(&mut self, device: &wgpu::Device, total: usize) {
+        if total > self.capacity {
+            self.capacity = total.next_power_of_two();
+            self.buffer = buffer::<T>(device, self.label, self.capacity);
+        }
+    }
+
+    /// Uploads already packed instances without splitting them back into layers.
+    pub fn upload_flat(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        data: &[T],
+        ends: &[usize],
+    ) {
+        self.ends.clear();
+        self.ends.extend(ends.iter().map(|&end| end as u32));
+        self.reserve(device, data.len());
+        if !data.is_empty() {
+            queue.write_buffer(&self.buffer, 0, bytemuck::cast_slice(data));
+        }
+    }
+
+    /// Packs disjoint layers directly into a single WGPU staging buffer.
+    pub fn upload_layers<'a>(
         &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
@@ -47,18 +63,32 @@ impl<T: bytemuck::Pod> Instances<T> {
     ) {
         self.ends.clear();
         let mut total = 0;
+        let mut first = &[][..];
         for layer in layers.clone() {
+            if first.is_empty() {
+                first = layer;
+            }
             total += layer.len();
             self.ends.push(total as u32);
         }
-        if total > self.capacity {
-            self.capacity = total.next_power_of_two();
-            self.buffer = buffer::<T>(device, self.label, self.capacity);
+        if total == 0 {
+            return;
         }
-        let mut offset = 0;
-        for layer in layers.filter(|layer| !layer.is_empty()) {
-            queue.write_buffer(&self.buffer, offset, bytemuck::cast_slice(layer));
-            offset += size_of_val(layer) as u64;
+        self.reserve(device, total);
+        if first.len() == total {
+            queue.write_buffer(&self.buffer, 0, bytemuck::cast_slice(first));
+            return;
+        }
+        let size = wgpu::BufferSize::new((total * size_of::<T>()) as u64).unwrap();
+        if let Some(mut staging) = queue.write_buffer_with(&self.buffer, 0, size) {
+            let mut offset = 0;
+            for layer in layers.filter(|layer| !layer.is_empty()) {
+                let bytes = bytemuck::cast_slice(layer);
+                staging
+                    .slice(offset..offset + bytes.len())
+                    .copy_from_slice(bytes);
+                offset += bytes.len();
+            }
         }
     }
 

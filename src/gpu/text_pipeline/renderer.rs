@@ -7,7 +7,7 @@ use cosmic_text::{Buffer, FontSystem, LayoutRun, SwashCache, UnderlineStyle};
 
 use crate::gpu::{
     Bound, Layer, TextItem,
-    instances::{Instances, split},
+    instances::Instances,
     text_pipeline::{
         atlas::{Atlas, Glyph},
         layout::limit,
@@ -256,8 +256,8 @@ impl GlyphRenderer {
         if std::mem::take(&mut self.atlas.changed) {
             self.bind = bind_group(device, &self.pipeline, &self.screen, &self.atlas);
         }
-        let layers = split(&self.scratch, &self.ends);
-        self.instances.upload(device, queue, layers);
+        self.instances
+            .upload_flat(device, queue, &self.scratch, &self.ends);
     }
 
     /// Draws one layer's glyphs.

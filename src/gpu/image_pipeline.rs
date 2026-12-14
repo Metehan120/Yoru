@@ -8,10 +8,7 @@ use hashlink::DefaultHashBuilder;
 use etagere::{AllocId, AtlasAllocator, size2};
 
 use crate::{
-    gpu::{
-        Bound, Layer,
-        instances::{Instances, split},
-    },
+    gpu::{Bound, Layer, instances::Instances},
     utils::{Color, Corners},
 };
 
@@ -425,8 +422,7 @@ impl ImagePipeline {
             self.in_place_ends.push(self.in_place.len());
             self.ends.push(data.len());
         }
-        let layers = split(data, &self.ends);
-        self.instances.upload(device, queue, layers);
+        self.instances.upload_flat(device, queue, data, &self.ends);
     }
 
     /// Draws one layer's images, the in-place ones after the others.

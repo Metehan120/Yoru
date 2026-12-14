@@ -1,6 +1,6 @@
 use crate::{
     gpu::{
-        Bound, Layer, Transform,
+        Bound, Gpu, Layer, RectInstance, Transform,
         image_pipeline::{ATLAS_FORMAT, ATLAS_MAX, ImageItem, ImagePipeline},
     },
     utils::{Bounds, Color, Corners, Vec2},
@@ -27,6 +27,89 @@ fn headless() -> Option<(wgpu::Device, wgpu::Queue)> {
     let instance = wgpu::Instance::default();
     let adapter = pollster::block_on(instance.request_adapter(&Default::default())).ok()?;
     pollster::block_on(adapter.request_device(&Default::default())).ok()
+}
+
+#[test]
+fn batched_instances_keep_layer_order() {
+    let Ok(mut gpu) = Gpu::offscreen(8, 4, 1.0) else {
+        eprintln!("Skipping layered readback: no WGPU adapter");
+        return;
+    };
+    let (device, queue) = gpu.device();
+    eprintln!(
+        "Layered readback adapter: {}",
+        gpu.shared.adapter.get_info().name
+    );
+    let blue = gpu.load_image(&[0, 0, 255, 255], 1, 1).unwrap();
+    let yellow = gpu.load_image(&[255, 255, 0, 255], 1, 1).unwrap();
+    let rect = |x: f32, color| RectInstance {
+        pos: Vec2::new(x, 0.0),
+        size: Vec2::new(8.0 - x, 4.0),
+        color,
+        clip: Bounds::EVERYTHING,
+        ..bytemuck::Zeroable::zeroed()
+    };
+    let image = |x: f32, id: super::ImageId| ImageItem {
+        id: id.0,
+        pos: [x, 0.0],
+        size: [8.0 - x, 4.0],
+        radius: Corners::ZERO,
+        clip: Bounds::EVERYTHING,
+        transform: 0,
+        source: [0.0, 0.0, 1.0, 1.0],
+        tint: Color::rgb(255, 255, 255),
+        pixelated: true,
+    };
+    let mut layers: [Layer; 5] = std::array::from_fn(|_| Layer::default());
+    layers[0].rects.push(rect(0.0, Color::rgb(255, 0, 0)));
+    layers[2].images.push(image(2.0, blue.id));
+    layers[3].rects.push(rect(4.0, Color::rgb(0, 255, 0)));
+    layers[4].images.push(image(6.0, yellow.id));
+
+    let target = device.create_texture(&wgpu::TextureDescriptor {
+        label: None,
+        size: wgpu::Extent3d {
+            width: 8,
+            height: 4,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: ATLAS_FORMAT,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+        view_formats: &[],
+    });
+    let out = device.create_buffer(&wgpu::BufferDescriptor {
+        label: None,
+        size: 8 * 4,
+        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+        mapped_at_creation: false,
+    });
+    let view = target.create_view(&Default::default());
+    let mut encoder = gpu.encode(&view, &layers, &[Transform::IDENTITY], &[], true);
+    let mut source = target.as_image_copy();
+    source.origin.y = 2;
+    encoder.copy_texture_to_buffer(
+        source,
+        wgpu::TexelCopyBufferInfo {
+            buffer: &out,
+            layout: wgpu::TexelCopyBufferLayout::default(),
+        },
+        wgpu::Extent3d {
+            width: 8,
+            height: 1,
+            depth_or_array_layers: 1,
+        },
+    );
+    queue.submit([encoder.finish()]);
+    out.slice(..).map_async(wgpu::MapMode::Read, |r| r.unwrap());
+    device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+    let row = out.slice(..).get_mapped_range().unwrap();
+    assert_eq!(&row[4..8], &[255, 0, 0, 255]);
+    assert_eq!(&row[12..16], &[0, 0, 255, 255]);
+    assert_eq!(&row[20..24], &[0, 255, 0, 255]);
+    assert_eq!(&row[28..32], &[255, 255, 0, 255]);
 }
 
 fn texture(device: &wgpu::Device, usage: wgpu::TextureUsages) -> wgpu::Texture {
