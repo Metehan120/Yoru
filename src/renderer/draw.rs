@@ -111,7 +111,7 @@ impl Pass<'_> {
             let id = self.nodes.roots[i];
             let node = self.nodes.node(id);
             let g = node.element.geometry();
-            let wanted = self.nodes.wanted_of(node);
+            let wanted = self.nodes.wanted_of(node, Some(self.gpu));
             let size = g.resolve(window, window, wanted);
             self.visit(id, Area::new(g.offset, size), context);
         }
@@ -124,12 +124,18 @@ impl Pass<'_> {
         }
         let is_grid = matches!(node.element, Element::Grid(_));
         let is_frame = matches!(node.element, Element::Frame(_));
+        let is_text = matches!(node.element, Element::Text(_));
         let flow = Flow::of(&node.element, area.size);
         let g = node.element.geometry_mut();
         // only an `Auto` grid measures itself, and only its width picks the columns
         let regrid = is_grid
             && (g.width == Size::Auto || g.height == Size::Auto)
             && !matches!(g.width, Size::Px(_))
+            && g.size.x() != area.size.x();
+        // a text wrapped to the width it is given was measured with the last one
+        let rewrap = is_text
+            && g.height == Size::Auto
+            && matches!(g.width, Size::Fill | Size::Percent(_))
             && g.size.x() != area.size.x();
         (g.pos, g.size) = (area.pos, area.size);
         if g.scrolls() {
@@ -142,7 +148,7 @@ impl Pass<'_> {
         if g.rotation != 0.0 {
             self.scene.rotate(&mut context, area, g.rotation);
         }
-        if regrid {
+        if regrid || rewrap {
             self.nodes.forget_sizes();
             self.unsettled = true;
         }
@@ -214,9 +220,15 @@ impl Pass<'_> {
         let mut extent = Vec2::ZERO;
         for &id in children {
             let node = self.nodes.node(id);
+            if !node.element.visible() {
+                continue;
+            }
             let g = node.element.geometry();
             let room = (size - g.offset).max(Vec2::ZERO);
-            let child = Area::new(g.offset, g.resolve(size, room, self.nodes.wanted_of(node)));
+            let child = Area::new(
+                g.offset,
+                g.resolve(size, room, self.nodes.wanted_of(node, Some(self.gpu))),
+            );
             extent = extent.max(child.end());
             self.child(id, child.translate(pos - parent.scroll), parent.context);
         }
@@ -227,10 +239,12 @@ impl Pass<'_> {
         let Stack {
             axis, gap, padding, ..
         } = stack;
+        let shown = self.nodes.shown(children);
+        let children = &*shown;
         let (pos, size) = padding.inside(parent.area.pos, parent.area.size);
         // `share` walks every child, so it waits until `justify` or a `Fill` child needs it
-        let mut shared =
-            (stack.justify != Justify::Start).then(|| self.nodes.share(children, axis, gap, size));
+        let mut shared = (stack.justify != Justify::Start)
+            .then(|| self.nodes.share(children, axis, gap, size, Some(self.gpu)));
         let spare = shared.map_or(0.0, |share| share.spare);
         let (mut cursor, spread) = match stack.justify {
             Justify::Start => (0.0, 0.0),
@@ -244,13 +258,15 @@ impl Pass<'_> {
         for &id in children {
             let node = self.nodes.node(id);
             let g = node.element.geometry();
-            let wanted = self.nodes.wanted_of(node);
+            let wanted = self.nodes.wanted_of(node, Some(self.gpu));
             let (main_asked, cross_asked) = axis.split(g.width, g.height);
             let (main_wanted, cross_wanted) = axis.split(wanted.x(), wanted.y());
             let fill = match main_asked {
                 Size::Fill => {
                     shared
-                        .get_or_insert_with(|| self.nodes.share(children, axis, gap, size))
+                        .get_or_insert_with(|| {
+                            self.nodes.share(children, axis, gap, size, Some(self.gpu))
+                        })
                         .per_fill
                 }
                 _ => 0.0,
@@ -285,6 +301,8 @@ impl Pass<'_> {
         padding: Padding,
         parent: Parent,
     ) -> Vec2 {
+        let shown = self.nodes.shown(children);
+        let children = &*shown;
         let (pos, size) = padding.inside(parent.area.pos, parent.area.size);
         let cell = ((size.x() - gap * (columns - 1) as f32) / columns as f32).max(0.0);
         let mut y = 0.0;
@@ -292,12 +310,12 @@ impl Pass<'_> {
         for row in children.chunks(columns) {
             let height = row
                 .iter()
-                .map(|&id| self.nodes.wanted_size(id).y())
+                .map(|&id| self.nodes.wanted_size(id, Some(self.gpu)).y())
                 .fold(0.0, f32::max);
             for (column, &id) in row.iter().enumerate() {
                 let node = self.nodes.node(id);
                 let g = node.element.geometry();
-                let wanted = self.nodes.wanted_of(node);
+                let wanted = self.nodes.wanted_of(node, Some(self.gpu));
                 let room = Vec2::new(cell, height);
                 let child = g.resolve(room, room, wanted);
                 let x = column as f32 * (cell + gap);

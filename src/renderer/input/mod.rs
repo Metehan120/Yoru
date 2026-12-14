@@ -106,12 +106,16 @@ enum Event {
 
 impl RenderTree {
     /// The topmost node under the cursor that has what `interest` asks for.
-    fn top(&self, cursor: Vec2, interest: Interest) -> Option<NodeId> {
+    pub(crate) fn top(&self, cursor: Vec2, interest: Interest) -> Option<NodeId> {
         self.top_where(cursor, |element| element.listens(interest))
     }
 
     /// A higher layer wins, and on a tie the later one, which is drawn on top.
-    fn top_where(&self, cursor: Vec2, wanted: impl Fn(&Element) -> bool) -> Option<NodeId> {
+    pub(crate) fn top_where(
+        &self,
+        cursor: Vec2,
+        wanted: impl Fn(&Element) -> bool,
+    ) -> Option<NodeId> {
         let mut best: Option<&Target> = None;
         for target in self.scene.candidates(cursor) {
             if best.is_some_and(|best| target.layer < best.layer) {

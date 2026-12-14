@@ -11,7 +11,7 @@ Every element asks for a width and a height, as a `Size`:
 | `Percent(n)` | a share of the parent's inner size, out of 100 |
 | `Auto` | as big as the contents |
 
-A `Fill` or `Percent` child counts as nothing towards an `Auto` parent, since it depends on that parent.
+A `Fill` or `Percent` child counts as nothing towards an `Auto` parent, since it depends on that parent. A hidden child (`.visible(false)`) takes no room, and no gap in a row, column or grid.
 
 Sizes are in **logical pixels**. They follow the display scale, so a layout looks the same on a HiDPI screen, while text and edges are drawn at full resolution.
 

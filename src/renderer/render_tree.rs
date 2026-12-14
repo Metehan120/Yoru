@@ -27,7 +27,7 @@ use crate::{
     },
     ui::Ui,
     utils::{Cursor, Font, Vec2},
-    window::{Request, WindowId},
+    window::{Request, WindowId, WindowOptions},
 };
 
 /// Names a draw hook, to remove it.
@@ -60,6 +60,9 @@ pub(crate) struct WindowState {
     pub handle: Option<Arc<dyn Window>>,
     /// In physical pixels. Everything else is in logical ones, see `size`.
     pub physical: [u32; 2],
+    /// The logical size asked for, which `size` is until the window exists, and then the last
+    /// size it had, for while it is minimized.
+    pub asked: Vec2,
     /// Physical pixels per logical pixel.
     pub scale: f32,
     /// Asked for with `Ui::set_cursor`, shown where nothing under the mouse has its own.
@@ -82,6 +85,7 @@ impl Default for WindowState {
         Self {
             handle: None,
             physical: [0, 0],
+            asked: WindowOptions::DEFAULT_SIZE,
             scale: 1.0,
             cursor: Cursor::Normal,
             hover_cursor: None,
@@ -97,6 +101,9 @@ impl Default for WindowState {
 
 impl WindowState {
     pub fn size(&self) -> Vec2 {
+        if self.physical.contains(&0) {
+            return self.asked;
+        }
         Vec2::new(self.physical[0] as f32, self.physical[1] as f32) / self.scale
     }
 
@@ -238,8 +245,47 @@ impl RenderTree {
         Ok(())
     }
 
-    /// Returns false if the frame was skipped and should be retried.
-    pub fn draw(&mut self) -> bool {
+    /// Returns false if the frame was skipped and should be retried. With `DEBUG`, `overlay`
+    /// is the pointer the debug overlay is drawn for. Without it that code is not compiled in.
+    pub fn draw<const DEBUG: bool>(&mut self, overlay: Option<Vec2>) -> bool {
+        if !self.prepare() {
+            return false;
+        }
+        // the pointer moves the overlay, so what it adds is uploaded every frame
+        let overlay = if DEBUG {
+            overlay.map(|pointer| self.debug_layer(pointer))
+        } else {
+            None
+        };
+        let window = self.window.handle.clone();
+        // on Wayland this paces redraws, so a hidden window gets none and cannot block the others
+        let notify = || {
+            if let Some(window) = window {
+                window.pre_present_notify();
+            }
+        };
+        let Some(gpu) = &mut self.gpu else {
+            return false;
+        };
+        let scene = &mut self.scene;
+        let base = scene.layers.len();
+        let changed = scene.fresh || overlay.is_some();
+        scene.layers.extend(overlay);
+        let drawn = gpu.draw(
+            &scene.layers,
+            &scene.transforms,
+            &scene.stops,
+            changed,
+            notify,
+        );
+        scene.layers.truncate(base);
+        scene.fresh &= !drawn;
+        drawn
+    }
+
+    /// Everything before drawing: hooks, animations, `on_update` and the layout. False without a
+    /// GPU.
+    pub fn prepare(&mut self) -> bool {
         if self.gpu.is_none() {
             return false;
         }
@@ -262,27 +308,11 @@ impl RenderTree {
         let Some(gpu) = &mut self.gpu else {
             return false;
         };
-        let scene = &mut self.scene;
         if self.nodes.is_dirty() {
             timed!(Layout);
-            draw::layout(&mut self.nodes, scene, gpu, self.window.size());
+            draw::layout(&mut self.nodes, &mut self.scene, gpu, self.window.size());
         }
-        let window = self.window.handle.as_deref();
-        // on Wayland this paces redraws, so a hidden window gets none and cannot block the others
-        let notify = || {
-            if let Some(window) = window {
-                window.pre_present_notify();
-            }
-        };
-        let drawn = gpu.draw(
-            &scene.layers,
-            &scene.transforms,
-            &scene.stops,
-            scene.fresh,
-            notify,
-        );
-        scene.fresh &= !drawn;
-        drawn
+        true
     }
 
     fn run_draw_hooks(&mut self) {
@@ -346,6 +376,9 @@ impl RenderTree {
             return;
         };
         self.window.physical = [width, height];
+        if width > 0 && height > 0 {
+            self.window.asked = self.window.size();
+        }
         gpu.resize(width, height);
         self.nodes.dirty = true;
     }
@@ -370,6 +403,8 @@ impl RenderTree {
         if let Some(font) = self.new_default_font.take() {
             gpu.set_default_font(font);
         }
+        // text measured without a GPU or with other fonts
+        self.nodes.forget_sizes();
         self.nodes.dirty = true;
     }
 }

@@ -27,6 +27,7 @@ impl WindowId {
 #[derive(Clone)]
 pub struct WindowOptions {
     pub title: String,
+    /// `None` is `WindowOptions::DEFAULT_SIZE`.
     pub size: Option<Vec2>,
     pub min_size: Option<Vec2>,
     pub resizable: bool,
@@ -44,6 +45,15 @@ impl Default for WindowOptions {
 }
 
 impl WindowOptions {
+    /// The size a window asks for unless given one, and what `Ui::window_size` returns until
+    /// the window exists.
+    pub const DEFAULT_SIZE: Vec2 = Vec2::new(800.0, 600.0);
+
+    /// The size the window asks for.
+    pub fn asked_size(&self) -> Vec2 {
+        self.size.unwrap_or(Self::DEFAULT_SIZE)
+    }
+
     pub fn new(title: impl Into<String>) -> Self {
         Self {
             title: title.into(),
@@ -72,6 +82,8 @@ pub(crate) enum Request {
     Open(Box<RenderTree>, WindowOptions),
     Run(WindowId, Box<dyn FnOnce(&mut Ui)>),
     Close(WindowId),
+    /// The window asks for the debug overlay on or off, which only a `DebugApp` has.
+    Overlay(bool),
     Font(Vec<u8>),
     DefaultFont(Font),
 }

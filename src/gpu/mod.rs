@@ -87,11 +87,11 @@ pub struct Shared {
 impl Shared {
     fn open(
         instance: wgpu::Instance,
-        surface: &wgpu::Surface,
+        surface: Option<&wgpu::Surface>,
         hint: MemoryHints,
     ) -> Result<Self, Box<dyn Error>> {
         let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-            compatible_surface: Some(surface),
+            compatible_surface: surface,
             ..Default::default()
         }))
         .map_err(|e| format!("no usable GPU: {e}"))?;
@@ -118,7 +118,8 @@ impl Shared {
 /// The window's surface and device, with the pipelines that draw to it.
 pub struct Gpu {
     shared: Shared,
-    surface: wgpu::Surface<'static>,
+    /// `None` for the tests' `offscreen`, which lays out but does not draw.
+    surface: Option<wgpu::Surface<'static>>,
     device: wgpu::Device,
     queue: wgpu::Queue,
     config: wgpu::SurfaceConfiguration,
@@ -152,19 +153,13 @@ impl Gpu {
             .map_err(|e| format!("could not create a surface for the window: {e}"))?;
         let shared = match shared {
             Some(shared) => shared.clone(),
-            None => Shared::open(instance, &surface, desired.memory_usage.get())?,
+            None => Shared::open(instance, Some(&surface), desired.memory_usage.get())?,
         };
-        let Shared {
-            adapter,
-            device,
-            queue,
-            ..
-        } = shared.clone();
         let mut config = surface
-            .get_default_config(&adapter, size.width.max(1), size.height.max(1))
+            .get_default_config(&shared.adapter, size.width.max(1), size.height.max(1))
             .ok_or("the GPU cannot draw to this window")?;
 
-        let modes = surface.get_capabilities(&adapter).present_modes;
+        let modes = surface.get_capabilities(&shared.adapter).present_modes;
         config.present_mode = match desired.present_mode {
             m @ (PresentMode::AutoVsync | PresentMode::AutoNoVsync) => m,
             m if modes.contains(&m) => m,
@@ -172,8 +167,35 @@ impl Gpu {
             _ => PresentMode::AutoVsync,
         };
         config.desired_maximum_frame_latency = desired.max_frame_latency.unwrap_or(1);
+        surface.configure(&shared.device, &config);
+        Ok(Self::with(shared, Some(surface), config, scale))
+    }
 
-        surface.configure(&device, &config);
+    /// A `Gpu` without a window, for tests that need text shaped. `draw` does nothing.
+    #[cfg(test)]
+    pub fn offscreen(width: u32, height: u32, scale: f32) -> Result<Self, Box<dyn Error>> {
+        let shared = Shared::open(wgpu::Instance::default(), None, MemoryHints::Performance)?;
+        let config = wgpu::SurfaceConfiguration {
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            format: wgpu::TextureFormat::Rgba8UnormSrgb,
+            width: width.max(1),
+            height: height.max(1),
+            present_mode: PresentMode::Fifo,
+            desired_maximum_frame_latency: 1,
+            alpha_mode: wgpu::CompositeAlphaMode::Opaque,
+            view_formats: Vec::new(),
+            color_space: Default::default(),
+        };
+        Ok(Self::with(shared, None, config, scale))
+    }
+
+    fn with(
+        shared: Shared,
+        surface: Option<wgpu::Surface<'static>>,
+        config: wgpu::SurfaceConfiguration,
+        scale: f32,
+    ) -> Self {
+        let Shared { device, queue, .. } = shared.clone();
         let screen = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("screen size"),
             size: 16,
@@ -192,7 +214,7 @@ impl Gpu {
             16,
         );
 
-        Ok(Self {
+        Self {
             shared,
             transforms,
             surface,
@@ -206,7 +228,7 @@ impl Gpu {
             images,
             freed: Freed::default(),
             next: 0,
-        })
+        }
     }
 
     /// Reconfigures the surface to a size in physical pixels. A zero size, from minimizing, is
@@ -217,7 +239,9 @@ impl Gpu {
         }
         self.config.width = width;
         self.config.height = height;
-        self.surface.configure(&self.device, &self.config);
+        if let Some(surface) = &self.surface {
+            surface.configure(&self.device, &self.config);
+        }
         write_screen(&self.queue, &self.screen, &self.config, self.scale);
     }
 
@@ -361,29 +385,58 @@ impl Gpu {
         before_present: impl FnOnce(),
     ) -> bool {
         use wgpu::CurrentSurfaceTexture as Frame;
+        let Some(surface) = &self.surface else {
+            return false;
+        };
         timed!(acquire = Acquire);
-        let frame = match self.surface.get_current_texture() {
+        let frame = match surface.get_current_texture() {
             Frame::Success(f) | Frame::Suboptimal(f) => f,
             Frame::Outdated | Frame::Lost => {
-                self.surface.configure(&self.device, &self.config);
+                surface.configure(&self.device, &self.config);
                 return false;
             }
             _ => return false,
         };
         timed!(end acquire);
 
+        let view = frame.texture.create_view(&Default::default());
+        let encoder = self.encode(&view, layers, transforms, stops, changed);
+        {
+            timed!(Submit);
+            self.queue.submit([encoder.finish()]);
+        }
+        timed!(Present);
+        // without vsync frames are not held to the display's pace
+        if matches!(
+            self.config.present_mode,
+            PresentMode::AutoVsync | PresentMode::Fifo | PresentMode::FifoRelaxed
+        ) {
+            before_present();
+        }
+        self.queue.present(frame);
+        true
+    }
+
+    /// Records a frame: layer by layer, in one render pass.
+    fn encode(
+        &mut self,
+        view: &wgpu::TextureView,
+        layers: &[Layer],
+        transforms: &[Transform],
+        stops: &[GradientStop],
+        changed: bool,
+    ) -> wgpu::CommandEncoder {
         if changed {
             timed!(Upload);
             self.upload(layers, transforms, stops);
         }
 
-        timed!(encode = Encode);
-        let view = frame.texture.create_view(&Default::default());
+        timed!(Encode);
         let mut encoder = self.device.create_command_encoder(&Default::default());
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &view,
+                    view,
                     depth_slice: None,
                     resolve_target: None,
                     ops: wgpu::Operations {
@@ -408,23 +461,7 @@ impl Gpu {
                     .draw(&mut pass, i, &mut bound, &self.transforms.glyphs);
             }
         }
-
-        timed!(end encode);
-
-        {
-            timed!(Submit);
-            self.queue.submit([encoder.finish()]);
-        }
-        timed!(Present);
-        // without vsync frames are not held to the display's pace
-        if matches!(
-            self.config.present_mode,
-            PresentMode::AutoVsync | PresentMode::Fifo | PresentMode::FifoRelaxed
-        ) {
-            before_present();
-        }
-        self.queue.present(frame);
-        true
+        encoder
     }
 
     fn upload(&mut self, layers: &[Layer], transforms: &[Transform], stops: &[GradientStop]) {

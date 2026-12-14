@@ -9,6 +9,7 @@
 //! - `paint`: turns elements into draw items, layers and hit targets.
 //! - `input`: finds what an event goes to, using the hit targets from the last layout.
 //! - `tasks` and `animation`: timed work, run on the UI thread when the event loop wakes.
+//! - `debug`: the debug overlay and the reports behind it.
 //!
 //! A change marks the tree dirty, `relayout` when a size may have changed and `repaint` when not,
 //! and the next frame lays out and uploads only if it is marked. Otherwise the frame is drawn from
@@ -16,6 +17,7 @@
 
 pub(crate) mod animation;
 pub(crate) mod arena;
+pub(crate) mod debug;
 pub(crate) mod draw;
 pub(crate) mod input;
 pub(crate) mod layout;

@@ -6,7 +6,7 @@ One recursive walk from the roots places every node and, in the same visit, writ
 
 ## Sizes
 
-`Px` is itself. `Fill` and `Percent` resolve against the parent. `Auto` is measured from the children, and cached as described in [Change tracking](changes.md). Children are only measured when something is `Auto`.
+`Px` is itself. `Fill` and `Percent` resolve against the parent. `Auto` is measured from the children, or a text from its shaped lines, and cached as described in [Change tracking](changes.md). Children are only measured when something is `Auto`.
 
 ## Flow
 
@@ -26,4 +26,4 @@ Before visiting a child, Yoru checks whether any part of it can be seen inside t
 
 ## Settling
 
-Some results depend on the layout they feed: an `Auto` grid picks its columns from the width it had last time, and a scroll position can become invalid when the content shrinks. When that happens the pass runs again, up to three times. If it still has not settled, the tree stays dirty and the next frame continues.
+Some results depend on the layout they feed: an `Auto` grid picks its columns from the width it had last time, a text with a `Fill` width and an `Auto` height wraps at the width it had last time, and a scroll position can become invalid when the content shrinks. When that happens the pass runs again, up to three times. If it still has not settled, the tree stays dirty and the next frame continues.

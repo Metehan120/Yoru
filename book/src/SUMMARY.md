@@ -18,6 +18,7 @@
 - [Windows and app settings](windows.md)
 - [Custom widgets](custom-widgets.md)
 - [Drawing with the GPU](gpu-drawing.md)
+- [Debugging](debugging.md)
 
 # How Yoru works
 

@@ -18,6 +18,7 @@ use winit::{
     error::EventLoopError,
     event::{ButtonSource, ElementState, Ime, MouseButton, MouseScrollDelta, WindowEvent},
     event_loop::{ActiveEventLoop, ControlFlow, DndAction, EventLoop, EventLoopProxy},
+    keyboard::{Key, NamedKey},
     window::{Window, WindowAttributes},
 };
 
@@ -39,6 +40,8 @@ impl Waker {
 
 struct Screen {
     tree: Box<RenderTree>,
+    /// Whether the debug overlay is on, which only a `DebugApp` ever sets.
+    overlay: bool,
     options: WindowOptions,
     cursor: Vec2,
     /// The files of the drag over the window, read when it entered.
@@ -49,6 +52,7 @@ impl Screen {
     fn new(tree: Box<RenderTree>, options: WindowOptions) -> Self {
         Self {
             tree,
+            overlay: false,
             options,
             cursor: Vec2::ZERO,
             dragged: Vec::new(),
@@ -78,9 +82,8 @@ impl Screen {
         let mut attributes = WindowAttributes::default()
             .with_title(options.title.clone())
             .with_resizable(options.resizable);
-        if let Some(size) = options.size {
-            attributes = attributes.with_surface_size(logical(size));
-        }
+        // always given, so the size `Ui::window_size` reported before the window existed holds
+        attributes = attributes.with_surface_size(logical(options.asked_size()));
         if let Some(size) = options.min_size {
             attributes = attributes.with_min_surface_size(logical(size));
         }
@@ -121,7 +124,7 @@ impl Screen {
 /// });
 /// app.run().unwrap();
 /// ```
-pub struct App {
+pub struct App<const DEBUG: bool = false> {
     /// The main window is first and stays until the app quits.
     screens: Vec<Screen>,
     app_id: Option<String>,
@@ -134,6 +137,21 @@ pub struct App {
     error: Option<Box<dyn Error>>,
 }
 
+/// An `App` with the debug overlay, which F12 or `Ui::set_debug_overlay` turns on. Whether it is
+/// there is decided when the app is compiled, by the `DEBUG` of `App<DEBUG>`: an `App` has none
+/// of its code, and a `DebugApp` is otherwise the same.
+///
+/// ```no_run
+/// use yoru::{DebugApp, widgets::Text};
+///
+/// let mut app = DebugApp::debug();
+/// app.setup(|ui| {
+///     Text::new("press F12").build(ui);
+/// });
+/// app.run().unwrap();
+/// ```
+pub type DebugApp = App<true>;
+
 impl Default for App {
     fn default() -> Self {
         Self::new()
@@ -142,6 +160,18 @@ impl Default for App {
 
 impl App {
     pub fn new() -> Self {
+        Self::build()
+    }
+}
+
+impl DebugApp {
+    pub fn debug() -> Self {
+        Self::build()
+    }
+}
+
+impl<const DEBUG: bool> App<DEBUG> {
+    fn build() -> Self {
         // a failure is kept for `run` to return
         let el = EventLoop::new();
         let proxy = el.as_ref().ok().map(EventLoop::create_proxy);
@@ -184,6 +214,7 @@ impl App {
 
     pub fn set_window_size(mut self, width: f32, height: f32) -> Self {
         self.screens[0].options.size = Some(Vec2::new(width, height));
+        self.screens[0].tree.window.asked = Vec2::new(width, height);
         self
     }
 
@@ -319,6 +350,14 @@ impl App {
                         }
                     }
                 }
+                Request::Overlay(on) => {
+                    let screen = self.screens.iter_mut().find(|s| s.tree.id == from);
+                    if let Some(screen) = screen.filter(|s| DEBUG && s.overlay != on) {
+                        screen.overlay = on;
+                        screen.tree.scene.fresh = true;
+                        screen.request_redraw();
+                    }
+                }
                 Request::Close(id) => {
                     if let Some(screen) = self.screens.iter_mut().find(|s| s.tree.id == id) {
                         screen.tree.quit = true;
@@ -345,7 +384,7 @@ impl App {
     }
 }
 
-impl ApplicationHandler for App {
+impl<const DEBUG: bool> ApplicationHandler for App<DEBUG> {
     fn can_create_surfaces(&mut self, el: &dyn ActiveEventLoop) {
         let app_id = self.app_id();
         if let Err(error) = self.screens[0].open(el, &self.wgpu, None, &app_id) {
@@ -400,9 +439,15 @@ impl ApplicationHandler for App {
     ) {
         let found = self.screens.iter_mut().find_map(|s| {
             let window = s.tree.window.handle.clone().filter(|w| w.id() == id)?;
-            Some((window, &mut s.tree, &mut s.cursor, &mut s.dragged))
+            Some((
+                window,
+                &mut s.tree,
+                &mut s.cursor,
+                &mut s.dragged,
+                &mut s.overlay,
+            ))
         });
-        let Some((window, screen, at, dragged)) = found else {
+        let Some((window, screen, at, dragged, overlay)) = found else {
             return;
         };
 
@@ -421,7 +466,7 @@ impl ApplicationHandler for App {
                 true
             }
             WindowEvent::RedrawRequested => {
-                let drawn = screen.draw();
+                let drawn = screen.draw::<DEBUG>(overlay.then_some(*at));
                 screen.update_cursor(*at);
                 !drawn
             }
@@ -439,6 +484,15 @@ impl ApplicationHandler for App {
                 screen.text(&event)
             }
             WindowEvent::KeyboardInput { event, .. } => {
+                if DEBUG
+                    && event.state == ElementState::Pressed
+                    && event.logical_key == Key::Named(NamedKey::F12)
+                {
+                    *overlay = !*overlay;
+                    // what was uploaded last time has the overlay in it
+                    screen.scene.fresh = true;
+                    window.request_redraw();
+                }
                 let focused = screen.input.focused;
                 let seen = screen.global_key(&event);
                 // a global handler that moved focus used up the press, or the key that opened
@@ -454,13 +508,14 @@ impl ApplicationHandler for App {
                 let raw = screen.mouse(MouseKind::Move, *at);
                 let changed = screen.drag(*at) || screen.hover(*at);
                 screen.update_cursor(*at);
-                changed || raw
+                // the overlay follows the pointer
+                changed || raw || (DEBUG && *overlay)
             }
             WindowEvent::PointerLeft { .. } => {
                 *at = Vec2::splat(-1.0);
                 let changed = screen.hover(*at);
                 screen.update_cursor(*at);
-                changed
+                changed || (DEBUG && *overlay)
             }
             WindowEvent::PointerButton {
                 state,

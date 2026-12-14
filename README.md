@@ -194,6 +194,7 @@ It is written by AI, and is a demo of what Yoru can do, not an optimized or fini
 - Frames are drawn only when something changed
 - A missing display or GPU is an error from `app.run()`, not a panic
 - Configurable present mode and frame latency (`WgpuConfig`), and window size, minimum size and the app id in the app builder
+- A debug overlay in `DebugApp` (F12) with node bounds and what hit testing picks, compiled out of `App`, and text reports of the tree and of a point (`ui.debug_tree`, `ui.debug_at`)
 
 ## How Yoru works
 

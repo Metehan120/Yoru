@@ -6,7 +6,7 @@ use std::{
 
 use crate::{
     Ui,
-    gpu::Transform,
+    gpu::{Gpu, Transform},
     input::{MouseButton, MouseKind},
     mutable::{GeometryMut, StyleMut},
     raw_elements::{
@@ -47,7 +47,44 @@ fn column(tree: &mut RenderTree, heights: &[Size]) -> (NodeId, Vec<NodeId>) {
 fn percent_does_not_count_towards_auto() {
     let mut tree = RenderTree::new();
     let (root, _) = column(&mut tree, &[Size::Px(30.0), Size::Percent(50.0)]);
-    assert_eq!(tree.nodes.wanted_size(root).get(), [10.0, 30.0]);
+    assert_eq!(tree.nodes.wanted_size(root, None).get(), [10.0, 30.0]);
+}
+
+#[test]
+fn hidden_children_take_no_room_or_gap() {
+    let mut tree = RenderTree::new();
+    let layout = StackLayout::vertical(Size::Auto, Size::Auto).gap(10.0);
+    let mut middle = None;
+    let root = tree.ui().stack(layout, |ui| {
+        ui.frame(Frame::new(Size::Px(10.0), Size::Px(20.0), BLACK));
+        middle = Some(ui.frame(Frame::new(Size::Px(10.0), Size::Px(20.0), BLACK)));
+        ui.frame(Frame::new(Size::Px(10.0), Size::Px(20.0), BLACK));
+    });
+    assert_eq!(tree.nodes.wanted_size(root, None).get(), [10.0, 80.0]);
+    tree.ui().frame_mut(middle.unwrap()).unwrap().visible = false;
+    assert_eq!(tree.nodes.wanted_size(root, None).get(), [10.0, 50.0]);
+
+    let children = tree.nodes.node(root).children.clone();
+    let size = Vec2::new(10.0, 100.0);
+    let share = tree.nodes.share(
+        &tree.nodes.shown(&children),
+        Axis::Vertical,
+        10.0,
+        size,
+        None,
+    );
+    assert_eq!(share.spare, 50.0);
+}
+
+#[test]
+fn the_window_size_is_the_asked_one_before_the_window_exists() {
+    let mut tree = RenderTree::new();
+    assert_eq!(tree.ui().window_size(), WindowOptions::DEFAULT_SIZE);
+    let mut seen = None;
+    let options = WindowOptions::new("second").size(300.0, 200.0);
+    tree.ui()
+        .open_window(options, |ui| seen = Some(ui.window_size()));
+    assert_eq!(seen, Some(Vec2::new(300.0, 200.0)));
 }
 
 #[test]
@@ -56,7 +93,7 @@ fn fill_takes_what_percent_leaves() {
     let heights = [Size::Percent(25.0), Size::Fill, Size::Fill, Size::Px(50.0)];
     let (_, children) = column(&mut tree, &heights);
     let size = Vec2::new(100.0, 200.0);
-    let share = tree.nodes.share(&children, Axis::Vertical, 0.0, size);
+    let share = tree.nodes.share(&children, Axis::Vertical, 0.0, size, None);
     assert_eq!(
         share,
         Share {
@@ -499,7 +536,7 @@ fn password_input_is_secret_and_keeps_its_placement() {
 fn edits_to_live_nodes_mark_the_tree() {
     let mut tree = RenderTree::new();
     let (root, children) = column(&mut tree, &[Size::Px(1.0)]);
-    tree.nodes.wanted_size(root);
+    tree.nodes.wanted_size(root, None);
     tree.nodes.dirty = false;
     let sizes = tree.nodes.sizes;
     tree.nodes.relayout(children[0]);
@@ -950,4 +987,121 @@ fn a_layer_is_kept_as_given_and_counted_from_the_parent_in_layout() {
     let layer = |ui: &mut Ui, id| ui.frame_mut(id).map(|f| f.geometry.layer);
     assert_eq!(layer(&mut ui, parent), Some(3));
     assert_eq!(layer(&mut ui, child.unwrap()), Some(1));
+}
+
+/// A tree with a GPU but no window, which lays out with text shaped. `None` where there is no
+/// GPU to test on.
+fn tree_with_gpu(width: u32, height: u32) -> Option<RenderTree> {
+    let mut tree = RenderTree::new();
+    tree.gpu = Some(Gpu::offscreen(width, height, 1.0).ok()?);
+    tree.window.physical = [width, height];
+    tree.apply_fonts();
+    Some(tree)
+}
+
+#[test]
+fn the_debug_reports_name_the_nodes_and_the_winner() {
+    let Some(mut tree) = tree_with_gpu(120, 80) else {
+        return;
+    };
+    let button = Button::new("Go", 60.0, 30.0)
+        .at(Vec2::new(10.0, 10.0))
+        .on_click(|_| {})
+        .build(&mut tree.ui());
+    tree.ui()
+        .frame(Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK).visible(false));
+    tree.prepare();
+
+    let report = tree.debug_tree();
+    let root = format!("#{} Frame at (10, 10) size 60x30", button.root.index);
+    assert!(report.contains(&root), "{report}");
+    assert!(report.contains("HIDDEN"), "{report}");
+    // children are indented under their parent
+    assert!(
+        report.lines().any(|line| line.starts_with("  #")),
+        "{report}"
+    );
+
+    let report = tree.debug_at(Vec2::new(30.0, 20.0));
+    let winner = format!("click -> #{} Frame", button.root.index);
+    assert!(report.contains(&winner), "{report}");
+    assert!(report.contains("cursor -> Click"), "{report}");
+    let empty = tree.debug_at(Vec2::new(100.0, 70.0));
+    assert!(empty.contains("click -> nothing"), "{empty}");
+}
+
+#[test]
+fn the_overlay_outlines_every_visible_node_and_labels_the_pointer() {
+    let Some(mut tree) = tree_with_gpu(120, 80) else {
+        return;
+    };
+    let mut hidden = None;
+    tree.ui()
+        .stack(StackLayout::vertical(Size::Fill, Size::Fill), |ui| {
+            ui.frame(Frame::new(Size::Px(40.0), Size::Px(40.0), BLACK));
+            hidden = Some(ui.frame(Frame::new(Size::Px(40.0), Size::Px(40.0), BLACK)));
+        });
+    tree.ui().frame_mut(hidden.unwrap()).unwrap().visible = false;
+    tree.prepare();
+
+    // the stack and the frame, and not what is hidden
+    let layer = tree.debug_layer(Vec2::splat(-1.0));
+    assert_eq!((layer.rects.len(), layer.texts.len()), (2, 0));
+    // over the frame: its fill, then the label's background and text
+    let layer = tree.debug_layer(Vec2::new(20.0, 20.0));
+    assert_eq!((layer.rects.len(), layer.texts.len()), (4, 1));
+}
+
+#[test]
+fn text_measures_itself() {
+    let Some(mut tree) = tree_with_gpu(400, 300) else {
+        return;
+    };
+    let mut ui = tree.ui();
+    let short = Text::new("Hi").width(Size::Auto).build(&mut ui);
+    let long = Text::new("Hi there, longer")
+        .width(Size::Auto)
+        .build(&mut ui);
+    let words = "a few words that wrap over several lines ".repeat(3);
+    let wrapped = Text::new(&words)
+        .width(Size::Px(120.0))
+        .height(Size::Auto)
+        .build(&mut ui);
+    let short = ui.wanted_size(short).unwrap();
+    let long = ui.wanted_size(long).unwrap();
+    assert!(
+        short.x() > 0.0 && long.x() > short.x(),
+        "{short:?} {long:?}"
+    );
+    let wrapped = ui.wanted_size(wrapped).unwrap();
+    assert_eq!(wrapped.x(), 120.0);
+    assert!(wrapped.y() > 60.0, "{wrapped:?}");
+}
+
+#[test]
+fn filling_text_wraps_to_the_width_it_is_given() {
+    let Some(mut tree) = tree_with_gpu(400, 300) else {
+        return;
+    };
+    let words = "a few words that wrap over several lines ".repeat(4);
+    let (mut note, mut below) = (None, None);
+    tree.ui()
+        .stack(StackLayout::vertical(Size::Fill, Size::Auto), |ui| {
+            note = Some(Text::new(&words).height(Size::Auto).build(ui));
+            below = Some(ui.frame(Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK)));
+        });
+    let (note, below) = (note.unwrap(), below.unwrap());
+    let top = |tree: &RenderTree| tree.nodes.node(below).element.geometry().pos.y();
+    let height = |tree: &RenderTree| tree.nodes.node(note).element.geometry().size.y();
+
+    tree.prepare();
+    let wide = height(&tree);
+    assert!(wide > 20.0, "{wide}");
+    assert_eq!(top(&tree), wide);
+
+    tree.resize(150, 300);
+    tree.prepare();
+    let narrow = height(&tree);
+    assert!(narrow > wide, "{narrow} {wide}");
+    assert_eq!(top(&tree), narrow);
 }

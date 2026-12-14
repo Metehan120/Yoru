@@ -25,6 +25,12 @@ Text::new(&synopsis)
     .build(ui);
 ```
 
+A text is one line high unless set. `Size::Auto` sizes the box to the text instead: an `Auto` width is its widest line, unwrapped, and an `Auto` height is all of its lines, wrapped to its width. A `Fill` width with an `Auto` height wraps to the width the layout gives it, so a note in a column takes as many lines as it needs:
+
+```rust,ignore
+Text::new(&notes).height(Size::Auto).build(ui);
+```
+
 ## Style
 
 `.weight(Weight::SEMIBOLD)` picks how heavy the font is, from `THIN` to `BLACK`, and `.bold()` is `Weight::BOLD`. `.italic()`, `.underline()` and `.strikethrough()` do what they say. `.letter_spacing(px)` adds room after every letter, and `.line_height(1.5)` sets the distance between lines as a multiple of the font size, 1.25 by default. `.style(..)` sets all of it at once from a `text::Style`, which is also what the text's handlers change.

@@ -860,6 +860,7 @@ impl Ui<'_> {
     pub fn open_window(&mut self, options: WindowOptions, f: impl FnOnce(&mut Ui)) -> WindowId {
         let id = WindowId::next();
         let mut tree = RenderTree::for_window(id);
+        tree.window.asked = options.asked_size();
         f(&mut tree.ui());
         self.tree
             .requests
@@ -914,7 +915,37 @@ impl Ui<'_> {
         self.tree.globals.remove(id)
     }
 
-    /// In logical pixels.
+    /// Turns the debug overlay of this window on or off. Only a `DebugApp` has one, and F12
+    /// toggles it there too. It outlines every visible node (frames blue, text green, stacks
+    /// orange, grids purple), fills the topmost one under the pointer, rings the node hit testing
+    /// picks in magenta, and shows a summary of `debug_at` for the pointer next to it.
+    ///
+    /// ```
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// ui.set_debug_overlay(true);
+    /// # }
+    /// ```
+    pub fn set_debug_overlay(&mut self, on: bool) {
+        self.tree.requests.push(Request::Overlay(on));
+    }
+
+    /// The tree as text, one node a line and indented by depth: id, kind, box as of the last
+    /// layout, the size it asked for, and what it takes. Flags what is hidden or has no size, and
+    /// the layer of the nodes that are hit targets.
+    pub fn debug_tree(&self) -> String {
+        self.tree.debug_tree()
+    }
+
+    /// What is under a window position, as of the last layout: the boxes there and the hit
+    /// targets, topmost first, which node a click, hover, drag, raw mouse event and the wheel go
+    /// to, what blocks input there, and where the cursor comes from.
+    pub fn debug_at(&mut self, pos: Vec2) -> String {
+        self.tree.debug_at(pos)
+    }
+
+    /// In logical pixels. Before the window exists, in `App::setup` or the `open_window` closure,
+    /// it is the size asked for, or `WindowOptions::DEFAULT_SIZE`. The window manager can give
+    /// the window another size, so a layout built from it should follow `on_resize`.
     pub fn window_size(&self) -> Vec2 {
         self.tree.window.size()
     }
@@ -982,10 +1013,12 @@ impl Ui<'_> {
         Some(self.tree.nodes.get(id)?.element.geometry().scroll)
     }
 
-    /// The size a node would take if nothing constrained it, as `Size::Auto` uses.
-    pub fn wanted_size(&self, id: NodeId) -> Option<Vec2> {
-        let node = self.tree.nodes.get(id)?;
-        Some(self.tree.nodes.wanted_of(node))
+    /// The size a node would take if nothing constrained it, as `Size::Auto` uses. Text is
+    /// measured once the window exists, and is empty before.
+    pub fn wanted_size(&mut self, id: NodeId) -> Option<Vec2> {
+        let tree = &mut *self.tree;
+        let node = tree.nodes.get(id)?;
+        Some(tree.nodes.wanted_of(node, tree.gpu.as_mut()))
     }
 
     /// Scrolls a node without measuring it again. The next frame keeps the position inside the

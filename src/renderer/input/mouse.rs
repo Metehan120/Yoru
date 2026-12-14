@@ -40,21 +40,26 @@ impl RenderTree {
 
     /// The cursor of the topmost target under the mouse, or of its closest ancestor with one.
     fn cursor_at(&mut self, mouse: Vec2) -> Option<Cursor> {
+        self.cursor_source(mouse).map(|(cursor, _)| cursor)
+    }
+
+    /// `cursor_at`, with the node it comes from, `None` for a scrollbar's.
+    pub(crate) fn cursor_source(&mut self, mouse: Vec2) -> Option<(Cursor, Option<NodeId>)> {
         if self.thumb_at(mouse, 0.0).is_some() {
-            return Some(Cursor::Normal);
+            return Some((Cursor::Normal, None));
         }
         let mut at = self.top_where(mouse, |_| true);
         while let Some(id) = at {
             if self.link_under(id, mouse).is_some() {
-                return Some(Cursor::Click);
+                return Some((Cursor::Click, Some(id)));
             }
             let node = self.nodes.get(id)?;
             let (parent, cursor) = (node.parent, node.element.cursor());
             // a text's box can be much wider than its text, so the default I-beam needs a closer look
             let blank = matches!(&node.element, Element::Text(t) if t.cursor.is_none())
                 && !self.on_text(id, mouse);
-            if cursor.is_some() && !blank {
-                return cursor;
+            if let Some(cursor) = cursor.filter(|_| !blank) {
+                return Some((cursor, Some(id)));
             }
             at = parent;
         }
