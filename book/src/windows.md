@@ -60,6 +60,8 @@ ui.set_resizable(false);
 
 `ui.window_size()` and `ui.scale_factor()` describe the window. Before the window exists, in `setup` or the `open_window` closure, `window_size` is the size asked for, or `WindowOptions::DEFAULT_SIZE` (800 by 600). The window manager can still pick another size, so a layout built from it should follow `ui.on_resize`.
 
+For an overlay that shows each node's box and what input goes where, see [Debugging](debugging.md).
+
 ## Memory
 
 Removing elements frees their space in the tree for reuse. `ui.shrink_memory()` gives back the unused end of it after removing a lot.

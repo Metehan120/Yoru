@@ -159,7 +159,7 @@ It is written by AI, and is a demo of what Yoru can do, not an optimized or fini
 **Drawing and layout**
 
 - Frames with rounded corners (each its own radius), borders, multi-stop linear gradients and drop shadows, as rects, circles, ellipses, triangles, polygons, stars, rings and pie slices, drawn with SDF instancing
-- `Fill`, `Px`, `Percent` and `Auto` (as big as the content) sizing
+- `Fill`, `Px`, `Percent` and `Auto` (as big as the content, text included) sizing; hidden elements take no room
 - Vertical, horizontal and grid layouts with gaps and padding, which can scroll and clip; rows and columns also align and justify their children, and grids wrap to fit by minimum cell width or use a fixed column count
 - Text with alignment, justification and wrapping (shaped with cosmic-text, Turkish, CJK and emoji work), font weights, italic, underline, strikethrough, letter spacing, line height, and `max_lines` or an ellipsis to cut it off
 - Rich text with per-span color, font, size, weight, background and clickable links
@@ -193,8 +193,8 @@ It is written by AI, and is a demo of what Yoru can do, not an optimized or fini
 - Adding and removing elements while the app runs
 - Frames are drawn only when something changed
 - A missing display or GPU is an error from `app.run()`, not a panic
-- Configurable present mode and frame latency (`WgpuConfig`), and window size, minimum size and the app id in the app builder
-- A debug overlay in `DebugApp` (F12) with node bounds and what hit testing picks, compiled out of `App`, and text reports of the tree and of a point (`ui.debug_tree`, `ui.debug_at`)
+- Configurable present mode and frame latency (`WgpuConfig`), and window size, minimum size and the app id in the app builder; `ui.window_size()` is the size asked for until the window exists
+- A debug overlay in `DebugApp` (F12) with node bounds and what hit testing picks, compiled out of `App`, text reports of the tree and of a point (`ui.debug_tree`, `ui.debug_at`), and `App::new_any_thread` for tests
 
 ## How Yoru works
 

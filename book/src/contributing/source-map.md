@@ -10,7 +10,7 @@
 | `src/window.rs` | Window ids, options and requests between windows |
 | `src/raw_elements/` | The four elements, geometry, handlers, scrollbars |
 | `src/widgets/` | The built-in widgets, one file each |
-| `src/renderer/` | The tree: arena, nodes, layout, painting, input, tasks, animations, profiling |
+| `src/renderer/` | The tree: arena, nodes, layout, painting, input, tasks, animations, profiling, and the debug overlay's drawing |
 | `src/gpu/` | wgpu: the three pipelines, atlases, transforms, shaders in `wgsl/` |
 | `src/utils/` | Colors, geometry, easing, shapes, text layout |
 | `src/clipboard.rs`, `src/dnd/` | Clipboard and file drop |
@@ -34,7 +34,7 @@ cargo test
 - **Integration tests** live in `tests/`.
 - **Doc examples** are compiled by `cargo test`.
 
-The renderer tests build a `RenderTree` without a window or a GPU and drive it directly: nodes, dirty marking, handlers, input against hand-built hit targets, tasks and animations. The GPU tests run on a device without a window: they build every pipeline, which is when shaders are checked, and read pixels back. They skip themselves where there is no GPU. Layout needs a window's GPU state, so it is exercised by the examples.
+The renderer tests build a `RenderTree` without a window or a GPU and drive it directly: nodes, dirty marking, handlers, input against hand-built hit targets, tasks and animations. The GPU tests run on a device without a window: they build every pipeline, which is when shaders are checked, and read pixels back. They skip themselves where there is no GPU. Layout needs a GPU for text, so the layout tests use a `RenderTree` with a GPU and no window (`Gpu::offscreen`, built only for tests), and skip themselves where there is none. `App::new_any_thread` lets a test build an app off the main thread, see [Debugging](../debugging.md). The tests run on separate threads, and with several GPUs opening at once the run can crash on some drivers (seen with Mesa RADV, also before the debug overlay); `cargo test -- --test-threads=1` avoids it.
 
 The code blocks in this book are not compiled by `cargo test`.
 

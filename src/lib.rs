@@ -110,6 +110,9 @@
 //!   (`set_fullscreen`, `set_cursor`) and GPU access (`gpu`).
 //! - [`widgets`] are the ready-made controls, and [`raw_elements`] the parts they are made of.
 //! - [`utils`] has colors, sizes, vectors, easing and cursors, and [`input`] the event types.
+//! - [`DebugApp`] is an [`App`] with an overlay that shows each node's box and what input goes
+//!   where (F12), and `Ui::debug_tree` and `Ui::debug_at` print the same as text. `App::new_any_thread`
+//!   builds an app off the main thread, for tests.
 //! - `examples/` runs from a hover test to a todo app with a quarter of a million elements.
 
 mod app;

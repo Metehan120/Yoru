@@ -192,8 +192,8 @@ impl App {
     /// `App::new` for a thread that is not the main one, which winit refuses otherwise. For tests,
     /// which `cargo test` runs on worker threads: `setup` can build the tree, and `Ui::debug_tree`
     /// and `Ui::debug_at` can read it: what each node is, asked for and listens to. Nothing is
-    /// drawn without a window, so no layout runs, and every box is at 0, 0 with no size. It needs a display to connect to, and `run` does not work off the
-    /// main thread on macOS.
+    /// drawn without a window, so no layout runs, and every box is at 0, 0 with no size. It needs
+    /// a display to connect to, and `run` does not work off the main thread on macOS.
     ///
     /// ```no_run
     /// # use yoru::{App, widgets::Text};

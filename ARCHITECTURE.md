@@ -174,7 +174,7 @@ An idle frame skips step 4 and the upload in step 5 and draws the layers already
 
 `renderer/draw.rs`, `renderer/layout.rs`. One recursive walk from the roots places every node and, in the same visit, writes its draw items to the scene (`Scene::paint`). There is no separate measure pass over the whole tree and no separate paint pass.
 
-**Sizes.** `Px` is itself, `Fill` and `Percent` resolve against the parent, `Auto` is measured from the children (`Nodes::wanted_of`), cached as described above. `Auto` children are only measured when a side asks for it.
+**Sizes.** `Px` is itself, `Fill` and `Percent` resolve against the parent, `Auto` is measured from the children (`Nodes::wanted_of`), cached as described above, and a text from its shaped lines: unwrapped for an `Auto` width, wrapped to its width otherwise. Measuring uses the drawing cache, so it takes the `Gpu`. `Auto` children are only measured when a side asks for it. A hidden child takes no room and no gap: stacks and grids count only the children that are visible (`Nodes::shown`).
 
 **Flow.** A node places its children one of three ways (`Flow`): `Free` (each at its own offset), `Stack` (row or column with gap, padding, alignment and justification; `Fill` children share what is left, computed by `share`), or `Grid` (a wrapping grid whose columns come from a fixed count or a minimum cell width).
 
@@ -182,7 +182,7 @@ An idle frame skips step 4 and the upload in step 5 and draws the layers already
 
 **Culling.** Before visiting a child, `reaches` checks whether any part of it can be seen inside the clip, counting its shadow and rotation. A child that cannot is skipped with its whole subtree. Off-screen elements cost about 15 ns each, and a scrolled list never pays for the part out of view.
 
-**Settling.** Some results depend on the layout they feed: an `Auto` grid sizes its columns from the previous frame's width, and a scroll offset can become invalid when the content shrinks. When that happens the pass marks itself unsettled and runs again, up to three passes. If it still has not settled, the tree stays dirty and the next frame continues. A grid only asks for another pass when its own size depends on its width (an `Auto` side and a width that is not `Px`) and that width changed. A grid that changes size drops the cached sizes again (`sizes` is bumped) before the next pass.
+**Settling.** Some results depend on the layout they feed: an `Auto` grid sizes its columns from the previous frame's width, and a scroll offset can become invalid when the content shrinks. When that happens the pass marks itself unsettled and runs again, up to three passes. If it still has not settled, the tree stays dirty and the next frame continues. A grid only asks for another pass when its own size depends on its width (an `Auto` side and a width that is not `Px`) and that width changed. A grid that changes size drops the cached sizes again (`sizes` is bumped) before the next pass. A text with a `Fill` or `Percent` width and an `Auto` height does the same when its width changed, since it was measured at the last one.
 
 ## Painting: scene, layers and hit targets
 
@@ -250,6 +250,7 @@ All of it runs on the UI thread, with no thread or sleep of its own.
 - **Animations** (`renderer/animation.rs`): `ui.animate(id, duration, ease, f)` calls `f(ui, id, t)` once per frame with `t` eased from 0 to 1. While one runs, the loop keeps asking for frames. They stop with `ui.cancel` or with their node.
 - **Draw hooks** (`ui.add_on_draw`): run at the start of every frame that is drawn.
 - **Update handlers** (`on_update`): per node, run each frame after the animations.
+- **Debug overlay** (`renderer/debug.rs`): `App<DEBUG>` is a type with a const, and `DebugApp` is `App<true>`. `RenderTree::draw::<DEBUG>` builds the overlay's layer and appends it before the GPU draw only when `DEBUG` is set, so an `App` has none of its code. Nothing is recorded during layout: the overlay walks the tree afterwards and reads each node's geometry. `debug_tree` and `debug_at` are on `Ui` and read the same way. `App::new_any_thread` allows an app to be built off the main thread for tests.
 - **Waker**: `app.waker()` is `Send`, and `request_redraw` from another thread wakes the loop.
 
 Immediate-style code, such as a game's per-frame logic or a spring, lives in hooks and animations and edits the same retained tree through the same wrappers. There is no second mode.
