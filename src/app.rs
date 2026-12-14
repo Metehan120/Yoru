@@ -22,6 +22,32 @@ use winit::{
     window::{Window, WindowAttributes},
 };
 
+/// The event loop, which winit only creates on the main thread unless told otherwise.
+fn event_loop<const ANY_THREAD: bool>() -> Result<EventLoop, EventLoopError> {
+    let mut builder = EventLoop::builder();
+    if ANY_THREAD {
+        allow_any_thread(&mut builder);
+    }
+    builder.build()
+}
+
+#[cfg(target_os = "linux")]
+fn allow_any_thread(builder: &mut winit::event_loop::EventLoopBuilder) {
+    // one setting for X11 and Wayland
+    use winit::platform::wayland::EventLoopBuilderExtWayland;
+    builder.with_any_thread(true);
+}
+
+#[cfg(windows)]
+fn allow_any_thread(builder: &mut winit::event_loop::EventLoopBuilder) {
+    use winit::platform::windows::EventLoopBuilderExtWindows;
+    builder.with_any_thread(true);
+}
+
+/// macOS has no such setting: its loop is the main thread's.
+#[cfg(not(any(target_os = "linux", windows)))]
+fn allow_any_thread(_: &mut winit::event_loop::EventLoopBuilder) {}
+
 /// Pixels per line of a wheel that scrolls in lines.
 const LINE_SCROLL: f32 = 40.0;
 
@@ -160,7 +186,25 @@ impl Default for App {
 
 impl App {
     pub fn new() -> Self {
-        Self::build()
+        Self::build::<false>()
+    }
+
+    /// `App::new` for a thread that is not the main one, which winit refuses otherwise. For tests,
+    /// which `cargo test` runs on worker threads: `setup` can build the tree, and `Ui::debug_tree`
+    /// and `Ui::debug_at` can read it: what each node is, asked for and listens to. Nothing is
+    /// drawn without a window, so no layout runs, and every box is at 0, 0 with no size. It needs a display to connect to, and `run` does not work off the
+    /// main thread on macOS.
+    ///
+    /// ```no_run
+    /// # use yoru::{App, widgets::Text};
+    /// let mut app = App::new_any_thread();
+    /// app.setup(|ui| {
+    ///     Text::new("hello").build(ui);
+    ///     assert!(ui.debug_tree().contains("hello"));
+    /// });
+    /// ```
+    pub fn new_any_thread() -> Self {
+        Self::build::<true>()
     }
 
     /// This app as a `DebugApp`, with everything set on it so far: the title, window size, fonts
@@ -192,14 +236,19 @@ impl App {
 
 impl DebugApp {
     pub fn debug() -> Self {
-        Self::build()
+        Self::build::<false>()
+    }
+
+    /// `debug` for a thread that is not the main one, see `App::new_any_thread`.
+    pub fn debug_any_thread() -> Self {
+        Self::build::<true>()
     }
 }
 
 impl<const DEBUG: bool> App<DEBUG> {
-    fn build() -> Self {
+    fn build<const ANY_THREAD: bool>() -> Self {
         // a failure is kept for `run` to return
-        let el = EventLoop::new();
+        let el = event_loop::<ANY_THREAD>();
         let proxy = el.as_ref().ok().map(EventLoop::create_proxy);
 
         Self {
