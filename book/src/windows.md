@@ -69,3 +69,14 @@ Removing elements frees their space in the tree for reuse. `ui.shrink_memory()` 
 ## Reaching winit
 
 For anything else, `unsafe { ui.raw_window() }` returns the winit window. It is `unsafe` by contract, not because it can break memory: Yoru does not watch what you do to the window, and assumes you leave the cursor, the input method area and closing to it. Read the safety notes on the method first.
+
+## Scale
+
+`ui.scale_factor()` is how many physical pixels one logical pixel is, which sizes and input are in. It follows the display, and again when the window moves to another one. `ui.set_scale_factor(1.5)` overrides that at run time, like a zoom setting: everything is half as big again, the window has less logical room, and text and edges stay sharp since they are drawn at full resolution. The value stays when the window moves to another display, until `ui.reset_scale_factor()`. `ui.display_scale_factor()` is always the display's own. Values outside 0.25 to 8.0, and NaN, are ignored.
+
+```rust,ignore
+// Ctrl and + or - as a zoom, for example
+ui.set_scale_factor((ui.scale_factor() + 0.25).min(4.0));
+```
+
+It can be set in `setup`, before the window exists. A layout that follows `ui.on_resize` is told, since the logical size changes with the scale.

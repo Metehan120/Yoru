@@ -185,7 +185,7 @@ It is written by AI, and is a demo of what Yoru can do, not an optimized or fini
 - Multiple windows (`ui.open_window`, `ui.in_window`, `ui.close_window`), each with its own tree and a shared GPU device; closing the main one quits
 - Rotation on any element, which carries its children, clipping and input along
 - Automatic layering: children draw above their parents (raise one further with `.layer(n)`), and visibility toggles on every element
-- HiDPI: sizes and input are in logical pixels and follow the display scale, with text and edges drawn at full resolution (`ui.scale_factor()` for sizing images)
+- HiDPI: sizes and input are in logical pixels and follow the display scale, with text and edges drawn at full resolution (`ui.scale_factor()` for sizing images), and `ui.set_scale_factor(..)` to zoom the whole window at run time
 
 **Widgets**, each configurable, with nothing hard-coded
 

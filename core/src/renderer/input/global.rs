@@ -36,6 +36,7 @@ impl Globals {
 
     /// How many key handlers there are.
     #[cfg(any(test, feature = "testing"))]
+    #[allow(dead_code)]
     pub fn key_handlers(&self) -> usize {
         self.keys.len()
     }

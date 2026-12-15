@@ -948,3 +948,29 @@ fn a_wrapper_marks_by_the_part_it_borrows() {
     assert!(dirty(&tree) && sizes(&tree) > before);
 }
 
+#[test]
+fn a_scale_set_by_the_user_wins_over_the_display_until_reset() {
+    let mut tree = RenderTree::new();
+    tree.window.physical = [800, 600];
+    tree.rescale(2.0);
+    assert_eq!((tree.ui().scale_factor(), tree.window.size()), (2.0, Vec2::new(400.0, 300.0)));
+
+    tree.ui().set_scale_factor(4.0);
+    assert_eq!((tree.ui().scale_factor(), tree.window.size()), (4.0, Vec2::new(200.0, 150.0)));
+    assert_eq!(tree.ui().display_scale_factor(), 2.0);
+
+    // moving to another display does not undo it
+    tree.rescale(1.0);
+    assert_eq!(tree.ui().scale_factor(), 4.0);
+
+    // nonsense is ignored
+    for bad in [0.0, -1.0, f32::NAN, f32::INFINITY, 0.1, 9.0] {
+        tree.ui().set_scale_factor(bad);
+    }
+    assert_eq!(tree.ui().scale_factor(), 4.0);
+
+    tree.nodes.dirty = false;
+    tree.ui().reset_scale_factor();
+    assert_eq!((tree.ui().scale_factor(), tree.window.size()), (1.0, Vec2::new(800.0, 600.0)));
+    assert!(tree.nodes.dirty, "the window is drawn again");
+}

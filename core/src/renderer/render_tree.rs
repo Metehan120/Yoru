@@ -67,8 +67,12 @@ pub struct WindowState {
     /// The logical size asked for, which `size` is until the window exists, and then the last
     /// size it had, for while it is minimized.
     pub asked: Vec2,
-    /// Physical pixels per logical pixel.
+    /// Physical pixels per logical pixel: `user_scale` if there is one, else `display_scale`.
     pub scale: f32,
+    /// What the display asks for, followed when the window moves to another display.
+    pub display_scale: f32,
+    /// Set with `Ui::set_scale_factor`, and kept over changes of the display.
+    pub user_scale: Option<f32>,
     /// Asked for with `Ui::set_cursor`, shown where nothing under the mouse has its own.
     pub cursor: Cursor,
     /// The cursor of what is under the mouse, which wins over `cursor`.
@@ -91,6 +95,8 @@ impl Default for WindowState {
             physical: [0, 0],
             asked: WindowOptions::DEFAULT_SIZE,
             scale: 1.0,
+            display_scale: 1.0,
+            user_scale: None,
             cursor: Cursor::Normal,
             hover_cursor: None,
             shown_cursor: Cursor::Normal,
@@ -238,8 +244,10 @@ impl RenderTree {
         self.gpu = Some(Gpu::new(window.clone(), config, shared)?);
         let size = window.surface_size();
         self.window.physical = [size.width, size.height];
-        self.window.scale = window.scale_factor() as f32;
+        self.window.display_scale = window.scale_factor() as f32;
         self.window.handle = Some(window);
+        // a scale asked for during setup, before there was a GPU to tell
+        self.apply_scale();
         self.apply_fonts();
         self.window.apply_cursor();
         // focus asked for during setup happens now that there is a window
@@ -395,6 +403,18 @@ impl RenderTree {
 
     /// The window moved to a display with another scale, or the user changed it.
     pub fn rescale(&mut self, scale: f32) {
+        self.window.display_scale = scale;
+        self.apply_scale();
+    }
+
+    /// Overrides the display's scale, or goes back to it with `None`.
+    pub fn set_user_scale(&mut self, scale: Option<f32>) {
+        self.window.user_scale = scale;
+        self.apply_scale();
+    }
+
+    fn apply_scale(&mut self) {
+        let scale = self.window.user_scale.unwrap_or(self.window.display_scale);
         self.window.scale = scale;
         if let Some(gpu) = &mut self.gpu {
             gpu.set_scale(scale);

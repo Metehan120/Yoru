@@ -1016,9 +1016,40 @@ impl Ui<'_> {
         self.tree.window.handle.clone()
     }
 
-    /// Physical pixels per logical pixel.
+    /// Physical pixels per logical pixel: what `set_scale_factor` asked for, else the display's.
     pub fn scale_factor(&self) -> f32 {
         self.tree.window.scale
+    }
+
+    /// The display's own scale factor, whatever `set_scale_factor` says.
+    pub fn display_scale_factor(&self) -> f32 {
+        self.tree.window.display_scale
+    }
+
+    /// Scales the whole window, like a zoom: at 1.5 everything is half as big again, and the window
+    /// has two thirds of the logical size it had. Sizes stay in logical pixels, and text and edges
+    /// are drawn at full resolution. It lasts when the window moves to another display, until
+    /// `reset_scale_factor`. A value that is not positive and finite, or outside 0.25 to 8.0, is
+    /// ignored.
+    ///
+    /// ```
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// ui.set_scale_factor(1.5);
+    /// assert_eq!(ui.scale_factor(), 1.5);
+    ///
+    /// ui.reset_scale_factor();
+    /// assert_eq!(ui.scale_factor(), ui.display_scale_factor());
+    /// # }
+    /// ```
+    pub fn set_scale_factor(&mut self, scale: f32) {
+        if scale.is_finite() && (0.25..=8.0).contains(&scale) {
+            self.tree.set_user_scale(Some(scale));
+        }
+    }
+
+    /// Goes back to the scale factor of the display.
+    pub fn reset_scale_factor(&mut self) {
+        self.tree.set_user_scale(None);
     }
 
     /// Calls `f` with the window size before the first frame and after each change. It is a draw hook,
