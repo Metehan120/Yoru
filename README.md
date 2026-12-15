@@ -122,6 +122,7 @@ Clone the repository and run them with `cargo run --release --example <name>`:
 | `windows` | Opens more windows, which send messages back to the first |
 | `editor` | A small code editor: highlighting, line numbers, soft wrap, selection, clipboard, undo and redo, and open and save. Run it as `-- src/ui.rs` |
 | `duel` | Lantern Duel, below |
+| `bad_apple` | Bad Apple, played as a grid of plain frames. A stress test, below |
 
 With the `profile` feature, the CPU time of each part of a frame is printed on exit, and `ui.get_recordings()` returns it while running:
 
@@ -140,6 +141,16 @@ cargo run --release --example duel
 A fanned hand that lifts under the pointer, cards that tilt as you drag them, attack lunges, screen shake, spell sparks and floating damage numbers, all out of frames, text and springs in a draw hook. Drag cards up to play them, drag a creature onto an enemy to attack, and put their lantern out before they put out yours.
 
 The whole game is about 1,600 lines ([`examples/duel`](examples/duel)), with the rules kept apart from the UI and tested on their own.
+
+### Bad Apple
+
+Every pixel of the video is a `Frame`, and nothing else is drawn: ffmpeg decodes the video to gray bytes, and a timer sets the color of the cells that changed. It is a benchmark for how many nodes Yoru can lay out and repaint every frame:
+
+```sh
+cargo run --release --example bad_apple -- bad_apple.mp4 [columns]
+```
+
+The columns are 80 unless given, and the rows are three quarters of them, so 160 is 19,200 nodes, 320 is 76,800 and 640 is 307,200. It assumes a 4:3 video, as Bad Apple is, and needs `ffmpeg`, and `ffplay` for the sound. Run it with `--features profile` for the cost of each stage on exit. The source is only 480 by 360, so past 480 columns the picture gets no sharper and only the node count grows.
 
 ### Yoru Media Player
 
