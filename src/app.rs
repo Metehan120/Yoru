@@ -543,7 +543,7 @@ impl<const DEBUG: bool> ApplicationHandler for App<DEBUG> {
             WindowEvent::RedrawRequested => {
                 let drawn = screen.draw::<DEBUG>(overlay.then_some(*at));
                 screen.update_cursor(*at);
-                !drawn
+                !drawn || screen.nodes.is_dirty()
             }
             WindowEvent::ModifiersChanged(modifiers) => {
                 screen.input.modifiers = modifiers.state();

@@ -15,6 +15,7 @@ pub(crate) enum Stage {
     Layout,
     PaintFrames,
     PaintTexts,
+    LayoutHooks,
     Acquire,
     Upload,
     UploadRects,
@@ -26,7 +27,7 @@ pub(crate) enum Stage {
 }
 
 /// In the order of `Stage`, indented under what they are a part of.
-const NAMES: [&str; 15] = [
+const NAMES: [&str; 16] = [
     "frame",
     "  draw hooks",
     "  animations",
@@ -34,6 +35,7 @@ const NAMES: [&str; 15] = [
     "  layout",
     "    paint frames",
     "    paint texts",
+    "  layout hooks",
     "  acquire",
     "  upload",
     "    upload rects",

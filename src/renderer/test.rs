@@ -1000,6 +1000,49 @@ fn tree_with_gpu(width: u32, height: u32) -> Option<RenderTree> {
 }
 
 #[test]
+fn layout_hooks_see_fresh_positions_and_defer_edits() {
+    let Some(mut tree) = tree_with_gpu(120, 80) else {
+        return;
+    };
+    let first = Vec2::new(10.0, 20.0);
+    let next = Vec2::new(30.0, 40.0);
+    let node = tree
+        .ui()
+        .frame(Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK).at(first));
+    let calls = Rc::new(Cell::new(0));
+    let hook = tree.ui().add_on_layout({
+        let calls = calls.clone();
+        move |ui| {
+            let call = calls.get();
+            calls.set(call + 1);
+            assert_eq!(
+                ui.position_of(node),
+                Some(if call == 0 { first } else { next })
+            );
+            if call == 0 {
+                ui.frame_mut(node).unwrap().geometry.offset = next;
+            }
+        }
+    });
+
+    assert!(tree.prepare());
+    assert_eq!(calls.get(), 1);
+    assert_eq!(tree.ui().position_of(node), Some(first));
+    assert!(tree.nodes.is_dirty());
+
+    assert!(tree.prepare());
+    assert_eq!(calls.get(), 2);
+    assert!(!tree.nodes.is_dirty());
+    assert!(tree.prepare());
+    assert_eq!(calls.get(), 2);
+
+    tree.ui().remove_on_layout(hook);
+    tree.ui().relayout();
+    assert!(tree.prepare());
+    assert_eq!(calls.get(), 2);
+}
+
+#[test]
 fn the_debug_reports_name_the_nodes_and_the_winner() {
     let Some(mut tree) = tree_with_gpu(120, 80) else {
         return;

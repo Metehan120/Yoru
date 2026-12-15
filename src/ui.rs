@@ -575,11 +575,30 @@ impl Ui<'_> {
     /// # }
     /// ```
     pub fn add_on_draw<F: FnMut(&mut Ui) + 'static>(&mut self, f: F) -> HookId {
-        self.tree.hooks.add(Rc::new(RefCell::new(f)))
+        self.tree.hooks.draw.add(Rc::new(RefCell::new(f)))
     }
 
     pub fn remove_on_draw(&mut self, id: HookId) {
-        self.tree.hooks.remove(id);
+        self.tree.hooks.draw.remove(id);
+    }
+
+    /// Runs `f` once after layout on frames that lay out the tree, before drawing.
+    /// Use it to read fresh geometry, such as [`Ui::position_of`]. Changes that dirty the tree
+    /// are laid out on the next frame. Registering a hook does not request a layout or a redraw.
+    ///
+    /// ```
+    /// # fn demo(ui: &mut yoru::Ui, node: yoru::NodeId) {
+    /// let hook = ui.add_on_layout(move |ui| println!("laid out at {:?}", ui.position_of(node)));
+    /// ui.remove_on_layout(hook);
+    /// # }
+    /// ```
+    pub fn add_on_layout<F: FnMut(&mut Ui) + 'static>(&mut self, f: F) -> HookId {
+        self.tree.hooks.layout.add(Rc::new(RefCell::new(f)))
+    }
+
+    /// Removes a hook registered with [`Ui::add_on_layout`].
+    pub fn remove_on_layout(&mut self, id: HookId) {
+        self.tree.hooks.layout.remove(id);
     }
 
     /// Removes a node and everything under it.

@@ -51,6 +51,22 @@ ui.remove_on_draw(hook);
 
 `on_update` does the same for one element. A hook runs when a frame is drawn and does not cause one. To keep it running, ask for the next frame with a `Waker`.
 
+## After layout
+
+Use a layout hook when you need geometry from the current layout, rather than the previous one:
+
+```rust,ignore
+let hook = ui.add_on_layout(move |ui| {
+    if let Some(position) = ui.position_of(node) {
+        println!("{position:?}");
+    }
+});
+// When no longer needed:
+ui.remove_on_layout(hook);
+```
+
+It runs once after layout, before drawing, and skips frames that reuse the previous layout. If the hook changes the tree, the change is laid out on the next frame. Only write when something has actually changed to avoid requesting another frame every time the hook runs.
+
 ## From other threads
 
 `app.waker()` gives a `Waker` you can send to another thread. `request_redraw()` on it wakes the event loop, and your draw hook can pick up the result:

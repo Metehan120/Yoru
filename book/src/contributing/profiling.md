@@ -13,6 +13,7 @@ cargo run --release --features profile --example duel
 | frame | A whole `draw` |
 | draw hooks, animations, updates | Your per-frame code |
 | layout | The walk over the tree, with paint frames and paint texts inside it |
+| layout hooks | Your callbacks after layout |
 | acquire | Waiting for the next surface texture |
 | upload | Sending new data to the GPU, split into rects, images and texts |
 | encode, submit, present | The render pass and showing it |

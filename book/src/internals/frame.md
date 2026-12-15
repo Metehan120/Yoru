@@ -14,7 +14,7 @@ When a window is asked to redraw, `RenderTree::draw` runs:
 1. draw hooks        what they change is part of this frame
 2. animations        what the hooks started already moves
 3. update handlers   per-node on_update
-4. layout            only if the tree is dirty
+4. layout            only if the tree is dirty, then run layout hooks once
 5. GPU               upload only if the layout is new, then one render pass and present
                      (a `DebugApp` with the overlay on adds its layer here, uploaded every frame)
 ```

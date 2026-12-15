@@ -164,7 +164,7 @@ A geometry write asks for a layout. A style write on a `Frame` only asks for a r
 1. draw hooks        what they change is part of this frame
 2. animations        what the hooks started already moves
 3. update handlers   per-node on_update
-4. layout            only if nodes.dirty
+4. layout            only if nodes.dirty, then run layout hooks once
 5. GPU               upload only if the layout is new, then one render pass and present
 ```
 
@@ -249,6 +249,7 @@ All of it runs on the UI thread, with no thread or sleep of its own.
 - **Tasks** (`renderer/tasks.rs`): `ui.after` and `ui.every` store the due time. The event loop is told the nearest due time (`ControlFlow::WaitUntil`) and runs due tasks when it wakes. A task from `after` or `every` belongs to a node and is dropped with it; one from `timeout` or `interval` belongs to the window. A repeating task has a minimum period so it can never stop the loop from sleeping.
 - **Animations** (`renderer/animation.rs`): `ui.animate(id, duration, ease, f)` calls `f(ui, id, t)` once per frame with `t` eased from 0 to 1. While one runs, the loop keeps asking for frames. They stop with `ui.cancel` or with their node.
 - **Draw hooks** (`ui.add_on_draw`): run at the start of every frame that is drawn.
+- **Layout hooks** (`ui.add_on_layout`): run once after layout on frames that lay out the tree. Edits that dirty the tree are laid out on the next frame.
 - **Update handlers** (`on_update`): per node, run each frame after the animations.
 - **Debug overlay** (`renderer/debug.rs`): `App<DEBUG>` is a type with a const, and `DebugApp` is `App<true>`. `RenderTree::draw::<DEBUG>` builds the overlay's layer and appends it before the GPU draw only when `DEBUG` is set, so an `App` has none of its code. Nothing is recorded during layout: the overlay walks the tree afterwards and reads each node's geometry. `debug_tree` and `debug_at` are on `Ui` and read the same way. `App::new_any_thread` allows an app to be built off the main thread for tests.
 - **Waker**: `app.waker()` is `Send`, and `request_redraw` from another thread wakes the loop.

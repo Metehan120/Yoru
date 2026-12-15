@@ -30,28 +30,32 @@ use crate::{
     window::{Request, WindowId, WindowOptions},
 };
 
-/// Names a draw hook, to remove it.
+/// Names a draw or layout hook, to remove it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct HookId(u64);
 
-type DrawHook = Rc<RefCell<dyn FnMut(&mut Ui)>>;
+type FrameHook = Rc<RefCell<dyn FnMut(&mut Ui)>>;
 
 #[derive(Default)]
 pub(crate) struct Hooks {
-    draw: Vec<(HookId, DrawHook)>,
+    pub draw: HookList,
+    pub layout: HookList,
     /// Nodes with an `on_update` handler.
     pub updates: Vec<NodeId>,
 }
 
-impl Hooks {
-    pub fn add(&mut self, hook: DrawHook) -> HookId {
+#[derive(Default)]
+pub(crate) struct HookList(Vec<(HookId, FrameHook)>);
+
+impl HookList {
+    pub fn add(&mut self, hook: FrameHook) -> HookId {
         let id = HookId(next_id());
-        self.draw.push((id, hook));
+        self.0.push((id, hook));
         id
     }
 
     pub fn remove(&mut self, id: HookId) {
-        self.draw.retain(|(hook, _)| *hook != id);
+        self.0.retain(|(hook, _)| *hook != id);
     }
 }
 
@@ -293,7 +297,7 @@ impl RenderTree {
         // before layout, so what they change is part of this frame
         {
             timed!(Hooks);
-            self.run_draw_hooks();
+            self.run_hooks(|hooks| &hooks.draw);
         }
         // after the hooks, so what they start moves in this frame
         {
@@ -309,15 +313,21 @@ impl RenderTree {
             return false;
         };
         if self.nodes.is_dirty() {
-            timed!(Layout);
-            draw::layout(&mut self.nodes, &mut self.scene, gpu, self.window.size());
+            {
+                timed!(Layout);
+                draw::layout(&mut self.nodes, &mut self.scene, gpu, self.window.size());
+            }
+            if !self.hooks.layout.0.is_empty() {
+                timed!(LayoutHooks);
+                self.run_hooks(|hooks: &Hooks| &hooks.layout);
+            }
         }
         true
     }
 
-    fn run_draw_hooks(&mut self) {
+    fn run_hooks(&mut self, select: impl FnOnce(&Hooks) -> &HookList) {
         // a copy, since hooks can add and remove hooks
-        for (_, hook) in self.hooks.draw.clone() {
+        for (_, hook) in select(&self.hooks).0.clone() {
             (hook.borrow_mut())(&mut self.ui());
         }
     }
