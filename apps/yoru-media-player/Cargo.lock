@@ -2931,6 +2931,13 @@ checksum = "ac366ea532fa8ee6a992cec9dea525b1dc284e69702f36c2ab5fbebadc81ec86"
 name = "yoru"
 version = "0.1.0"
 dependencies = [
+ "yoru-core",
+]
+
+[[package]]
+name = "yoru-core"
+version = "0.1.0"
+dependencies = [
  "arboard",
  "bytemuck",
  "cosmic-text",

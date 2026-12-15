@@ -1,6 +1,6 @@
 # Overview
 
-This part follows a change from your callback to the pixels. File names are relative to `src/`.
+This part follows a change from your callback to the pixels. File names are relative to `core/src/`: everything here is in `yoru-core`, and the widgets of the `yoru` crate (`src/widgets/`) only sit on top of its public API.
 
 ```text
  your code ──► Ui ──► Nodes (arena of elements) ──► layout ──► Scene (layers + hit targets)
@@ -38,5 +38,6 @@ The design follows from these:
 | `cosmic-text` | Shaping, wrapping and rasterizing text |
 | `etagere` | Packing the glyph and image atlases |
 | `arboard` | The clipboard |
+| `pulldown-cmark` | Reading Markdown, for the `Markdown` widget only (the `markdown` feature) |
 
 The widgets, layout, event handling and renderer on top of these are Yoru's own.

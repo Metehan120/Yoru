@@ -84,14 +84,14 @@ impl Image {
     /// # use yoru::{widgets::Image, wgpu};
     /// # fn demo(ui: &mut yoru::Ui, image: yoru::NodeId) {
     /// let Some((device, _)) = ui.gpu() else { return };
-    /// let texture = device.create_texture(&wgpu::TextureDescriptor {
+    /// let texture = device.create_texture(&yoru::wgpu::TextureDescriptor {
     ///     label: None,
-    ///     size: wgpu::Extent3d { width: 256, height: 256, depth_or_array_layers: 1 },
+    ///     size: yoru::wgpu::Extent3d { width: 256, height: 256, depth_or_array_layers: 1 },
     ///     mip_level_count: 1,
     ///     sample_count: 1,
-    ///     dimension: wgpu::TextureDimension::D2,
-    ///     format: wgpu::TextureFormat::Rgba8UnormSrgb,
-    ///     usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+    ///     dimension: yoru::wgpu::TextureDimension::D2,
+    ///     format: yoru::wgpu::TextureFormat::Rgba8UnormSrgb,
+    ///     usage: yoru::wgpu::TextureUsages::RENDER_ATTACHMENT | yoru::wgpu::TextureUsages::COPY_SRC,
     ///     view_formats: &[],
     /// });
     /// Image::set_gpu_texture(ui, image, texture, 256, 256);
@@ -100,7 +100,7 @@ impl Image {
     pub fn set_gpu_texture(
         ui: &mut Ui,
         id: NodeId,
-        texture: wgpu::Texture,
+        texture: crate::wgpu::Texture,
         width: u32,
         height: u32,
     ) {
@@ -146,7 +146,7 @@ impl Image {
     pub fn set_gpu_texture_in_place(
         ui: &mut Ui,
         id: NodeId,
-        texture: wgpu::Texture,
+        texture: crate::wgpu::Texture,
         width: u32,
         height: u32,
     ) {

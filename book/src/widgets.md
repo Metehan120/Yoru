@@ -1,6 +1,6 @@
 # Widgets
 
-A widget is a builder. It is made in two steps: `Widget::new(..)` describes it, and `.build(ui)` adds it to the window and gives back something to change it with.
+The widgets are in the `yoru` crate, as `yoru::widgets`. (The core, `yoru-core`, has none, so it can be used with a different set.) A widget is a builder. It is made in two steps: `Widget::new(..)` describes it, and `.build(ui)` adds it to the window and gives back something to change it with.
 
 ```rust,ignore
 let volume = Slider::new(240.0).value(0.8).build(ui);
@@ -29,10 +29,10 @@ The default styles use an amber accent. `yoru::widgets::ACCENT`, `ACCENT_HOVER` 
 
 | Chapter | Widgets |
 |---|---|
-| [Text](widgets/text.md) | `Text` |
+| [Text](widgets/text.md) | `Text`, `Markdown` |
 | [Text input](widgets/text-input.md) | `TextInput`, `PasswordInput` |
-| [Controls](widgets/controls.md) | `Button`, `Checkbox`, `Toggle`, `Slider`, `Dropdown`, `Tabs`, `ProgressBar`, `Tooltip` |
-| [Containers and lists](widgets/containers.md) | `Panel`, `ScrollArea`, `HoverArea`, `VirtualList` |
+| [Controls](widgets/controls.md) | `Button`, `Checkbox`, `Toggle`, `RadioGroup`, `Slider`, `Dropdown`, `Menu`, `Tabs`, `ProgressBar`, `Tooltip` |
+| [Containers and lists](widgets/containers.md) | `Panel`, `ScrollArea`, `HoverArea`, `Splitter`, `Modal`, `VirtualList` |
 | [Images and shapes](widgets/images-and-shapes.md) | `Image`, `Canvas`, `Rect`, `Circle`, `Ellipse`, `Triangle`, `Polygon`, `Star`, `Ring` |
 
-All of them are built from the [four elements](custom-widgets.md) and use nothing private, so your own widgets can do the same things.
+All of them are built from the [four elements](custom-widgets.md) of `yoru-core` and use only its public API, so your own widgets can do the same things.

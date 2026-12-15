@@ -1,13 +1,21 @@
-//! A small GPU-accelerated, retained-mode GUI framework.
+//! Yoru: a small GPU-accelerated, cross-platform GUI framework. This crate is what most programs
+//! depend on: it re-exports all of [`yoru-core`](https://github.com/metehan120/yoru/tree/main/core)
+//! (the elements, layout, input, the renderer, `App` and `Ui`) and adds the ready-made
+//! [`widgets`].
 //!
-//! Yoru is *retained mode*: you build the interface once, as a tree of elements (boxes, text, rows
-//! and so on), and it stays on screen until you change it. You do not describe the whole screen
-//! again every frame.
+//! Yoru is *retained mode*: you build the interface once, as a tree of elements, and change the
+//! parts you care about from any callback, by id. You do not describe the whole screen again every
+//! frame, and a window with nothing happening uses almost no CPU or GPU.
 //!
-//! - An [`App`] runs the windows.
-//! - [`Ui`] is how you add, read and change a window's elements, each named by a [`NodeId`].
-//! - [`widgets`] are ready-made controls like buttons and sliders, built out of the elements in
-//!   [`raw_elements`].
+//! # Two crates
+//!
+//! - **`yoru`** (this one) has the [`widgets`] and everything of the core at its root: `yoru::App`,
+//!   `yoru::Ui`, `yoru::NodeId`, [`utils`], [`layout`], [`input`] and [`raw_elements`].
+//! - **`yoru-core`** is the core alone, with no widgets. Depend on it to build your own widgets or a
+//!   library of them. Its types are the ones re-exported here, so the two work together.
+//!
+//! The widgets use only the public API of the core, so a widget you write is the same kind of thing
+//! as the built-in ones, see [`raw_elements`].
 //!
 //! # A first program
 //!
@@ -42,26 +50,25 @@
 //! }
 //! ```
 //!
-//! Yoru only draws a new frame when something changed, for example a handler edited the window, a
-//! timer or animation ran, or another thread used a [`Waker`]. A window with nothing happening
-//! uses almost no CPU or GPU.
+//! # Builders and handles
 //!
-//! # The tree
-//!
-//! `.build(ui)` gives back the [`NodeId`] of what it added. Keep it to change that element later
-//! through `ui`. If the element has been removed, its id simply finds nothing:
+//! A widget is made in two steps: `Widget::new(..)` describes it and `.build(ui)` adds it. What
+//! `build` returns is a **handle** for a widget with moving parts (`set_value`, `set_text`,
+//! `set_on_change`, ...), or the [`NodeId`] itself for a plain one such as `Text` or `Panel`. A
+//! `NodeId` is `Copy` and finds nothing once its element is removed, so a handler can keep it
+//! without keeping the element alive.
 //!
 //! ```
-//! # use yoru::{widgets::Text, utils::Color};
+//! # use yoru::widgets::{Button, Slider, Text};
 //! # fn demo(ui: &mut yoru::Ui) {
-//! let title = Text::new("Hello").build(ui);
-//! if let Some(mut text) = ui.text_mut(title) {
-//!     text.style.color = Color::hex(0xFFB454);
-//! }
-//! ui.remove_element(title);
-//! assert!(ui.text_mut(title).is_none());
+//! let volume = Slider::new(240.0).value(0.8).build(ui);
+//! Button::new("Mute", 120.0, 36.0)
+//!     .on_click(move |ui| volume.set_value(ui, 0.0))
+//!     .build(ui);
 //! # }
 //! ```
+//!
+//! # Layout
 //!
 //! Elements are placed with [`layout`]: a row or column from `ui.stack`, a grid that wraps from
 //! `ui.grid`, or a fixed position with `.at(..)`. Sizes are [`utils::Size`]: `Px` is a fixed number
@@ -83,8 +90,8 @@
 //! # State shared between handlers
 //!
 //! A handler is a closure that has to own what it uses, so it cannot borrow a local variable. When
-//! several handlers need the same data, put it in an `Rc<RefCell<_>>`: `Rc` lets each have its own
-//! handle, and `RefCell` lets them change the data. `App::setup_with` makes one and passes it in:
+//! several handlers need the same data, put it in an `Rc<RefCell<_>>`. `App::setup_with` makes one
+//! and passes it in:
 //!
 //! ```no_run
 //! use yoru::{App, widgets::{Button, Text}};
@@ -105,48 +112,21 @@
 //!
 //! # Where to look next
 //!
-//! - [`Ui`] has the rest: timers and animations (`after`, `every`, `animate`), window-wide input
-//!   (`on_keyboard_event`, `on_file_drop`), more windows (`open_window`), window controls
-//!   (`set_fullscreen`, `set_cursor`) and GPU access (`gpu`).
-//! - [`widgets`] are the ready-made controls, and [`raw_elements`] the parts they are made of.
+//! - [`widgets`] lists every widget and what it is for.
+//! - [`Ui`] has timers and animations (`after`, `every`, `animate`), window-wide input, more
+//!   windows (`open_window`), window controls and GPU access (`gpu`).
+//! - [`raw_elements`] are the four elements everything is made of, for writing your own widget.
 //! - [`utils`] has colors, sizes, vectors, easing and cursors, and [`input`] the event types.
 //! - [`DebugApp`] is an [`App`] with an overlay that shows each node's box and what input goes
-//!   where (F12), and `Ui::debug_tree` and `Ui::debug_at` print the same as text. `App::new_any_thread`
-//!   builds an app off the main thread, for tests.
-//! - `examples/` runs from a hover test to a todo app with a quarter of a million elements.
+//!   where (F12).
+//! - The repository's `examples/` run from a hover test to a todo app with a quarter of a million
+//!   elements, and `cargo run --release --example panes` shows the layout widgets.
+//!
+//! # Platforms
+//!
+//! Linux (Wayland and X11) and Windows 11. It needs a GPU with a Vulkan driver. macOS has not been
+//! tried.
 
-mod app;
-pub mod clipboard;
-mod dnd;
-pub use app::*;
-mod gpu;
-pub mod raw_elements;
-mod renderer;
-mod ui;
-mod window;
-pub use raw_elements::node_id::NodeId;
-pub use ui::*;
-pub use window::{WindowId, WindowOptions};
-pub mod utils;
-/// Rows, columns and grids, added with `Ui::stack` and `Ui::grid`.
-pub mod layout {
-    pub use crate::raw_elements::layout::{Align, Axis, GridLayout, Justify, Padding, StackLayout};
-}
-/// What handlers receive.
-pub mod input {
-    pub use crate::raw_elements::events::{
-        Drag, DragPhase, FileDrop, MouseEvent, MouseKind, Pointer, TextEvent,
-    };
-    pub use winit::event::{ElementState, KeyEvent, MouseButton};
-    pub use winit::keyboard::{Key, KeyCode, NamedKey, PhysicalKey};
-}
-mod gpu_config;
-pub use gpu_config::*;
+pub use yoru_core::*;
 
 pub mod widgets;
-pub use unicode_segmentation;
-/// The version of wgpu yoru draws with, for the textures `Image::set_gpu_texture` and `Canvas` use.
-pub use wgpu;
-/// The version of winit Yoru runs on, for `Ui::raw_window`.
-pub use winit;
-pub mod mutable;

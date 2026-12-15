@@ -1,6 +1,6 @@
 # Yoru
 
-A small GPU-accelerated GUI framework in Rust.
+A small GPU-accelerated, cross-platform GUI framework in Rust.
 
 You describe the window once, in plain Rust, and Yoru keeps it as a tree of elements: boxes, text, rows and columns. From then on you change the parts you care about from any callback, by id. There is no markup language, no view function that runs again and again, and no message type between your code and what is on screen.
 
@@ -16,7 +16,9 @@ This style is called **retained mode**. It is what Qt, GTK and the browser's DOM
 
 ## Getting started
 
-You need a recent Rust toolchain and a GPU with a Vulkan driver. Yoru is developed on Linux (Wayland) and has not been tried elsewhere.
+You need a recent Rust toolchain and a GPU with a Vulkan driver. Yoru runs on Linux (Wayland and X11) and Windows 11. It has not been tried on macOS.
+
+Yoru is two crates in one repository. **`yoru`** is the one you add: it re-exports the core and has the ready-made widgets. **`yoru-core`** is the core alone (elements, layout, input, the renderer and `Ui`), with no widgets, for building your own on top. See [Crates](#crates).
 
 Add it to your `Cargo.toml`:
 
@@ -103,7 +105,7 @@ app.setup_with(Vec::new(), |ui, todos| {
 
 Designing setup_with somehow took a while... Deciding on RefCell use was hard because borrow_mut isn’t convenient and rust changed over updates, so as I said adding this took a while thanks to my boomer brain.
 
-**Finding things.** Most of what you need is at `yoru::` (`App`, `Ui`, `NodeId`, windows), `yoru::widgets`, `yoru::layout` (stacks and grids), `yoru::input` (keys, mouse and drag events) and `yoru::utils` (colors, sizes, vectors, `Shape`, `Fit`). `yoru::raw_elements` is the layer the widgets are built from, for when you want to build your own. Timed tasks, animations, fonts and extra windows have examples in the API docs:
+**Finding things.** Most of what you need is at `yoru::` (`App`, `Ui`, `NodeId`, windows, all of it from `yoru-core`), `yoru::widgets`, `yoru::layout` (stacks and grids), `yoru::input` (keys, mouse and drag events) and `yoru::utils` (colors, sizes, vectors, `Shape`, `Fit`). `yoru::raw_elements` is the layer the widgets are built from, for when you want to build your own. Timed tasks, animations, fonts and extra windows have examples in the API docs:
 
 ```sh
 cargo doc --open
@@ -117,6 +119,8 @@ Clone the repository and run them with `cargo run --release --example <name>`:
 |---|---|
 | `anime` | A sidebar and a wrapping grid of cards with hover and click, inside a scroll area |
 | `todo` | A todo app from the widgets: text input, tabs, checkboxes and a virtual list. Pass `36k` or `250k` for a very large list, and `plain` to turn the virtual list off |
+| `markdown` | A `Markdown` in a scroll area. Pass a `.md` file to show it |
+| `panes` | `Splitter`, `RadioGroup`, a right-click `Menu` and a `Modal` confirm in one window |
 | `widgets` | Most of the widgets on one screen, including a multi-line text input and a dropdown |
 | `mutations` | Adding and removing nodes by id while the app runs, and what a removed id answers |
 | `windows` | Opens more windows, which send messages back to the first |
@@ -186,7 +190,9 @@ It is written by AI, and is a demo of what Yoru can do, not an optimized or fini
 **Widgets**, each configurable, with nothing hard-coded
 
 - Basics: `Text`, `Rect`, `Circle`, `Ellipse`, `Triangle`, `Polygon`, `Star`, `Ring`, `Image`, `Panel` (a frame that takes children) and `ScrollArea` (a column or row that scrolls)
-- Controls: `Button`, `Checkbox`, `Toggle`, `Dropdown`, `Slider`, `ProgressBar`, `Tabs` and `HoverArea`, plus a `Tooltip` for any frame or text; any frame can block input to what is behind it (`block_input`), for popups and modals
+- Controls: `Button`, `Checkbox`, `Toggle`, `RadioGroup`, `Dropdown`, `Slider`, `ProgressBar`, `Tabs` and `HoverArea`, plus a `Tooltip` for any frame or text; any frame can block input to what is behind it (`block_input`), and any raw element can let it through (`block_under(false)`)
+- Layout: `Splitter` (two panes with a draggable divider), `Modal` (a card over a backdrop that takes all input) and `Menu` (a context or drop-down menu opened at a point or under a node)
+- `Markdown`: headings, bold, italic, strikethrough, code, links, quotes, lists with tasks, and rules from Markdown text, read with `pulldown-cmark` (the `markdown` feature, on by default)
 - `VirtualList`: builds only the visible rows, which can differ in height, and follows the window size
 - `TextInput`: single or multi-line, selection, word jumps, copy/cut/paste, IME composition for CJK and alignment, with `PasswordInput` for passwords; combined emoji and accents are edited as one character
 - `Text` can be selected and copied unless `.selectable(false)`; double click takes a word, triple click everything up to the blank lines around it
@@ -206,6 +212,24 @@ It is written by AI, and is a demo of what Yoru can do, not an optimized or fini
 - A missing display or GPU is an error from `app.run()`, not a panic
 - Configurable present mode and frame latency (`WgpuConfig`), and window size, minimum size and the app id in the app builder; `ui.window_size()` is the size asked for until the window exists
 - A debug overlay in `DebugApp` (F12) with node bounds and what hit testing picks, compiled out of `App`, text reports of the tree and of a point (`ui.debug_tree`, `ui.debug_at`), and `App::new_any_thread` for tests
+
+## Crates
+
+The repository is a Cargo workspace of two crates:
+
+| Crate | Path | What it is |
+|---|---|---|
+| `yoru` | `/` (widgets in `src/widgets/`) | What you depend on. Re-exports everything of `yoru-core` and adds `yoru::widgets` |
+| `yoru-core` | `core/` | Elements (`Frame`, `RawText`, `StackLayout`, `GridLayout`), layout, input, the GPU renderer, `App` and `Ui` |
+
+The widgets use only the public API of `yoru-core`, the same API you get. So a widget you write yourself, in your own crate, is the same kind of thing as the built-in ones. If you want none of the widgets (your own design system, or a different set), depend on `yoru-core` alone:
+
+```toml
+[dependencies]
+yoru-core = { git = "https://github.com/metehan120/yoru" }
+```
+
+`yoru::App`, `yoru::Ui` and `yoru::utils` are the same types as `yoru_core::App` and so on, so a library written against `yoru-core` works in an app that uses `yoru`.
 
 ## How Yoru works
 
@@ -298,7 +322,7 @@ What sets Yoru apart is the combination:
 - **Immediate-style when you want it.** Draw hooks, springs and rebuilding a subtree work on the same retained tree, without a second mode
 - **Cost follows what you do.** Nothing runs behind your back to find out what changed
 
-The price is that keeping the UI in step with your data is your job. If you would rather have it derived from state automatically, iced, egui or Slint will suit you better. Yoru is also developed on Linux (Wayland) only.
+The price is that keeping the UI in step with your data is your job. If you would rather have it derived from state automatically, iced, egui or Slint will suit you better. Yoru runs on Linux and Windows 11 only so far.
 
 Built on [winit](https://github.com/rust-windowing/winit) 0.31 (a beta, used for its Wayland drag-and-drop; Yoru does its own drawing, so winit is mostly windowing and input and a beta should rarely cause trouble), [wgpu](https://github.com/gfx-rs/wgpu) and [cosmic-text](https://github.com/pop-os/cosmic-text).
 

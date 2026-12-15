@@ -13,7 +13,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use unicode_segmentation::UnicodeSegmentation;
+use yoru::unicode_segmentation::UnicodeSegmentation;
 use yoru::{
     App, NodeId, TaskId, Ui, clipboard,
     input::{DragPhase, Key, NamedKey, TextEvent},

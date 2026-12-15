@@ -84,6 +84,11 @@ impl Placement {
     }
 }
 
+/// A `Ui` that adds roots, for what must not be clipped or moved by a parent, such as a popup.
+pub(crate) fn at_root<'a>(ui: &'a mut Ui) -> Ui<'a> {
+    ui.at_root()
+}
+
 /// An empty frame that a widget sizes and colors when it applies its style.
 pub(crate) fn part(color: Color) -> Frame {
     Frame::new(Size::Px(0.0), Size::Px(0.0), color)

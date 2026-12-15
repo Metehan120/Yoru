@@ -5,7 +5,7 @@ use crate::{
     Ui,
     input::{ElementState, Key, NamedKey},
     raw_elements::{NodeId, frame::Frame, text},
-    ui::EventId,
+    EventId,
     utils::{Color, Cursor, Direction, Font, Size, Vec2},
     widgets::common::{Callback, Placement, line_height},
 };
@@ -182,10 +182,7 @@ impl DropdownHandle {
         let handle = self.clone();
         backdrop.set_on_click(move |ui, _| handle.close(ui));
 
-        let ui = &mut Ui {
-            tree: ui.tree.reborrow(),
-            parent: None,
-        };
+        let ui = &mut ui.at_root();
         let backdrop = ui.frame(backdrop);
         ui.child_of(backdrop, |ui| {
             let list = Frame::new(Size::Px(width), Size::Px(height), style.list)

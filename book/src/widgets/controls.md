@@ -47,6 +47,22 @@ Slider::new(240.0)
     .build(ui);
 ```
 
+## RadioGroup
+
+Round options, one under the other, of which one is chosen by clicking it:
+
+```rust,ignore
+let size = RadioGroup::new(["Small", "Medium", "Large"], 200.0)
+    .selected(1)
+    .on_change(|_, index| println!("picked {index}"))
+    .build(ui);
+
+size.set_selected(ui, Some(2)); // does not call on_change
+assert_eq!(size.selected(), Some(2));
+```
+
+Nothing is selected until the user clicks or you call `.selected(..)`. `set_text` renames one option, and `set_style` changes colors and sizes.
+
 ## Dropdown
 
 ```rust,ignore
@@ -59,6 +75,28 @@ speed.set_options(ui, ["slow", "fast"]);
 ```
 
 The list opens above everything else and blocks input behind it. A click outside or Escape closes it.
+
+## Menu
+
+A list of items that opens at a point or under a node, over everything else. A click outside, a click on an item or Escape closes it. Unlike the other widgets it is built without a `ui`, and added when it first opens:
+
+```rust,ignore
+let menu = Menu::new(160.0)
+    .item("Rename")
+    .item("Duplicate")
+    .separator()
+    .disabled_item("Paste")
+    .item("Delete")
+    .on_select(|_, index| println!("item {index}"))
+    .build();
+
+// at the pointer, from a right click
+menu.open_at(ui, event.cursor);
+// or under a button
+menu.open_below(ui, button);
+```
+
+`on_select` gets the index among the items, not counting separators. Disabled items and separators cannot be picked. The menu keeps itself inside the window.
 
 ## Tabs
 

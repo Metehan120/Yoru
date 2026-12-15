@@ -37,17 +37,14 @@
 //!
 //! # The widgets
 //!
-//! Text and input: `Text`, `TextInput`, `PasswordInput`. Buttons and choices: `Button`, `Checkbox`,
-//! `Toggle`, `Dropdown`, `Slider`, `Tabs`. Display: `Image`, `Canvas`, `Rect` and the other shapes,
-//! `ProgressBar`, `Tooltip`. Containers: `Panel`, `ScrollArea`, `HoverArea`, and `VirtualList`, for
-//! long lists, which only builds the rows that are on screen.
+//! Text and input: `Text`, `Markdown` (formatted text from Markdown, with the default `markdown` feature), `TextInput`, `PasswordInput`. Buttons and choices: `Button`, `Checkbox`,
+//! `Toggle`, `RadioGroup`, `Dropdown`, `Slider`, `Tabs`. Display: `Image`, `Canvas`, `Rect` and the other shapes,
+//! `ProgressBar`, `Tooltip`. Containers: `Panel`, `ScrollArea`, `HoverArea`, `Splitter` for two panes with a
+//! draggable divider, and `VirtualList`, for long lists, which only builds the rows that are on
+//! screen. Over the rest: `Modal` for a card that takes all the input, and `Menu` for a list that
+//! opens at the pointer or under a node.
 
-use crate::{
-    Ui,
-    mutable::{GeometryMut, StyleMut},
-    raw_elements::Handler,
-    utils::Color,
-};
+use crate::utils::Color;
 
 /// Yoru's amber, the default for what is selected, filled or focused.
 pub const ACCENT: Color = Color::hex(0xFFB454);
@@ -56,21 +53,6 @@ pub const ACCENT_HOVER: Color = Color::hex(0xFFC474);
 /// The default for text and marks on top of [`ACCENT`], where white is hard to read. A style
 /// that swaps in a dark background should set its text color too.
 pub const ON_ACCENT: Color = Color::hex(0x15130E);
-
-/// Adds a handler to a slot without dropping the one already there, so `Panel::hover` and
-/// `on_hover` work together.
-fn chain<S: 'static>(
-    slot: &mut Option<Handler<S>>,
-    mut next: impl FnMut(&mut Ui, (StyleMut<'_, S>, GeometryMut<'_>)) + 'static,
-) {
-    *slot = Some(match slot.take() {
-        Some(mut first) => Box::new(move |ui, (mut style, mut geometry)| {
-            first(ui, (style.reborrow(), geometry.reborrow()));
-            next(ui, (style, geometry));
-        }),
-        None => Box::new(next),
-    });
-}
 
 macro_rules! frame_methods {
     () => {
@@ -156,8 +138,7 @@ macro_rules! frame_methods {
         /// # }
         /// ```
         pub fn on_hover<F: FnMut(&mut $crate::Ui) + 'static>(mut self, mut f: F) -> Self {
-            let slot = &mut self.frame.handlers_mut().hover;
-            $crate::widgets::chain(slot, move |ui, _| f(ui));
+            self.frame.add_on_hover(move |ui, _| f(ui));
             self
         }
 
@@ -172,8 +153,7 @@ macro_rules! frame_methods {
         /// # }
         /// ```
         pub fn on_leave<F: FnMut(&mut $crate::Ui) + 'static>(mut self, mut f: F) -> Self {
-            let slot = &mut self.frame.handlers_mut().leave;
-            $crate::widgets::chain(slot, move |ui, _| f(ui));
+            self.frame.add_on_leave(move |ui, _| f(ui));
             self
         }
 
@@ -343,18 +323,30 @@ mod checkbox;
 mod dropdown;
 mod hover_area;
 mod image;
+#[cfg(feature = "markdown")]
+mod markdown;
+mod menu;
+mod modal;
 mod panel;
 mod password_input;
 mod progress_bar;
+mod radio;
 mod scroll_area;
 mod shapes;
 mod slider;
+mod splitter;
 mod tabs;
 mod text;
 mod text_input;
 mod toggle;
 pub(crate) mod tooltip;
 mod virtual_list;
+#[cfg(test)]
+mod core_test;
+#[cfg(test)]
+mod test;
+#[cfg(feature = "markdown")]
+pub use markdown::{Markdown, MarkdownHandle, MarkdownStyle};
 pub use {
     button::*,
     canvas::*,
@@ -362,12 +354,16 @@ pub use {
     dropdown::{Dropdown, DropdownHandle, DropdownStyle},
     hover_area::*,
     image::*,
+    menu::{Menu, MenuHandle, MenuStyle},
+    modal::{Modal, ModalHandle, ModalStyle},
     panel::*,
     password_input::*,
     progress_bar::*,
+    radio::{RadioGroup, RadioGroupHandle, RadioStyle},
     scroll_area::*,
     shapes::*,
     slider::*,
+    splitter::{Splitter, SplitterHandle, SplitterStyle},
     tabs::*,
     text::*,
     text_input::*,

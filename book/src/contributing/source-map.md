@@ -2,36 +2,41 @@
 
 ## Where things are
 
+Yoru is a Cargo workspace of two crates: **`yoru-core`** in `core/` (everything but the widgets) and **`yoru`**, the root crate, which re-exports it and adds `src/widgets/`.
+
 | Path | What is there |
 |---|---|
-| `src/app.rs` | `App`, the event loop, windows, `Waker` |
-| `src/ui.rs` | `Ui`, the public way into a window |
-| `src/mutable.rs` | The mutation wrappers |
-| `src/window.rs` | Window ids, options and requests between windows |
-| `src/raw_elements/` | The four elements, geometry, handlers, scrollbars |
-| `src/widgets/` | The built-in widgets, one file each |
-| `src/renderer/` | The tree: arena, nodes, layout, painting, input, tasks, animations, profiling, and the debug overlay's drawing |
-| `src/gpu/` | wgpu: the three pipelines, atlases, transforms, shaders in `wgsl/` |
-| `src/utils/` | Colors, geometry, easing, shapes, text layout |
-| `src/clipboard.rs`, `src/dnd/` | Clipboard and file drop |
+| `core/src/app.rs` | `App`, the event loop, windows, `Waker` |
+| `core/src/ui.rs` | `Ui`, the public way into a window |
+| `core/src/mutable.rs` | The mutation wrappers |
+| `core/src/window.rs` | Window ids, options and requests between windows |
+| `core/src/raw_elements/` | The four elements, geometry, handlers, scrollbars |
+| `src/lib.rs`, `src/widgets/` | The `yoru` crate: `pub use yoru_core::*` and the built-in widgets, one file each |
+| `core/src/renderer/` | The tree: arena, nodes, layout, painting, input, tasks, animations, profiling, and the debug overlay's drawing |
+| `core/src/gpu/` | wgpu: the three pipelines, atlases, transforms, shaders in `wgsl/` |
+| `core/src/utils/` | Colors, geometry, easing, shapes, text layout |
+| `core/src/clipboard.rs`, `core/src/dnd/` | Clipboard and file drop |
 | `examples/` | Runnable examples |
 | `apps/yoru-media-player/` | A video player, its own crate |
 | `benchmarks/` | The same app in Yoru and other toolkits |
 
-`lib.rs` decides what is public. `renderer/` and `gpu/` are private.
+`core/src/lib.rs` decides what the core makes public, and `src/lib.rs` re-exports all of it. `renderer/` and `gpu/` are private. What the widgets need of the core's internals in tests is behind the hidden `testing` feature.
 
 ## Adding a widget
 
-A widget goes in its own file in `widgets/`: a builder struct, a `build(self, ui)` method, and a handle if it can be changed later. Use only the public `Ui`. Shared builder methods come from the macros in `widgets/mod.rs`.
+A widget goes in its own file in `src/widgets/`: a builder struct, a `build(self, ui)` method, and a handle if it can be changed later. Use only the public API of `yoru-core`: if a widget needs something the core keeps private, make that a public method on the core with a use of its own (as `Ui::at_root` and `add_on_hover` are), not a way around it. Shared builder methods come from the macros in `src/widgets/mod.rs`. Add the module and its `pub use` in `mod.rs`.
 
 ## Testing
 
 ```sh
-cargo test
+cargo test --workspace -- --test-threads=1
 ```
 
-- **Unit tests** live in a `test.rs` inside the module's folder.
-- **Integration tests** live in `tests/`.
+`--test-threads=1` avoids a crash some GPU drivers show when many tests open a device at once.
+
+- **Unit tests** live in a `test.rs` inside the module's folder, in `core/src/` for the core and `src/widgets/` for the widgets.
+- **Integration tests** of the core live in `core/tests/`.
+- **Widget tests that need the tree** (hit targets, the scene) are in `src/widgets/test.rs` and `core_test.rs`. They use `yoru_core::testing`, which exists only with the `testing` feature and is not API.
 - **Doc examples** are compiled by `cargo test`.
 
 The renderer tests build a `RenderTree` without a window or a GPU and drive it directly: nodes, dirty marking, handlers, input against hand-built hit targets, tasks and animations. The GPU tests run on a device without a window: they build every pipeline, which is when shaders are checked, and read pixels back. They skip themselves where there is no GPU. Layout needs a GPU for text, so the layout tests use a `RenderTree` with a GPU and no window (`Gpu::offscreen`, built only for tests), and skip themselves where there is none. `App::new_any_thread` lets a test build an app off the main thread, see [Debugging](../debugging.md). The tests run on separate threads, and with several GPUs opening at once the run can crash on some drivers (seen with Mesa RADV, also before the debug overlay); `cargo test -- --test-threads=1` avoids it.

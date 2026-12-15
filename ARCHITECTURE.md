@@ -50,7 +50,7 @@ The whole design follows from three decisions:
 
 Each has a `Geometry`: the size asked for (`Px`, `Fill`, `Percent`, `Auto`), the offset, layer, rotation, clip and scroll, plus what the last layout wrote back (position, size, content size). Layout and hit testing only ever look at geometry, which is why one set of rules covers position, clipping, scrolling and input for everything.
 
-A circle is a frame with a shape, an image is a frame with a texture, and a scroll area is a node whose geometry scrolls. Widgets (`widgets/`) are builders that add some of these four to a `Ui`. They have no private access: a `Button` is a frame, a text child and three handlers, and `VirtualList` is written entirely against the public `Ui`. A widget you write yourself is the same kind of thing as the built-in ones.
+A circle is a frame with a shape, an image is a frame with a texture, and a scroll area is a node whose geometry scrolls. Widgets (`src/widgets/`, in the `yoru` crate) are builders that add some of these four to a `Ui`. They have no private access: a `Button` is a frame, a text child and three handlers, and `VirtualList` is written entirely against the public `Ui`. A widget you write yourself is the same kind of thing as the built-in ones.
 
 `Frame` and `RawText` share the `Styled` trait, which exposes `(style, geometry, handlers)` so that input code can be written once for both.
 
@@ -256,6 +256,14 @@ All of it runs on the UI thread, with no thread or sleep of its own.
 
 Immediate-style code, such as a game's per-frame logic or a spring, lives in hooks and animations and edits the same retained tree through the same wrappers. There is no second mode.
 
+## Crates
+
+Yoru is a workspace of two crates. `yoru-core` (`core/`) is everything except the widgets: the arena, elements, layout, painting, input, the GPU renderer, `App` and `Ui`. `yoru` (the root) depends on it, re-exports all of it (`pub use yoru_core::*`) and adds `yoru::widgets`.
+
+The split is enforced by the compiler: the widgets compile against the public API of `yoru-core` only. Where they needed something that was crate-private it became a public method (`Ui::at_root`, `Ui::area`, `add_on_hover` and `add_on_leave` on `Frame` and `RawText`), not a back door.
+
+The core's own tests live next to the code in `core/`. Tests that need both the widgets and tree internals (hit targets, the scene) are in `src/widgets/core_test.rs` and `src/widgets/test.rs`, and reach the internals through `yoru_core::testing`, which exists only under the hidden `testing` feature and is not API. `yoru-core`'s doc examples import from `yoru`, which is a dev-dependency of it; this is the one place the two crates depend on each other, and only for tests.
+
 ## Windows
 
 Each window has its own `RenderTree`, and all of them share one GPU device. A callback holds only its own window's tree, so work for another window is queued with `ui.in_window(id, f)` and runs right after, from the app's request queue (`window.rs`). Fonts loaded in one window are handed to the others. Closing the main window quits.
@@ -317,7 +325,7 @@ Immediate mode has its own limits, and retention is what handles them: an idle a
 - **No partial repaint.** A change walks and re-uploads everything visible, so a change costs in proportion to what is on screen, not to what changed. Virtualization and culling keep that bounded. (Note: After benchmarking yoru with partial repaints, it is actually costing more than full repaint)
 - **Layout can take up to three passes** when a grid or scroll position depends on its own result.
 - **`unsafe` inside** the mutation wrappers, as above.
-- **Tested only on linux (Wayland)** is what it is developed and tested on. It runs on a beta of winit (0.31), whose API is still moving.
+- **Tested on Linux (Wayland and X11) and Windows 11**, not on macOS. It runs on a beta of winit (0.31), whose API is still moving.
 
 ## Testing
 

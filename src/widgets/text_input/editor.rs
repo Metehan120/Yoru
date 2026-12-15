@@ -3,7 +3,7 @@
 
 use std::borrow::Cow;
 
-use unicode_segmentation::UnicodeSegmentation;
+use crate::unicode_segmentation::UnicodeSegmentation;
 
 use crate::utils::{block_at, extend_words, word_at};
 

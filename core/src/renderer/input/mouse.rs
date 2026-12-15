@@ -1,0 +1,314 @@
+//! The pointer: hover, clicks, drags, the wheel and the cursor icon.
+
+use std::time::{Duration, Instant};
+
+use super::{Dragging, Event};
+use crate::{
+    raw_elements::{
+        Drag, DragPhase, Element, MouseEvent, MouseKind, NodeId, Pointer, events::Interest,
+        layout::Axis,
+    },
+    renderer::render_tree::RenderTree,
+    utils::{Cursor, Vec2},
+};
+
+/// Presses closer together than this, in time and in pixels, count as one multi-click.
+const MULTI_CLICK: Duration = Duration::from_millis(500);
+const MULTI_CLICK_SLOP: f32 = 4.0;
+/// Extra room to each side of a scrollbar to make it easier to grab.
+const THUMB_SLACK: f32 = 4.0;
+
+impl RenderTree {
+    fn count_click(&mut self, cursor: Vec2) {
+        let now = Instant::now();
+        let again = self.input.last_press.is_some_and(|(at, last)| {
+            now - at <= MULTI_CLICK && (cursor - last).abs().max_element() <= MULTI_CLICK_SLOP
+        });
+        self.input.clicks = if again { self.input.clicks % 3 + 1 } else { 1 };
+        self.input.last_press = Some((now, cursor));
+    }
+
+    /// Also called after a draw, since the layout can change under a still mouse. A drag keeps
+    /// the cursor it started with.
+    pub fn update_cursor(&mut self, mouse: Vec2) {
+        if self.input.dragging.is_some() {
+            return;
+        }
+        self.window.hover_cursor = self.cursor_at(mouse);
+        self.window.apply_cursor();
+    }
+
+    /// The cursor of the topmost target under the mouse, or of its closest ancestor with one.
+    fn cursor_at(&mut self, mouse: Vec2) -> Option<Cursor> {
+        self.cursor_source(mouse).map(|(cursor, _)| cursor)
+    }
+
+    /// `cursor_at`, with the node it comes from, `None` for a scrollbar's.
+    pub fn cursor_source(&mut self, mouse: Vec2) -> Option<(Cursor, Option<NodeId>)> {
+        if self.thumb_at(mouse, 0.0).is_some() {
+            return Some((Cursor::Normal, None));
+        }
+        let mut at = self.top_where(mouse, |_| true);
+        while let Some(id) = at {
+            if self.link_under(id, mouse).is_some() {
+                return Some((Cursor::Click, Some(id)));
+            }
+            let node = self.nodes.get(id)?;
+            let (parent, cursor) = (node.parent, node.element.cursor());
+            // a text's box can be much wider than its text, so the default I-beam needs a closer look
+            let blank = matches!(&node.element, Element::Text(t) if t.cursor.is_none())
+                && !self.on_text(id, mouse);
+            if let Some(cursor) = cursor.filter(|_| !blank) {
+                return Some((cursor, Some(id)));
+            }
+            at = parent;
+        }
+        None
+    }
+
+    /// Raw input for `on_mouse`: to the captured node while a button is down, otherwise to the
+    /// topmost one under the cursor.
+    pub fn mouse(&mut self, kind: MouseKind, cursor: Vec2) -> bool {
+        let seen = self.global_mouse(kind, cursor);
+        if let MouseKind::Press(button) = kind {
+            if self.input.held.is_empty() {
+                self.input.captured = self.top(cursor, Interest::Mouse);
+            }
+            self.input.held.push(button);
+        }
+        let target = if self.input.held.is_empty() {
+            self.top(cursor, Interest::Mouse)
+        } else {
+            self.input.captured
+        };
+        if let MouseKind::Release(button) = kind {
+            self.input.held.retain(|&b| b != button);
+        }
+        target.is_some_and(|id| self.fire_mouse(id, kind, cursor)) || seen
+    }
+
+    /// For when the release of held buttons will never arrive.
+    pub fn drop_mouse(&mut self) {
+        self.input.held.clear();
+        self.input.captured = None;
+    }
+
+    fn fire_mouse(&mut self, id: NodeId, kind: MouseKind, cursor: Vec2) -> bool {
+        let Some(pointer) = self.pointer(id, cursor) else {
+            return false;
+        };
+        let event = MouseEvent {
+            kind,
+            cursor: pointer.cursor,
+            local: pointer.local,
+            size: pointer.size,
+        };
+        self.invoke(id, |h| &mut h.mouse, |ui, f| f(ui, id, &event))
+            .is_some()
+    }
+
+    /// The cursor as seen by a node.
+    fn pointer(&self, id: NodeId, cursor: Vec2) -> Option<Pointer> {
+        let g = self.nodes.get(id)?.element.geometry();
+        Some(Pointer {
+            cursor,
+            local: self.scene.local(id, cursor) - g.pos,
+            size: g.size,
+        })
+    }
+
+    pub fn click(&mut self, cursor: Vec2) -> bool {
+        // clicking what already has the focus keeps it
+        let focus = self.top(cursor, Interest::Focus).filter(|&id| {
+            self.input.focused == Some(id) || self.nodes.node(id).element.focus_on_click()
+        });
+        let focus_changed = self.set_focus(focus);
+        let Some(id) = self.top(cursor, Interest::Click) else {
+            return focus_changed;
+        };
+        let linked = self.link_under(id, cursor).is_some_and(|link| {
+            self.invoke(id, |h| &mut h.link, |ui, f| f(ui, &link))
+                .is_some()
+        });
+        self.fire(id, Event::Click) || linked || focus_changed
+    }
+
+    /// A scrollbar wins over what is under it. Otherwise this starts a frame drag or a text
+    /// selection, and is also a click.
+    pub fn press(&mut self, cursor: Vec2) -> bool {
+        if let Some((id, axis)) = self.thumb_at(cursor, THUMB_SLACK) {
+            self.input.last_press = None;
+            let top = self
+                .nodes
+                .node(id)
+                .element
+                .geometry()
+                .thumb(axis)
+                .map_or(0.0, |thumb| axis.main(thumb.pos));
+            let grab = axis.main(self.scene.local(id, cursor)) - top;
+            self.input.dragging = Some(Dragging::Thumb { id, axis, grab });
+            return true;
+        }
+
+        self.count_click(cursor);
+        let mut changed = self.clear_selection();
+        if let Some(id) = self.top(cursor, Interest::Drag) {
+            self.input.dragging = Some(Dragging::Frame {
+                id,
+                start: cursor,
+                last: cursor,
+            });
+            changed |= self.drag_frame(id, DragPhase::Start, cursor, Vec2::ZERO, Vec2::ZERO);
+        } else if let Some(id) = self.selectable_at(cursor) {
+            changed |= self.start_selection(id, cursor);
+        }
+        changed |= self.click(cursor);
+        changed
+    }
+
+    fn drag_frame(
+        &mut self,
+        id: NodeId,
+        phase: DragPhase,
+        cursor: Vec2,
+        delta: Vec2,
+        total: Vec2,
+    ) -> bool {
+        // the cursor is on the node, `delta` and `total` stay in window directions
+        let drag = Drag {
+            phase,
+            cursor: self.scene.local(id, cursor),
+            delta,
+            total,
+        };
+        self.fire(id, Event::Drag(drag))
+    }
+
+    pub fn drag(&mut self, cursor: Vec2) -> bool {
+        match self.input.dragging {
+            None => false,
+            Some(Dragging::Select { id, word }) => self.extend_selection(id, word, cursor),
+            Some(Dragging::Thumb { id, axis, grab }) => self.drag_thumb(id, axis, grab, cursor),
+            Some(Dragging::Frame { id, start, last }) => {
+                if !self.nodes.contains(id) {
+                    self.input.dragging = None;
+                    return false;
+                }
+                let delta = cursor - last;
+                if delta == Vec2::ZERO {
+                    return false;
+                }
+                self.input.dragging = Some(Dragging::Frame {
+                    id,
+                    start,
+                    last: cursor,
+                });
+                let total = cursor - start;
+                self.drag_frame(id, DragPhase::Move, cursor, delta, total)
+            }
+        }
+    }
+
+    fn drag_thumb(&mut self, id: NodeId, axis: Axis, grab: f32, cursor: Vec2) -> bool {
+        let at = axis.main(self.scene.local(id, cursor));
+        let Some(node) = self.nodes.get_mut(id) else {
+            self.input.dragging = None;
+            return false;
+        };
+        let g = node.element.geometry();
+        let Some(to) = g.scroll_for_thumb(axis, at - grab) else {
+            return false;
+        };
+        let scroll = match axis {
+            Axis::Horizontal => Vec2::new(to, g.scroll.y()),
+            Axis::Vertical => Vec2::new(g.scroll.x(), to),
+        };
+        self.scroll_to(id, scroll)
+    }
+
+    pub fn release(&mut self) -> bool {
+        match self.input.dragging.take() {
+            Some(Dragging::Frame { id, start, last }) => {
+                self.drag_frame(id, DragPhase::End, last, Vec2::ZERO, last - start)
+            }
+            _ => false,
+        }
+    }
+
+    /// Only the topmost hoverable node is tracked, its ancestors do not get Hover.
+    pub fn hover(&mut self, cursor: Vec2) -> bool {
+        let target = self.top(cursor, Interest::Hover);
+        let mut changed = false;
+        if target != self.input.hovered {
+            // updated before the handlers run, since they may remove nodes
+            let old = std::mem::replace(&mut self.input.hovered, target);
+            if let Some(id) = old {
+                changed |= self.fire(id, Event::Leave);
+            }
+            if let Some(id) = target {
+                changed |= self.fire(id, Event::Hover);
+            }
+        }
+        if let Some(id) = target
+            && let Some(pointer) = self.pointer(id, cursor)
+        {
+            changed |= self.fire(id, Event::Move(pointer));
+        }
+        changed
+    }
+
+    /// Topmost first: a node with `on_wheel` can pass `dy` on by returning false, and each axis
+    /// goes to the first node that scrolls it, even at the end of its content.
+    pub fn scroll(&mut self, cursor: Vec2, wheel: Vec2) -> bool {
+        // Shift turns a vertical wheel sideways, unless the system already did
+        let shifted = self.input.modifiers.shift_key() && wheel.x() == 0.0;
+        let mut left = if shifted {
+            Vec2::new(wheel.y(), 0.0)
+        } else {
+            wheel
+        };
+        let candidates: Vec<(NodeId, bool)> = self
+            .reachable(cursor)
+            .filter_map(|(target, element)| {
+                let handles = element.listens(Interest::Wheel);
+                (handles || element.geometry().scrolls()).then_some((target.id, handles))
+            })
+            .collect();
+
+        let mut changed = false;
+        for (id, handles) in candidates {
+            if left == Vec2::ZERO {
+                break;
+            }
+            if handles {
+                let dy = wheel.y();
+                let free = if shifted { left.x() } else { left.y() } != 0.0;
+                if free && self.invoke(id, |h| &mut h.wheel, |ui, f| f(ui, dy)) == Some(true) {
+                    changed = true;
+                    left = Vec2::new(if shifted { 0.0 } else { left.x() }, 0.0);
+                }
+                continue;
+            }
+            let Some(node) = self.nodes.get(id) else {
+                continue;
+            };
+            let (scroll, rest) = node.element.geometry().scroll_by(left);
+            left = rest;
+            changed |= self.scroll_to(id, scroll);
+        }
+        changed
+    }
+
+    fn scroll_to(&mut self, id: NodeId, scroll: Vec2) -> bool {
+        let Some(node) = self.nodes.get_mut(id) else {
+            return false;
+        };
+        let g = node.element.geometry_mut();
+        let changed = scroll != g.scroll;
+        g.scroll = scroll;
+        if changed {
+            self.nodes.repaint(id);
+        }
+        changed
+    }
+}

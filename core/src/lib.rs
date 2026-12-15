@@ -1,0 +1,195 @@
+//! The core of Yoru, a small GPU-accelerated, retained-mode GUI framework: the elements, layout,
+//! input, the renderer, [`App`] and [`Ui`]. It has **no ready-made widgets**.
+//!
+//! Most programs want the `yoru` crate instead. It re-exports everything here and adds
+//! `yoru::widgets` (buttons, sliders, text inputs, menus and more), built only from what this crate
+//! makes public. Depend on `yoru-core` directly to build your own widgets, or a library of them,
+//! without the built-in ones. The types are the same in both, so the two work together.
+//!
+//! Yoru is *retained mode*: you build the interface once, as a tree of elements (boxes, text, rows
+//! and so on), and it stays on screen until you change it. You do not describe the whole screen
+//! again every frame.
+//!
+//! - An [`App`] runs the windows.
+//! - [`Ui`] is how you add, read and change a window's elements, each named by a [`NodeId`].
+//! - [`raw_elements`] are the four things a window is made of: [`Frame`](raw_elements::frame::Frame),
+//!   [`RawText`](raw_elements::text::RawText), [`StackLayout`](layout::StackLayout) and
+//!   [`GridLayout`](layout::GridLayout). Everything else, a button included, is made of these.
+//!
+//! # A first program
+//!
+//! `App::setup` builds the first window once. A `Frame` is a box and a `RawText` is shaped text;
+//! `ui.frame(..)` and `ui.text(..)` add them and return their [`NodeId`]. A handler is a closure
+//! that gets `ui` again, so a click can change what is on screen. This is a counter with no
+//! widgets at all:
+//!
+//! ```no_run
+//! use yoru_core::{
+//!     App,
+//!     raw_elements::{frame::Frame, text::RawText},
+//!     utils::{Color, Size, Vec2},
+//! };
+//!
+//! fn main() -> Result<(), Box<dyn std::error::Error>> {
+//!     let mut app = App::new().set_app_title("Counter");
+//!
+//!     app.setup(|ui| {
+//!         let white = Color::hex(0xFFFFFF);
+//!         let label = ui.text(
+//!             RawText::new("0".into(), Size::Px(200.0), Size::Px(24.0), 18.0, white)
+//!                 .at(Vec2::new(20.0, 20.0)),
+//!         );
+//!
+//!         let mut count = 0;
+//!         let mut button = Frame::new(Size::Px(160.0), Size::Px(40.0), Color::hex(0xFFB454))
+//!             .at(Vec2::new(20.0, 60.0))
+//!             .radius(8);
+//!         button.set_on_click(move |ui, _| {
+//!             count += 1;
+//!             if let Some(mut text) = ui.text_mut(label) {
+//!                 text.text = count.to_string().into();
+//!             }
+//!         });
+//!         ui.frame(button);
+//!     });
+//!
+//!     app.run()
+//! }
+//! ```
+//!
+//! Yoru only draws a new frame when something changed, for example a handler edited the window, a
+//! timer or animation ran, or another thread used a [`Waker`]. A window with nothing happening
+//! uses almost no CPU or GPU.
+//!
+//! # The tree
+//!
+//! `ui.frame(..)` gives back the [`NodeId`] of what it added. Keep it to change that element later
+//! through `ui`. If the element has been removed, its id simply finds nothing:
+//!
+//! ```
+//! # use yoru_core::{raw_elements::frame::Frame, utils::{Color, Size}};
+//! # fn demo(ui: &mut yoru_core::Ui) {
+//! let card = ui.frame(Frame::new(Size::Px(100.0), Size::Px(60.0), Color::hex(0x181A20)));
+//! if let Some(mut frame) = ui.frame_mut(card) {
+//!     frame.style.color = Color::hex(0xFFB454);
+//! }
+//! ui.remove_element(card);
+//! assert!(ui.frame_mut(card).is_none());
+//! # }
+//! ```
+//!
+//! `ui.child_of(id, |ui| ..)` adds what the closure makes as children of `id`. Elements are placed
+//! with [`layout`]: a row or column from `ui.stack`, a grid that wraps from `ui.grid`, or a fixed
+//! position with `.at(..)`. Sizes are [`utils::Size`]: `Px` is a fixed number of pixels, `Fill`
+//! takes the space that is left, and `Auto` is as big as the contents.
+//!
+//! ```
+//! # use yoru_core::{layout::StackLayout, raw_elements::frame::Frame, utils::{Color, Size}};
+//! # fn demo(ui: &mut yoru_core::Ui) {
+//! let tile = || Frame::new(Size::Px(80.0), Size::Px(40.0), Color::hex(0x181A20));
+//! ui.stack(StackLayout::vertical(Size::Fill, Size::Fill).gap(12.0).padding(16.0), |ui| {
+//!     ui.frame(tile());
+//!     ui.stack(StackLayout::horizontal(Size::Fill, Size::Px(40.0)).gap(8.0), |ui| {
+//!         ui.frame(tile());
+//!         ui.frame(tile());
+//!     });
+//! });
+//! # }
+//! ```
+//!
+//! # State shared between handlers
+//!
+//! A handler is a closure that has to own what it uses, so it cannot borrow a local variable. When
+//! several handlers need the same data, put it in an `Rc<RefCell<_>>`: `Rc` lets each have its own
+//! handle, and `RefCell` lets them change the data. `App::setup_with` makes one and passes it in:
+//!
+//! ```no_run
+//! use yoru_core::{App, raw_elements::frame::Frame, utils::{Color, Size}};
+//!
+//! let mut app = App::new();
+//! app.setup_with(Vec::<String>::new(), |ui, items| {
+//!     let mut add = Frame::new(Size::Px(120.0), Size::Px(36.0), Color::hex(0xFFB454));
+//!     add.set_on_click(move |_, _| items.borrow_mut().push("milk".to_string()));
+//!     ui.frame(add);
+//! });
+//! app.run().unwrap();
+//! ```
+//!
+//! # Writing a widget
+//!
+//! A widget is a function or a builder that adds elements to a `Ui` and hands back the ids it
+//! made, or a small handle that can change them. See [`raw_elements`] for an example. The widgets
+//! in `yoru::widgets` are written exactly this way, with nothing the core does not also give you.
+//! Two methods exist for them: [`Ui::at_root`] adds a popup that no parent clips or moves, and
+//! [`Ui::area`] reads where a node ended up.
+//!
+//! # Where to look next
+//!
+//! - [`Ui`] has the rest: timers and animations (`after`, `every`, `animate`), window-wide input
+//!   (`on_keyboard_event`, `on_file_drop`), more windows (`open_window`), window controls
+//!   (`set_fullscreen`, `set_cursor`) and GPU access (`gpu`).
+//! - [`utils`] has colors, sizes, vectors, easing and cursors, and [`input`] the event types.
+//! - [`DebugApp`] is an [`App`] with an overlay that shows each node's box and what input goes
+//!   where (F12), and `Ui::debug_tree` and `Ui::debug_at` print the same as text. `App::new_any_thread`
+//!   builds an app off the main thread, for tests.
+//! - The `yoru` crate's `examples/` run from a hover test to a todo app with a quarter of a million
+//!   elements.
+//!
+//! # Platforms
+//!
+//! Linux (Wayland and X11) and Windows 11. It needs a GPU with a Vulkan driver. macOS has not been
+//! tried.
+
+mod app;
+pub mod clipboard;
+mod dnd;
+pub use app::*;
+mod gpu;
+pub mod raw_elements;
+mod renderer;
+/// Internals for the tests of `yoru`'s widgets. Not part of the API.
+#[cfg(feature = "testing")]
+#[doc(hidden)]
+pub mod testing {
+    pub use crate::{
+        gpu::{Gpu, Transform},
+        raw_elements::{Element, events::Interest},
+        renderer::{paint::Target, render_tree::RenderTree},
+    };
+
+    /// A tree with an offscreen GPU, or `None` where there is none to test on.
+    pub fn tree_with_gpu(width: u32, height: u32) -> Option<RenderTree> {
+        let mut tree = RenderTree::new();
+        tree.gpu = Some(Gpu::offscreen(width, height, 1.0).ok()?);
+        tree.window.physical = [width, height];
+        tree.apply_fonts();
+        Some(tree)
+    }
+}
+mod ui;
+mod window;
+pub use raw_elements::node_id::NodeId;
+pub use ui::*;
+pub use window::{WindowId, WindowOptions};
+pub mod utils;
+/// Rows, columns and grids, added with `Ui::stack` and `Ui::grid`.
+pub mod layout {
+    pub use crate::raw_elements::layout::{Align, Axis, GridLayout, Justify, Padding, StackLayout};
+}
+/// What handlers receive.
+pub mod input {
+    pub use crate::raw_elements::events::{
+        Drag, DragPhase, FileDrop, MouseEvent, MouseKind, Pointer, TextEvent,
+    };
+    pub use winit::event::{ElementState, KeyEvent, MouseButton};
+    pub use winit::keyboard::{Key, KeyCode, NamedKey, PhysicalKey};
+}
+mod gpu_config;
+pub use gpu_config::*;
+
+pub use unicode_segmentation;
+/// The version of wgpu yoru draws with, for the textures `Image::set_gpu_texture` and `Canvas` use.
+pub use wgpu;
+/// The version of winit Yoru runs on, for `Ui::raw_window`.
+pub use winit;
+pub mod mutable;

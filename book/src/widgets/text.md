@@ -81,3 +81,28 @@ Text::new("in the new font").build(ui);
 ## Measuring
 
 `ui.text_width` and `ui.text_layout` shape a text without showing it, for placing things around it. A layout knows where each line, caret position and selection rect is. Both return `None` before the window exists.
+
+## Markdown
+
+`Markdown` draws formatted text from Markdown source. It is a widget of its own, made of `Text`, frames and stacks, so it wraps to its width, can be selected like any other text, and takes no special support from the core.
+
+```rust,ignore
+let notes = Markdown::new("# Notes\n\nSome **bold** text and a [link](https://example.com).")
+    .width(Size::Px(420.0))
+    .on_link(|_, url| println!("open {url}"))
+    .build(ui);
+
+notes.set_source(ui, "# Notes\n\n- milk\n- eggs");
+```
+
+- **Supported:** headings 1 to 6, paragraphs, **bold**, *italic*, ~~strikethrough~~, `inline code`, links, fenced and indented code blocks, block quotes, ordered and unordered lists (nested, with `- [x]` tasks) and rules.
+- **Not drawn as such:** tables, images and raw HTML. An image shows its description, and HTML shows as text.
+- **Links** are underlined and colored. A click gives the address as written to `on_link`. Yoru does not open anything itself, so you decide what a link does.
+- **It is as high as its text**, so put it in a `ScrollArea` for a long document. `set_source` replaces everything drawn.
+- **Style:** `MarkdownStyle` has the colors, fonts, size, spacing and the code block look. Headings are scaled from `font_size`.
+
+It is read with [`pulldown-cmark`](https://crates.io/crates/pulldown-cmark), behind the `markdown` feature, which is on by default. Turn default features off and keep `clipboard-image` if you do not want the dependency:
+
+```toml
+yoru = { git = "https://github.com/metehan120/yoru", default-features = false, features = ["clipboard-image"] }
+```

@@ -25,7 +25,7 @@ Retained GUIs have well-known problems. Here is what Yoru tries for each one.
 ## What is missing or limited
 
 - No accessibility support.
-- Developed and tested only on Linux with Wayland.
+- Tested on Linux (Wayland and X11) and Windows 11, not on macOS.
 - It runs on a beta of winit (0.31), whose API is still moving.
 - The image atlas does not evict by itself. [Unload](../widgets/images-and-shapes.md) what you do not need.
 - A rotated element inside a clip inside another rotated element can draw slightly outside that clip.

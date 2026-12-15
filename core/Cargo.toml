@@ -1,0 +1,34 @@
+[package]
+name = "yoru-core"
+version = "0.1.0"
+edition = "2024"
+description = "The core of the yoru GUI framework: elements, layout, input and the GPU renderer"
+license = "MIT"
+repository = "https://github.com/metehan120/yoru"
+readme = "../README.md"
+keywords = ["gui", "ui", "wgpu", "widgets", "retained"]
+categories = ["gui", "rendering"]
+
+[dependencies]
+wgpu = "=30"
+winit = "=0.31.0-beta.5"
+bytemuck = "1"
+pollster = "1"
+hashlink = "0"
+cosmic-text = "=0.19"
+etagere = "=0.3"
+unicode-segmentation = "1"
+arboard = { version = "3", default-features = false }
+
+[features]
+default = ["clipboard-image"]
+clipboard-image = ["arboard/image-data"]
+profile = []
+# internals the tests of yoru need, not API
+testing = []
+
+[target.'cfg(target_os = "linux")'.dependencies]
+arboard = { version = "3", default-features = false, features = ["wayland-data-control"] }
+
+[dev-dependencies]
+yoru = { path = ".." }

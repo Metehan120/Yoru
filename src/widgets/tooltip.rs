@@ -8,9 +8,9 @@ use crate::{
         frame::{Frame, Shadow},
         text,
     },
-    ui::{EventId, TaskId},
+    EventId, TaskId,
     utils::{Color, Direction, Font, Size, TextAlign, Vec2},
-    widgets::{chain, common::line_height},
+    widgets::common::line_height,
 };
 
 /// Over dropdown lists too.
@@ -128,10 +128,9 @@ impl TooltipHandle {
     }
 
     fn show(&self, ui: &mut Ui) {
-        let Some(node) = ui.tree.nodes.get(self.target) else {
+        let Some(anchor) = ui.area(self.target) else {
             return;
         };
-        let anchor = node.element.geometry().area();
         let (content, style, side) = {
             let state = self.state.borrow();
             (state.text.clone(), state.style, state.side)
@@ -168,10 +167,7 @@ impl TooltipHandle {
                 .at(style.padding);
 
         // a root of its own, so no parent clips it
-        let ui = &mut Ui {
-            tree: ui.tree.reborrow(),
-            parent: None,
-        };
+        let ui = &mut ui.at_root();
         let panel = ui.frame(panel);
         ui.child_of(panel, |ui| {
             ui.text(label);
@@ -299,13 +295,11 @@ impl Tooltip {
         };
         let (enter, leave) = (handle.clone(), handle.clone());
         if let Some(mut frame) = ui.frame_mut(target) {
-            let handlers = frame.handlers_mut();
-            chain(&mut handlers.hover, move |ui, _| enter.enter(ui));
-            chain(&mut handlers.leave, move |ui, _| leave.hide(ui));
+            frame.add_on_hover(move |ui, _| enter.enter(ui));
+            frame.add_on_leave(move |ui, _| leave.hide(ui));
         } else if let Some(mut text) = ui.text_mut(target) {
-            let handlers = text.handlers_mut();
-            chain(&mut handlers.hover, move |ui, _| enter.enter(ui));
-            chain(&mut handlers.leave, move |ui, _| leave.hide(ui));
+            text.add_on_hover(move |ui, _| enter.enter(ui));
+            text.add_on_leave(move |ui, _| leave.hide(ui));
         }
         handle
     }

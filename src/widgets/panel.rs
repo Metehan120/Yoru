@@ -2,7 +2,6 @@ use crate::{
     Ui,
     raw_elements::{NodeId, frame::Frame},
     utils::{Color, Size},
-    widgets::chain,
 };
 
 /// A frame that takes children.
@@ -76,9 +75,8 @@ impl Panel {
     /// Another color while the mouse is over it.
     pub fn hover(mut self, color: Color) -> Self {
         let base = self.frame.style.color;
-        let handlers = self.frame.handlers_mut();
-        chain(&mut handlers.hover, move |_, (mut s, _)| s.color = color);
-        chain(&mut handlers.leave, move |_, (mut s, _)| s.color = base);
+        self.frame.add_on_hover(move |_, (mut s, _)| s.color = color);
+        self.frame.add_on_leave(move |_, (mut s, _)| s.color = base);
         self
     }
 

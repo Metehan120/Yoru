@@ -35,6 +35,43 @@ log.scroll_to(ui, Vec2::new(0.0, 0.0));
 log.clear(ui);
 ```
 
+## Splitter
+
+Two panes with a divider between them that the user drags. Each pane is filled by a closure:
+
+```rust,ignore
+let split = Splitter::horizontal(Size::Fill, Size::Fill)
+    .first_size(220.0)
+    .min_sizes(140.0, 240.0)
+    .on_resize(|_, size| println!("first pane is {size}"))
+    .build(
+        ui,
+        |ui| { Text::new("left").build(ui); },
+        |ui| { Text::new("right").build(ui); },
+    );
+
+split.set_size(ui, 300.0); // clamped to the minimums
+```
+
+`horizontal` puts the panes side by side, `vertical` one above the other. `first_size` is the size of the first pane along the divider, in pixels, and the second takes the rest. The handle has the ids of both panes and the divider (`first`, `divider`, `second`), if you want to change them.
+
+## Modal
+
+A card over a dimmed backdrop that takes all the input, so nothing behind it can be reached while it is open. It is built hidden, and the closure adds the content of the card:
+
+```rust,ignore
+let confirm = Modal::new(Size::Px(360.0), Size::Auto)
+    .on_close(|_| println!("closed"))
+    .build(ui, |ui| {
+        Text::new("Delete this file?").build(ui);
+        Button::new("Cancel", 100.0, 36.0).on_click(move |ui| confirm.close(ui)).build(ui);
+    });
+
+confirm.open(ui);
+```
+
+A click on the backdrop and Escape close it, unless you turn that off with `close_on_backdrop(false)` or `close_on_escape(false)`. `open`, `close` and `toggle` do not call `on_close` twice. Menus and dropdowns opened from inside it appear above it. `remove` takes it out of the window for good.
+
 ## VirtualList
 
 For long lists. It builds only the rows that are on screen, plus a little around them, so a list with tens of thousands of items stays cheap:

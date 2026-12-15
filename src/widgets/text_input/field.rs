@@ -2,7 +2,7 @@
 
 use std::{sync::Arc, time::Instant};
 
-use winit::keyboard::{Key, NamedKey};
+use crate::winit::keyboard::{Key, NamedKey};
 
 use super::{TextInputStyle, editor::Editor, shortcut};
 use crate::{

@@ -1,6 +1,6 @@
 # Introduction
 
-Yoru is a small GPU-accelerated GUI framework for Rust. You build the interface once, as a tree of elements, and change the parts you care about from any callback.
+Yoru is a small GPU-accelerated, cross-platform GUI framework for Rust. You build the interface once, as a tree of elements, and change the parts you care about from any callback.
 
 This book covers all of it: how to build apps with Yoru, how Yoru works inside, and how to work on it. It assumes you know basic Rust (closures, `move`, `Rc` and `RefCell`), and nothing about GUI toolkits.
 
@@ -19,7 +19,14 @@ You own your data, Yoru owns the UI, and you write the line that connects them.
 
 - A recent Rust toolchain
 - A GPU with a Vulkan driver
-- Linux. Yoru is developed on Wayland and has not been tried on other systems
+- Linux (Wayland or X11) or Windows 11. macOS has not been tried
+
+## Two crates
+
+- **`yoru`** is what you add to a project. It has the ready-made widgets (`yoru::widgets`) and re-exports everything of `yoru-core`, so `yoru::App`, `yoru::Ui` and `yoru::utils` are all there.
+- **`yoru-core`** is the core alone: the elements, layout, input, the renderer, `App` and `Ui`. Depend on it directly if you want to build your own widgets without ours.
+
+Both are in one repository. The two are the same types, so a library written for `yoru-core` works in an app made with `yoru`. See [custom widgets](custom-widgets.md) and the [source map](contributing/source-map.md).
 
 ## The three parts
 

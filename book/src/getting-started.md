@@ -13,6 +13,12 @@ cd hello-yoru
 yoru = { git = "https://github.com/metehan120/yoru" }
 ```
 
+`yoru` has the widgets and re-exports the core, so this one line is all you need. If you only want the core (elements, layout, input and the renderer, with no ready-made widgets), depend on `yoru-core` instead and build your own, see [custom widgets](custom-widgets.md):
+
+```toml
+yoru-core = { git = "https://github.com/metehan120/yoru" }
+```
+
 ## A first window
 
 Put this in `src/main.rs` and run it with `cargo run --release`:

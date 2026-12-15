@@ -1,3 +1,7 @@
+[workspace]
+members = ["core"]
+exclude = ["apps/yoru-media-player", "benchmarks/todo"]
+
 [package]
 name = "yoru"
 version = "0.1.0"
@@ -10,25 +14,19 @@ keywords = ["gui", "ui", "wgpu", "widgets", "retained"]
 categories = ["gui", "rendering"]
 
 [dependencies]
-wgpu = "=30"
-winit = "=0.31.0-beta.5"
-bytemuck = "1"
-pollster = "1"
-hashlink = "0"
-cosmic-text = "=0.19"
-etagere = "=0.3"
-unicode-segmentation = "1"
-arboard = { version = "3", default-features = false }
+pulldown-cmark = { version = "0.13.6", default-features = false, optional = true }
+yoru-core = { path = "core", default-features = false }
 
 [features]
-default = ["clipboard-image"]
-clipboard-image = ["arboard/image-data"]
-profile = []
-
-[target.'cfg(target_os = "linux")'.dependencies]
-arboard = { version = "3", default-features = false, features = ["wayland-data-control"] }
+default = ["clipboard-image", "markdown"]
+clipboard-image = ["yoru-core/clipboard-image"]
+profile = ["yoru-core/profile"]
+# the `Markdown` widget
+markdown = ["dep:pulldown-cmark"]
 
 [dev-dependencies]
+yoru-core = { path = "core", features = ["testing"] }
+pollster = "1"
 image = "0.25"
 ureq = { version = "=2", features = ["json"] }
 serde_json = "1"
