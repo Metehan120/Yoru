@@ -144,7 +144,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 *shown = gray;
                 if let Some(mut cell) = ui.frame_mut(id) {
-                    cell.style.color = Color::rgb(gray, gray, gray);
+                    cell.borrow_mut_style().color = Color::rgb(gray, gray, gray);
                 }
             }
         });
