@@ -26,6 +26,22 @@ fn a_dropdown_adds_and_removes_its_list() {
 }
 
 #[test]
+fn the_list_is_as_wide_as_the_button_a_layout_made() {
+    let mut tree = RenderTree::new();
+    let dropdown = Dropdown::new(["a", "b"], 100.0).build(&mut tree.ui());
+    // a layout stretched it past the width it was made with
+    tree.nodes.node_mut(dropdown.root).element.geometry_mut().size = Vec2::new(240.0, 32.0);
+    dropdown.open(&mut tree.ui());
+
+    let backdrop = *tree.nodes.roots.last().unwrap();
+    let list = tree.nodes.node(backdrop).children[0];
+    assert_eq!(
+        tree.nodes.node(list).element.geometry().width,
+        Size::Px(240.0)
+    );
+}
+
+#[test]
 fn a_hover_color_and_a_hover_handler_both_run() {
     let mut tree = RenderTree::new();
     let ran = Rc::new(Cell::new(false));

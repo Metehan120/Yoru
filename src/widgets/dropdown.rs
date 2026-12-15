@@ -6,7 +6,7 @@ use crate::{
     input::{ElementState, Key, NamedKey},
     raw_elements::{NodeId, frame::Frame, text},
     EventId,
-    utils::{Color, Cursor, Direction, Font, Size, Vec2},
+    utils::{Area, Color, Cursor, Direction, Font, Size, Vec2},
     widgets::common::{Callback, Placement, line_height},
 };
 
@@ -124,10 +124,10 @@ impl DropdownHandle {
         if self.is_open() || self.state.borrow().options.is_empty() {
             return;
         }
-        let Some(anchor) = ui.position_of(self.root) else {
+        let Some(button) = ui.area(self.root) else {
             return;
         };
-        let backdrop = self.build_list(ui, anchor);
+        let backdrop = self.build_list(ui, button);
         let handle = self.clone();
         let escape = ui.on_keyboard_event(move |ui, event| {
             if event.state == ElementState::Pressed
@@ -169,12 +169,25 @@ impl DropdownHandle {
 
     /// The list goes in a root of its own, so no parent clips it, over a backdrop that closes it
     /// and keeps the input from what is behind.
-    fn build_list(&self, ui: &mut Ui, anchor: Vec2) -> NodeId {
+    ///
+    /// It is as wide as the button is, which a layout may have made different from the width the
+    /// dropdown was created with, and falls back to that before anything is laid out.
+    fn build_list(&self, ui: &mut Ui, button: Area) -> NodeId {
         let state = self.state.borrow();
-        let (style, width) = (state.style, state.width);
+        let style = state.style;
+        let width = if button.size.x() > 0.0 {
+            button.size.x()
+        } else {
+            state.width
+        };
         let row = style.height;
         let height = row * state.options.len().min(VISIBLE) as f32;
-        let at = place(anchor, row, Vec2::new(width, height), ui.window_size());
+        let at = place(
+            button.pos,
+            if button.size.y() > 0.0 { button.size.y() } else { row },
+            Vec2::new(width, height),
+            ui.window_size(),
+        );
 
         let mut backdrop =
             Frame::new(Size::Fill, Size::Fill, Color::rgba(0, 0, 0, 0)).block_input(true);
