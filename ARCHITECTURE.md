@@ -232,7 +232,7 @@ Sizes and input are in logical pixels and follow the display scale; text and edg
 
 `renderer/input/`.
 
-**Hit testing** looks at the on-screen hit targets near the cursor, not the tree. Among the targets under the cursor that want the event, the one on the highest layer wins, and among equals the one painted last. A node with `block_input` that does not want the event still hides what is behind it, which is how popups and modals work. The targets near the cursor come from the grid in the scene, so a lookup takes under a microsecond even with 100,000 targets, and the grid is only refilled when the layout changes.
+**Hit testing** looks at the on-screen hit targets near the cursor, not the tree. Among the targets under the cursor that want the event, the one on the highest layer wins, and among equals the one painted last. A node with `block_input` that does not want the event still hides what is behind it, which is how popups and modals work. Any hit target also hides the clicks, hover, drags and selection it does not take from everything behind it, its parent included, unless it has `block_under(false)`; the wheel passes, so scroll areas full of buttons still scroll. The targets near the cursor come from the grid in the scene, so a lookup takes under a microsecond even with 100,000 targets, and the grid is only refilled when the layout changes.
 
 **No bubbling.** An event goes to the one node that wants it. A wheel can pass through to what is behind when its handler returns false.
 

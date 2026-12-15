@@ -117,6 +117,9 @@ fn flags(element: &Element) -> String {
     if element.blocks_input() {
         out.push_str(" blocks-input");
     }
+    if matches!(element, Element::Frame(_) | Element::Text(_)) && !element.blocks_under() {
+        out.push_str(" passes-under");
+    }
     if let Some(cursor) = element.cursor() {
         write!(out, " cursor={cursor:?}").ok();
     }

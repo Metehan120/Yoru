@@ -32,6 +32,7 @@ pub struct Text {
     at: Vec2,
     visible: bool,
     selectable: bool,
+    block_under: bool,
     selection_color: Option<Color>,
     spans: Option<Vec<Span>>,
     on_link: Option<LinkHandler>,
@@ -60,6 +61,7 @@ impl Text {
             cursor: None,
             visible: true,
             selectable: true,
+            block_under: true,
             selection_color: None,
             spans: None,
             on_link: None,
@@ -246,6 +248,13 @@ impl Text {
         self
     }
 
+    /// Whether it keeps the clicks, hover and drags it does not take from what is behind it,
+    /// its parent included. On by default.
+    pub fn block_under(mut self, block: bool) -> Self {
+        self.block_under = block;
+        self
+    }
+
     pub fn selection_color(mut self, color: Color) -> Self {
         self.selection_color = Some(color);
         self
@@ -421,6 +430,7 @@ impl Text {
             .align(self.align)
             .visible(self.visible)
             .selectable(self.selectable)
+            .block_under(self.block_under)
             .at(self.at);
         element.style = self.style;
         if let Some(f) = self.on_link {

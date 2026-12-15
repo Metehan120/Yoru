@@ -10,10 +10,11 @@ use crate::{
     input::{MouseButton, MouseKind},
     mutable::{GeometryMut, StyleMut},
     raw_elements::{
-        NodeId,
+        Element, NodeId,
         events::Interest,
         frame::Frame,
         layout::{Axis, StackLayout},
+        text::RawText,
     },
     renderer::{
         layout::Share,
@@ -207,6 +208,106 @@ fn a_blocker_hides_what_is_behind_it() {
         area: tree.nodes.node(behind).element.geometry().area().bounds(),
     });
     assert!(tree.click(Vec2::splat(5.0)));
+}
+
+/// Gives each node a 10 by 10 hit target at the origin, in the order given.
+fn targets(tree: &mut RenderTree, ids: &[NodeId]) {
+    tree.scene.targets.clear();
+    tree.scene.transforms.clear();
+    tree.scene.transforms.push(Transform::IDENTITY);
+    for &id in ids {
+        tree.nodes.node_mut(id).element.geometry_mut().size = Vec2::splat(10.0);
+        tree.scene.add_target(Target {
+            id,
+            layer: 0,
+            clip: Bounds::EVERYTHING,
+            transform: 0,
+            area: tree.nodes.node(id).element.geometry().area().bounds(),
+        });
+    }
+}
+
+fn frame_of(tree: &mut RenderTree, id: NodeId) -> &mut Frame {
+    match &mut tree.nodes.node_mut(id).element {
+        Element::Frame(frame) => frame,
+        _ => unreachable!(),
+    }
+}
+
+fn clickable() -> Frame {
+    let mut frame = Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK);
+    frame.set_on_click(|_, _| {});
+    frame
+}
+
+#[test]
+fn what_overlaps_blocks_under_unless_told_not_to() {
+    let mut tree = RenderTree::new();
+    let behind = tree.ui().frame(clickable());
+    let mut cover = Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK);
+    cover.set_on_hover(|_, _| {});
+    let cover = tree.ui().frame(cover);
+    targets(&mut tree, &[behind, cover]);
+
+    assert_eq!(tree.top(Vec2::splat(5.0), Interest::Click), None);
+    assert_eq!(tree.top(Vec2::splat(5.0), Interest::Hover), Some(cover));
+
+    frame_of(&mut tree, cover).block_under = false;
+    assert_eq!(tree.top(Vec2::splat(5.0), Interest::Click), Some(behind));
+}
+
+#[test]
+fn block_under_stops_clicks_and_hover_from_reaching_what_is_behind() {
+    let mut tree = RenderTree::new();
+    let (clicks, hovers) = (Rc::new(Cell::new(0)), Rc::new(Cell::new(0)));
+    let mut frame = Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK);
+    let count = clicks.clone();
+    frame.set_on_click(move |_, _| count.set(count.get() + 1));
+    let count = hovers.clone();
+    frame.set_on_hover(move |_, _| count.set(count.get() + 1));
+    let behind = tree.ui().frame(frame);
+    // takes the cursor only, so neither a click nor hover
+    let mut cover = Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK);
+    cover.cursor = Some(crate::utils::Cursor::Click);
+    let cover = tree.ui().frame(cover);
+    let selectable = RawText::new("text".into(), Size::Px(10.0), Size::Px(10.0), 10.0, BLACK)
+        .selectable(true);
+    let text = tree.ui().text(selectable);
+    let at = Vec2::splat(5.0);
+
+    // a frame on top blocks by default
+    targets(&mut tree, &[behind, cover]);
+    assert!(!tree.click(at) && !tree.hover(at));
+    assert_eq!((clicks.get(), hovers.get()), (0, 0));
+
+    // and so does selectable text
+    targets(&mut tree, &[behind, text]);
+    assert!(!tree.click(at) && !tree.hover(at));
+    assert_eq!((clicks.get(), hovers.get()), (0, 0));
+
+    // with it off, both reach the frame behind
+    frame_of(&mut tree, cover).block_under = false;
+    targets(&mut tree, &[behind, cover]);
+    assert!(tree.click(at) && tree.hover(at));
+    assert_eq!((clicks.get(), hovers.get()), (1, 1));
+}
+
+#[test]
+fn a_child_blocks_its_parent_unless_told_not_to() {
+    let mut tree = RenderTree::new();
+    let parent = tree.ui().frame(clickable());
+    let mut child = None;
+    tree.ui().child_of(parent, |ui| {
+        let mut frame = Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK);
+        frame.set_on_hover(|_, _| {});
+        child = Some(ui.frame(frame));
+    });
+    let child = child.unwrap();
+    targets(&mut tree, &[parent, child]);
+    assert_eq!(tree.top(Vec2::splat(5.0), Interest::Click), None);
+
+    frame_of(&mut tree, child).block_under = false;
+    assert_eq!(tree.top(Vec2::splat(5.0), Interest::Click), Some(parent));
 }
 
 #[test]

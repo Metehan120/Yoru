@@ -66,6 +66,9 @@ pub struct RawText {
     pub selectable: bool,
     /// Whether a click gives it the focus.
     pub focus_on_click: bool,
+    /// Whether it keeps the events it does not take from everything behind it, its parent
+    /// included. The wheel always passes. On by default.
+    pub block_under: bool,
     /// The mouse cursor shown over this element and its children.
     pub cursor: Option<Cursor>,
     pub selection: Option<(usize, usize)>,
@@ -88,6 +91,7 @@ impl RawText {
             align: TextAlign::Left,
             selectable: false,
             focus_on_click: false,
+            block_under: true,
             selection: None,
             selection_color: Color::rgba(255, 180, 84, 90),
             handlers: None,
@@ -160,6 +164,12 @@ impl RawText {
 
     pub fn focus_on_click(mut self, focus: bool) -> Self {
         self.focus_on_click = focus;
+        self
+    }
+
+    /// See `block_under`.
+    pub fn block_under(mut self, block: bool) -> Self {
+        self.block_under = block;
         self
     }
 

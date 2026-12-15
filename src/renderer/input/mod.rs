@@ -2,8 +2,9 @@
 //!
 //! Hit testing scans the targets recorded during the last layout instead of walking the tree. Of
 //! the targets under the cursor that want the event, the one on the highest layer wins, and there is
-//! no bubbling. `mouse` handles the pointer, `keyboard` the focus and keys, `select` text selection,
-//! and `global` the window-wide handlers. Handlers are run by `fire`, which gives them copies of
+//! no bubbling. A target that does not want it still hides what is behind it, see `block_under`.
+//! `mouse` handles the pointer, `keyboard` the focus and keys, `select` text selection, and
+//! `global` the window-wide handlers. Handlers are run by `fire`, which gives them copies of
 //! their node's style and geometry and marks the tree by what they wrote.
 
 mod global;
@@ -130,7 +131,8 @@ impl RenderTree {
                 continue;
             };
             let element = &node.element;
-            if element.visible() && (wanted(element) || element.blocks_input()) {
+            let blocks = element.blocks_input() || element.blocks_under();
+            if element.visible() && (wanted(element) || blocks) {
                 best = Some(target);
             }
         }

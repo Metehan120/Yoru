@@ -290,6 +290,15 @@ impl Element {
         matches!(self, Element::Frame(f) if f.blocks_input)
     }
 
+    /// Only matters for hit targets, it does not make the node one.
+    pub fn blocks_under(&self) -> bool {
+        match self {
+            Element::Frame(f) => f.block_under,
+            Element::Text(t) => t.block_under,
+            _ => false,
+        }
+    }
+
     pub fn input_mut(&mut self) -> Option<&mut InputHandlers> {
         match self {
             Element::Frame(f) => f.handlers.as_mut().map(|h| &mut h.input),

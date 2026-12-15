@@ -4,7 +4,7 @@
 
 ## Hit testing
 
-Hit testing looks at the on-screen hit targets near the cursor, not the tree. Among the targets under the cursor that want the event, the one on the highest layer wins, and among equals the one painted last. A node with `block_input` that does not want the event still hides what is behind it, which is how popups and modals work. The targets near the cursor come from a grid over the window, see [Painting](painting.md).
+Hit testing looks at the on-screen hit targets near the cursor, not the tree. Among the targets under the cursor that want the event, the one on the highest layer wins, and among equals the one painted last. A node with `block_input` that does not want the event still hides what is behind it, which is how popups and modals work. Any hit target also hides the clicks, hover, drags and selection it does not take from everything behind it, its parent included, unless it has `block_under(false)`; the wheel passes, so scroll areas full of buttons still scroll. The targets near the cursor come from a grid over the window, see [Painting](painting.md).
 
 A point is tested in the node's own unrotated space, so rotated elements are hit where they are seen.
 

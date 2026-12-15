@@ -132,6 +132,13 @@ macro_rules! frame_methods {
             self
         }
 
+        /// Whether it keeps the clicks, hover and drags it does not take from what is behind it,
+        /// its parent included. On by default.
+        pub fn block_under(mut self, block: bool) -> Self {
+            self.frame = self.frame.block_under(block);
+            self
+        }
+
         /// How many layers above its parent it draws.
         pub fn layer(mut self, layer: u16) -> Self {
             self.frame.geometry.layer = layer;

@@ -207,6 +207,9 @@ pub struct Frame {
     pub escape: bool,
     /// Nothing behind the frame gets clicks, hover, drags, selection or the wheel.
     pub blocks_input: bool,
+    /// Whether a hit target keeps the events it does not take from everything behind it, its
+    /// parent included. The wheel always passes. On by default.
+    pub block_under: bool,
     /// Whether a click gives it the focus. Without this only `Ui::focus` does.
     pub focus_on_click: bool,
 }
@@ -222,6 +225,7 @@ impl Frame {
             handlers: None,
             escape: true,
             blocks_input: false,
+            block_under: true,
             focus_on_click: false,
             style: Style {
                 color,
@@ -241,6 +245,12 @@ impl Frame {
     /// See `blocks_input`.
     pub fn block_input(mut self, block: bool) -> Self {
         self.blocks_input = block;
+        self
+    }
+
+    /// See `block_under`.
+    pub fn block_under(mut self, block: bool) -> Self {
+        self.block_under = block;
         self
     }
 
