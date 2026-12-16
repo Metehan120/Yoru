@@ -924,6 +924,35 @@ fn a_selection_runs_across_the_texts_between_press_and_cursor() {
 }
 
 #[test]
+fn a_double_click_selection_grows_by_words_across_texts() {
+    let Some(mut tree) = tree_with_gpu(200, 200) else {
+        return;
+    };
+    let mut ids = Vec::new();
+    tree.ui()
+        .stack(StackLayout::vertical(Size::Fill, Size::Fill), |ui| {
+            for text in ["one two", "three four"] {
+                let text = RawText::new(text.into(), Size::Fill, Size::Px(40.0), 20.0, BLACK)
+                    .selectable(true);
+                ids.push(ui.text(text));
+            }
+        });
+    tree.prepare();
+
+    // a double click on "two", dragged into the middle of "three"
+    tree.press(Vec2::new(60.0, 20.0));
+    tree.release();
+    tree.press(Vec2::new(60.0, 20.0));
+    assert_eq!(tree.input.clicks, 2);
+    tree.drag(Vec2::new(30.0, 60.0));
+    assert_eq!(tree.selected_text().as_deref(), Some("two\nthree"));
+
+    // and back up in front of the first text, which keeps the clicked word
+    tree.drag(Vec2::new(1.0, 20.0));
+    assert_eq!(tree.selected_text().as_deref(), Some("one two"));
+}
+
+#[test]
 fn the_overlay_outlines_every_visible_node_and_labels_the_pointer() {
     let Some(mut tree) = tree_with_gpu(120, 80) else {
         return;

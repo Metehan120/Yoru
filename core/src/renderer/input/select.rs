@@ -110,7 +110,7 @@ impl RenderTree {
             return false;
         };
         match self.selectable_at(cursor) {
-            Some(over) if over != id => return self.extend_across(id, anchor, over, cursor),
+            Some(over) if over != id => return self.extend_across(id, anchor, word, over, cursor),
             None if self.input.selection.len() > 1 => return false,
             _ => {}
         }
@@ -182,12 +182,34 @@ impl RenderTree {
 
     /// Selects from `anchor` in the text `id` to the cursor in the text `over`, and everything
     /// between them. Texts that cannot be selected are left out.
-    fn extend_across(&mut self, id: NodeId, anchor: usize, over: NodeId, cursor: Vec2) -> bool {
+    fn extend_across(
+        &mut self,
+        id: NodeId,
+        anchor: usize,
+        word: (usize, usize),
+        over: NodeId,
+        cursor: Vec2,
+    ) -> bool {
         let Some((covered, forward)) = self.texts_between(id, over) else {
             return false;
         };
         let Some(at) = self.index_under(over, cursor) else {
             return false;
+        };
+        // after a double or triple click both ends are whole words or blocks
+        let (anchor, at) = match self.input.clicks {
+            clicks @ (2 | 3) => {
+                let around = if clicks == 2 { word_at } else { block_at };
+                let Some(text) = self.text_of(over).map(|l| l.text.clone()) else {
+                    return false;
+                };
+                let edge = around(&text, at);
+                match forward {
+                    true => (word.0, edge.1),
+                    false => (word.1, edge.0),
+                }
+            }
+            _ => (anchor, at),
         };
         let mut changed = false;
         let kept: std::collections::HashSet<NodeId> = covered.iter().copied().collect();
