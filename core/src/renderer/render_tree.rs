@@ -375,9 +375,7 @@ impl RenderTree {
         if self.input.hovered.as_ref().is_some_and(gone) {
             self.input.hovered = None;
         }
-        if self.input.selection.as_ref().is_some_and(gone) {
-            self.input.selection = None;
-        }
+        self.input.selection.retain(|id| !gone(id));
         if self.input.captured.as_ref().is_some_and(gone) {
             self.input.captured = None;
         }

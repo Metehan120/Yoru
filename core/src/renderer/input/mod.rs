@@ -38,8 +38,9 @@ pub struct Input {
     pub hovered: Option<NodeId>,
     /// The node that receives keys.
     pub focused: Option<NodeId>,
-    /// The text holding what the user selected. Only one can have a selection.
-    pub selection: Option<NodeId>,
+    /// The texts holding what the user selected, in tree order. One, unless the selection ran
+    /// across several.
+    pub selection: Vec<NodeId>,
     pub dragging: Option<Dragging>,
     /// When and where the last press was.
     pub last_press: Option<(Instant, Vec2)>,
@@ -61,7 +62,7 @@ impl Default for Input {
         Self {
             hovered: None,
             focused: None,
-            selection: None,
+            selection: Vec::new(),
             dragging: None,
             last_press: None,
             clicks: 1,

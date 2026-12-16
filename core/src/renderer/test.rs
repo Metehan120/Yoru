@@ -615,15 +615,63 @@ fn removing_the_focused_node_drops_what_pointed_at_it() {
         .ui()
         .frame(Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK));
     tree.set_focus(Some(node));
-    tree.input.selection = Some(node);
+    tree.input.selection = vec![node];
     tree.input.captured = Some(node);
     tree.input.hovered = Some(node);
 
     tree.remove_element(node);
     assert!(tree.input.focused.is_none());
-    assert!(tree.input.selection.is_none());
+    assert!(tree.input.selection.is_empty());
     assert!(tree.input.captured.is_none());
     assert!(tree.input.hovered.is_none());
+}
+
+/// Run with `cargo test --release --lib bench_selecting_across -- --ignored --nocapture`.
+#[test]
+#[ignore = "a benchmark, not a check"]
+fn bench_selecting_across() {
+    use std::hint::black_box;
+
+    // 200k nodes before the rows, so a walk from the root would pay for them
+    const FILLER: usize = 200_000;
+    const ROWS: usize = 50_000;
+    let mut tree = RenderTree::new();
+    let mut texts = Vec::new();
+    tree.ui()
+        .stack(StackLayout::vertical(Size::Fill, Size::Fill), |ui| {
+            ui.stack(StackLayout::vertical(Size::Fill, Size::Fill), |ui| {
+                for _ in 0..FILLER {
+                    ui.frame(Frame::new(Size::Px(1.0), Size::Px(1.0), BLACK));
+                }
+            });
+            ui.stack(StackLayout::vertical(Size::Fill, Size::Fill), |ui| {
+                for _ in 0..ROWS {
+                    ui.stack(StackLayout::horizontal(Size::Fill, Size::Px(10.0)), |ui| {
+                        texts.push(ui.text(
+                            RawText::new("row".into(), Size::Fill, Size::Px(10.0), 10.0, BLACK)
+                                .selectable(true),
+                        ));
+                    });
+                }
+            });
+        });
+
+    println!("{:>9} {:>12} {:>12}", "texts", "total (us)", "per text (ns)");
+    for span in [1usize, 10, 100, 1_000, 10_000, ROWS - 1] {
+        let (from, to) = (texts[0], texts[span]);
+        let runs = if span >= 10_000 { 20 } else { 2_000 };
+        let start = Instant::now();
+        for _ in 0..runs {
+            black_box(tree.texts_between(black_box(from), black_box(to)));
+        }
+        let each = start.elapsed() / runs;
+        println!(
+            "{:>9} {:>12.1} {:>12.1}",
+            span + 1,
+            each.as_secs_f64() * 1e6,
+            each.as_secs_f64() * 1e9 / (span + 1) as f64
+        );
+    }
 }
 
 /// Run with `cargo test --release --lib bench_hit_testing -- --ignored --nocapture`.
@@ -841,6 +889,38 @@ fn layout_hooks_see_fresh_positions_and_defer_edits() {
     tree.ui().relayout();
     assert!(tree.prepare());
     assert_eq!(calls.get(), 2);
+}
+
+#[test]
+fn a_selection_runs_across_the_texts_between_press_and_cursor() {
+    let Some(mut tree) = tree_with_gpu(200, 200) else {
+        return;
+    };
+    let mut ids = Vec::new();
+    tree.ui()
+        .stack(StackLayout::vertical(Size::Fill, Size::Fill), |ui| {
+            for word in ["alpha", "beta", "gamma"] {
+                let text = RawText::new(word.into(), Size::Fill, Size::Px(40.0), 20.0, BLACK)
+                    .selectable(true);
+                ids.push(ui.text(text));
+            }
+        });
+    tree.prepare();
+
+    // from the start of the first to the end of the last
+    tree.press(Vec2::new(1.0, 20.0));
+    tree.drag(Vec2::new(190.0, 100.0));
+    assert_eq!(tree.input.selection, ids);
+    assert_eq!(tree.selected_text().as_deref(), Some("alpha\nbeta\ngamma"));
+
+    // back up to the middle one
+    tree.drag(Vec2::new(190.0, 60.0));
+    assert_eq!(tree.selected_text().as_deref(), Some("alpha\nbeta"));
+
+    // and a new press starts over
+    tree.release();
+    tree.press(Vec2::new(1.0, 100.0));
+    assert_eq!(tree.input.selection, vec![ids[2]]);
 }
 
 #[test]

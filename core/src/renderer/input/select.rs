@@ -92,13 +92,14 @@ impl RenderTree {
             3 => block_at(&text, at),
             _ => (at, at),
         };
-        self.input.selection = Some(id);
+        self.input.selection = vec![id];
         self.input.dragging = Some(Dragging::Select { id, word: range });
         self.set_selection(id, Some(range))
     }
 
     /// Moves the end of the selection to the cursor, the start stays where the press was. After a
-    /// double click it grows by words, and after a triple click by blocks.
+    /// double click it grows by words, and after a triple click by blocks. Over another text the
+    /// selection runs on through every text in between, in tree order.
     pub(super) fn extend_selection(
         &mut self,
         id: NodeId,
@@ -108,6 +109,11 @@ impl RenderTree {
         let Some((anchor, _)) = self.text_of(id).and_then(|l| l.selection) else {
             return false;
         };
+        match self.selectable_at(cursor) {
+            Some(over) if over != id => return self.extend_across(id, anchor, over, cursor),
+            None if self.input.selection.len() > 1 => return false,
+            _ => {}
+        }
         let Some(at) = self.index_under(id, cursor) else {
             return false;
         };
@@ -125,26 +131,125 @@ impl RenderTree {
             }
             _ => (anchor, at),
         };
-        self.set_selection(id, Some(selection))
+        let mut changed = self.forget_all_but(id);
+        changed |= self.set_selection(id, Some(selection));
+        changed
+    }
+
+    /// The texts from `from` to `to` in tree order, both included, and whether `to` comes after
+    /// `from`. This starts at the lowest node holding both, so what costs is the selection, not
+    /// the tree. `None` for nodes of different trees.
+    pub(crate) fn texts_between(&self, from: NodeId, to: NodeId) -> Option<(Vec<NodeId>, bool)> {
+        let path = |mut id: NodeId| {
+            let mut path = vec![id];
+            while let Some(parent) = self.nodes.get(id)?.parent {
+                path.push(parent);
+                id = parent;
+            }
+            path.reverse();
+            Some(path)
+        };
+        let (a, b) = (path(from)?, path(to)?);
+        let shared = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
+        if shared == 0 || shared == a.len() || shared == b.len() {
+            return None;
+        }
+        let children = &self.nodes.get(a[shared - 1])?.children;
+        let at = |id| children.iter().position(|&c| c == id);
+        let (ia, ib) = (at(a[shared])?, at(b[shared])?);
+        let forward = ia < ib;
+        let (first, last) = if forward { (from, to) } else { (to, from) };
+        let mut stack: Vec<NodeId> = children[ia.min(ib)..=ia.max(ib)]
+            .iter()
+            .rev()
+            .copied()
+            .collect();
+        let (mut found, mut started) = (Vec::new(), false);
+        while let Some(id) = stack.pop() {
+            let node = self.nodes.get(id)?;
+            started |= id == first;
+            if started && matches!(&node.element, Element::Text(l) if l.selectable || id == from || id == to)
+            {
+                found.push(id);
+            }
+            if id == last {
+                break;
+            }
+            stack.extend(node.children.iter().rev());
+        }
+        Some((found, forward))
+    }
+
+    /// Selects from `anchor` in the text `id` to the cursor in the text `over`, and everything
+    /// between them. Texts that cannot be selected are left out.
+    fn extend_across(&mut self, id: NodeId, anchor: usize, over: NodeId, cursor: Vec2) -> bool {
+        let Some((covered, forward)) = self.texts_between(id, over) else {
+            return false;
+        };
+        let Some(at) = self.index_under(over, cursor) else {
+            return false;
+        };
+        let mut changed = false;
+        let kept: std::collections::HashSet<NodeId> = covered.iter().copied().collect();
+        for node in std::mem::take(&mut self.input.selection) {
+            if !kept.contains(&node) {
+                changed |= self.set_selection(node, None);
+            }
+        }
+        for &node in &covered {
+            let len = self.text_of(node).map_or(0, |l| l.text.len());
+            let range = if node == id {
+                (anchor, if forward { len } else { 0 })
+            } else if node == over {
+                if forward { (0, at) } else { (at, len) }
+            } else {
+                (0, len)
+            };
+            changed |= self.set_selection(node, Some(range));
+        }
+        self.input.selection = covered;
+        changed
+    }
+
+    /// Takes the selection off every text but `keep`.
+    fn forget_all_but(&mut self, keep: NodeId) -> bool {
+        let mut changed = false;
+        for node in std::mem::take(&mut self.input.selection) {
+            if node != keep {
+                changed |= self.set_selection(node, None);
+            }
+        }
+        self.input.selection = vec![keep];
+        changed
     }
 
     pub fn clear_selection(&mut self) -> bool {
-        match self.input.selection.take() {
-            Some(id) => self.set_selection(id, None),
-            None => false,
+        let mut changed = false;
+        for id in std::mem::take(&mut self.input.selection) {
+            changed |= self.set_selection(id, None);
         }
+        changed
     }
 
+    /// The selected text, the pieces of several texts on lines of their own.
     pub fn selected_text(&self) -> Option<String> {
-        let l = self.text_of(self.input.selection?)?;
-        let (from, to) = l.selected_range()?;
-        // the text can have been replaced since, so the range is not trusted
-        l.text.get(from..to).map(str::to_string)
+        let pieces: Vec<&str> = self
+            .input
+            .selection
+            .iter()
+            .filter_map(|&id| {
+                let l = self.text_of(id)?;
+                let (from, to) = l.selected_range()?;
+                // the text can have been replaced since, so the range is not trusted
+                l.text.get(from..to)
+            })
+            .collect();
+        (!pieces.is_empty()).then(|| pieces.join("\n"))
     }
 
     /// Copy, select all and Escape for selected text. Returns true if the key was used.
     pub(super) fn selection_key(&mut self, key: &Key) -> bool {
-        let Some(id) = self.input.selection else {
+        let Some(&id) = self.input.selection.first() else {
             return false;
         };
         let Key::Character(c) = key else {
@@ -165,6 +270,7 @@ impl RenderTree {
                 let Some(len) = self.text_of(id).map(|l| l.text.len()) else {
                     return false;
                 };
+                self.forget_all_but(id);
                 self.set_selection(id, Some((0, len)));
                 true
             }
