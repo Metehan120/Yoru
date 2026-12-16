@@ -64,6 +64,8 @@ pub struct RawText {
     pub style: Style,
     pub geometry: Geometry,
     pub selectable: bool,
+    /// Whether a selection that runs across texts goes past it. It can still be selected alone.
+    pub exclude_from_global: bool,
     /// Whether a click gives it the focus.
     pub focus_on_click: bool,
     /// Whether it keeps the events it does not take from everything behind it, its parent
@@ -90,6 +92,7 @@ impl RawText {
             cursor: None,
             align: TextAlign::Left,
             selectable: false,
+            exclude_from_global: false,
             focus_on_click: false,
             block_under: true,
             selection: None,
@@ -175,6 +178,13 @@ impl RawText {
 
     pub fn selectable(mut self, selectable: bool) -> Self {
         self.selectable = selectable;
+        self
+    }
+
+    /// Keeps the text out of selections that run across texts: it is skipped when one passes
+    /// over it, and a selection that starts in it stays in it. It can still be selected alone.
+    pub fn exclude_from_global(mut self, exclude: bool) -> Self {
+        self.exclude_from_global = exclude;
         self
     }
 

@@ -23,6 +23,10 @@ impl RenderTree {
         (!covered).then_some(found)
     }
 
+    fn excluded(&self, id: NodeId) -> bool {
+        self.text_of(id).is_some_and(|l| l.exclude_from_global)
+    }
+
     fn text_of(&self, id: NodeId) -> Option<&RawText> {
         match &self.nodes.get(id)?.element {
             Element::Text(l) => Some(l),
@@ -109,8 +113,10 @@ impl RenderTree {
         let Some((anchor, _)) = self.text_of(id).and_then(|l| l.selection) else {
             return false;
         };
-        match self.selectable_at(cursor) {
-            Some(over) if over != id && self.input.global_select => return self.extend_across(id, anchor, word, over, cursor),
+        let global = self.input.global_select && !self.excluded(id);
+        match self.selectable_at(cursor).filter(|&over| !self.excluded(over)) {
+            Some(over) if over != id && global => return self.extend_across(id, anchor, word, over, cursor),
+            // over what is left out, the selection stays as it was
             None if self.input.selection.len() > 1 => return false,
             _ => {}
         }
@@ -168,7 +174,7 @@ impl RenderTree {
         while let Some(id) = stack.pop() {
             let node = self.nodes.get(id)?;
             started |= id == first;
-            if started && matches!(&node.element, Element::Text(l) if l.selectable || id == from || id == to)
+            if started && matches!(&node.element, Element::Text(l) if l.selectable && !l.exclude_from_global)
             {
                 found.push(id);
             }

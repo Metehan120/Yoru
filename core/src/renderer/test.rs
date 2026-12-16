@@ -976,6 +976,37 @@ fn a_selection_stays_in_its_text_when_global_select_is_disabled() {
 }
 
 #[test]
+fn a_selection_across_texts_skips_the_ones_excluded_from_it() {
+    let Some(mut tree) = tree_with_gpu(200, 200) else {
+        return;
+    };
+    let mut ids = Vec::new();
+    tree.ui()
+        .stack(StackLayout::vertical(Size::Fill, Size::Fill), |ui| {
+            for (word, out) in [("alpha", false), ("beta", true), ("gamma", false)] {
+                let text = RawText::new(word.into(), Size::Fill, Size::Px(40.0), 20.0, BLACK)
+                    .selectable(true)
+                    .exclude_from_global(out);
+                ids.push(ui.text(text));
+            }
+        });
+    tree.prepare();
+
+    tree.press(Vec2::new(1.0, 20.0));
+    tree.drag(Vec2::new(190.0, 100.0));
+    assert_eq!(tree.input.selection, vec![ids[0], ids[2]]);
+    assert_eq!(tree.selected_text().as_deref(), Some("alpha\ngamma"));
+
+    // over the excluded one the selection stays, and a press in it selects only it
+    tree.drag(Vec2::new(190.0, 60.0));
+    assert_eq!(tree.selected_text().as_deref(), Some("alpha\ngamma"));
+    tree.release();
+    tree.press(Vec2::new(1.0, 60.0));
+    tree.drag(Vec2::new(190.0, 100.0));
+    assert_eq!(tree.input.selection, vec![ids[1]]);
+}
+
+#[test]
 fn the_overlay_outlines_every_visible_node_and_labels_the_pointer() {
     let Some(mut tree) = tree_with_gpu(120, 80) else {
         return;

@@ -32,6 +32,7 @@ pub struct Text {
     at: Vec2,
     visible: bool,
     selectable: bool,
+    exclude_from_global: bool,
     block_under: bool,
     selection_color: Option<Color>,
     spans: Option<Vec<Span>>,
@@ -61,6 +62,7 @@ impl Text {
             cursor: None,
             visible: true,
             selectable: true,
+            exclude_from_global: false,
             block_under: true,
             selection_color: None,
             spans: None,
@@ -248,6 +250,20 @@ impl Text {
         self
     }
 
+    /// Keeps the text out of selections that run across texts, see `Ui::disable_global_select`.
+    /// A drag over it passes it by, and a selection that starts in it stays in it. It can still
+    /// be selected alone.
+    ///
+    /// ```
+    /// use yoru::widgets::Text;
+    ///
+    /// let _label = Text::new("Not part of a document selection").exclude_from_global(true);
+    /// ```
+    pub fn exclude_from_global(mut self, exclude: bool) -> Self {
+        self.exclude_from_global = exclude;
+        self
+    }
+
     /// Whether it keeps the clicks, hover and drags it does not take from what is behind it,
     /// its parent included. On by default.
     pub fn block_under(mut self, block: bool) -> Self {
@@ -430,6 +446,7 @@ impl Text {
             .align(self.align)
             .visible(self.visible)
             .selectable(self.selectable)
+            .exclude_from_global(self.exclude_from_global)
             .block_under(self.block_under)
             .at(self.at);
         element.style = self.style;
