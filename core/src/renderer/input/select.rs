@@ -110,7 +110,7 @@ impl RenderTree {
             return false;
         };
         match self.selectable_at(cursor) {
-            Some(over) if over != id => return self.extend_across(id, anchor, word, over, cursor),
+            Some(over) if over != id && self.input.global_select => return self.extend_across(id, anchor, word, over, cursor),
             None if self.input.selection.len() > 1 => return false,
             _ => {}
         }

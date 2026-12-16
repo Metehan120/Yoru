@@ -1047,6 +1047,19 @@ impl Ui<'_> {
         }
     }
 
+    /// Turns off selecting across texts. By default a drag that starts in one selectable text
+    /// and ends in another selects everything between them, and a copy joins the pieces with
+    /// new lines. Disabled, a selection stays inside the text it started in.
+    ///
+    /// ```
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// ui.disable_global_select(true);
+    /// # }
+    /// ```
+    pub fn disable_global_select(&mut self, disable: bool) {
+        self.tree.input.global_select = !disable;
+    }
+
     /// Goes back to the scale factor of the display.
     pub fn reset_scale_factor(&mut self) {
         self.tree.set_user_scale(None);

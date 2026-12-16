@@ -953,6 +953,29 @@ fn a_double_click_selection_grows_by_words_across_texts() {
 }
 
 #[test]
+fn a_selection_stays_in_its_text_when_global_select_is_disabled() {
+    let Some(mut tree) = tree_with_gpu(200, 200) else {
+        return;
+    };
+    let mut ids = Vec::new();
+    tree.ui()
+        .stack(StackLayout::vertical(Size::Fill, Size::Fill), |ui| {
+            for word in ["alpha", "beta"] {
+                let text = RawText::new(word.into(), Size::Fill, Size::Px(40.0), 20.0, BLACK)
+                    .selectable(true);
+                ids.push(ui.text(text));
+            }
+        });
+    tree.prepare();
+    tree.ui().disable_global_select(true);
+
+    tree.press(Vec2::new(1.0, 20.0));
+    tree.drag(Vec2::new(190.0, 60.0));
+    assert_eq!(tree.input.selection, vec![ids[0]]);
+    assert_eq!(tree.selected_text().as_deref(), Some("alpha"));
+}
+
+#[test]
 fn the_overlay_outlines_every_visible_node_and_labels_the_pointer() {
     let Some(mut tree) = tree_with_gpu(120, 80) else {
         return;

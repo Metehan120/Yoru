@@ -41,6 +41,8 @@ pub struct Input {
     /// The texts holding what the user selected, in tree order. One, unless the selection ran
     /// across several.
     pub selection: Vec<NodeId>,
+    /// Whether a selection can run across texts, see `Ui::disable_global_select`.
+    pub global_select: bool,
     pub dragging: Option<Dragging>,
     /// When and where the last press was.
     pub last_press: Option<(Instant, Vec2)>,
@@ -63,6 +65,7 @@ impl Default for Input {
             hovered: None,
             focused: None,
             selection: Vec::new(),
+            global_select: true,
             dragging: None,
             last_press: None,
             clicks: 1,
