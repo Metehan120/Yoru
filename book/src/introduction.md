@@ -1,6 +1,6 @@
 # Introduction
 
-Yoru is a small GPU-accelerated, cross-platform GUI framework for Rust. You build the interface once, as a tree of elements, and change the parts you care about from any callback.
+Yoru is a GPU-accelerated, cross-platform GUI framework for Rust. You build the interface once, as a tree of elements, and change the parts you care about from any callback.
 
 This book covers all of it: how to build apps with Yoru, how Yoru works inside, and how to work on it. It assumes you know basic Rust (closures, `move`, `Rc` and `RefCell`), and nothing about GUI toolkits.
 

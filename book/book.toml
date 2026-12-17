@@ -1,6 +1,6 @@
 [book]
 title = "The Yoru Book"
-description = "Learn Yoru, a small GPU-accelerated GUI framework for Rust"
+description = "Learn Yoru, a GPU-accelerated GUI framework for Rust"
 language = "en"
 src = "src"
 

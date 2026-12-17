@@ -1,4 +1,4 @@
-//! The core of Yoru, a small GPU-accelerated, retained-mode GUI framework: the elements, layout,
+//! The core of Yoru, a GPU-accelerated, retained-mode GUI framework: the elements, layout,
 //! input, the renderer, [`App`] and [`Ui`]. It has **no ready-made widgets**.
 //!
 //! Most programs want the `yoru` crate instead. It re-exports everything here and adds

@@ -1,6 +1,6 @@
 # Yoru
 
-A small GPU-accelerated, cross-platform GUI framework in Rust.
+A GPU-accelerated, cross-platform GUI framework in Rust.
 
 You describe the window once, in plain Rust, and Yoru keeps it as a tree of elements: boxes, text, rows and columns. From then on you change the parts you care about from any callback, by id. There is no markup language, no view function that runs again and again, and no message type between your code and what is on screen.
 
