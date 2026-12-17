@@ -79,8 +79,8 @@ What happens here:
 <table>
   <tr>
     <td width="360">
-      <a href="https://github.com/Metehan120/zanui/tree/development"><img src="website/img/yoru.png" alt="The home page of ZanUI"></a>
-      <h3><a href="https://github.com/Metehan120/zanui/tree/development">ZanUI</a></h3>
+      <a href="https://github.com/Metehan120/zanui"><img src="website/img/yoru.png" alt="The home page of ZanUI"></a>
+      <h3><a href="https://github.com/Metehan120/zanui">ZanUI</a></h3>
       <p>Anime and manga discovery, local library tracking and manga reading, powered by Yoru. The app Yoru was first developed for.</p>
     </td>
   </tr>
