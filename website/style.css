@@ -49,15 +49,23 @@ code { font-family: var(--mono); font-size: 0.9em; color: #f0d9a8; }
 .panel { background: var(--card); border-radius: 10px; padding: 24px; }
 
 header { padding: 20px 0; }
-header .wrap { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
-.brand { display: flex; align-items: center; gap: 12px; font-size: 1.5rem; font-weight: 700; }
-.brand svg { height: 34px; }
+header .wrap { display: flex; align-items: center; justify-content: flex-end; gap: 1rem; flex-wrap: wrap; }
+.masthead { display: flex; flex-direction: column; align-items: center; text-align: center; padding-top: 2rem; }
+.masthead .logo { height: 130px; margin-bottom: 1rem; }
+.masthead .lead { max-width: 44rem; }
+.masthead .actions { justify-content: center; }
+.hero { padding-top: 1rem; }
 
-.hero { display: flex; flex-direction: column; gap: 2.5rem; padding-top: 3rem; }
-.hero > div:first-child { max-width: 44rem; margin-inline: auto; }
-.hero h1 { text-wrap: balance; }
-.hero > div:first-child { text-align: center; }
-.hero .lead { margin-inline: auto; }
+/* Showcase: a grid of cards, each a screenshot, a name and a line */
+.anchor a { color: var(--muted); }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 2rem; margin-top: 1.25rem; }
+.card { background: var(--card); border-radius: 10px; overflow: hidden; }
+.card img { display: block; width: 100%; height: auto; aspect-ratio: 5 / 3; object-fit: cover; object-position: left top; }
+.card > div { padding: 16px 20px 20px; }
+.card h3 { margin: 0 0 8px; font-size: 1.3rem; }
+.card h3 a { text-decoration: underline; text-underline-offset: 4px; }
+.card p { margin: 0; color: var(--muted); }
+.lead { margin-inline: auto; }
 .hero .actions { justify-content: center; }
 .lead { color: var(--muted); font-size: 1.15rem; max-width: 32rem; margin: 0 0 2rem; }
 .actions { display: flex; gap: 12px; flex-wrap: wrap; }

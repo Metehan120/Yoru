@@ -1,12 +1,21 @@
-# Yoru
+<p align="center">
+  <img src="img/logo.svg" width="100" alt="">
+</p>
 
-A GPU-accelerated, cross-platform GUI framework in Rust.
+<h1 align="center">Yoru</h1>
+
+<p align="center">A GPU-accelerated, cross-platform GUI framework in Rust.</p>
+
+<p align="center">
+  <a href="#getting-started"><b>Get started</b></a> &nbsp;·&nbsp; <a href="CONTRIBUTING.md"><b>Contribute</b></a>
+</p>
 
 You describe the window once, in plain Rust, and Yoru keeps it as a tree of elements: boxes, text, rows and columns. From then on you change the parts you care about from any callback, by id. There is no markup language, no view function that runs again and again, and no message type between your code and what is on screen.
 
 This style is called **retained mode**. It is what Qt, GTK and the browser's DOM do, as opposed to **immediate mode** (egui, Dear ImGui), where the UI code runs again for every frame. Yoru aims to keep what immediate mode is good at (wiring anything to anything, per-frame logic, dynamic UI with no bookkeeping) and what retained mode is good at (an idle app costs nothing, text input keeps its state, big trees stay cheap).
 
 - [Getting started](#getting-started)
+- [Showcase](#showcase)
 - [The basics](#the-basics)
 - [Examples and demos](#examples-and-demos)
 - [Features](#features)
@@ -68,6 +77,18 @@ What happens here:
 - `Text::new(..)` describes a text, and `.build(ui)` adds it and returns its id. The code that runs later keeps that id.
 - `Button::new(..)` is the same two steps, with options chained in between. `.at(..)` is the position, `.style(..)` the look, and `.on_click(..)` what happens when it is clicked.
 - The closure in `on_click` gets `ui` again. It uses the label's id to change the text, and Yoru draws a new frame because something changed.
+
+## Showcase
+
+<table>
+  <tr>
+    <td width="360">
+      <a href="https://github.com/Metehan120/zanui/tree/development"><img src="website/img/yoru.png" alt="The home page of ZanUI"></a>
+      <h3><a href="https://github.com/Metehan120/zanui/tree/development">ZanUI</a></h3>
+      <p>Anime and manga discovery, local library tracking and manga reading, powered by Yoru. The app Yoru was first developed for.</p>
+    </td>
+  </tr>
+</table>
 
 ## The basics
 

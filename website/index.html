@@ -11,10 +11,6 @@
 <body>
   <header>
     <div class="wrap">
-      <a class="brand" href="./">
-        <svg viewBox="0 0 32 40" aria-hidden="true"><path d="M12 6c0-3 8-3 8 0" fill="none" stroke="#9a9daa" stroke-width="1.6" stroke-linecap="round"/><rect x="9" y="6" width="14" height="3" rx="1.5" fill="#3a3d49"/><path d="M7 12c0-3 3-4 9-4s9 1 9 4v14c0 3-3 4-9 4s-9-1-9-4z" fill="#ffb454"/><path d="M7 17h18M7 22h18" stroke="#e08a2e" stroke-width="1.4"/><rect x="10" y="30" width="12" height="3" rx="1.5" fill="#3a3d49"/></svg>
-        Yoru
-      </a>
       <nav class="tabs">
         <a class="tab active" href="./">Home</a>
         <a class="tab" href="book/index.html">Book</a>
@@ -26,16 +22,17 @@
   </header>
 
   <main class="wrap">
-    <section class="hero">
-      <div>
-        <h1>A GUI framework for <em>the rust.</em></h1>
-        <p class="lead">Yoru is a GPU-accelerated, cross-platform GUI framework for Rust. You build the UI once, then change it from any callback by id. No view functions, no messages, and an idle app costs almost nothing.</p>
-        <div class="actions">
-          <a class="btn big" href="book/getting-started.html">Get started</a>
-          <a class="btn big outline" href="book/index.html">Read the book</a>
-        </div>
+    <section class="masthead">
+      <svg class="logo" viewBox="0 0 32 40" aria-hidden="true"><path d="M12 6c0-3 8-3 8 0" fill="none" stroke="#9a9daa" stroke-width="1.6" stroke-linecap="round"/><rect x="9" y="6" width="14" height="3" rx="1.5" fill="#3a3d49"/><path d="M7 12c0-3 3-4 9-4s9 1 9 4v14c0 3-3 4-9 4s-9-1-9-4z" fill="#ffb454"/><path d="M7 17h18M7 22h18" stroke="#e08a2e" stroke-width="1.4"/><rect x="10" y="30" width="12" height="3" rx="1.5" fill="#3a3d49"/></svg>
+      <h1>Yoru</h1>
+      <p class="lead">A GPU-accelerated, cross-platform GUI framework for Rust. Build the UI once, then change it from any callback by id.</p>
+      <div class="actions">
+        <a class="btn big" href="book/getting-started.html">Get started</a>
+        <a class="btn big outline" href="https://github.com/metehan120/yoru/blob/main/CONTRIBUTING.md">Contribute</a>
       </div>
+    </section>
 
+    <section class="hero">
       <div class="code">
         <div class="bar"><span class="file">main.rs</span></div>
 <pre><span class="k">use</span> yoru::{App, utils::Vec2, widgets::{Button, Text}};
@@ -59,6 +56,19 @@
 
     app.run()
 }</pre>
+      </div>
+    </section>
+
+    <section id="showcase">
+      <h2 class="anchor"><a href="#showcase">#</a> Showcase</h2>
+      <div class="cards">
+        <article class="card">
+          <img src="img/yoru.png" width="1920" height="1007" alt="The home page of ZanUI: a sidebar, a spotlight banner and rows of anime covers">
+          <div>
+            <h3><a href="https://github.com/Metehan120/zanui/tree/development">ZanUI</a></h3>
+            <p>Anime and manga discovery, local library tracking and manga reading. The app Yoru was first developed for.</p>
+          </div>
+        </article>
       </div>
     </section>
 
