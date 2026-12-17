@@ -1,7 +1,3 @@
-<p align="center">
-  <img src="img/logo.svg" width="100" alt="">
-</p>
-
 <h1 align="center">Yoru</h1>
 
 <p align="center">A GPU-accelerated, cross-platform GUI framework in Rust.</p>
