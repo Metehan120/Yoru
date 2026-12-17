@@ -1,0 +1,12 @@
+[package]
+name = "yoru-painter"
+version = "0.1.0"
+edition = "2024"
+description = "A small painting app built with yoru"
+
+[dependencies]
+yoru = { path = "../..", features = ["profile"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+rfd = "0.18.0"
+
+[workspace]
