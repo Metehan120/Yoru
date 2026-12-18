@@ -29,7 +29,10 @@ pub struct Glyph {
 
 struct Slot {
     glyph: Glyph,
-    id: Option<AllocId>,
+    /// The outline, in the same slot so that one lookup finds both.
+    band: Option<Glyph>,
+    /// The room the two take.
+    ids: [Option<AllocId>; 2],
     /// The last frame that drew it.
     frame: u64,
 }
@@ -75,15 +78,15 @@ impl Page {
         }
     }
 
-    fn used(&mut self, key: Key, frame: u64) -> Option<Glyph> {
+    fn used(&mut self, key: Key, frame: u64) -> Option<(Glyph, Option<Glyph>)> {
         let slot = self.slots.get_mut(&key)?;
-        let glyph = slot.glyph;
+        let found = (slot.glyph, slot.band);
         // moved to the back once per frame, however often the glyph appears in it
         if slot.frame != frame {
             slot.frame = frame;
             self.slots.to_back(&key);
         }
-        Some(glyph)
+        Some(found)
     }
 
     /// Room for a bitmap, made by evicting old glyphs or by growing. `None` when this frame alone
@@ -102,8 +105,10 @@ impl Page {
                 return (Some(found), grown);
             }
             if self.slots.front().is_some_and(|(_, s)| s.frame != frame) {
-                if let Some(id) = self.slots.pop_front().and_then(|(_, s)| s.id) {
-                    self.allocator.deallocate(id);
+                if let Some((_, slot)) = self.slots.pop_front() {
+                    for id in slot.ids.into_iter().flatten() {
+                        self.allocator.deallocate(id);
+                    }
                 }
                 continue;
             }
@@ -112,6 +117,53 @@ impl Page {
             }
             grown = true;
         }
+    }
+
+    /// Uploads a bitmap. Returns where it went, the room it took, and whether the texture was
+    /// replaced to make that room.
+    fn add(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        image: &SwashImage,
+        channels: u32,
+        frame: u64,
+    ) -> Option<(Glyph, Option<AllocId>, bool)> {
+        let place = image.placement;
+        let mut glyph = Glyph {
+            uv: [0, 0],
+            size: [place.width as u16, place.height as u16],
+            left: place.left,
+            top: place.top,
+            colored: false,
+        };
+        if place.width == 0 || place.height == 0 {
+            return Some((glyph, None, false));
+        }
+        let (found, grown) = self.allocate(device, queue, [place.width, place.height], frame);
+        let found = found?;
+        let (x, y) = (found.rectangle.min.x as u32, found.rectangle.min.y as u32);
+        queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: &self.texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d { x, y, z: 0 },
+                aspect: wgpu::TextureAspect::All,
+            },
+            &image.data,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(place.width * channels),
+                rows_per_image: None,
+            },
+            wgpu::Extent3d {
+                width: place.width,
+                height: place.height,
+                depth_or_array_layers: 1,
+            },
+        );
+        glyph.uv = [x as u16, y as u16];
+        Some((glyph, Some(found.id), grown))
     }
 
     /// Doubles the texture. Glyphs keep their places, so their coordinates stay right.
@@ -162,7 +214,9 @@ impl Atlas {
         [&self.masks, &self.colors].map(|p| p.texture.create_view(&Default::default()))
     }
 
-    /// The glyph's place in the atlas, rasterizing and uploading it the first time.
+    /// The places of a glyph and its outline in the atlas, rasterizing and uploading them the
+    /// first time. `outline` is how far the outline reaches in quarters of a physical pixel,
+    /// 0 for none.
     pub fn glyph(
         &mut self,
         device: &wgpu::Device,
@@ -172,22 +226,18 @@ impl Atlas {
         cache_key: CacheKey,
         outline: u16,
         frame: u64,
-    ) -> Option<Glyph> {
+    ) -> Option<(Glyph, Option<Glyph>)> {
         let key = (cache_key, outline);
-        if let Some(glyph) = self
+        if let Some(found) = self
             .masks
             .used(key, frame)
             .or_else(|| self.colors.used(key, frame))
         {
-            return Some(glyph);
+            return Some(found);
         }
 
         // not kept by swash, the atlas is the cache
-        let image = match outline {
-            0 => swash.get_image_uncached(fonts, cache_key)?,
-            _ => stroked(fonts, &mut self.outlines, cache_key, outline as f32 / 4.0)?,
-        };
-        let place = image.placement;
+        let image = swash.get_image_uncached(fonts, cache_key)?;
         let colored = matches!(image.content, SwashContent::Color);
         let (page, channels) = if colored {
             (&mut self.colors, 4)
@@ -195,43 +245,29 @@ impl Atlas {
             (&mut self.masks, 1)
         };
 
-        let mut glyph = Glyph {
-            uv: [0, 0],
-            size: [place.width as u16, place.height as u16],
-            left: place.left,
-            top: place.top,
-            colored,
+        let (mut glyph, id, grown) = page.add(device, queue, &image, channels, frame)?;
+        self.changed |= grown;
+        glyph.colored = colored;
+        // emoji keep their own colors and have no outline
+        let band = (outline > 0 && !colored)
+            .then(|| stroked(fonts, &mut self.outlines, cache_key, outline as f32 / 4.0))
+            .flatten()
+            .and_then(|image| page.add(device, queue, &image, channels, frame));
+        let (band, band_id) = match band {
+            Some((band, id, grown)) => {
+                self.changed |= grown;
+                (Some(band), id)
+            }
+            None => (None, None),
         };
-        let mut id = None;
-        if place.width > 0 && place.height > 0 {
-            let (found, grown) = page.allocate(device, queue, [place.width, place.height], frame);
-            self.changed |= grown;
-            let found = found?;
-            let (x, y) = (found.rectangle.min.x as u32, found.rectangle.min.y as u32);
-            queue.write_texture(
-                wgpu::TexelCopyTextureInfo {
-                    texture: &page.texture,
-                    mip_level: 0,
-                    origin: wgpu::Origin3d { x, y, z: 0 },
-                    aspect: wgpu::TextureAspect::All,
-                },
-                &image.data,
-                wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(place.width * channels),
-                    rows_per_image: None,
-                },
-                wgpu::Extent3d {
-                    width: place.width,
-                    height: place.height,
-                    depth_or_array_layers: 1,
-                },
-            );
-            glyph.uv = [x as u16, y as u16];
-            id = Some(found.id);
-        }
-        page.slots.insert(key, Slot { glyph, id, frame });
-        Some(glyph)
+        let slot = Slot {
+            glyph,
+            band,
+            ids: [id, band_id],
+            frame,
+        };
+        page.slots.insert(key, slot);
+        Some((glyph, band))
     }
 }
 

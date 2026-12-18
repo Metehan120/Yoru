@@ -234,31 +234,19 @@ impl GlyphRenderer {
                         // text is shaped in logical pixels, so wrapping does not depend on the
                         // scale, and glyphs are rasterized at the physical size
                         let physical = glyph.physical((x * scale, y * scale), scale);
-                        let Some(found) = self.atlas.glyph(
+                        let Some((found, band)) = self.atlas.glyph(
                             device,
                             queue,
                             fonts,
                             swash,
                             physical.cache_key,
-                            0,
+                            outline,
                             frame,
                         ) else {
                             continue;
                         };
                         let pen = [physical.x, line + physical.y];
-                        // emoji keep their own colors and have no outline
-                        if outline > 0
-                            && !found.colored
-                            && let Some(band) = self.atlas.glyph(
-                                device,
-                                queue,
-                                fonts,
-                                swash,
-                                physical.cache_key,
-                                outline,
-                                frame,
-                            )
-                        {
+                        if let Some(band) = band {
                             self.scratch.extend(clipped(
                                 band,
                                 pen,
