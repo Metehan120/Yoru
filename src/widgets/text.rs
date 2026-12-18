@@ -245,6 +245,22 @@ impl Text {
         self
     }
 
+    /// An outline around the glyphs, `width` pixels out, up to 8, to keep a text readable over a
+    /// picture.
+    ///
+    /// ```
+    /// use yoru::{utils::Color, widgets::Text};
+    ///
+    /// let _subtitle = Text::new("Over a video")
+    ///     .color(Color::rgb(255, 255, 255))
+    ///     .outline(2.0, Color::rgb(0, 0, 0));
+    /// ```
+    pub fn outline(mut self, width: f32, color: Color) -> Self {
+        self.style.outline = width;
+        self.style.outline_color = color;
+        self
+    }
+
     pub fn selectable(mut self, selectable: bool) -> Self {
         self.selectable = selectable;
         self

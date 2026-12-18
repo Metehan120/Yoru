@@ -402,19 +402,12 @@ fn every_pipeline_builds() {
     TextPipeline::new(&device, ATLAS_FORMAT, &screen);
 }
 
-#[test]
-fn span_backgrounds_and_underlines_are_drawn() {
-    use super::{TextItem, text_pipeline::TextPipeline};
-    use crate::{
-        raw_elements::text::Style,
-        utils::{Span, Spans, TextAlign},
-    };
-    use std::sync::Arc;
+/// What a layer of text looks like on black, `width` by `height` at most 64 wide, rows 256
+/// bytes apart. `None` where there is no GPU.
+fn render_text(layer: Layer, width: u32, height: u32) -> Option<Vec<u8>> {
+    use super::text_pipeline::TextPipeline;
 
-    let Some((device, queue)) = headless() else {
-        return;
-    };
-    let (width, height) = (64u32, 24u32);
+    let (device, queue) = headless()?;
     let screen = device.create_buffer(&wgpu::BufferDescriptor {
         label: None,
         size: 16,
@@ -440,24 +433,6 @@ fn span_backgrounds_and_underlines_are_drawn() {
         }],
     });
 
-    // spaces have width but nothing to draw, so all that shows is what the spans add
-    let spans = Arc::new(Spans::new([
-        Span::new("    ").background(Color::rgb(255, 0, 0)),
-        Span::new("    ").underline(),
-    ]));
-    let layer = Layer {
-        texts: vec![TextItem {
-            text: spans.text.clone(),
-            pos: [0.0; 2],
-            size: [width as f32, height as f32],
-            style: Style::new(14.0, Color::rgb(255, 255, 255)),
-            spans: Some(spans),
-            clip: Bounds::EVERYTHING,
-            align: TextAlign::Left,
-            transform: 0,
-        }],
-        ..Layer::default()
-    };
     text.prepare(&device, &queue, width, height, 1.0, &[layer]);
 
     let target = device.create_texture(&wgpu::TextureDescriptor {
@@ -513,6 +488,40 @@ fn span_backgrounds_and_underlines_are_drawn() {
     out.slice(..).map_async(wgpu::MapMode::Read, |r| r.unwrap());
     device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
     let data = out.slice(..).get_mapped_range().unwrap();
+    Some(data.to_vec())
+}
+
+#[test]
+fn span_backgrounds_and_underlines_are_drawn() {
+    use super::TextItem;
+    use crate::{
+        raw_elements::text::Style,
+        utils::{Span, Spans, TextAlign},
+    };
+    use std::sync::Arc;
+
+    let (width, height) = (64u32, 24u32);
+    // spaces have width but nothing to draw, so all that shows is what the spans add
+    let spans = Arc::new(Spans::new([
+        Span::new("    ").background(Color::rgb(255, 0, 0)),
+        Span::new("    ").underline(),
+    ]));
+    let layer = Layer {
+        texts: vec![TextItem {
+            text: spans.text.clone(),
+            pos: [0.0; 2],
+            size: [width as f32, height as f32],
+            style: Style::new(14.0, Color::rgb(255, 255, 255)),
+            spans: Some(spans),
+            clip: Bounds::EVERYTHING,
+            align: TextAlign::Left,
+            transform: 0,
+        }],
+        ..Layer::default()
+    };
+    let Some(data) = render_text(layer, 64, 24) else {
+        return;
+    };
     let pixel = |x: usize, y: usize| &data[y * 256 + x * 4..][..3];
 
     // the first four spaces are filled red on the whole line, the rest of the box is not
@@ -524,4 +533,103 @@ fn span_backgrounds_and_underlines_are_drawn() {
         .count();
     assert!((1..=2).contains(&underline), "{underline} rows");
     assert_eq!(pixel(24, 3), [0, 0, 0]);
+}
+
+#[test]
+fn an_outline_surrounds_the_glyphs_and_stays_under_them() {
+    use super::TextItem;
+    use crate::{raw_elements::text::Style, utils::TextAlign};
+
+    let draw = |outline: f32| {
+        let mut style = Style::new(20.0, Color::rgb(255, 255, 255));
+        style.outline = outline;
+        style.outline_color = Color::rgb(255, 0, 0);
+        let layer = Layer {
+            texts: vec![TextItem {
+                text: std::sync::Arc::new("I".into()),
+                // away from the edges, so there is room around the glyph
+                pos: [10.0, 4.0],
+                size: [40.0, 30.0],
+                style,
+                spans: None,
+                clip: Bounds::EVERYTHING,
+                align: TextAlign::Left,
+                transform: 0,
+            }],
+            ..Layer::default()
+        };
+        let data = render_text(layer, 64, 40)?;
+        let pixels: Vec<[u8; 3]> = (0..40)
+            .flat_map(|y| (0..64).map(move |x| y * 256 + x * 4))
+            .map(|at| [data[at], data[at + 1], data[at + 2]])
+            .collect();
+        Some(pixels)
+    };
+    let (Some(plain), Some(outlined)) = (draw(0.0), draw(2.0)) else {
+        return;
+    };
+
+    // red only around the outlined one, and what was white stays white
+    assert!(plain.iter().all(|p| p[0] == p[1]));
+    assert!(outlined.iter().any(|p| p[0] > 200 && p[1] < 50));
+    for (before, after) in plain.iter().zip(&outlined) {
+        if *before == [255; 3] {
+            assert_eq!(*after, [255; 3]);
+        }
+    }
+}
+
+/// Run with `cargo test --release -p yoru-core --lib bench_outline -- --ignored --nocapture`.
+#[test]
+#[ignore = "a benchmark, not a check"]
+fn bench_outline() {
+    use super::{TextItem, text_pipeline::TextPipeline};
+    use crate::{raw_elements::text::Style, utils::TextAlign};
+    use std::time::Instant;
+
+    let Some((device, queue)) = headless() else {
+        return;
+    };
+    let screen = device.create_buffer(&wgpu::BufferDescriptor {
+        label: None,
+        size: 16,
+        usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    });
+    for width in [0.0, 1.0, 2.0, 8.0] {
+        let mut style = Style::new(16.0, Color::rgb(255, 255, 255));
+        style.outline = width;
+        let line: std::sync::Arc<String> =
+            std::sync::Arc::new("The quick brown fox jumps over the lazy dog".into());
+        let layer = [Layer {
+            texts: (0..500)
+                .map(|i| TextItem {
+                    text: line.clone(),
+                    pos: [10.0, 10.0 + i as f32 * 20.0],
+                    size: [600.0, 20.0],
+                    style,
+                    spans: None,
+                    clip: Bounds::EVERYTHING,
+                    align: TextAlign::Left,
+                    transform: 0,
+                })
+                .collect(),
+            ..Layer::default()
+        }];
+        let mut text = TextPipeline::new(&device, ATLAS_FORMAT, &screen);
+        let start = Instant::now();
+        text.prepare(&device, &queue, 1000, 11_000, 1.0, &layer);
+        let cold = start.elapsed();
+        let start = Instant::now();
+        for _ in 0..200 {
+            text.prepare(&device, &queue, 1000, 11_000, 1.0, &layer);
+            queue.submit([]);
+            device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+        }
+        println!(
+            "outline {width}: first {:.2} ms, then {:.3} ms",
+            cold.as_secs_f64() * 1e3,
+            start.elapsed().as_secs_f64() * 1e3 / 200.0
+        );
+    }
 }

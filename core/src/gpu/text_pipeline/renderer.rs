@@ -41,6 +41,8 @@ pub struct GlyphRenderer {
     bind: wgpu::BindGroup,
     instances: Instances<Instance>,
     scratch: Vec<Instance>,
+    /// The glyphs and lines of the text being built, which go over its outlines.
+    above: Vec<Instance>,
     ends: Vec<usize>,
 }
 
@@ -119,6 +121,7 @@ impl GlyphRenderer {
             instances: Instances::new(device, "glyph instances", 256),
             ends: Vec::new(),
             scratch: Vec::new(),
+            above: Vec::new(),
         }
     }
 
@@ -147,10 +150,12 @@ impl GlyphRenderer {
                 // the item's box inside its clip, as `[left, top, right, bottom]` pixels
                 let [clip_left, clip_top] = item.clip.start().get();
                 let [clip_right, clip_bottom] = item.clip.end().get();
-                let left = px(x).max(px(clip_left));
-                let top = px(y).max(px(clip_top));
-                let right = px(x + w).min(px(clip_right)).max(px(x));
-                let bottom = px(y + h).min(px(clip_bottom)).max(px(y));
+                // an outline reaches past the box, which would otherwise cut it off
+                let reach = item.style.outline.clamp(0.0, MAX_OUTLINE);
+                let left = px(x - reach).max(px(clip_left));
+                let top = px(y - reach).max(px(clip_top));
+                let right = px(x + w + reach).min(px(clip_right)).max(px(x));
+                let bottom = px(y + h + reach).min(px(clip_bottom)).max(px(y));
                 // rotated text is laid out where it would be unrotated, which can be off the window
                 // even though it is seen
                 let (min, max) = if item.transform == 0 {
@@ -163,6 +168,13 @@ impl GlyphRenderer {
                 } else {
                     ([left, top], [right, bottom])
                 };
+                // in quarters of a physical pixel, as the atlas keys it
+                let outline = (reach * scale * 4.0).round() as u16;
+                let outline_color = item
+                    .style
+                    .outline_color
+                    .get_color()
+                    .map(|c| (c * 255.0).round() as u8);
 
                 let color = item
                     .style
@@ -228,11 +240,34 @@ impl GlyphRenderer {
                             fonts,
                             swash,
                             physical.cache_key,
+                            0,
                             frame,
                         ) else {
                             continue;
                         };
                         let pen = [physical.x, line + physical.y];
+                        // emoji keep their own colors and have no outline
+                        if outline > 0
+                            && !found.colored
+                            && let Some(band) = self.atlas.glyph(
+                                device,
+                                queue,
+                                fonts,
+                                swash,
+                                physical.cache_key,
+                                outline,
+                                frame,
+                            )
+                        {
+                            self.scratch.extend(clipped(
+                                band,
+                                pen,
+                                min,
+                                max,
+                                outline_color,
+                                item.transform,
+                            ));
+                        }
                         if let Some(instance) = clipped(
                             found,
                             pen,
@@ -242,13 +277,15 @@ impl GlyphRenderer {
                             glyph.color_opt.map_or(color, |c| c.as_rgba()),
                             item.transform,
                         ) {
-                            self.scratch.push(instance);
+                            self.above.push(instance);
                         }
                     }
                     decorate(&run, color, scale, |from, to, color| {
-                        fill(from, to, color, &mut self.scratch)
+                        fill(from, to, color, &mut self.above)
                     });
                 }
+                // the glyphs go over every outline of their text, not only their own
+                self.scratch.append(&mut self.above);
             }
             self.ends.push(self.scratch.len());
         }
@@ -281,6 +318,9 @@ impl GlyphRenderer {
         pass.draw(0..4, range);
     }
 }
+
+/// The widest outline, in logical pixels, which keeps its glyphs small in the atlas.
+const MAX_OUTLINE: f32 = 8.0;
 
 /// Whether a glyph advancing from `start` to `end` cannot show between `min` and `max`. Its
 /// bitmap can overhang the advance, which `margin` allows for.

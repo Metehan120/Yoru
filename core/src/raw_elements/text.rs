@@ -29,6 +29,9 @@ pub struct Style {
     pub max_lines: u16,
     /// Whether text that runs out of the box ends in "…" at the last line that fits.
     pub ellipsis: bool,
+    /// How far the outline around the glyphs reaches, in pixels. 0 is none.
+    pub outline: f32,
+    pub outline_color: Color,
 }
 
 impl Style {
@@ -47,6 +50,8 @@ impl Style {
             wrap: Wrap::Word,
             max_lines: 0,
             ellipsis: false,
+            outline: 0.0,
+            outline_color: Color::rgb(0, 0, 0),
         }
     }
 
@@ -197,6 +202,14 @@ impl RawText {
 
     pub fn color(mut self, color: Color) -> Self {
         self.style.color = color;
+        self
+    }
+
+    /// An outline around the glyphs, `width` pixels out, up to 8. It reads best in an opaque
+    /// color. Each glyph is drawn several times for it, more the wider it is.
+    pub fn outline(mut self, width: f32, color: Color) -> Self {
+        self.style.outline = width;
+        self.style.outline_color = color;
         self
     }
 

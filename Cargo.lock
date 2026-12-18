@@ -3953,6 +3953,7 @@ dependencies = [
  "etagere",
  "hashlink",
  "pollster",
+ "swash",
  "unicode-segmentation",
  "wgpu",
  "winit",

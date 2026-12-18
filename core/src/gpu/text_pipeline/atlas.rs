@@ -2,11 +2,19 @@
 //! is wanted for another, oldest first. A glyph used in the current frame is never evicted, so the
 //! atlas grows instead when everything in it is in use.
 
-use cosmic_text::{CacheKey, FontSystem, SwashCache, SwashContent};
+use cosmic_text::{CacheKey, CacheKeyFlags, FontSystem, SwashCache, SwashContent, SwashImage};
 use etagere::{AllocId, BucketedAtlasAllocator, size2};
 use hashlink::LinkedHashMap;
+use swash::{
+    scale::{Render, ScaleContext, Source},
+    zeno::{Angle, Format, Join, Stroke, Transform, Vector},
+};
 
 const START: u32 = 256;
+
+/// A glyph, and how far its outline reaches in quarters of a physical pixel. 0 is the glyph
+/// itself.
+type Key = (CacheKey, u16);
 
 /// A glyph in an atlas. One with nothing to draw, like a space, has no size and takes no room.
 #[derive(Clone, Copy)]
@@ -31,7 +39,7 @@ struct Page {
     texture: wgpu::Texture,
     allocator: BucketedAtlasAllocator,
     /// Least recently used first.
-    slots: LinkedHashMap<CacheKey, Slot>,
+    slots: LinkedHashMap<Key, Slot>,
     size: u32,
     format: wgpu::TextureFormat,
 }
@@ -67,7 +75,7 @@ impl Page {
         }
     }
 
-    fn used(&mut self, key: CacheKey, frame: u64) -> Option<Glyph> {
+    fn used(&mut self, key: Key, frame: u64) -> Option<Glyph> {
         let slot = self.slots.get_mut(&key)?;
         let glyph = slot.glyph;
         // moved to the back once per frame, however often the glyph appears in it
@@ -135,6 +143,8 @@ pub struct Atlas {
     colors: Page,
     /// Set when a texture was replaced and the bind group has to be made again.
     pub changed: bool,
+    /// For the outlines, which swash's cache does not rasterize.
+    outlines: ScaleContext,
 }
 
 impl Atlas {
@@ -143,6 +153,7 @@ impl Atlas {
             masks: Page::new(device, wgpu::TextureFormat::R8Unorm),
             colors: Page::new(device, wgpu::TextureFormat::Rgba8UnormSrgb),
             changed: false,
+            outlines: ScaleContext::new(),
         }
     }
 
@@ -158,9 +169,11 @@ impl Atlas {
         queue: &wgpu::Queue,
         fonts: &mut FontSystem,
         swash: &mut SwashCache,
-        key: CacheKey,
+        cache_key: CacheKey,
+        outline: u16,
         frame: u64,
     ) -> Option<Glyph> {
+        let key = (cache_key, outline);
         if let Some(glyph) = self
             .masks
             .used(key, frame)
@@ -170,7 +183,10 @@ impl Atlas {
         }
 
         // not kept by swash, the atlas is the cache
-        let image = swash.get_image_uncached(fonts, key)?;
+        let image = match outline {
+            0 => swash.get_image_uncached(fonts, cache_key)?,
+            _ => stroked(fonts, &mut self.outlines, cache_key, outline as f32 / 4.0)?,
+        };
         let place = image.placement;
         let colored = matches!(image.content, SwashContent::Color);
         let (page, channels) = if colored {
@@ -217,4 +233,44 @@ impl Atlas {
         page.slots.insert(key, Slot { glyph, id, frame });
         Some(glyph)
     }
+}
+
+/// The band reaching `reach` pixels to both sides of a glyph's path, rounded at the corners.
+/// Under the glyph itself it shows as its outline. Set up as `SwashCache` rasterizes the glyph,
+/// so the two line up.
+fn stroked(
+    fonts: &mut FontSystem,
+    context: &mut ScaleContext,
+    key: CacheKey,
+    reach: f32,
+) -> Option<SwashImage> {
+    let font = fonts.get_font(key.font_id, key.font_weight)?;
+    let font = font.as_swash();
+    let weight = swash::Tag::from_be_bytes(*b"wght");
+    let mut builder = context
+        .builder(font)
+        .size(f32::from_bits(key.font_size_bits))
+        .hint(!key.flags.contains(CacheKeyFlags::DISABLE_HINTING));
+    if let Some(range) = font.variations().find_by_tag(weight) {
+        let value = f32::from(key.font_weight.0).clamp(range.min_value(), range.max_value());
+        builder = builder.normalized_coords(
+            font.variations()
+                .normalized_coords([(weight, value)]),
+        );
+    }
+    let mut offset = Vector::new(key.x_bin.as_float(), key.y_bin.as_float());
+    if key.flags.contains(CacheKeyFlags::PIXEL_FONT) {
+        offset = Vector::new(offset.x.round(), offset.y.round());
+    }
+    let italic = key.flags.contains(CacheKeyFlags::FAKE_ITALIC).then(|| {
+        Transform::skew(Angle::from_degrees(14.0), Angle::from_degrees(0.0))
+    });
+    let mut stroke = Stroke::new(reach * 2.0);
+    stroke.join(Join::Round);
+    Render::new(&[Source::Outline])
+        .format(Format::Alpha)
+        .offset(offset)
+        .transform(italic)
+        .style(stroke)
+        .render(&mut builder.build(), key.glyph_id)
 }
