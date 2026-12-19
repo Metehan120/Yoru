@@ -169,7 +169,7 @@ impl Gpu {
         config.desired_maximum_frame_latency = desired.max_frame_latency.unwrap_or(1);
         surface.configure(&shared.device, &config);
         let mut gpu = Self::with(shared, Some(surface), config, scale);
-        gpu.images.keep_pages(&gpu.device, desired.image_pages);
+        gpu.images.configure(&gpu.device, desired.image_memory);
         Ok(gpu)
     }
 

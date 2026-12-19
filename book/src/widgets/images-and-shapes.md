@@ -25,12 +25,16 @@ Image::set_pixels(ui, avatar, pixels, 64, 64);
 
 ## The image atlas
 
-Images are copied into textures on the GPU called pages, uploaded when they are first on screen. A page is 4096 × 4096 (64 MiB). When no page has room for an image, a new one is made, and a page that has been empty for a few seconds is freed, so the memory follows the images and there is nothing to set. An image longer than a page, up to 8190 pixels on a side, gets a page of its own size. `ui.shrink_memory()` frees the empty pages at once.
+Images are copied into textures on the GPU called pages, uploaded when they are first on screen. A page is 4096 × 4096 (64 MiB). When no page has room for an image, a new one is made, and a page that has been empty for a few seconds is freed, so the memory follows the images with nothing to set up. An image longer than a page, up to 8190 pixels on a side, gets a page of its own size. `ui.shrink_memory()` frees the empty pages at once.
 
-An app that would rather have the memory taken at launch can ask for pages that are made up front and never freed. More are still made and freed on demand.
+Every part of this can be set with `ImageMemory`: the side of a page, the largest image, how long an empty page is kept before it is freed, pages made at launch that are never freed, and a limit on the bytes of all pages together. An image that would need a page past the limit is not loaded, like on a GPU that is full.
 
 ```rust,ignore
-let config = WgpuConfig::default().with_image_pages(2); // 128 MiB, from the start
+let memory = ImageMemory::DEFAULT
+    .with_pages(2)                         // 128 MiB, from the start
+    .with_keep(Duration::from_secs(30))    // other pages go 30 seconds after they empty
+    .with_limit(1 << 30);                  // 1 GiB of images at most
+let config = WgpuConfig::default().with_image_memory(memory);
 ```
 
 An image keeps its space while its element exists, even when scrolled out of view.

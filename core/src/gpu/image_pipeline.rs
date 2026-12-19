@@ -13,21 +13,13 @@ use etagere::{AllocId, AtlasAllocator, size2};
 
 use crate::{
     gpu::{Bound, Layer, instances::Instances},
+    gpu_config::ImageMemory,
     utils::{Color, Corners},
 };
 
 /// What an image takes beyond its own pixels, on each side, so filtering does not pick up a
 /// neighbor.
 const BORDER: u32 = 1;
-
-/// The side of a page, if the GPU takes it.
-const PAGE: u32 = 4096;
-
-/// The longest side a page, and so an image with its border, can have.
-const MOST: u32 = 8192;
-
-/// How long a page stays once its last image is gone, in case more come.
-const KEEP: Duration = Duration::from_secs(5);
 
 /// What the atlas holds, and so what a texture copied into it must be.
 pub const ATLAS_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
@@ -184,9 +176,13 @@ pub struct ImagePipeline {
     pages: Vec<Option<Page>>,
     /// How many of the first pages are kept even when empty.
     kept: usize,
+    /// The most bytes the pages can take together.
+    limit: Option<u64>,
     /// The side of a page, and of the longest image with its border.
     page: u32,
     most: u32,
+    /// How long an empty page stays.
+    keep: Duration,
     /// Per image id: its page, its allocation, and the pixel in the page it starts at.
     regions: HashMap<u64, (usize, AllocId, [f32; 2]), DefaultHashBuilder>,
     /// Images drawn in place, by id.
@@ -257,8 +253,10 @@ impl ImagePipeline {
             }),
             pages: Vec::new(),
             kept: 0,
-            page: PAGE.min(limit),
-            most: MOST.min(limit),
+            limit: None,
+            page: ImageMemory::DEFAULT.page.min(limit),
+            most: ImageMemory::DEFAULT.largest.min(limit),
+            keep: ImageMemory::DEFAULT.keep,
             regions: HashMap::default(),
             external: HashMap::default(),
             runs: Vec::new(),
@@ -366,14 +364,19 @@ impl ImagePipeline {
         self.most - 2 * BORDER
     }
 
-    /// Makes `count` pages now, which stay however long they are empty.
-    pub fn keep_pages(&mut self, device: &wgpu::Device, count: u32) {
+    /// Applies the settings, and makes the pages they keep. Pages already made stay as they are.
+    pub fn configure(&mut self, device: &wgpu::Device, memory: ImageMemory) {
+        let side = device.limits().max_texture_dimension_2d;
+        self.page = memory.page.clamp(256, side);
+        self.most = memory.largest.clamp(self.page, side);
+        self.keep = memory.keep;
+        self.limit = memory.limit;
         let size = [self.page; 2];
-        while self.pages.len() < count as usize {
+        while self.pages.len() < memory.pages as usize {
             let page = Page::new(device, &self.pipeline, &self.screen, &self.sampler, size);
             self.pages.push(Some(page));
         }
-        self.kept = count as usize;
+        self.kept = memory.pages as usize;
     }
 
     /// Frees the pages that hold no image, without waiting, and returns the bytes that gave back.
@@ -381,14 +384,14 @@ impl ImagePipeline {
         self.free_empty(None)
     }
 
-    /// Frees the empty pages, or only those empty for `KEEP` when `now` is given.
+    /// Frees the empty pages, or only those empty for `keep` when `now` is given.
     fn free_empty(&mut self, now: Option<Instant>) -> usize {
         let mut freed = 0;
         for slot in self.pages.iter_mut().skip(self.kept) {
             let Some(page) = slot else { continue };
             let gone = match (page.empty_since, now) {
                 (Some(_), None) => true,
-                (Some(since), Some(now)) => now.duration_since(since) >= KEEP,
+                (Some(since), Some(now)) => now.duration_since(since) >= self.keep,
                 _ => false,
             };
             if gone {
@@ -435,6 +438,11 @@ impl ImagePipeline {
                 } else {
                     [room.width as u32, room.height as u32]
                 };
+                let held: usize = self.pages.iter().flatten().map(Page::bytes).sum();
+                let wanted = size[0] as u64 * size[1] as u64 * 4;
+                if self.limit.is_some_and(|limit| held as u64 + wanted > limit) {
+                    return None;
+                }
                 let mut page =
                     Page::new(device, &self.pipeline, &self.screen, &self.sampler, size);
                 let slot = page.allocator.allocate(room)?;

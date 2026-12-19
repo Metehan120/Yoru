@@ -3,6 +3,7 @@ use crate::{
         Bound, Gpu, Layer, RectInstance, Transform,
         image_pipeline::{ATLAS_FORMAT, ImageItem, ImagePipeline},
     },
+    gpu_config::ImageMemory,
     utils::{Bounds, Color, Corners, Vec2},
 };
 
@@ -744,11 +745,55 @@ fn a_kept_page_stays_when_it_is_empty() {
         mapped_at_creation: false,
     });
     let mut images = ImagePipeline::new(&device, ATLAS_FORMAT, &screen);
-    images.keep_pages(&device, 1);
+    images.configure(&device, ImageMemory::DEFAULT.with_pages(1));
     assert_eq!(images.page_count(), 1);
     assert!(images.load(&device, &queue, 1, &[0; 4], 1, 1));
     assert_eq!(images.page_count(), 1);
     images.unload(1);
     assert_eq!(images.shrink(), 0);
     assert_eq!(images.page_count(), 1);
+}
+
+#[test]
+fn no_page_is_made_past_the_limit() {
+    let Some((device, queue)) = headless() else {
+        return;
+    };
+    let screen = device.create_buffer(&wgpu::BufferDescriptor {
+        label: None,
+        size: 16,
+        usage: wgpu::BufferUsages::UNIFORM,
+        mapped_at_creation: false,
+    });
+    let mut images = ImagePipeline::new(&device, ATLAS_FORMAT, &screen);
+    // room for one page of 64 MiB, and not for a second
+    images.configure(&device, ImageMemory::DEFAULT.with_limit(100 << 20));
+    let full = vec![0; 4094 * 4094 * 4];
+    assert!(images.load(&device, &queue, 1, &full, 4094, 4094));
+    assert!(!images.load(&device, &queue, 2, &full, 4094, 4094));
+    assert_eq!(images.page_count(), 1);
+    images.configure(&device, ImageMemory::DEFAULT);
+    assert!(images.load(&device, &queue, 2, &full, 4094, 4094));
+    assert_eq!(images.page_count(), 2);
+}
+
+#[test]
+fn an_empty_page_goes_after_the_time_it_is_kept() {
+    let Some((device, queue)) = headless() else {
+        return;
+    };
+    let screen = device.create_buffer(&wgpu::BufferDescriptor {
+        label: None,
+        size: 16,
+        usage: wgpu::BufferUsages::UNIFORM,
+        mapped_at_creation: false,
+    });
+    let mut images = ImagePipeline::new(&device, ATLAS_FORMAT, &screen);
+    let keep = std::time::Duration::ZERO;
+    images.configure(&device, ImageMemory::DEFAULT.with_keep(keep).with_page(512));
+    assert!(images.load(&device, &queue, 1, &[0; 4], 1, 1));
+    images.unload(1);
+    // the next frame that is built frees it
+    images.prepare(&device, &queue, &[]);
+    assert_eq!(images.page_count(), 0);
 }
