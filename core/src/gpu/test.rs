@@ -731,3 +731,24 @@ fn a_text_taken_over_from_the_last_frame_looks_the_same() {
     assert_ne!(half(&frames[2], true), half(&frames[1], true));
     assert_eq!(Some(frames[2].clone()), render_text(layer("c"), 64, 40));
 }
+
+#[test]
+fn a_kept_page_stays_when_it_is_empty() {
+    let Some((device, queue)) = headless() else {
+        return;
+    };
+    let screen = device.create_buffer(&wgpu::BufferDescriptor {
+        label: None,
+        size: 16,
+        usage: wgpu::BufferUsages::UNIFORM,
+        mapped_at_creation: false,
+    });
+    let mut images = ImagePipeline::new(&device, ATLAS_FORMAT, &screen);
+    images.keep_pages(&device, 1);
+    assert_eq!(images.page_count(), 1);
+    assert!(images.load(&device, &queue, 1, &[0; 4], 1, 1));
+    assert_eq!(images.page_count(), 1);
+    images.unload(1);
+    assert_eq!(images.shrink(), 0);
+    assert_eq!(images.page_count(), 1);
+}

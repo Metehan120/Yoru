@@ -182,6 +182,8 @@ pub struct ImagePipeline {
     /// The pages, made with the images that need them. A freed page leaves a hole to be reused,
     /// as images name their page by index.
     pages: Vec<Option<Page>>,
+    /// How many of the first pages are kept even when empty.
+    kept: usize,
     /// The side of a page, and of the longest image with its border.
     page: u32,
     most: u32,
@@ -254,6 +256,7 @@ impl ImagePipeline {
                 ..Default::default()
             }),
             pages: Vec::new(),
+            kept: 0,
             page: PAGE.min(limit),
             most: MOST.min(limit),
             regions: HashMap::default(),
@@ -363,6 +366,16 @@ impl ImagePipeline {
         self.most - 2 * BORDER
     }
 
+    /// Makes `count` pages now, which stay however long they are empty.
+    pub fn keep_pages(&mut self, device: &wgpu::Device, count: u32) {
+        let size = [self.page; 2];
+        while self.pages.len() < count as usize {
+            let page = Page::new(device, &self.pipeline, &self.screen, &self.sampler, size);
+            self.pages.push(Some(page));
+        }
+        self.kept = count as usize;
+    }
+
     /// Frees the pages that hold no image, without waiting, and returns the bytes that gave back.
     pub fn shrink(&mut self) -> usize {
         self.free_empty(None)
@@ -371,7 +384,7 @@ impl ImagePipeline {
     /// Frees the empty pages, or only those empty for `KEEP` when `now` is given.
     fn free_empty(&mut self, now: Option<Instant>) -> usize {
         let mut freed = 0;
-        for slot in &mut self.pages {
+        for slot in self.pages.iter_mut().skip(self.kept) {
             let Some(page) = slot else { continue };
             let gone = match (page.empty_since, now) {
                 (Some(_), None) => true,

@@ -27,6 +27,12 @@ Image::set_pixels(ui, avatar, pixels, 64, 64);
 
 Images are copied into textures on the GPU called pages, uploaded when they are first on screen. A page is 4096 × 4096 (64 MiB). When no page has room for an image, a new one is made, and a page that has been empty for a few seconds is freed, so the memory follows the images and there is nothing to set. An image longer than a page, up to 8190 pixels on a side, gets a page of its own size. `ui.shrink_memory()` frees the empty pages at once.
 
+An app that would rather have the memory taken at launch can ask for pages that are made up front and never freed. More are still made and freed on demand.
+
+```rust,ignore
+let config = WgpuConfig::default().with_image_pages(2); // 128 MiB, from the start
+```
+
 An image keeps its space while its element exists, even when scrolled out of view.
 
 You control that space yourself: `ui.unload_texture(id)` frees it, and `ui.load_texture(id, rgba, width, height)` takes it again. An image is not shown if the GPU has no room for it, so unload what you do not need.

@@ -168,7 +168,9 @@ impl Gpu {
         };
         config.desired_maximum_frame_latency = desired.max_frame_latency.unwrap_or(1);
         surface.configure(&shared.device, &config);
-        Ok(Self::with(shared, Some(surface), config, scale))
+        let mut gpu = Self::with(shared, Some(surface), config, scale);
+        gpu.images.keep_pages(&gpu.device, desired.image_pages);
+        Ok(gpu)
     }
 
     /// A `Gpu` without a window, for tests that need text shaped. `draw` does nothing.
