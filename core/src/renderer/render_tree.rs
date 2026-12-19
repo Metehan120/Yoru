@@ -249,7 +249,9 @@ impl RenderTree {
         config: &WgpuConfig,
         shared: Option<&Shared>,
     ) -> Result<(), Box<dyn Error>> {
-        self.gpu = Some(Gpu::new(window.clone(), config, shared)?);
+        let mut gpu = Gpu::new(window.clone(), config, shared)?;
+        gpu.set_waker(self.waker.clone());
+        self.gpu = Some(gpu);
         let size = window.surface_size();
         self.window.physical = [size.width, size.height];
         self.window.display_scale = window.scale_factor() as f32;

@@ -5,6 +5,8 @@
 use std::{cell::RefCell, error::Error, rc::Rc};
 mod frame_pipeline;
 mod image_pipeline;
+#[cfg(feature = "thread-pool")]
+mod image_worker;
 mod instances;
 mod text_pipeline;
 mod transform;
@@ -363,6 +365,25 @@ impl Gpu {
     pub fn shrink_images(&mut self) -> usize {
         self.reclaim();
         self.images.shrink()
+    }
+
+    /// `load_image` for pixels that are shared. With the feature `thread-pool` the upload runs on
+    /// another thread: the handle is returned at once, the image shows as soon as it is there, and
+    /// a frame is asked for then.
+    pub fn load_image_shared(&mut self, rgba: &Arc<Vec<u8>>, w: u32, h: u32) -> Option<ImageHandle> {
+        if rgba.len() as u64 != u64::from(w) * u64::from(h) * 4 {
+            return None;
+        }
+        self.reclaim();
+        let handle = self.handle();
+        self.images
+            .load_shared(&self.device, &self.queue, handle.id.0, rgba, w, h)
+            .then_some(handle)
+    }
+
+    /// What the thread of the images wakes the app with when an upload is done.
+    pub fn set_waker(&mut self, waker: crate::app::Waker) {
+        self.images.set_waker(waker);
     }
 
     /// Uploads RGBA pixels. The image stays until the returned handle is dropped. `None` when the

@@ -4,6 +4,7 @@
 
 use std::{
     collections::HashMap,
+    sync::{Arc, Condvar, Mutex},
     time::{Duration, Instant},
 };
 
@@ -69,11 +70,49 @@ pub(super) fn uv(
     )
 }
 
+/// What a page is on the GPU.
+#[derive(Clone)]
+pub(super) struct PageGpu {
+    pub texture: wgpu::Texture,
+    bind: wgpu::BindGroup,
+}
+
+/// A page that may still be being made by another thread.
+pub(super) struct Lazy {
+    made: Mutex<Option<PageGpu>>,
+    ready: Condvar,
+}
+
+impl Lazy {
+    pub fn new() -> Arc<Self> {
+        Arc::new(Self {
+            made: Mutex::new(None),
+            ready: Condvar::new(),
+        })
+    }
+
+    pub fn set(&self, gpu: PageGpu) {
+        *self.made.lock().unwrap() = Some(gpu);
+        self.ready.notify_all();
+    }
+
+    /// The page, if it is made.
+    fn get(&self) -> Option<PageGpu> {
+        self.made.lock().unwrap().clone()
+    }
+
+    /// The page, waiting for it to be made.
+    pub fn wait(&self) -> PageGpu {
+        let made = self.made.lock().unwrap();
+        let made = self.ready.wait_while(made, |made| made.is_none()).unwrap();
+        made.clone().unwrap()
+    }
+}
+
 /// One texture of the atlas, with the room left in it. An image too big for a page gets a page of
 /// its own size.
 struct Page {
-    texture: wgpu::Texture,
-    bind: wgpu::BindGroup,
+    gpu: Arc<Lazy>,
     allocator: AtlasAllocator,
     size: [u32; 2],
     images: u32,
@@ -82,49 +121,75 @@ struct Page {
 }
 
 impl Page {
-    fn new(
-        device: &wgpu::Device,
-        pipeline: &wgpu::RenderPipeline,
-        screen: &wgpu::Buffer,
-        sampler: &wgpu::Sampler,
-        size: [u32; 2],
-    ) -> Self {
-        let texture = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("image atlas"),
-            size: wgpu::Extent3d {
-                width: size[0],
-                height: size[1],
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: ATLAS_FORMAT,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING
-                | wgpu::TextureUsages::COPY_DST
-                // tests read it back
-                | if cfg!(test) {
-                    wgpu::TextureUsages::COPY_SRC
-                } else {
-                    wgpu::TextureUsages::empty()
-                },
-            view_formats: &[],
-        });
-        let view = texture.create_view(&Default::default());
-        let bind = bind(device, pipeline, screen, &view, sampler);
-        Self {
-            texture,
-            bind,
-            allocator: AtlasAllocator::new(size2(size[0] as i32, size[1] as i32)),
-            size,
-            images: 0,
-            empty_since: None,
-        }
-    }
-
     fn bytes(&self) -> usize {
         self.size[0] as usize * self.size[1] as usize * 4
     }
+}
+
+pub(super) fn make_page(
+    device: &wgpu::Device,
+    pipeline: &wgpu::RenderPipeline,
+    screen: &wgpu::Buffer,
+    sampler: &wgpu::Sampler,
+    size: [u32; 2],
+) -> PageGpu {
+    let texture = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("image atlas"),
+        size: wgpu::Extent3d {
+            width: size[0],
+            height: size[1],
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: ATLAS_FORMAT,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING
+            | wgpu::TextureUsages::COPY_DST
+            // tests read it back
+            | if cfg!(test) {
+                wgpu::TextureUsages::COPY_SRC
+            } else {
+                wgpu::TextureUsages::empty()
+            },
+        view_formats: &[],
+    });
+    let view = texture.create_view(&Default::default());
+    let bind = bind(device, pipeline, screen, &view, sampler);
+    PageGpu { texture, bind }
+}
+
+/// Writes `rgba` into `texture`, `size` pixels at `at`.
+pub(super) fn write(
+    queue: &wgpu::Queue,
+    texture: &wgpu::Texture,
+    at: [u32; 2],
+    size: [u32; 2],
+    rgba: &[u8],
+) {
+    queue.write_texture(
+        wgpu::TexelCopyTextureInfo {
+            texture,
+            mip_level: 0,
+            origin: wgpu::Origin3d {
+                x: at[0],
+                y: at[1],
+                z: 0,
+            },
+            aspect: wgpu::TextureAspect::All,
+        },
+        rgba,
+        wgpu::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(4 * size[0]),
+            rows_per_image: None,
+        },
+        wgpu::Extent3d {
+            width: size[0],
+            height: size[1],
+            depth_or_array_layers: 1,
+        },
+    );
 }
 
 fn bind(
@@ -169,6 +234,9 @@ pub struct ImagePipeline {
     pipeline: wgpu::RenderPipeline,
     screen: wgpu::Buffer,
     sampler: wgpu::Sampler,
+    /// Makes pages and uploads pixels off the UI thread.
+    #[cfg(feature = "thread-pool")]
+    worker: super::image_worker::Worker,
     /// How the pipeline reads the transform list, see `TransformBuffer`.
     pub transforms: wgpu::BindGroupLayout,
     /// The pages, made with the images that need them. A freed page leaves a hole to be reused,
@@ -202,11 +270,7 @@ pub struct ImagePipeline {
 }
 
 impl ImagePipeline {
-    pub fn new(
-        device: &wgpu::Device,
-        format: wgpu::TextureFormat,
-        screen: &wgpu::Buffer,
-    ) -> Self {
+    pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat, screen: &wgpu::Buffer) -> Self {
         let limit = device.limits().max_texture_dimension_2d;
         let shader = device.create_shader_module(wgpu::include_wgsl!("wgsl/image.wgsl"));
         let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -242,15 +306,23 @@ impl ImagePipeline {
             cache: None,
         });
 
+        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            ..Default::default()
+        });
         Self {
             transforms: pipeline.get_bind_group_layout(1),
+            #[cfg(feature = "thread-pool")]
+            worker: super::image_worker::Worker::new(
+                device.clone(),
+                pipeline.clone(),
+                screen.clone(),
+                sampler.clone(),
+            ),
             pipeline,
             screen: screen.clone(),
-            sampler: device.create_sampler(&wgpu::SamplerDescriptor {
-                mag_filter: wgpu::FilterMode::Linear,
-                min_filter: wgpu::FilterMode::Linear,
-                ..Default::default()
-            }),
+            sampler,
             pages: Vec::new(),
             kept: 0,
             limit: None,
@@ -271,7 +343,8 @@ impl ImagePipeline {
 
     /// Upload once per image. Returns false if there is no room for it, even in a new page.
     ///
-    /// Each image gets a pixel of space around it, so filtering does not pick up a neighbor.
+    /// Each image gets a pixel of space around it, so filtering does not pick up a neighbor. The
+    /// pixels are written before this returns.
     pub fn load(
         &mut self,
         device: &wgpu::Device,
@@ -281,29 +354,46 @@ impl ImagePipeline {
         width: u32,
         height: u32,
     ) -> bool {
-        let Some((page, [x, y])) = self.reserve(device, id, width, height) else {
+        let Some((page, at)) = self.reserve(device, id, width, height) else {
             return false;
         };
-        queue.write_texture(
-            wgpu::TexelCopyTextureInfo {
-                texture: &page.texture,
-                mip_level: 0,
-                origin: wgpu::Origin3d { x, y, z: 0 },
-                aspect: wgpu::TextureAspect::All,
-            },
-            rgba,
-            wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(4 * width),
-                rows_per_image: None,
-            },
-            wgpu::Extent3d {
-                width,
-                height,
-                depth_or_array_layers: 1,
-            },
-        );
+        write(queue, &page.wait().texture, at, [width, height], rgba);
         true
+    }
+
+    /// `load` for shared pixels. With the feature `thread-pool` they are written by the thread of
+    /// the images, some time after this returns.
+    pub fn load_shared(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        id: u64,
+        rgba: &Arc<Vec<u8>>,
+        width: u32,
+        height: u32,
+    ) -> bool {
+        let Some((page, at)) = self.reserve(device, id, width, height) else {
+            return false;
+        };
+        #[cfg(feature = "thread-pool")]
+        self.worker
+            .upload(page, queue.clone(), at, [width, height], rgba.clone());
+        #[cfg(not(feature = "thread-pool"))]
+        write(queue, &page.wait().texture, at, [width, height], rgba);
+        true
+    }
+
+    /// Waits for the uploads asked for so far.
+    pub fn idle(&self) {
+        #[cfg(feature = "thread-pool")]
+        self.worker.idle();
+    }
+
+    pub fn set_waker(&self, waker: crate::app::Waker) {
+        #[cfg(feature = "thread-pool")]
+        self.worker.set_waker(waker);
+        #[cfg(not(feature = "thread-pool"))]
+        let _ = waker;
     }
 
     /// `load` for a texture on the GPU: the copy is recorded on `encoder`, so the pixels never visit
@@ -317,9 +407,12 @@ impl ImagePipeline {
         width: u32,
         height: u32,
     ) -> bool {
+        // an upload still on its way to a space this one takes would land after the copy
+        self.idle();
         let Some((page, [x, y])) = self.reserve(device, id, width, height) else {
             return false;
         };
+        let page = page.wait();
         encoder.copy_texture_to_texture(
             wgpu::TexelCopyTextureInfo {
                 texture: source,
@@ -373,7 +466,7 @@ impl ImagePipeline {
         self.limit = memory.limit;
         let size = [self.page; 2];
         while self.pages.len() < memory.pages as usize {
-            let page = Page::new(device, &self.pipeline, &self.screen, &self.sampler, size);
+            let page = self.new_page(device, size);
             self.pages.push(Some(page));
         }
         self.kept = memory.pages as usize;
@@ -414,14 +507,16 @@ impl ImagePipeline {
         id: u64,
         width: u32,
         height: u32,
-    ) -> Option<(&Page, [u32; 2])> {
+    ) -> Option<(Arc<Lazy>, [u32; 2])> {
         if let Some(&(page, _, [x, y])) = self.regions.get(&id) {
-            return Some((self.pages[page].as_ref()?, [x as u32, y as u32]));
+            return Some((self.pages[page].as_ref()?.gpu.clone(), [x as u32, y as u32]));
         }
         let room = size2((width + 2 * BORDER) as i32, (height + 2 * BORDER) as i32);
-        let found = self.pages.iter_mut().enumerate().find_map(|(i, page)| {
-            Some((i, page.as_mut()?.allocator.allocate(room)?))
-        });
+        let found = self
+            .pages
+            .iter_mut()
+            .enumerate()
+            .find_map(|(i, page)| Some((i, page.as_mut()?.allocator.allocate(room)?)));
         let (index, slot) = match found {
             Some(found) => found,
             None => {
@@ -443,8 +538,7 @@ impl ImagePipeline {
                 if self.limit.is_some_and(|limit| held as u64 + wanted > limit) {
                     return None;
                 }
-                let mut page =
-                    Page::new(device, &self.pipeline, &self.screen, &self.sampler, size);
+                let mut page = self.new_page(device, size);
                 let slot = page.allocator.allocate(room)?;
                 let index = self.pages.iter().position(Option::is_none);
                 let index = index.unwrap_or(self.pages.len());
@@ -464,7 +558,32 @@ impl ImagePipeline {
         page.empty_since = None;
         self.regions
             .insert(id, (index, slot.id, [x as f32, y as f32]));
-        Some((&*page, [x, y]))
+        Some((page.gpu.clone(), [x, y]))
+    }
+
+    /// A page whose texture is made by the thread of the images if there is one, or now.
+    fn new_page(&self, device: &wgpu::Device, size: [u32; 2]) -> Page {
+        let gpu = Lazy::new();
+        #[cfg(feature = "thread-pool")]
+        {
+            let _ = device;
+            self.worker.make(gpu.clone(), size);
+        }
+        #[cfg(not(feature = "thread-pool"))]
+        gpu.set(make_page(
+            device,
+            &self.pipeline,
+            &self.screen,
+            &self.sampler,
+            size,
+        ));
+        Page {
+            gpu,
+            allocator: AtlasAllocator::new(size2(size[0] as i32, size[1] as i32)),
+            size,
+            images: 0,
+            empty_since: None,
+        }
     }
 
     /// For tests: how many images of the last `prepare` are drawn in place, and from the atlas.
@@ -475,9 +594,12 @@ impl ImagePipeline {
 
     /// For tests: the page, and the pixel an image starts at.
     #[cfg(test)]
-    pub fn placed(&self, id: u64) -> Option<(&wgpu::Texture, [u32; 2])> {
+    pub fn placed(&self, id: u64) -> Option<(wgpu::Texture, [u32; 2])> {
         let &(page, _, [x, y]) = self.regions.get(&id)?;
-        Some((&self.pages[page].as_ref()?.texture, [x as u32, y as u32]))
+        Some((
+            self.pages[page].as_ref()?.gpu.wait().texture,
+            [x as u32, y as u32],
+        ))
     }
 
     /// For tests: how many pages there are.
@@ -589,7 +711,8 @@ impl ImagePipeline {
         let mut split = range.start;
         let first_run = layer.checked_sub(1).map_or(0, |l| self.run_ends[l]);
         for &(page, count) in &self.runs[first_run..self.run_ends[layer]] {
-            if let Some(page) = &self.pages[page] {
+            // a page the thread of the images has not made yet is drawn once it has
+            if let Some(page) = self.pages[page].as_ref().and_then(|page| page.gpu.get()) {
                 pass.set_bind_group(0, &page.bind, &[]);
                 pass.draw(0..6, split..split + count);
             }

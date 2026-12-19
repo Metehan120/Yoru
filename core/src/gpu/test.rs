@@ -171,7 +171,7 @@ fn a_gpu_texture_lands_in_the_atlas_unchanged() {
     });
     encoder.copy_texture_to_buffer(
         wgpu::TexelCopyTextureInfo {
-            texture: atlas,
+            texture: &atlas,
             mip_level: 0,
             origin: wgpu::Origin3d { x, y, z: 0 },
             aspect: wgpu::TextureAspect::All,
@@ -796,4 +796,56 @@ fn an_empty_page_goes_after_the_time_it_is_kept() {
     // the next frame that is built frees it
     images.prepare(&device, &queue, &[]);
     assert_eq!(images.page_count(), 0);
+}
+
+#[test]
+fn shared_pixels_are_there_once_the_images_are_idle() {
+    let Some((device, queue)) = headless() else {
+        return;
+    };
+    let screen = device.create_buffer(&wgpu::BufferDescriptor {
+        label: None,
+        size: 16,
+        usage: wgpu::BufferUsages::UNIFORM,
+        mapped_at_creation: false,
+    });
+    let mut images = ImagePipeline::new(&device, ATLAS_FORMAT, &screen);
+    let red = std::sync::Arc::new([255, 0, 0, 255].repeat(4));
+    assert!(images.load_shared(&device, &queue, 1, &red, 2, 2));
+    images.idle();
+    let (atlas, [x, y]) = images.placed(1).unwrap();
+
+    let out = device.create_buffer(&wgpu::BufferDescriptor {
+        label: None,
+        size: 256,
+        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+        mapped_at_creation: false,
+    });
+    let mut encoder = device.create_command_encoder(&Default::default());
+    encoder.copy_texture_to_buffer(
+        wgpu::TexelCopyTextureInfo {
+            texture: &atlas,
+            mip_level: 0,
+            origin: wgpu::Origin3d { x, y, z: 0 },
+            aspect: wgpu::TextureAspect::All,
+        },
+        wgpu::TexelCopyBufferInfo {
+            buffer: &out,
+            layout: wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(256),
+                rows_per_image: None,
+            },
+        },
+        wgpu::Extent3d {
+            width: 1,
+            height: 1,
+            depth_or_array_layers: 1,
+        },
+    );
+    queue.submit([encoder.finish()]);
+    out.slice(..).map_async(wgpu::MapMode::Read, |_| ());
+    device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+    let view = out.slice(..).get_mapped_range().unwrap();
+    assert_eq!(view[..4], [255, 0, 0, 255]);
 }

@@ -28,6 +28,8 @@ flume = { version = "0.12", default-features = false }
 default = ["clipboard-image"]
 clipboard-image = ["arboard/image-data"]
 profile = []
+# page creation and pixel uploads of images run on a thread of their own
+thread-pool = []
 # internals the tests of yoru need, not API
 testing = []
 

@@ -18,9 +18,11 @@ pulldown-cmark = { version = "0.13.6", default-features = false, optional = true
 yoru-core = { path = "core", default-features = false }
 
 [features]
-default = ["clipboard-image", "markdown"]
+default = ["clipboard-image", "markdown", "thread-pool"]
 clipboard-image = ["yoru-core/clipboard-image"]
 profile = ["yoru-core/profile"]
+# image pages and uploads run off the UI thread
+thread-pool = ["yoru-core/thread-pool"]
 # the `Markdown` widget
 markdown = ["dep:pulldown-cmark"]
 

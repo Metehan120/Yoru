@@ -37,6 +37,12 @@ let memory = ImageMemory::DEFAULT
 let config = WgpuConfig::default().with_image_memory(memory);
 ```
 
+With the `thread-pool` feature, making pages and writing pixels run on a thread of their own, so a 64 MiB page or a big image never stalls a frame. The image takes its space at once and shows in the frame after its pixels are in, which asks for that frame by itself. Pages and uploads run on that one thread in the order they were asked for, so a space that is used again is never written out of order.
+
+```toml
+yoru = { git = "https://github.com/metehan120/yoru", features = ["thread-pool"] }
+```
+
 An image keeps its space while its element exists, even when scrolled out of view.
 
 You control that space yourself: `ui.unload_texture(id)` frees it, and `ui.load_texture(id, rgba, width, height)` takes it again. An image is not shown if the GPU has no room for it, so unload what you do not need.

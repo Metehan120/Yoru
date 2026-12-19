@@ -470,7 +470,7 @@ fn paint_frame(
         // uploaded on first use
         Pixels::Cpu(rgba) if texture.image.is_none() => {
             let (w, h) = (texture.size.x() as u32, texture.size.y() as u32);
-            texture.image = gpu.load_image(rgba, w, h);
+            texture.image = gpu.load_image_shared(rgba, w, h);
         }
         Pixels::Gpu(source) if texture.image.is_none() => {
             let (w, h) = (texture.size.x() as u32, texture.size.y() as u32);
