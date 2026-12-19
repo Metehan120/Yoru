@@ -7,6 +7,7 @@
 - [Getting started](getting-started.md)
 - [Layout](layout.md)
 - [State and handlers](state-and-handlers.md)
+- [Application state](state.md)
 - [Widgets](widgets.md)
   - [Text](widgets/text.md)
   - [Text input](widgets/text-input.md)

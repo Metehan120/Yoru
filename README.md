@@ -105,7 +105,23 @@ That reads like a declaration, but it is ordinary code that runs once. The closu
 
 So the rule is simple: **you own your data, Yoru owns the UI, and you write the line that connects them.** For a label that is `set_text`. For a list it is `list.set_count`, or `ui.clear_children` and building the rows again.
 
-**Sharing state.** A callback has to own what it uses, so it cannot borrow a local variable. For data that several callbacks use, `setup_with` wraps it in an `Rc<RefCell<_>>` and hands each callback a clone:
+**Sharing state.** A callback has to own what it uses, so it cannot borrow a local variable. For data that several callbacks use, give it to the window: `ui.add_state` keeps it and returns a handle that derefs to a `RefCell`, which you clone into each callback:
+
+```rust
+app.setup(|ui| {
+    let todos = ui.add_state(Vec::<&str>::new());
+    let list = todos.clone();
+    Button::new("Add", 120.0, 36.0)
+        .on_click(move |_| list.borrow_mut().push("milk"))
+        .build(ui);
+    Button::new("Count", 120.0, 36.0)
+        .at(Vec2::new(0.0, 44.0))
+        .on_click(move |_| println!("{}", todos.borrow().len()))
+        .build(ui);
+});
+```
+
+The window owns the state. The handle's `id` is `Copy`, and `ui.state_mut(id)` gets the state back with a plain `&mut` once the handles are dropped. For data that lives outside the window, `setup_with` wraps it in an `Rc<RefCell<_>>` and hands each callback a clone:
 
 ```rust
 app.setup_with(Vec::new(), |ui, todos| {

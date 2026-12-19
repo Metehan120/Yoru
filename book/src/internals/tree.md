@@ -11,6 +11,8 @@
 | `StackLayout` | axis, gap, padding, alignment, justification |
 | `GridLayout` | columns or minimum cell width, gap, padding |
 
+What the tree asks of an element (geometry, visibility, whether it listens or takes input, its cursor) is the `ElementKind` trait. Every element implements all of it with no defaults, and `#[enum_dispatch]` on `Element` forwards each call to the variant, so a new element does not compile until it has answered every question.
+
 Each has a `Geometry`: the size asked for, the offset, layer, rotation, clip and scroll, plus what the last layout wrote back (position, size, content size). Layout and hit testing only look at geometry, which is why one set of rules covers position, clipping, scrolling and input for everything.
 
 ## Nodes and the arena
@@ -49,6 +51,12 @@ pub struct Ui<'a> {
 ```
 
 `ui.frame`, `ui.text`, `ui.stack` and `ui.grid` insert a node under the current parent and return its id. `ui.child_of(id, ..)` runs a closure with `id` as the parent. Builders and closures nest the way the UI does, but this is ordinary code that runs once. Nothing calls those closures again.
+
+## States
+
+`ui.add_state(value)` keeps a value in the window's `StateTree` (`states.rs`) and returns a `SharedState` with a `StateId`. The tree is a `Vec` of slots, and an id is a slot number plus a generation, as for nodes: a removed state's id finds nothing even once its slot is reused, and each window's ids start at a different generation, so an id from another window finds nothing either.
+
+A state is stored as an `Rc<RefCell<T>>`, type-erased as `Rc<dyn Any>`, and the tree is its only owner until `ui.shared_state(id)` clones the `Rc`. That is what lets `ui.state_mut(id)` lend a plain `&mut T` with no runtime check: it uses `Rc::get_mut`, which only succeeds while the tree is the only owner, and then `RefCell::get_mut`. The `State` it returns borrows the `Ui`, so the borrow checker keeps access to one place at a time. While a `SharedState` is alive, `state_mut` returns `None`. The whole thing is safe Rust, with no `unsafe`.
 
 ## Layers
 

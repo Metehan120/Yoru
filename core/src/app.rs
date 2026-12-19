@@ -316,7 +316,8 @@ impl<const DEBUG: bool> App<DEBUG> {
         f(&mut self.screens[0].tree.ui());
     }
 
-    /// [`App::setup`] with state for the handlers to share. `state` is moved into an
+    /// [`App::setup`] with state for the handlers to share. For state the window can keep, see
+    /// [`Ui::add_state`], which needs no `Rc`. `state` is moved into an
     /// `Rc<RefCell<T>>` and handed to `f`; clone it once for each handler that needs it. It lives as
     /// long as the last handler holding it.
     ///

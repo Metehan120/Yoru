@@ -24,6 +24,10 @@ Each glyph is one quad. Upright text sits on whole physical pixels and reads the
 
 Span backgrounds, underlines and strikethroughs are quads of one color in the same instance buffer, flagged so the shader skips the atlas. A text's backgrounds go before its glyphs and its lines after them. Underlines and strikethroughs take their place and thickness from the font.
 
+### Taking quads over
+
+The quads of every text are kept from the last build. A text that is equal to the one at the same place in the list (same text, style, box, clip and transform, at the same window size and scale) copies its quads instead of building them, which skips the glyph loop and the atlas lookups. If every text is taken over, the instance buffer is not uploaded either. Loading a font or changing the default font drops what was kept. A glyph evicted while a taken-over quad points at it makes the frame be built again without taking anything over.
+
 ## Carets and selection
 
 A `TextLayout` records, for each line, where every grapheme and caret position is, including right-to-left runs and ligatures that hold several graphemes. Text selection and the text inputs are built on it.

@@ -90,8 +90,33 @@
 //! # State shared between handlers
 //!
 //! A handler is a closure that has to own what it uses, so it cannot borrow a local variable. When
-//! several handlers need the same data, put it in an `Rc<RefCell<_>>`. `App::setup_with` makes one
-//! and passes it in:
+//! several handlers need the same data, give it to the window: `Ui::add_state` keeps it and
+//! returns a `SharedState`, a handle that derefs to a `RefCell`. Clone it into each handler and
+//! `borrow_mut` it:
+//!
+//! ```no_run
+//! use yoru::{App, widgets::{Button, Text}};
+//!
+//! let mut app = App::new();
+//! app.setup(|ui| {
+//!     let items = ui.add_state(Vec::<String>::new());
+//!     let shown = Text::new("0 items").build(ui);
+//!     Button::new("Add", 120.0, 36.0)
+//!         .on_click(move |ui| {
+//!             let mut items = items.borrow_mut();
+//!             items.push("milk".to_string());
+//!             Text::set_text(ui, shown, &format!("{} items", items.len()));
+//!         })
+//!         .build(ui);
+//! });
+//! app.run().unwrap();
+//! ```
+//!
+//! The window owns the state, so it is dropped with the window or with `Ui::remove_state`. The
+//! handle has an `id` that is `Copy`, and `Ui::state_mut` gets the state back by it with a plain
+//! `&mut`, checked by the borrow checker and not at runtime, once the handles are dropped. For
+//! data that lives outside the window, `App::setup_with` makes an `Rc<RefCell<_>>` and passes it
+//! in:
 //!
 //! ```no_run
 //! use yoru::{App, widgets::{Button, Text}};

@@ -6,6 +6,7 @@ How Yoru is put together, from the event loop down to the GPU. The README says w
 - [Elements](#elements)
 - [Nodes and the arena](#nodes-and-the-arena)
 - [`Ui`: the only way in](#ui-the-only-way-in)
+- [States](#states)
 - [Telling the tree something changed](#telling-the-tree-something-changed)
 - [Handlers](#handlers)
 - [A frame](#a-frame)
@@ -54,6 +55,8 @@ A circle is a frame with a shape, an image is a frame with a texture, and a scro
 
 `Frame` and `RawText` share the `Styled` trait, which exposes `(style, geometry, handlers)` so that input code can be written once for both.
 
+What the tree asks of an element (its geometry, visibility, whether it listens, takes input, blocks input, its cursor and so on) is the `ElementKind` trait. Every element implements all of it, with no defaults, and `#[enum_dispatch]` on `Element` forwards each call to the variant. A new element therefore does not compile until it has answered every question, where a `_ =>` arm would have given it a quiet default.
+
 ## Nodes and the arena
 
 ```
@@ -90,6 +93,12 @@ pub struct Ui<'a> {
 `ui.frame(...)`, `ui.text(...)`, `ui.stack(layout, |ui| ..)` insert a node under the current parent and return its id. `ui.child_of(id, |ui| ..)` runs a closure with `id` as the parent, which is how a subtree is added later. Builders and closures nest the way the UI does, but this is ordinary code that runs once. Nothing calls those closures again.
 
 A node's `layer` counts from its parent's: layout draws it at the parent's layer, plus one if the parent is a `Frame`, plus its own `layer`. That is how children draw over their parent without anyone setting layers by hand, and since it is worked out in every layout, changing a node's layer later moves everything inside it too.
+
+## States
+
+`ui.add_state(value)` keeps a value in the window's `StateTree` (`states.rs`) and returns a `SharedState` with a `StateId`. The tree is a `Vec` of slots, and an id is a slot number plus a generation, as for nodes: a removed state's id finds nothing even once its slot is reused, and each window's ids start at a different generation, so an id from another window finds nothing either.
+
+A state is stored as an `Rc<RefCell<T>>`, type-erased as `Rc<dyn Any>`, and the tree is its only owner until `ui.shared_state(id)` clones the `Rc`. That is what lets `ui.state_mut(id)` lend a plain `&mut T` with no runtime check: it uses `Rc::get_mut`, which only succeeds while the tree is the only owner, and then `RefCell::get_mut`. The `State` it returns borrows the `Ui`, so the borrow checker keeps access to one place at a time. While a `SharedState` is alive, `state_mut` returns `None`. The whole thing is safe Rust, with no `unsafe`.
 
 ## Telling the tree something changed
 
@@ -216,7 +225,7 @@ Scene {
 
 **The pass**: for each layer in order, rects, then images, then text, each as one instanced draw. Binding state is tracked, so unchanged pipelines are not rebound.
 
-**Text** is shaped and wrapped by cosmic-text and drawn by Yoru. A shaped text is kept while it is on screen, and a changed one reshapes only the lines that changed. Glyphs are rasterized into an atlas (etagere) that evicts the least recently used glyph, and never one used in the current frame. Span backgrounds, underlines and strikethroughs are solid quads in the same draw as the glyphs.
+**Text** is shaped and wrapped by cosmic-text and drawn by Yoru. A shaped text is kept while it is on screen, and a changed one reshapes only the lines that changed. Glyphs are rasterized into an atlas (etagere) that evicts the least recently used glyph, and never one used in the current frame. The quads of a text are kept from the last build, and a text that is equal to the one at the same place in the list takes them over with a copy instead of building them again, so a frame where only a rect changed barely touches text. If a glyph is evicted while a taken-over quad points at it, the frame is built again without taking anything over. Span backgrounds, underlines and strikethroughs are solid quads in the same draw as the glyphs.
 
 **Images** share a texture atlas. Their space is freed when the node holding them is removed or their pixels are replaced. A texture's pixels come from one of three places (`Pixels`): RGBA bytes on the CPU, uploaded once with `write_texture`; a `wgpu::Texture` from the same device (`Image::set_gpu_texture`), copied into the atlas with `copy_texture_to_texture` so the pixels never visit the CPU; a texture drawn in place (`Image::set_gpu_texture_in_place`), which is bound as it is, with no copy and no atlas space, so it can be larger than the atlas; or a `Canvas`. An in-place image gets its own draw call, after the atlas images of its layer. A `Rgba8Unorm` one is decoded from sRGB in the shader. The GPU copy needs `Rgba8Unorm` or `Rgba8UnormSrgb` with `COPY_SRC` and is checked first, so a texture that does not fit changes nothing.
 
