@@ -5,12 +5,21 @@ use crate::{
     gpu::{Gpu, Shared},
     gpu_config::WgpuConfig,
     raw_elements::{FileDrop, MouseKind, TextEvent},
-    renderer::render_tree::RenderTree,
+    renderer::{render_tree::RenderTree, tasks::TaskId},
     ui::Ui,
     utils::{Font, Vec2},
     window::{Request, WindowId, WindowOptions},
 };
-use std::{cell::RefCell, error::Error, path::PathBuf, rc::Rc, sync::Arc, time::Instant};
+use std::{
+    cell::RefCell,
+    error::Error,
+    path::PathBuf,
+    rc::Rc,
+    sync::Arc,
+    time::Instant,
+};
+
+use flume::{Receiver, Sender, unbounded};
 use winit::{
     application::ApplicationHandler,
     data_transfer::TypeHint,
@@ -51,16 +60,80 @@ fn allow_any_thread(_: &mut winit::event_loop::EventLoopBuilder) {}
 /// Pixels per line of a wheel that scrolls in lines.
 const LINE_SCROLL: f32 = 40.0;
 
-/// Asks for a frame from anywhere, including other threads.
+/// Asks for a frame from anywhere, including other threads. To get a result back from a thread,
+/// see [`Ui::on_message`], which runs a handler on the UI thread for each message sent to it.
 #[derive(Clone)]
-pub struct Waker(Option<EventLoopProxy>);
+pub struct Waker {
+    proxy: Option<EventLoopProxy>,
+    /// The tasks to wake, read by the event loop when it wakes up.
+    ready: Sender<TaskId>,
+}
+
+impl Default for Waker {
+    /// One that wakes nothing, for a tree without an app.
+    fn default() -> Self {
+        Self {
+            proxy: None,
+            ready: unbounded().0,
+        }
+    }
+}
 
 impl Waker {
     /// Does nothing once the app has quit.
     pub fn request_redraw(&self) {
-        if let Some(proxy) = &self.0 {
+        if let Some(proxy) = &self.proxy {
             proxy.wake_up();
         }
+    }
+
+    /// Wakes the app and makes `task`, made by `Ui::on_message`, run on the UI thread. Does
+    /// nothing once the app has quit.
+    pub fn wake_task(&self, task: TaskId) {
+        if self.ready.send(task).is_ok() {
+            self.request_redraw();
+        }
+    }
+}
+
+/// Sends messages to the handler of `Ui::on_message` from anywhere, including other threads. The
+/// handler runs on the UI thread, in the order the messages were sent.
+pub struct Mailbox<M> {
+    messages: Sender<M>,
+    waker: Waker,
+    task: TaskId,
+}
+
+impl<M> Clone for Mailbox<M> {
+    fn clone(&self) -> Self {
+        Self {
+            messages: self.messages.clone(),
+            waker: self.waker.clone(),
+            task: self.task,
+        }
+    }
+}
+
+impl<M> Mailbox<M> {
+    pub(crate) fn new(messages: Sender<M>, waker: Waker, task: TaskId) -> Self {
+        Self {
+            messages,
+            waker,
+            task,
+        }
+    }
+
+    /// Queues `message` and wakes the window. Gives the message back if the handler is gone, which
+    /// is a sign for a thread to stop.
+    pub fn send(&self, message: M) -> Result<(), M> {
+        self.messages.send(message).map_err(|error| error.0)?;
+        self.waker.wake_task(self.task);
+        Ok(())
+    }
+
+    /// The task of the handler, for `Ui::cancel`.
+    pub fn task(&self) -> TaskId {
+        self.task
     }
 }
 
@@ -159,6 +232,9 @@ pub struct App<const DEBUG: bool = false> {
     default_font: Option<Font>,
     el: Option<Result<EventLoop, EventLoopError>>,
     proxy: Option<EventLoopProxy>,
+    /// The tasks that `Waker::wake_task` asked for.
+    ready: Receiver<TaskId>,
+    waker: Waker,
     wgpu: WgpuConfig,
     error: Option<Box<dyn Error>>,
 }
@@ -228,6 +304,8 @@ impl App {
             default_font: self.default_font,
             el: self.el,
             proxy: self.proxy,
+            ready: self.ready,
+            waker: self.waker,
             wgpu: self.wgpu,
             error: self.error,
         }
@@ -250,14 +328,23 @@ impl<const DEBUG: bool> App<DEBUG> {
         // a failure is kept for `run` to return
         let el = event_loop::<ANY_THREAD>();
         let proxy = el.as_ref().ok().map(EventLoop::create_proxy);
+        let (ready_tx, ready) = unbounded();
+        let waker = Waker {
+            proxy: proxy.clone(),
+            ready: ready_tx,
+        };
+        let mut main = Screen::new(Box::default(), WindowOptions::default());
+        main.tree.waker = waker.clone();
 
         Self {
-            screens: vec![Screen::new(Box::default(), WindowOptions::default())],
+            screens: vec![main],
             app_id: None,
             fonts: Vec::new(),
             default_font: None,
             el: Some(el),
             proxy,
+            ready,
+            waker,
             wgpu: WgpuConfig::LOW_LATENCY,
             error: None,
         }
@@ -342,7 +429,8 @@ impl<const DEBUG: bool> App<DEBUG> {
         f(&mut self.screens[0].tree.ui(), Rc::new(RefCell::new(state)));
     }
 
-    /// For threads that have something to show.
+    /// For threads that have something to show. When what they have is a result for a handler to
+    /// apply, [`Ui::on_message`] sends it and wakes the window in one call.
     ///
     /// ```no_run
     /// # use std::{sync::mpsc, thread};
@@ -365,7 +453,7 @@ impl<const DEBUG: bool> App<DEBUG> {
     /// });
     /// ```
     pub fn waker(&self) -> Waker {
-        Waker(self.proxy.clone())
+        self.waker.clone()
     }
 
     /// Runs until the main window closes. A missing display or GPU is returned as an error. It can only
@@ -412,6 +500,7 @@ impl<const DEBUG: bool> App<DEBUG> {
         for (from, request) in requests {
             match request {
                 Request::Open(mut tree, options) => {
+                    tree.waker = self.waker.clone();
                     tree.new_fonts.extend(self.fonts.iter().cloned());
                     tree.new_default_font = tree.new_default_font.or(self.default_font);
                     if let Err(error) = self.open(el, Screen::new(tree, options)) {
@@ -469,6 +558,10 @@ impl<const DEBUG: bool> ApplicationHandler for App<DEBUG> {
     }
 
     fn proxy_wake_up(&mut self, _: &dyn ActiveEventLoop) {
+        // the tasks run in `about_to_wait`, which comes next
+        while let Ok(task) = self.ready.try_recv() {
+            self.screens.iter_mut().any(|s| s.tree.tasks.wake(task));
+        }
         self.request_redraw();
     }
 

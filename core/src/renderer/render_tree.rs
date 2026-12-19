@@ -10,6 +10,7 @@ use winit::{
 };
 
 use crate::{
+    app::Waker,
     gpu::{Gpu, Shared},
     gpu_config::WgpuConfig,
     raw_elements::{Element, NodeId},
@@ -210,6 +211,8 @@ pub struct RenderTree {
     pub animations: Animations,
     pub globals: Globals,
     pub hooks: Hooks,
+    /// How a thread wakes this window, set by the app.
+    pub waker: Waker,
     /// Set by `Ui::close`, the event loop exits when it sees it.
     pub quit: bool,
     pub gpu: Option<Gpu>,

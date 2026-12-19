@@ -58,7 +58,8 @@
 //! ```
 //!
 //! Yoru only draws a new frame when something changed, for example a handler edited the window, a
-//! timer or animation ran, or another thread used a [`Waker`]. A window with nothing happening
+//! timer or animation ran, or another thread used a [`Waker`] or sent a message with
+//! [`Ui::on_message`]. A window with nothing happening
 //! uses almost no CPU or GPU.
 //!
 //! # The tree

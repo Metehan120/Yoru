@@ -1,6 +1,7 @@
 //! `Ui`, the only way to read or change a window's tree. Handlers get one, and so does `App::setup`.
 
 use crate::{
+    app::Mailbox,
     raw_elements::ElementKind,
     states::{SharedState, State, StateId},
 };
@@ -786,6 +787,44 @@ impl Ui<'_> {
         let tree = &mut *self.tree;
         tree.animations
             .add(&tree.nodes, id, duration, ease, start, Box::new(f))
+    }
+
+    /// Runs `f` on the UI thread for every message sent through the `Mailbox` it returns, which
+    /// is `Send` and `Clone`, so threads can hold it. Messages arrive in the order they were
+    /// sent, and sending wakes the window. The handler stays until `cancel` or the window closes,
+    /// and after that `send` hands the message back.
+    ///
+    /// Your own enum makes a good message, as `match` makes sure every case is handled:
+    ///
+    /// ```no_run
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// enum Loaded {
+    ///     Progress(f32),
+    ///     Done(Vec<u8>),
+    /// }
+    ///
+    /// let mailbox = ui.on_message(|ui, message: Loaded| match message {
+    ///     Loaded::Progress(done) => println!("{done}"),
+    ///     Loaded::Done(bytes) => println!("{} bytes", bytes.len()),
+    /// });
+    /// std::thread::spawn(move || {
+    ///     mailbox.send(Loaded::Progress(0.5)).ok();
+    ///     mailbox.send(Loaded::Done(vec![0; 16])).ok();
+    /// });
+    /// # }
+    /// ```
+    pub fn on_message<M, F>(&mut self, mut f: F) -> Mailbox<M>
+    where
+        M: Send + 'static,
+        F: FnMut(&mut Ui, M) + 'static,
+    {
+        let (messages, received) = flume::unbounded();
+        let task = self.tree.tasks.schedule_wake(Box::new(move |ui| {
+            while let Ok(message) = received.try_recv() {
+                f(ui, message);
+            }
+        }));
+        Mailbox::new(messages, self.tree.waker.clone(), task)
     }
 
     /// Stops a task or an animation. False if it already finished.

@@ -4,6 +4,8 @@
 
 The event loop sleeps (`app.rs`) until there is input, a window event, a due task or a `Waker`. It asks for frames continuously only while an animation runs.
 
+A message from another thread (`ui.on_message`) is a task that waits to be woken, and has no due time. `Mailbox::send` queues the message, puts the task's id on the waker's channel and wakes the loop. `proxy_wake_up` makes just those tasks due, and `about_to_wait` runs them with the other due tasks.
+
 An event handler reports whether it changed anything, and only then is a redraw requested.
 
 ## A frame

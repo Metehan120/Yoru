@@ -62,6 +62,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 ## When is a frame drawn?
 
-Only when something changed: a handler edited the window, a timer or animation ran, or another thread asked for it with a `Waker`. A window with nothing happening uses almost no CPU or GPU.
+Only when something changed: a handler edited the window, a timer or animation ran, or another thread asked for it with a `Waker` or sent a message with `ui.on_message`. A window with nothing happening uses almost no CPU or GPU.
 
 Next, [Widgets](widgets.md).

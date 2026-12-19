@@ -69,7 +69,33 @@ It runs once after layout, before drawing, and skips frames that reuse the previ
 
 ## From other threads
 
-`app.waker()` gives a `Waker` you can send to another thread. `request_redraw()` on it wakes the event loop, and your draw hook can pick up the result:
+Do slow work on another thread, and send the result back with a message. `ui.on_message` registers a handler that runs on the UI thread for each message, and returns a `Mailbox` that is `Send` and `Clone`. Sending wakes an idle window, and messages arrive in the order they were sent:
+
+```rust,ignore
+enum Loaded {
+    Done(String),
+    Failed(String),
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let mut app = App::new();
+    app.setup(|ui| {
+        let status = Text::new("loading").build(ui);
+        let mailbox = ui.on_message(move |ui, message: Loaded| match message {
+            Loaded::Done(text) => Text::set_text(ui, status, &text),
+            Loaded::Failed(error) => Text::set_text(ui, status, &error),
+        });
+        std::thread::spawn(move || {
+            mailbox.send(Loaded::Done("loaded".to_string())).ok();
+        });
+    });
+    app.run()
+}
+```
+
+Only the message has to be `Send`: the handler stays on the UI thread and can use `ui` and anything it captured. It runs until `ui.cancel(mailbox.task())` or until the window closes, and after that `send` returns the message as an `Err`. [Application state](state.md#state-from-another-thread) shows it with your own state.
+
+For a thread that only needs a frame, `app.waker()` gives a `Waker` you can send to another thread. `request_redraw()` on it wakes the event loop, and your draw hook can pick up the result:
 
 ```rust,ignore
 fn main() -> Result<(), Box<dyn std::error::Error>> {

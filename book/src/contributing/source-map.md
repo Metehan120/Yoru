@@ -6,9 +6,10 @@ Yoru is a Cargo workspace of two crates: **`yoru-core`** in `core/` (everything 
 
 | Path | What is there |
 |---|---|
-| `core/src/app.rs` | `App`, the event loop, windows, `Waker` |
+| `core/src/app.rs` | `App`, the event loop, windows, `Waker` and `Mailbox` |
 | `core/src/ui.rs` | `Ui`, the public way into a window |
 | `core/src/mutable.rs` | The mutation wrappers |
+| `core/src/states.rs` | State kept in a window: the slot arena, `State` and `SharedState` |
 | `core/src/window.rs` | Window ids, options and requests between windows |
 | `core/src/raw_elements/` | The four elements, geometry, handlers, scrollbars |
 | `src/lib.rs`, `src/widgets/` | The `yoru` crate: `pub use yoru_core::*` and the built-in widgets, one file each |

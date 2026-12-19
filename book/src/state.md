@@ -112,12 +112,43 @@ A handle from `shared_state` keeps the value alive until it is dropped, so a clo
 
 ## State from another thread
 
-A handler runs on the UI thread and cannot wait. Do slow work on another thread, and send the result back. The `Ui` can only be used on its own thread, so the thread sends a message, and a handler on the UI thread applies it to your state and to the elements:
+A handler runs on the UI thread and cannot wait. Do slow work on another thread, and send the result back. The `Ui` can only be used on its own thread, so the thread sends a message, and a handler on the UI thread applies it to your state and to the elements.
 
-1. The thread sends its result through a channel, and calls `waker.request_redraw()` so an idle window wakes up.
-2. A task on the UI thread, such as `ui.every(..)`, reads the channel with `try_recv` and does the same thing a click handler would: change the state, then show it.
+`ui.on_message` registers that handler and returns a `Mailbox`, which is `Send` and `Clone`. Your own enum makes a good message, as `match` makes sure every case is handled:
 
-`App::waker` has a complete example in its API docs.
+```rust,ignore
+enum Loaded {
+    Progress(f32),
+    Done(Vec<String>),
+    Failed(String),
+}
+
+let todos = ui.add_state(Vec::<String>::new());
+let mailbox = ui.on_message(move |ui, message: Loaded| match message {
+    Loaded::Progress(done) => Text::set_text(ui, status, &format!("{:.0}%", done * 100.0)),
+    Loaded::Done(items) => {
+        *todos.borrow_mut() = items;
+        show(ui, list, &todos.borrow());
+    }
+    Loaded::Failed(error) => Text::set_text(ui, status, &error),
+});
+
+std::thread::spawn(move || {
+    mailbox.send(Loaded::Progress(0.5)).ok();
+    match read_todos() {
+        Ok(items) => mailbox.send(Loaded::Done(items)).ok(),
+        Err(error) => mailbox.send(Loaded::Failed(error.to_string())).ok(),
+    };
+});
+```
+
+- Sending wakes an idle window, and the handler runs on the UI thread with `ui`, so it does what a click handler would: change the state, then show it.
+- Messages arrive in the order they were sent, and a burst is handled in one pass, followed by one redraw if anything changed.
+- Only the message has to be `Send`. The handler, and what it captures, such as the state handle above, stays on the UI thread.
+- The handler stays until `ui.cancel(mailbox.task())` or until the window closes. After that `send` returns the message as an `Err`, which is the thread's cue to stop.
+- The queue has no limit. A thread that sends faster than frames are drawn piles messages up, so send what changed, not every step, or let your enum carry only the latest value.
+
+For a thread that only needs a frame, such as after it changed something in a way the UI reads on its own, `App::waker` gives a `Waker`, and `waker.request_redraw()` asks for one.
 
 ## Common mistakes
 

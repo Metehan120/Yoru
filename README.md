@@ -238,7 +238,7 @@ It is written by AI, and is a demo of what Yoru can do, not an optimized or fini
 - Mouse cursors, including hiding it (`ui.set_cursor`), and window controls such as fullscreen (`ui.set_fullscreen`)
 - Timed tasks (`after`, `every`, and `timeout` and `interval` for the whole window), and animations (`ui.animate(id, duration, Ease::Out, |ui, id, t| ..)`). Those of a node go away with it
 - Draw hooks (`ui.add_on_draw`), per-node `on_update` handlers and `on_resize`
-- Waking the UI from other threads
+- Waking the UI from other threads, and messages from them handled on the UI thread (`ui.on_message`, with your own enum as the message)
 - A close handler that can keep the window open (`ui.on_close`), window focus (`ui.on_window_focus`) and dropped files (`ui.on_file_drop`, on Wayland and X11)
 - Adding and removing elements while the app runs
 - Frames are drawn only when something changed
@@ -328,7 +328,7 @@ A `FrameMut` holds `&mut` to its element next to `&mut` to the tree, using `unsa
 
 ### A frame
 
-Nothing is drawn until something asks for it. The event loop sleeps until there is input, a window event, a due task or a `Waker`, and keeps asking for frames only while an animation runs. When a frame is drawn:
+Nothing is drawn until something asks for it. The event loop sleeps until there is input, a window event, a due task, a `Waker` or a message from another thread, and keeps asking for frames only while an animation runs. When a frame is drawn:
 
 1. Draw hooks, animations and update handlers run
 2. The tree is laid out, only if something changed

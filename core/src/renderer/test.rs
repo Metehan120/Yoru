@@ -555,6 +555,57 @@ fn a_task_of_no_node_runs_and_outlives_nodes() {
 }
 
 #[test]
+fn a_message_handler_runs_only_when_woken_and_in_order() {
+    use std::time::Instant;
+
+    let mut tree = RenderTree::new();
+    let seen = Rc::new(std::cell::RefCell::new(Vec::new()));
+    let sink = seen.clone();
+    let mailbox = tree.ui().on_message(move |_, message: u32| sink.borrow_mut().push(message));
+
+    // sent from another thread, which only queues them
+    let sender = mailbox.clone();
+    std::thread::spawn(move || {
+        for message in [1, 2, 3] {
+            sender.send(message).unwrap();
+        }
+    })
+    .join()
+    .unwrap();
+    let now = Instant::now() + std::time::Duration::from_secs(1);
+    assert!(!tree.run_tasks(now));
+    assert!(seen.borrow().is_empty());
+
+    // what the event loop does when the waker says so
+    assert!(tree.tasks.wake(mailbox.task()));
+    assert!(tree.run_tasks(now));
+    assert_eq!(*seen.borrow(), [1, 2, 3]);
+
+    // the handler stays, and is idle until the next wake
+    assert!(!tree.run_tasks(now));
+    mailbox.send(4).unwrap();
+    assert!(tree.tasks.wake(mailbox.task()));
+    assert!(tree.run_tasks(now));
+    assert_eq!(*seen.borrow(), [1, 2, 3, 4]);
+}
+
+#[test]
+fn a_message_handler_that_was_cancelled_hands_the_message_back() {
+    let mut tree = RenderTree::new();
+    let mailbox = tree.ui().on_message(|_, _: String| {});
+    assert!(tree.ui().cancel(mailbox.task()));
+    assert!(!tree.tasks.wake(mailbox.task()));
+    assert_eq!(mailbox.send("late".to_string()), Err("late".to_string()));
+}
+
+#[test]
+fn a_task_that_waits_to_be_woken_does_not_set_a_deadline() {
+    let mut tree = RenderTree::new();
+    tree.ui().on_message(|_, _: u8| {});
+    assert!(tree.tasks.next_deadline().is_none());
+}
+
+#[test]
 fn a_scrollbar_is_over_its_content_and_under_popups() {
     let mut tree = RenderTree::new();
     let mut clickable = || {

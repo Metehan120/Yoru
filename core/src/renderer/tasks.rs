@@ -24,10 +24,12 @@ struct Task {
     /// The node the task belongs to, which it is dropped together with. Without one it lives as
     /// long as the window.
     owner: Option<NodeId>,
-    /// When it runs next.
-    at: Instant,
+    /// When it runs next. `None` for a task that waits to be woken.
+    at: Option<Instant>,
     /// `Some` for a repeating task.
     period: Option<Duration>,
+    /// Runs when `wake` says so, and stays after it ran.
+    wake: bool,
     /// Taken out while it runs, so the handler can borrow the whole tree.
     f: Option<TaskHandler>,
 }
@@ -52,13 +54,39 @@ impl Scheduler {
         if owner.is_none_or(|id| nodes.contains(id)) {
             let task = Task {
                 owner,
-                at: Instant::now() + delay,
+                at: Some(Instant::now() + delay),
                 period: period.map(|p| p.max(MIN_PERIOD)),
+                wake: false,
                 f: Some(f),
             };
             self.tasks.insert(id, task);
         }
         id
+    }
+
+    /// A task that never runs on its own: `wake` makes it due, and it stays scheduled after it ran.
+    pub fn schedule_wake(&mut self, f: TaskHandler) -> TaskId {
+        let id = TaskId(next_id());
+        let task = Task {
+            owner: None,
+            at: None,
+            period: None,
+            wake: true,
+            f: Some(f),
+        };
+        self.tasks.insert(id, task);
+        id
+    }
+
+    /// Makes a task that waits to be woken due now. False if there is none, or it is not one.
+    pub fn wake(&mut self, id: TaskId) -> bool {
+        match self.tasks.get_mut(&id) {
+            Some(task) if task.wake => {
+                task.at = Some(Instant::now());
+                true
+            }
+            _ => false,
+        }
     }
 
     /// Returns false if the task already ran or was removed.
@@ -72,7 +100,7 @@ impl Scheduler {
     }
 
     pub fn next_deadline(&self) -> Option<Instant> {
-        self.tasks.values().map(|task| task.at).min()
+        self.tasks.values().filter_map(|task| task.at).min()
     }
 }
 
@@ -86,7 +114,7 @@ impl RenderTree {
             .tasks
             .tasks
             .iter()
-            .filter(|(_, task)| task.at <= now)
+            .filter(|(_, task)| task.at.is_some_and(|at| at <= now))
             .map(|(&id, _)| id)
             .collect();
         let mut ran = false;
@@ -107,7 +135,12 @@ impl RenderTree {
             };
             match task.period {
                 Some(period) => {
-                    task.at = Instant::now() + period;
+                    task.at = Some(Instant::now() + period);
+                    task.f = Some(f);
+                }
+                // wakes only come in between runs, on this thread, so none is lost here
+                None if task.wake => {
+                    task.at = None;
                     task.f = Some(f);
                 }
                 None => {

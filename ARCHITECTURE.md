@@ -262,6 +262,7 @@ All of it runs on the UI thread, with no thread or sleep of its own.
 - **Update handlers** (`on_update`): per node, run each frame after the animations.
 - **Debug overlay** (`renderer/debug.rs`): `App<DEBUG>` is a type with a const, and `DebugApp` is `App<true>`. `RenderTree::draw::<DEBUG>` builds the overlay's layer and appends it before the GPU draw only when `DEBUG` is set, so an `App` has none of its code. Nothing is recorded during layout: the overlay walks the tree afterwards and reads each node's geometry. `debug_tree` and `debug_at` are on `Ui` and read the same way. `App::new_any_thread` allows an app to be built off the main thread for tests.
 - **Waker**: `app.waker()` is `Send`, and `request_redraw` from another thread wakes the loop.
+- **Messages** (`ui.on_message`, `app.rs`): a task with no due time, which the scheduler runs only after `wake`. The handler and the `flume::Receiver` live in the task on the UI thread, and the `Mailbox` (a `Sender`, a `Waker` and the `TaskId`) goes to other threads. `send` queues the message, pushes the `TaskId` onto the waker's ready channel and wakes the loop. `proxy_wake_up` reads that channel and makes just those tasks due, and `about_to_wait` runs them, so a busy mailbox does not make other tasks poll. A task that waits to be woken sets no deadline, so the loop still sleeps. The queue has no bound.
 
 Immediate-style code, such as a game's per-frame logic or a spring, lives in hooks and animations and edits the same retained tree through the same wrappers. There is no second mode.
 
