@@ -1,6 +1,7 @@
 //! What a layout produces: draw layers, rotations and hit targets, and the conversion of
 //! elements into draw items.
 
+use crate::raw_elements::ElementKind;
 use crate::{
     gpu::{ATLAS_MAX, Gpu, GradientStop, ImageItem, Layer, RectInstance, TextItem, Transform},
     raw_elements::{

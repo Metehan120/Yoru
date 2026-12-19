@@ -405,6 +405,12 @@ fn every_pipeline_builds() {
 /// What a layer of text looks like on black, `width` by `height` at most 64 wide, rows 256
 /// bytes apart. `None` where there is no GPU.
 fn render_text(layer: Layer, width: u32, height: u32) -> Option<Vec<u8>> {
+    render_texts(vec![layer], width, height)?.pop()
+}
+
+/// `render_text` for frames one after the other on the same pipeline, which can take over what
+/// the one before built.
+fn render_texts(frames: Vec<Layer>, width: u32, height: u32) -> Option<Vec<Vec<u8>>> {
     use super::text_pipeline::TextPipeline;
 
     let (device, queue) = headless()?;
@@ -433,62 +439,66 @@ fn render_text(layer: Layer, width: u32, height: u32) -> Option<Vec<u8>> {
         }],
     });
 
-    text.prepare(&device, &queue, width, height, 1.0, &[layer]);
+    let mut shown = Vec::new();
+    for layer in frames {
+        text.prepare(&device, &queue, width, height, 1.0, &[layer]);
 
-    let target = device.create_texture(&wgpu::TextureDescriptor {
-        label: None,
-        size: wgpu::Extent3d {
-            width,
-            height,
-            depth_or_array_layers: 1,
-        },
-        mip_level_count: 1,
-        sample_count: 1,
-        dimension: wgpu::TextureDimension::D2,
-        format: ATLAS_FORMAT,
-        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-        view_formats: &[],
-    });
-    let view = target.create_view(&Default::default());
-    let mut encoder = device.create_command_encoder(&Default::default());
-    {
-        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: &view,
-                depth_slice: None,
-                resolve_target: None,
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                    store: wgpu::StoreOp::Store,
-                },
-            })],
-            ..Default::default()
-        });
-        text.draw(&mut pass, 0, &mut Bound::Nothing, &bind);
-    }
-    let out = device.create_buffer(&wgpu::BufferDescriptor {
-        label: None,
-        size: 256 * height as u64,
-        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-        mapped_at_creation: false,
-    });
-    encoder.copy_texture_to_buffer(
-        target.as_image_copy(),
-        wgpu::TexelCopyBufferInfo {
-            buffer: &out,
-            layout: wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(256),
-                rows_per_image: None,
+        let target = device.create_texture(&wgpu::TextureDescriptor {
+            label: None,
+            size: wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
             },
-        },
-        target.size(),
-    );
-    queue.submit([encoder.finish()]);
-    out.slice(..).map_async(wgpu::MapMode::Read, |r| r.unwrap());
-    device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
-    let data = out.slice(..).get_mapped_range().unwrap();
-    Some(data.to_vec())
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: ATLAS_FORMAT,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        let view = target.create_view(&Default::default());
+        let mut encoder = device.create_command_encoder(&Default::default());
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                ..Default::default()
+            });
+            text.draw(&mut pass, 0, &mut Bound::Nothing, &bind);
+        }
+        let out = device.create_buffer(&wgpu::BufferDescriptor {
+            label: None,
+            size: 256 * height as u64,
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        encoder.copy_texture_to_buffer(
+            target.as_image_copy(),
+            wgpu::TexelCopyBufferInfo {
+                buffer: &out,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(256),
+                    rows_per_image: None,
+                },
+            },
+            target.size(),
+        );
+        queue.submit([encoder.finish()]);
+        out.slice(..).map_async(wgpu::MapMode::Read, |r| r.unwrap());
+        device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+        let data = out.slice(..).get_mapped_range().unwrap();
+        shown.push(data.to_vec());
+    }
+    Some(shown)
 }
 
 #[test]
@@ -596,40 +606,90 @@ fn bench_outline() {
         usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         mapped_at_creation: false,
     });
-    for width in [0.0, 1.0, 2.0, 8.0] {
+    let line: std::sync::Arc<String> =
+        std::sync::Arc::new("The quick brown fox jumps over the lazy dog".into());
+    let frames = |style: Style, change: &dyn Fn(usize, usize) -> f32| -> Vec<[Layer; 1]> {
+        (0..200)
+            .map(|frame| {
+                [Layer {
+                    texts: (0..500)
+                        .map(|i| TextItem {
+                            text: line.clone(),
+                            pos: [10.0 + change(frame, i), 10.0 + i as f32 * 20.0],
+                            size: [600.0, 20.0],
+                            style,
+                            spans: None,
+                            clip: Bounds::EVERYTHING,
+                            align: TextAlign::Left,
+                            transform: 0,
+                        })
+                        .collect(),
+                    ..Layer::default()
+                }]
+            })
+            .collect()
+    };
+    // what a frame changes: nothing, one text, or all of them
+    let modes: [(&str, &dyn Fn(usize, usize) -> f32); 3] = [
+        ("nothing changed", &|_, _| 0.0),
+        ("one text changed", &|frame, i| if i == 0 { (frame % 2) as f32 } else { 0.0 }),
+        ("every text changed", &|frame, _| (frame % 2) as f32),
+    ];
+    for width in [0.0, 2.0] {
         let mut style = Style::new(16.0, Color::rgb(255, 255, 255));
         style.outline = width;
-        let line: std::sync::Arc<String> =
-            std::sync::Arc::new("The quick brown fox jumps over the lazy dog".into());
-        let layer = [Layer {
-            texts: (0..500)
-                .map(|i| TextItem {
-                    text: line.clone(),
-                    pos: [10.0, 10.0 + i as f32 * 20.0],
-                    size: [600.0, 20.0],
-                    style,
-                    spans: None,
-                    clip: Bounds::EVERYTHING,
-                    align: TextAlign::Left,
-                    transform: 0,
-                })
-                .collect(),
-            ..Layer::default()
-        }];
-        let mut text = TextPipeline::new(&device, ATLAS_FORMAT, &screen);
-        let start = Instant::now();
-        text.prepare(&device, &queue, 1000, 11_000, 1.0, &layer);
-        let cold = start.elapsed();
-        let start = Instant::now();
-        for _ in 0..200 {
-            text.prepare(&device, &queue, 1000, 11_000, 1.0, &layer);
-            queue.submit([]);
-            device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+        for (name, change) in modes {
+            let layers = frames(style, change);
+            let mut text = TextPipeline::new(&device, ATLAS_FORMAT, &screen);
+            text.prepare(&device, &queue, 1000, 11_000, 1.0, &layers[0]);
+            let start = Instant::now();
+            for layer in &layers {
+                text.prepare(&device, &queue, 1000, 11_000, 1.0, layer);
+                queue.submit([]);
+                device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+            }
+            println!(
+                "outline {width}, {name}: {:.3} ms a frame",
+                start.elapsed().as_secs_f64() * 1e3 / layers.len() as f64
+            );
         }
-        println!(
-            "outline {width}: first {:.2} ms, then {:.3} ms",
-            cold.as_secs_f64() * 1e3,
-            start.elapsed().as_secs_f64() * 1e3 / 200.0
-        );
     }
+}
+
+#[test]
+fn a_text_taken_over_from_the_last_frame_looks_the_same() {
+    use super::TextItem;
+    use crate::{raw_elements::text::Style, utils::TextAlign};
+
+    let layer = |second: &str| Layer {
+        texts: [("a", 2.0), (second, 34.0)]
+            .map(|(word, x)| TextItem {
+                text: std::sync::Arc::new(word.into()),
+                pos: [x, 4.0],
+                size: [28.0, 30.0],
+                style: Style::new(20.0, Color::rgb(255, 255, 255)),
+                spans: None,
+                clip: Bounds::EVERYTHING,
+                align: TextAlign::Left,
+                transform: 0,
+            })
+            .into(),
+        ..Layer::default()
+    };
+    let Some(frames) = render_texts(vec![layer("b"), layer("b"), layer("c")], 64, 40) else {
+        return;
+    };
+    // the same texts again draw the same
+    assert_eq!(frames[0], frames[1]);
+    // one changed: its half differs, the other half is as it was, and all of it is what a
+    // pipeline with nothing to take over draws
+    let half = |data: &[u8], right: bool| -> Vec<u8> {
+        (0..40)
+            .flat_map(|y| (0..32).map(move |x| y * 256 + (x + if right { 32 } else { 0 }) * 4))
+            .flat_map(|at| data[at..at + 4].to_vec())
+            .collect()
+    };
+    assert_eq!(half(&frames[2], false), half(&frames[1], false));
+    assert_ne!(half(&frames[2], true), half(&frames[1], true));
+    assert_eq!(Some(frames[2].clone()), render_text(layer("c"), 64, 40));
 }

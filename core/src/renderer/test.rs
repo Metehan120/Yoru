@@ -1,3 +1,4 @@
+use crate::raw_elements::ElementKind;
 use std::{
     cell::Cell,
     rc::Rc,

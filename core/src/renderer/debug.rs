@@ -1,6 +1,7 @@
 //! The debug overlay of a `DebugApp`, and the reports `Ui::debug_tree` and `Ui::debug_at` print.
 //! Boxes come from walking the tree after the layout, so the layout itself records nothing.
 
+use crate::raw_elements::ElementKind;
 use std::{fmt::Write, sync::Arc};
 
 use crate::{

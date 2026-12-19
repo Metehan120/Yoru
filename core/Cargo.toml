@@ -21,6 +21,7 @@ swash = "0.2"
 etagere = "=0.3"
 unicode-segmentation = "1"
 arboard = { version = "3", default-features = false }
+enum_dispatch = "0.3"
 
 [features]
 default = ["clipboard-image"]

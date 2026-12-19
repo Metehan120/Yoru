@@ -25,7 +25,7 @@ use layout::{layout_text, limit, lines_of, reshape, set_text, shape};
 use renderer::GlyphRenderer;
 
 /// A text to draw: what to shape, and where and how to show it.
-#[derive(PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct TextItem {
     pub text: Arc<String>,
     /// Top left corner of the box the text is laid out in.
@@ -147,12 +147,14 @@ impl TextPipeline {
     pub fn load_font(&mut self, data: Vec<u8>) {
         self.fonts.db_mut().load_font_data(data);
         self.cache.clear();
+        self.renderer.forget();
     }
 
     /// Sets what `Font::Default` stands for, and shapes everything again.
     pub fn set_default_font(&mut self, font: Font) {
         self.default = font;
         self.cache.clear();
+        self.renderer.forget();
         self.load_faces();
     }
 

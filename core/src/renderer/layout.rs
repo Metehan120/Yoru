@@ -1,5 +1,6 @@
 //! Measuring: how big a node wants to be.
 
+use crate::raw_elements::ElementKind;
 use std::borrow::Cow;
 
 use crate::{

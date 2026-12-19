@@ -9,7 +9,6 @@ use winit::{
     },
 };
 
-use crate::ui::TreeCell;
 use crate::{
     gpu::{Gpu, Shared},
     gpu_config::WgpuConfig,
@@ -25,10 +24,12 @@ use crate::{
         tasks::Scheduler,
         timed,
     },
+    states::{SharedState, State, StateId},
     ui::Ui,
     utils::{Cursor, Font, Vec2},
     window::{Request, WindowId, WindowOptions},
 };
+use crate::{states::StateTree, ui::TreeCell};
 
 /// Names a draw or layout hook, to remove it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -42,6 +43,8 @@ pub struct Hooks {
     pub layout: HookList,
     /// Nodes with an `on_update` handler.
     pub updates: Vec<NodeId>,
+    /// The hooks being run, kept between frames so that running them allocates nothing.
+    running: Vec<FrameHook>,
 }
 
 #[derive(Default)]
@@ -213,6 +216,7 @@ pub struct RenderTree {
     /// Font files and the default font waiting for the GPU, which owns the fonts.
     pub new_fonts: Vec<Vec<u8>>,
     pub new_default_font: Option<Font>,
+    states: StateTree,
 }
 
 impl RenderTree {
@@ -224,6 +228,7 @@ impl RenderTree {
         let mut tree = Self::new();
         tree.id = id;
         tree.nodes.arena = Arena::starting_at(id.generations());
+        tree.states = StateTree::starting_at(id.generations());
         tree
     }
 
@@ -335,9 +340,14 @@ impl RenderTree {
 
     fn run_hooks(&mut self, select: impl FnOnce(&Hooks) -> &HookList) {
         // a copy, since hooks can add and remove hooks
-        for (_, hook) in select(&self.hooks).0.clone() {
+        let mut running = std::mem::take(&mut self.hooks.running);
+        running.extend(select(&self.hooks).0.iter().map(|(_, hook)| hook.clone()));
+        for hook in &running {
             (hook.borrow_mut())(&mut self.ui());
         }
+        // the hooks go, so one that was removed is freed now
+        running.clear();
+        self.hooks.running = running;
     }
 
     pub fn run_updates(&mut self) {
@@ -434,5 +444,21 @@ impl RenderTree {
         // text measured without a GPU or with other fonts
         self.nodes.forget_sizes();
         self.nodes.dirty = true;
+    }
+
+    pub fn add_state<T: 'static>(&mut self, state: T) -> SharedState<T> {
+        self.states.insert(state)
+    }
+
+    pub fn state_mut<T: 'static>(&mut self, id: StateId) -> Option<State<'_, T>> {
+        self.states.get_mut_arena(id)
+    }
+
+    pub fn shared_state<T: 'static>(&mut self, id: StateId) -> Option<SharedState<T>> {
+        self.states.get_mut(id)
+    }
+
+    pub fn remove_state(&mut self, id: StateId) -> bool {
+        self.states.remove(id)
     }
 }

@@ -119,6 +119,7 @@ pub use events::{
     UpdateHandler, WheelHandler,
 };
 
+use enum_dispatch::enum_dispatch;
 use events::{Handlers, InputHandlers, Interest};
 use frame::Frame;
 use layout::{GridLayout, StackLayout};
@@ -225,6 +226,7 @@ impl Geometry {
 }
 
 /// What a node is.
+#[enum_dispatch(ElementKind)]
 pub enum Element {
     Frame(Frame),
     Text(RawText),
@@ -232,99 +234,203 @@ pub enum Element {
     Grid(GridLayout),
 }
 
-macro_rules! each {
-    ($element:expr, $e:ident => $body:expr) => {
-        match $element {
-            Element::Frame($e) => $body,
-            Element::Text($e) => $body,
-            Element::Stack($e) => $body,
-            Element::Grid($e) => $body,
+/// What the tree asks of every element. Each one answers all of it, so a new element cannot fall
+/// through a default by mistake.
+#[enum_dispatch]
+pub trait ElementKind {
+    fn geometry(&self) -> &Geometry;
+
+    fn geometry_mut(&mut self) -> &mut Geometry;
+
+    fn visible(&self) -> bool;
+
+    fn listens(&self, interest: Interest) -> bool;
+
+    /// Whether it has handlers that take input.
+    fn takes_input(&self) -> bool;
+
+    /// Whether a click gives it the focus.
+    fn focus_on_click(&self) -> bool;
+
+    fn blocks_input(&self) -> bool;
+
+    /// Only matters for hit targets, it does not make the node one.
+    fn blocks_under(&self) -> bool;
+
+    fn input_mut(&mut self) -> Option<&mut InputHandlers>;
+
+    /// Whether Escape takes the focus away, for elements that can hold it.
+    fn escape(&self) -> Option<bool>;
+
+    /// The cursor shown over the element: its own, or the I-beam for selectable text.
+    fn cursor(&self) -> Option<Cursor>;
+
+    fn cursor_mut(&mut self) -> Option<&mut Option<Cursor>>;
+
+    /// Whether the node has to be a hit target.
+    fn interactive(&self) -> bool {
+        self.takes_input() || self.cursor().is_some() || self.blocks_input()
+    }
+}
+
+impl ElementKind for Frame {
+    fn geometry(&self) -> &Geometry {
+        &self.geometry
+    }
+
+    fn geometry_mut(&mut self) -> &mut Geometry {
+        &mut self.geometry
+    }
+
+    fn visible(&self) -> bool {
+        self.visible
+    }
+
+    fn listens(&self, interest: Interest) -> bool {
+        self.handlers.as_ref().is_some_and(|h| h.listens(interest))
+    }
+
+    fn takes_input(&self) -> bool {
+        self.handlers.as_ref().is_some_and(|h| h.takes_input())
+    }
+
+    fn focus_on_click(&self) -> bool {
+        self.focus_on_click
+    }
+
+    fn blocks_input(&self) -> bool {
+        self.blocks_input
+    }
+
+    fn blocks_under(&self) -> bool {
+        self.block_under
+    }
+
+    fn input_mut(&mut self) -> Option<&mut InputHandlers> {
+        self.handlers.as_mut().map(|h| &mut h.input)
+    }
+
+    fn escape(&self) -> Option<bool> {
+        Some(self.escape)
+    }
+
+    fn cursor(&self) -> Option<Cursor> {
+        self.cursor
+    }
+
+    fn cursor_mut(&mut self) -> Option<&mut Option<Cursor>> {
+        Some(&mut self.cursor)
+    }
+}
+
+impl ElementKind for RawText {
+    fn geometry(&self) -> &Geometry {
+        &self.geometry
+    }
+
+    fn geometry_mut(&mut self) -> &mut Geometry {
+        &mut self.geometry
+    }
+
+    fn visible(&self) -> bool {
+        self.visible
+    }
+
+    fn listens(&self, interest: Interest) -> bool {
+        (interest == Interest::Select && self.selectable)
+            || self.handlers.as_ref().is_some_and(|h| h.listens(interest))
+    }
+
+    fn takes_input(&self) -> bool {
+        self.handlers.as_ref().is_some_and(|h| h.takes_input())
+    }
+
+    fn focus_on_click(&self) -> bool {
+        self.focus_on_click
+    }
+
+    fn blocks_input(&self) -> bool {
+        false
+    }
+
+    fn blocks_under(&self) -> bool {
+        self.block_under
+    }
+
+    fn input_mut(&mut self) -> Option<&mut InputHandlers> {
+        self.handlers.as_mut().map(|h| &mut h.input)
+    }
+
+    fn escape(&self) -> Option<bool> {
+        Some(self.escape)
+    }
+
+    fn cursor(&self) -> Option<Cursor> {
+        self.cursor.or(self.selectable.then_some(Cursor::Select))
+    }
+
+    fn cursor_mut(&mut self) -> Option<&mut Option<Cursor>> {
+        Some(&mut self.cursor)
+    }
+}
+
+/// A layout has no handlers and takes no input, so it answers the same for both kinds.
+macro_rules! layout_kind {
+    ($layout:ty) => {
+        impl ElementKind for $layout {
+            fn geometry(&self) -> &Geometry {
+                &self.geometry
+            }
+
+            fn geometry_mut(&mut self) -> &mut Geometry {
+                &mut self.geometry
+            }
+
+            fn visible(&self) -> bool {
+                self.visible
+            }
+
+            fn listens(&self, _: Interest) -> bool {
+                false
+            }
+
+            fn takes_input(&self) -> bool {
+                false
+            }
+
+            fn focus_on_click(&self) -> bool {
+                false
+            }
+
+            fn blocks_input(&self) -> bool {
+                false
+            }
+
+            fn blocks_under(&self) -> bool {
+                false
+            }
+
+            fn input_mut(&mut self) -> Option<&mut InputHandlers> {
+                None
+            }
+
+            fn escape(&self) -> Option<bool> {
+                None
+            }
+
+            fn cursor(&self) -> Option<Cursor> {
+                None
+            }
+
+            fn cursor_mut(&mut self) -> Option<&mut Option<Cursor>> {
+                None
+            }
         }
     };
 }
 
-impl Element {
-    pub fn geometry(&self) -> &Geometry {
-        each!(self, e => &e.geometry)
-    }
-
-    pub fn geometry_mut(&mut self) -> &mut Geometry {
-        each!(self, e => &mut e.geometry)
-    }
-
-    pub fn visible(&self) -> bool {
-        each!(self, e => e.visible)
-    }
-
-    pub fn listens(&self, interest: Interest) -> bool {
-        match self {
-            Element::Frame(f) => f.handlers.as_ref().is_some_and(|h| h.listens(interest)),
-            Element::Text(t) => {
-                (interest == Interest::Select && t.selectable)
-                    || t.handlers.as_ref().is_some_and(|h| h.listens(interest))
-            }
-            _ => false,
-        }
-    }
-
-    /// Whether the node has to be a hit target.
-    pub fn interactive(&self) -> bool {
-        let takes_input = match self {
-            Element::Frame(f) => f.handlers.as_ref().is_some_and(|h| h.takes_input()),
-            Element::Text(t) => t.handlers.as_ref().is_some_and(|h| h.takes_input()),
-            _ => false,
-        };
-        takes_input || self.cursor().is_some() || self.blocks_input()
-    }
-
-    /// Whether a click gives it the focus.
-    pub fn focus_on_click(&self) -> bool {
-        match self {
-            Element::Frame(f) => f.focus_on_click,
-            Element::Text(t) => t.focus_on_click,
-            _ => false,
-        }
-    }
-
-    pub fn blocks_input(&self) -> bool {
-        matches!(self, Element::Frame(f) if f.blocks_input)
-    }
-
-    /// Only matters for hit targets, it does not make the node one.
-    pub fn blocks_under(&self) -> bool {
-        match self {
-            Element::Frame(f) => f.block_under,
-            Element::Text(t) => t.block_under,
-            _ => false,
-        }
-    }
-
-    pub fn input_mut(&mut self) -> Option<&mut InputHandlers> {
-        match self {
-            Element::Frame(f) => f.handlers.as_mut().map(|h| &mut h.input),
-            Element::Text(t) => t.handlers.as_mut().map(|h| &mut h.input),
-            _ => None,
-        }
-    }
-
-    /// Whether Escape takes the focus away, for elements that can hold it.
-    pub fn escape(&self) -> Option<bool> {
-        match self {
-            Element::Frame(f) => Some(f.escape),
-            Element::Text(t) => Some(t.escape),
-            _ => None,
-        }
-    }
-
-    /// The cursor shown over the element: its own, or the I-beam for selectable text.
-    pub fn cursor(&self) -> Option<Cursor> {
-        match self {
-            Element::Frame(f) => f.cursor,
-            Element::Text(t) => t.cursor.or(t.selectable.then_some(Cursor::Select)),
-            _ => None,
-        }
-    }
-}
+layout_kind!(StackLayout);
+layout_kind!(GridLayout);
 
 /// An element whose handlers get its own style and geometry to change.
 pub(crate) trait Styled {

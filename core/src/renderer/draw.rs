@@ -1,5 +1,6 @@
 //! A layout pass: walks the tree, places every node and fills the scene.
 
+use crate::raw_elements::ElementKind;
 use crate::{
     gpu::Gpu,
     raw_elements::{

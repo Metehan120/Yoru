@@ -3,6 +3,8 @@
 //! Rotated text is built the same way, upright, and the vertex shader turns the finished quads.
 //! Span backgrounds and lines through or under text are quads of one color in the same pass.
 
+use std::ops::Range;
+
 use cosmic_text::{Buffer, FontSystem, LayoutRun, SwashCache, UnderlineStyle};
 
 use crate::gpu::{
@@ -44,6 +46,16 @@ pub struct GlyphRenderer {
     /// The glyphs and lines of the text being built, which go over its outlines.
     above: Vec<Instance>,
     ends: Vec<usize>,
+    /// The items of the last build and where each one's quads are in `last`, to take over what
+    /// has not changed.
+    items: Vec<TextItem>,
+    ranges: Vec<Range<usize>>,
+    last: Vec<Instance>,
+    last_items: Vec<TextItem>,
+    last_ranges: Vec<Range<usize>>,
+    last_ends: Vec<usize>,
+    /// The window size and scale `last` was built for.
+    last_view: ([u32; 2], f32),
 }
 
 fn bind_group(
@@ -122,11 +134,19 @@ impl GlyphRenderer {
             ends: Vec::new(),
             scratch: Vec::new(),
             above: Vec::new(),
+            items: Vec::new(),
+            ranges: Vec::new(),
+            last: Vec::new(),
+            last_items: Vec::new(),
+            last_ranges: Vec::new(),
+            last_ends: Vec::new(),
+            last_view: ([0, 0], 0.0),
         }
     }
 
     /// Builds the quads of every text. `buffer` gives an item's shaped text, `window` is the
-    /// surface size in physical pixels and `frame` counts up, for the atlas's eviction.
+    /// surface size in physical pixels and `frame` counts up, for the atlas's eviction. A text
+    /// that is the same as at the same place last time keeps the quads it had.
     pub fn prepare<'a>(
         &mut self,
         device: &wgpu::Device,
@@ -139,12 +159,73 @@ impl GlyphRenderer {
         scale: f32,
         frame: u64,
     ) {
+        let view = (window, scale);
+        let evicted = self.atlas.evictions();
+        let reuse = self.last_view == view;
+        let mut hits = self.build(
+            device, queue, fonts, swash, layers, &buffer, window, scale, frame, reuse,
+        );
+        // a quad taken over can point at a glyph that one built after it evicted
+        if hits > 0 && self.atlas.evictions() != evicted {
+            hits = self.build(
+                device, queue, fonts, swash, layers, &buffer, window, scale, frame, false,
+            );
+        }
+
+        if std::mem::take(&mut self.atlas.changed) {
+            self.bind = bind_group(device, &self.pipeline, &self.screen, &self.atlas);
+        }
+        // with everything taken over, what is on the GPU is already right
+        if hits == self.ranges.len() && self.ends == self.last_ends {
+            return;
+        }
+        self.instances
+            .upload_flat(device, queue, &self.scratch, &self.ends);
+        self.last_view = view;
+        std::mem::swap(&mut self.scratch, &mut self.last);
+        std::mem::swap(&mut self.items, &mut self.last_items);
+        std::mem::swap(&mut self.ranges, &mut self.last_ranges);
+        std::mem::swap(&mut self.ends, &mut self.last_ends);
+    }
+
+    /// Drops what `prepare` would take over, once the shaping it came from is gone.
+    pub fn forget(&mut self) {
+        self.last_items.clear();
+    }
+
+    /// Fills `scratch` and `ends`, with the quads of the items that are as they were last time
+    /// copied, not built. Returns how many were.
+    fn build<'a>(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        fonts: &mut FontSystem,
+        swash: &mut SwashCache,
+        layers: &[Layer],
+        buffer: &impl Fn(&TextItem) -> &'a Buffer,
+        window: [u32; 2],
+        scale: f32,
+        frame: u64,
+        reuse: bool,
+    ) -> usize {
         self.scratch.clear();
         self.ends.clear();
+        self.items.clear();
+        self.ranges.clear();
+        let mut hits = 0;
         let px = |v: f32| (v * scale) as i32;
 
         for layer in layers {
             for item in &layer.texts {
+                let start = self.scratch.len();
+                let n = self.ranges.len();
+                if reuse && self.last_items.get(n) == Some(item) {
+                    self.scratch.extend_from_slice(&self.last[self.last_ranges[n].clone()]);
+                    self.items.push(item.clone());
+                    self.ranges.push(start..self.scratch.len());
+                    hits += 1;
+                    continue;
+                }
                 let [x, y] = item.pos;
                 let [w, h] = item.size;
                 // the item's box inside its clip, as `[left, top, right, bottom]` pixels
@@ -274,15 +355,12 @@ impl GlyphRenderer {
                 }
                 // the glyphs go over every outline of their text, not only their own
                 self.scratch.append(&mut self.above);
+                self.items.push(item.clone());
+                self.ranges.push(start..self.scratch.len());
             }
             self.ends.push(self.scratch.len());
         }
-
-        if std::mem::take(&mut self.atlas.changed) {
-            self.bind = bind_group(device, &self.pipeline, &self.screen, &self.atlas);
-        }
-        self.instances
-            .upload_flat(device, queue, &self.scratch, &self.ends);
+        hits
     }
 
     /// Draws one layer's glyphs.

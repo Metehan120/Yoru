@@ -1,5 +1,9 @@
 //! `Ui`, the only way to read or change a window's tree. Handlers get one, and so does `App::setup`.
 
+use crate::{
+    raw_elements::ElementKind,
+    states::{SharedState, State, StateId},
+};
 use std::{
     cell::{RefCell, UnsafeCell},
     ops::{Deref, DerefMut},
@@ -1170,5 +1174,50 @@ impl Ui<'_> {
     /// Lays the tree out and draws it again on the next frame.
     pub fn relayout(&mut self) {
         self.tree.nodes.relayout_mutator();
+    }
+
+    /// Keeps `state` in the window and returns a `SharedState` to it, with its `id` for later.
+    /// Handlers can use the id without an `Rc` or a `RefCell`: it is `Copy`, and `state_mut` lends
+    /// the state to one place at a time. Drop the `SharedState` first, or keep it, as `state_mut`
+    /// finds nothing while it is around.
+    ///
+    /// ```
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let count = ui.add_state(0).id;
+    /// *ui.state_mut::<i32>(count).unwrap() += 1;
+    /// assert_eq!(*ui.state_mut::<i32>(count).unwrap(), 1);
+    /// ui.remove_state(count);
+    /// # }
+    /// ```
+    pub fn add_state<T: 'static>(&mut self, state: T) -> SharedState<T> {
+        self.tree.add_state(state)
+    }
+
+    /// The state to change, see `add_state`. The `Ui` stays borrowed while it is held. `None` if
+    /// it was removed, is not a `T`, or a handle from `shared_state` is still around.
+    pub fn state_mut<T: 'static>(&mut self, id: StateId) -> Option<State<'_, T>> {
+        self.tree.state_mut(id)
+    }
+
+    /// The state as a `SharedState`, a handle that borrows at runtime like a `RefCell`, to keep in a closure that reads it too often for a
+    /// lookup each time. While the handle lives, `state_mut` finds nothing.
+    ///
+    /// ```
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let id = ui.add_state(0).id;
+    /// let shared = ui.shared_state::<i32>(id).unwrap();
+    /// *shared.borrow_mut() += 1;
+    /// drop(shared);
+    /// assert_eq!(*ui.state_mut::<i32>(id).unwrap(), 1);
+    /// # }
+    /// ```
+    pub fn shared_state<T: 'static>(&mut self, id: StateId) -> Option<SharedState<T>> {
+        self.tree.shared_state(id)
+    }
+
+    /// Drops a state. False if it was already removed. A handle from `shared_state` keeps the
+    /// value alive until it is dropped.
+    pub fn remove_state(&mut self, id: StateId) -> bool {
+        self.tree.remove_state(id)
     }
 }

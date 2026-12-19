@@ -1,5 +1,6 @@
 //! The pointer: hover, clicks, drags, the wheel and the cursor icon.
 
+use crate::raw_elements::ElementKind;
 use std::time::{Duration, Instant};
 
 use super::{Dragging, Event};

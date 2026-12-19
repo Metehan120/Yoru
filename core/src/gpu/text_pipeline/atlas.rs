@@ -45,6 +45,8 @@ struct Page {
     slots: LinkedHashMap<Key, Slot>,
     size: u32,
     format: wgpu::TextureFormat,
+    /// How many glyphs were evicted, which moves what a quad built earlier points at.
+    evictions: u64,
 }
 
 fn texture(device: &wgpu::Device, format: wgpu::TextureFormat, size: u32) -> wgpu::Texture {
@@ -75,6 +77,7 @@ impl Page {
             slots: LinkedHashMap::new(),
             size,
             format,
+            evictions: 0,
         }
     }
 
@@ -106,6 +109,7 @@ impl Page {
             }
             if self.slots.front().is_some_and(|(_, s)| s.frame != frame) {
                 if let Some((_, slot)) = self.slots.pop_front() {
+                    self.evictions += 1;
                     for id in slot.ids.into_iter().flatten() {
                         self.allocator.deallocate(id);
                     }
@@ -207,6 +211,11 @@ impl Atlas {
             changed: false,
             outlines: ScaleContext::new(),
         }
+    }
+
+    /// How many glyphs were evicted so far, to tell whether quads built earlier still hold.
+    pub fn evictions(&self) -> u64 {
+        self.masks.evictions + self.colors.evictions
     }
 
     /// The mask and color textures, for the bind group.

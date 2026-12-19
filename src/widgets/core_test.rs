@@ -1,5 +1,6 @@
 //! Tests of how the widgets sit in the tree, which need the core's internals (feature `testing`).
 #![allow(unused_imports)]
+use yoru_core::raw_elements::ElementKind;
 use std::{cell::Cell, rc::Rc, time::{Duration, Instant}};
 
 use crate::widgets::{Button, Dropdown, Panel, PasswordInput, ScrollArea, Text, Tooltip, tooltip::place};

@@ -12,6 +12,7 @@ mod keyboard;
 mod mouse;
 mod select;
 
+use crate::raw_elements::ElementKind;
 use std::{cell::Cell, time::Instant};
 
 use winit::{event::MouseButton, keyboard::ModifiersState};

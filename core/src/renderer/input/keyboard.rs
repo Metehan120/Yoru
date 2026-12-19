@@ -1,5 +1,6 @@
 //! The focus, key presses and text from the keyboard or the input method.
 
+use crate::raw_elements::ElementKind;
 use winit::keyboard::{Key, NamedKey};
 
 use super::Event;
