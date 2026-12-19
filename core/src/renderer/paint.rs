@@ -3,7 +3,7 @@
 
 use crate::raw_elements::ElementKind;
 use crate::{
-    gpu::{ATLAS_MAX, Gpu, GradientStop, ImageItem, Layer, RectInstance, TextItem, Transform},
+    gpu::{Gpu, GradientStop, ImageItem, Layer, RectInstance, TextItem, Transform},
     raw_elements::{
         Element, Geometry, NodeId,
         frame::{Frame, Pixels},
@@ -484,7 +484,7 @@ fn paint_frame(
             let scale = gpu.scale();
             let size = (area.size * scale).max(Vec2::splat(1.0));
             let (w, h) = (size.x() as u32, size.y() as u32);
-            let (w, h) = (w.min(ATLAS_MAX), h.min(ATLAS_MAX));
+            let (w, h) = (w.min(gpu.atlas_max()), h.min(gpu.atlas_max()));
             let size = Vec2::new(w as f32, h as f32);
             // drawn on every layout, but once, however many passes that takes to settle
             if painter.layout != Some(layout) || texture.size != size || texture.image.is_none() {

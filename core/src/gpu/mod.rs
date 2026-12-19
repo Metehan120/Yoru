@@ -13,13 +13,13 @@ use crate::renderer::timed;
 use transform::TransformBuffer;
 pub use {
     frame_pipeline::{GradientStop, RectInstance},
-    image_pipeline::{ATLAS_FORMAT, ATLAS_MAX, ImageItem},
+    image_pipeline::{ATLAS_FORMAT, ImageItem},
     text_pipeline::TextItem,
     transform::Transform,
 };
 
 use {crate::gpu::image_pipeline::ImagePipeline, std::sync::Arc};
-use {crate::gpu_config::WgpuConfig, winit::window::Window};
+use {crate::gpu_config::{ImageAtlas, WgpuConfig}, winit::window::Window};
 
 use frame_pipeline::RectPipeline;
 use wgpu::{MemoryHints, PresentMode};
@@ -168,7 +168,7 @@ impl Gpu {
         };
         config.desired_maximum_frame_latency = desired.max_frame_latency.unwrap_or(1);
         surface.configure(&shared.device, &config);
-        Ok(Self::with(shared, Some(surface), config, scale))
+        Ok(Self::with(shared, Some(surface), config, scale, desired.image_atlas))
     }
 
     /// A `Gpu` without a window, for tests that need text shaped. `draw` does nothing.
@@ -186,7 +186,7 @@ impl Gpu {
             view_formats: Vec::new(),
             color_space: Default::default(),
         };
-        Ok(Self::with(shared, None, config, scale))
+        Ok(Self::with(shared, None, config, scale, ImageAtlas::DEFAULT))
     }
 
     fn with(
@@ -194,6 +194,7 @@ impl Gpu {
         surface: Option<wgpu::Surface<'static>>,
         config: wgpu::SurfaceConfiguration,
         scale: f32,
+        image_atlas: ImageAtlas,
     ) -> Self {
         let Shared { device, queue, .. } = shared.clone();
         let screen = device.create_buffer(&wgpu::BufferDescriptor {
@@ -206,7 +207,7 @@ impl Gpu {
         write_screen(&queue, &screen, &config, scale);
         let rects = RectPipeline::new(&device, config.format, &screen);
         let text = TextPipeline::new(&device, config.format, &screen);
-        let images = ImagePipeline::new(&device, config.format, &screen);
+        let images = ImagePipeline::new(&device, config.format, &screen, image_atlas);
 
         let transforms = TransformBuffer::new(
             &device,
@@ -334,8 +335,8 @@ impl Gpu {
         let copyable = source.usage().contains(wgpu::TextureUsages::COPY_SRC)
             && (format == ATLAS_FORMAT || format == wgpu::TextureFormat::Rgba8Unorm)
             && source.sample_count() == 1
-            && w <= ATLAS_MAX
-            && h <= ATLAS_MAX;
+            && w <= self.images.max_image()
+            && h <= self.images.max_image();
         if !(fits && copyable) {
             return None;
         }
@@ -343,16 +344,27 @@ impl Gpu {
         let handle = self.handle();
         let mut encoder = self.device.create_command_encoder(&Default::default());
         draw(&mut encoder);
-        if !self
+        let loaded = self
             .images
-            .load_gpu(&self.device, &mut encoder, handle.id.0, source, w, h)
-        {
-            // nothing was copied, but what `draw` recorded still has to run
-            self.queue.submit([encoder.finish()]);
-            return None;
-        }
-        self.queue.submit([encoder.finish()]);
-        Some(handle)
+            .load_gpu(&self.device, &mut encoder, handle.id.0, source, w, h);
+        // a bigger atlas is copied over before anything goes into it, and on failure what `draw`
+        // recorded still has to run
+        let mut buffers = self.images.take_pending();
+        buffers.push(encoder.finish());
+        self.queue.submit(buffers);
+        loaded.then_some(handle)
+    }
+
+    /// The longest side an image can have, and so the biggest a drawn canvas gets.
+    pub fn atlas_max(&self) -> u32 {
+        self.images.max_image()
+    }
+
+    /// Gives the image atlas back while no image is in it, and returns the bytes that freed. It
+    /// is made again with the next image.
+    pub fn shrink_images(&mut self) -> usize {
+        self.reclaim();
+        self.images.shrink()
     }
 
     /// Uploads RGBA pixels. The image stays until the returned handle is dropped. `None` when the

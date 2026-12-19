@@ -25,7 +25,14 @@ Image::set_pixels(ui, avatar, pixels, 64, 64);
 
 ## The image atlas
 
-Images are copied into one 4096 × 4096 texture on the GPU, uploaded when they are first on screen. The longest side an image can have there is 4094 pixels. An image keeps its space while its element exists, even when scrolled out of view.
+Images are copied into one texture on the GPU, 4096 × 4096 to start with, uploaded when they are first on screen. The longest side an image can have there is two pixels short of the atlas side: 4094 at first, up to 8190 once it has grown.
+
+The atlas is a setting of `WgpuConfig`, and costs side × side × 4 bytes (64 MiB at 4096). By default it starts at 4096 and grows to 8192 (256 MiB) when full. `ImageAtlas::Fixed(side)` keeps one size, and `ImageAtlas::Growing { start, max }` begins small and doubles when an image does not fit, up to `max`. Sides are limited by what the GPU takes. It never shrinks while images are in it, but `ui.shrink_memory()` gives the texture back when none is.
+
+```rust,ignore
+let config = WgpuConfig::default()
+    .with_image_atlas(ImageAtlas::Growing { start: 1024, max: 8192 });
+``` An image keeps its space while its element exists, even when scrolled out of view.
 
 You control that space yourself: `ui.unload_texture(id)` frees it, and `ui.load_texture(id, rgba, width, height)` takes it again. When the atlas is full, a new image is simply not shown, so unload what you do not need.
 

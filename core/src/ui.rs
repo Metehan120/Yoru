@@ -1172,9 +1172,11 @@ impl Ui<'_> {
     }
 
     /// Gives back memory kept for removed nodes and returns how many bytes. A live node keeps the room
-    /// before its slot.
+    /// before its slot. The image atlas goes too while no image is loaded, and is made again with
+    /// the next one.
     pub fn shrink_memory(&mut self) -> usize {
-        self.tree.nodes.arena.shrink()
+        let atlas = self.tree.gpu.as_mut().map_or(0, |gpu| gpu.shrink_images());
+        self.tree.nodes.arena.shrink() + atlas
     }
 
     /// Removes everything under a node.

@@ -9,14 +9,13 @@ use etagere::{AllocId, AtlasAllocator, size2};
 
 use crate::{
     gpu::{Bound, Layer, instances::Instances},
+    gpu_config::ImageAtlas,
     utils::{Color, Corners},
 };
 
-/// Side of the image atlas in pixels.
-const ATLAS: u32 = 4096;
-
-/// The longest side an image in the atlas can have, as it keeps a pixel of space around it.
-pub const ATLAS_MAX: u32 = ATLAS - 2;
+/// What an image takes beyond its own pixels, on each side, so filtering does not pick up a
+/// neighbor.
+const BORDER: u32 = 1;
 
 /// What the atlas holds, and so what a texture copied into it must be.
 pub const ATLAS_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
@@ -77,12 +76,13 @@ impl Atlas {
         pipeline: &wgpu::RenderPipeline,
         screen: &wgpu::Buffer,
         sampler: &wgpu::Sampler,
+        side: u32,
     ) -> Self {
         let texture = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("image atlas"),
             size: wgpu::Extent3d {
-                width: ATLAS,
-                height: ATLAS,
+                width: side,
+                height: side,
                 depth_or_array_layers: 1,
             },
             mip_level_count: 1,
@@ -152,6 +152,12 @@ pub struct ImagePipeline {
     /// Created with the first image, as it is large.
     atlas: Option<Atlas>,
     allocator: AtlasAllocator,
+    /// The side of the atlas, and the sides it starts at and can grow to.
+    side: u32,
+    start: u32,
+    most: u32,
+    /// What growing the atlas recorded, which has to run before anything is copied into it.
+    pending: Vec<wgpu::CommandBuffer>,
     /// Per image id: its allocation, and the pixel in the atlas it starts at.
     regions: HashMap<u64, (AllocId, [f32; 2]), DefaultHashBuilder>,
     /// Images drawn in place, by id.
@@ -168,7 +174,13 @@ pub struct ImagePipeline {
 }
 
 impl ImagePipeline {
-    pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat, screen: &wgpu::Buffer) -> Self {
+    pub fn new(
+        device: &wgpu::Device,
+        format: wgpu::TextureFormat,
+        screen: &wgpu::Buffer,
+        atlas: ImageAtlas,
+    ) -> Self {
+        let (start, most) = atlas.resolve(device.limits().max_texture_dimension_2d);
         let shader = device.create_shader_module(wgpu::include_wgsl!("wgsl/image.wgsl"));
         let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("image pipeline"),
@@ -217,7 +229,11 @@ impl ImagePipeline {
             atlas_counts: Vec::new(),
             in_place: Vec::new(),
             in_place_ends: Vec::new(),
-            allocator: AtlasAllocator::new(size2(ATLAS as i32, ATLAS as i32)),
+            allocator: AtlasAllocator::new(size2(start as i32, start as i32)),
+            side: start,
+            start,
+            most,
+            pending: Vec::new(),
             regions: HashMap::default(),
             instances: Instances::new(device, "image instances", 64),
             ends: Vec::new(),
@@ -237,7 +253,10 @@ impl ImagePipeline {
         width: u32,
         height: u32,
     ) -> bool {
-        let Some([x, y]) = self.reserve(device, id, width, height) else {
+        let placed = self.reserve(device, id, width, height);
+        // the copy into the bigger atlas runs first, or it would cover what is written next
+        queue.submit(self.pending.drain(..));
+        let Some([x, y]) = placed else {
             return false;
         };
         let Some(atlas) = &self.atlas else {
@@ -321,8 +340,31 @@ impl ImagePipeline {
         );
     }
 
+    /// What growing the atlas recorded, to submit before the copy `load_gpu` recorded.
+    pub fn take_pending(&mut self) -> Vec<wgpu::CommandBuffer> {
+        std::mem::take(&mut self.pending)
+    }
+
+    /// The longest side an image can have, which is the room the atlas can reach less its border.
+    pub fn max_image(&self) -> u32 {
+        self.most - 2 * BORDER
+    }
+
+    /// Releases the atlas while no image is in it, and returns the bytes that gave back. It is
+    /// made again, at its first side, with the next image.
+    pub fn shrink(&mut self) -> usize {
+        if !self.regions.is_empty() || self.atlas.is_none() {
+            return 0;
+        }
+        let freed = self.side as usize * self.side as usize * 4;
+        self.atlas = None;
+        self.side = self.start;
+        self.allocator = AtlasAllocator::new(size2(self.side as i32, self.side as i32));
+        freed
+    }
+
     /// Finds room for an image and its border, and the pixel it starts at. `None` if the atlas is
-    /// full. An image that is already there keeps its place.
+    /// full and cannot grow. An image that is already there keeps its place.
     fn reserve(
         &mut self,
         device: &wgpu::Device,
@@ -333,17 +375,79 @@ impl ImagePipeline {
         if let Some(&(_, [x, y])) = self.regions.get(&id) {
             return Some([x as u32, y as u32]);
         }
-        let slot = self
-            .allocator
-            .allocate(size2(width as i32 + 2, height as i32 + 2))?;
+        let room = size2((width + 2 * BORDER) as i32, (height + 2 * BORDER) as i32);
+        let slot = loop {
+            if let Some(slot) = self.allocator.allocate(room) {
+                break slot;
+            }
+            if self.side >= self.most || !self.grow(device) {
+                return None;
+            }
+        };
         let (x, y) = (
-            slot.rectangle.min.x as u32 + 1,
-            slot.rectangle.min.y as u32 + 1,
+            slot.rectangle.min.x as u32 + BORDER,
+            slot.rectangle.min.y as u32 + BORDER,
         );
-        self.atlas
-            .get_or_insert_with(|| Atlas::new(device, &self.pipeline, &self.screen, &self.sampler));
+        let side = self.side;
+        self.atlas.get_or_insert_with(|| {
+            Atlas::new(device, &self.pipeline, &self.screen, &self.sampler, side)
+        });
         self.regions.insert(id, (slot.id, [x as f32, y as f32]));
         Some([x, y])
+    }
+
+    /// Doubles the atlas, up to the most it can have. Images are placed again in the bigger one,
+    /// and copied over by a command buffer for `take_pending`.
+    fn grow(&mut self, device: &wgpu::Device) -> bool {
+        let mut side = self.side;
+        while side < self.most {
+            side = (side * 2).min(self.most);
+            // the shelves may not fit again, which takes another doubling
+            if self.repack(device, side) {
+                return true;
+            }
+        }
+        false
+    }
+
+    fn repack(&mut self, device: &wgpu::Device, side: u32) -> bool {
+        let mut allocator = AtlasAllocator::new(size2(side as i32, side as i32));
+        let Some(old) = &self.atlas else {
+            // without a texture yet, the first image makes one at this side
+            self.allocator = allocator;
+            self.side = side;
+            return true;
+        };
+        let bigger = Atlas::new(device, &self.pipeline, &self.screen, &self.sampler, side);
+        let mut encoder = device.create_command_encoder(&Default::default());
+        let mut regions = self.regions.clone();
+        for (&id, &(slot, _)) in &self.regions {
+            let from = self.allocator.get(slot);
+            let Some(to) = allocator.allocate(from.size()) else {
+                return false;
+            };
+            let at = to.rectangle.min;
+            let origin = |x: i32, y: i32| wgpu::Origin3d {
+                x: x as u32,
+                y: y as u32,
+                z: 0,
+            };
+            let (mut src, mut dst) = (old.texture.as_image_copy(), bigger.texture.as_image_copy());
+            (src.origin, dst.origin) = (origin(from.min.x, from.min.y), origin(at.x, at.y));
+            let size = wgpu::Extent3d {
+                width: from.width() as u32,
+                height: from.height() as u32,
+                depth_or_array_layers: 1,
+            };
+            encoder.copy_texture_to_texture(src, dst, size);
+            regions.insert(id, (to.id, [(at.x + BORDER as i32) as f32, (at.y + BORDER as i32) as f32]));
+        }
+        self.pending.push(encoder.finish());
+        self.regions = regions;
+        self.allocator = allocator;
+        self.atlas = Some(bigger);
+        self.side = side;
+        true
     }
 
     /// For tests: how many images of the last `prepare` are drawn in place, and from the atlas.
@@ -376,7 +480,7 @@ impl ImagePipeline {
         self.atlas_counts.clear();
         self.in_place.clear();
         self.in_place_ends.clear();
-        let atlas = [ATLAS as f32; 2];
+        let atlas = [self.side as f32; 2];
         for layer in layers {
             let start = data.len();
             data.extend(layer.images.iter().filter_map(|i| {

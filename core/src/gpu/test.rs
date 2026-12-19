@@ -1,8 +1,9 @@
 use crate::{
     gpu::{
         Bound, Gpu, Layer, RectInstance, Transform,
-        image_pipeline::{ATLAS_FORMAT, ATLAS_MAX, ImageItem, ImagePipeline},
+        image_pipeline::{ATLAS_FORMAT, ImageItem, ImagePipeline},
     },
+    gpu_config::ImageAtlas,
     utils::{Bounds, Color, Corners, Vec2},
 };
 
@@ -156,7 +157,7 @@ fn a_gpu_texture_lands_in_the_atlas_unchanged() {
         usage: wgpu::BufferUsages::UNIFORM,
         mapped_at_creation: false,
     });
-    let mut images = ImagePipeline::new(&device, ATLAS_FORMAT, &screen);
+    let mut images = ImagePipeline::new(&device, ATLAS_FORMAT, &screen, ImageAtlas::DEFAULT);
     let mut encoder = device.create_command_encoder(&Default::default());
     assert!(images.load_gpu(&device, &mut encoder, 7, &source, 2, 2));
     let (atlas, [x, y]) = images.placed(7).unwrap();
@@ -206,7 +207,7 @@ fn an_image_drawn_in_place_takes_no_room_in_the_atlas() {
         usage: wgpu::BufferUsages::UNIFORM,
         mapped_at_creation: false,
     });
-    let mut images = ImagePipeline::new(&device, ATLAS_FORMAT, &screen);
+    let mut images = ImagePipeline::new(&device, ATLAS_FORMAT, &screen, ImageAtlas::DEFAULT);
     images.load_in_place(&device, 3, source);
     assert!(images.placed(3).is_none());
 
@@ -250,7 +251,7 @@ fn striped_row(source: [f32; 4], width: u32, pixelated: bool) -> Option<Vec<u8>>
     });
     // the target is 64 wide, as rows of a buffer copy are 256 bytes
     queue.write_buffer(&screen, 0, bytemuck::cast_slice(&[64.0f32, 4.0, 1.0, 0.0]));
-    let mut images = ImagePipeline::new(&device, ATLAS_FORMAT, &screen);
+    let mut images = ImagePipeline::new(&device, ATLAS_FORMAT, &screen, ImageAtlas::DEFAULT);
     let stripes: Vec<u8> = (0..16 * 4)
         .flat_map(|i| {
             let v = if i % 2 == 0 { 255 } else { 0 };
@@ -377,10 +378,44 @@ fn the_longest_image_the_atlas_takes_leaves_room_for_its_border() {
         usage: wgpu::BufferUsages::UNIFORM,
         mapped_at_creation: false,
     });
-    let mut images = ImagePipeline::new(&device, ATLAS_FORMAT, &screen);
-    let row = vec![0; (ATLAS_MAX as usize + 1) * 4];
-    assert!(!images.load(&device, &queue, 1, &row, ATLAS_MAX + 1, 1));
-    assert!(images.load(&device, &queue, 2, &row[4..], ATLAS_MAX, 1));
+    let mut images = ImagePipeline::new(&device, ATLAS_FORMAT, &screen, ImageAtlas::DEFAULT);
+    let most = images.max_image();
+    let row = vec![0; (most as usize + 1) * 4];
+    assert!(!images.load(&device, &queue, 1, &row, most + 1, 1));
+    assert!(images.load(&device, &queue, 2, &row[4..], most, 1));
+}
+
+#[test]
+fn a_growing_atlas_keeps_its_images_and_gives_up_at_its_most() {
+    let Some((device, queue)) = headless() else {
+        return;
+    };
+    let screen = device.create_buffer(&wgpu::BufferDescriptor {
+        label: None,
+        size: 16,
+        usage: wgpu::BufferUsages::UNIFORM,
+        mapped_at_creation: false,
+    });
+    let atlas = ImageAtlas::Growing {
+        start: 256,
+        max: 512,
+    };
+    let mut images = ImagePipeline::new(&device, ATLAS_FORMAT, &screen, atlas);
+    let pixels = vec![0; 200 * 200 * 4];
+    assert!(images.load(&device, &queue, 1, &pixels, 200, 200));
+    // does not fit next to the first one, so the atlas doubles
+    assert!(images.load(&device, &queue, 2, &pixels, 200, 200));
+    assert!(images.placed(1).is_some());
+    assert_eq!(images.placed(2).unwrap().0.width(), 512);
+    // the most it can have is reached
+    let big = vec![0; 600 * 4];
+    assert!(!images.load(&device, &queue, 3, &big, 600, 1));
+    assert_eq!(images.shrink(), 0);
+    images.unload(1);
+    images.unload(2);
+    assert_eq!(images.shrink(), 512 * 512 * 4);
+    assert!(images.load(&device, &queue, 4, &pixels, 200, 200));
+    assert_eq!(images.placed(4).unwrap().0.width(), 256);
 }
 
 #[test]
@@ -398,7 +433,7 @@ fn every_pipeline_builds() {
     });
     // the shaders are only checked when a pipeline is made, and a mistake panics
     RectPipeline::new(&device, ATLAS_FORMAT, &screen);
-    ImagePipeline::new(&device, ATLAS_FORMAT, &screen);
+    ImagePipeline::new(&device, ATLAS_FORMAT, &screen, ImageAtlas::DEFAULT);
     TextPipeline::new(&device, ATLAS_FORMAT, &screen);
 }
 

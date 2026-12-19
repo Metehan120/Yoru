@@ -27,7 +27,7 @@ Retained GUIs have well-known problems. Here is what Yoru tries for each one.
 - No accessibility support.
 - Tested on Linux (Wayland and X11) and Windows 11, not on macOS.
 - It runs on a beta of winit (0.31), whose API is still moving.
-- The image atlas does not evict by itself. [Unload](../widgets/images-and-shapes.md) what you do not need.
+- The image atlas does not evict by itself, and only releases its texture while no image is loaded. [Unload](../widgets/images-and-shapes.md) what you do not need.
 - A rotated element inside a clip inside another rotated element can draw slightly outside that clip.
 - Handlers do not bubble to parents.
 - Controls such as buttons and sliders cannot be used with the keyboard on their own.
