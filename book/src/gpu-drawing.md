@@ -31,7 +31,7 @@ Canvas::redraw(ui, canvas);
 
 It is drawn on every layout, which is every frame the window draws because something changed. To draw again with nothing else changing, call `Canvas::redraw`, or use `ui.animate` for motion. `ui.gpu()` returns the device and queue if you need to make your own resources.
 
-The result goes into the [image atlas](widgets/images-and-shapes.md), so a canvas is at most two pixels short of the atlas side (4094 until it grows), and shares that space with images.
+The result goes into the [image atlas](widgets/images-and-shapes.md), so a canvas is at most 8190 pixels on a side, and shares that space with images.
 
 ## A texture you made
 

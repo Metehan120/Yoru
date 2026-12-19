@@ -22,7 +22,7 @@ Clipping shrinks the quad itself where it can, so clipped pixels are never shade
 
 ## Images
 
-`gpu/image_pipeline.rs`, `wgsl/image.wgsl`. Images share one atlas, starting at 4096 × 4096 and growing to 8192 unless `WgpuConfig::image_atlas` says otherwise, packed with `etagere` and created with the first image. `ImageAtlas::Growing` doubles it when full: the images are packed again in the bigger texture and copied over by a command buffer that `Gpu` submits before the new image is written. `Ui::shrink_memory` drops the texture while no image is in it. Each image has a pixel of space around it. The shader keeps samples half a texel inside the shown part, so filtering never reaches a neighbor, and an image at its own size lands exactly on its texels.
+`gpu/image_pipeline.rs`, `wgsl/image.wgsl`. Images share atlas pages, 4096 × 4096 textures packed with `etagere`. A page is made when no page has room for an image, and freed 5 seconds after its last image is gone (`Ui::shrink_memory` frees empty ones at once). An image too big for a page, up to 8190 pixels, gets a page of its own size. Nothing is copied or repacked when pages are added, so images never move. A layer draws one batch per page it uses, after which come the in-place images. Each image has a pixel of space around it. The shader keeps samples half a texel inside the shown part, so filtering never reaches a neighbor, and an image at its own size lands exactly on its texels.
 
 Space is freed when the node holding an image is removed or its pixels are replaced or unloaded: dropping the handle queues the id, and the next load reclaims it. Yoru does not evict images on its own.
 

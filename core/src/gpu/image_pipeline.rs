@@ -1,7 +1,11 @@
-//! Textured rects. Every image lives in one atlas, so any number of them are drawn without
-//! switching textures. Corners are rounded like the frame the image belongs to.
+//! Textured rects. Images live in atlas pages, one texture each, made when the images need the room
+//! and freed a while after they empty. A layer draws one batch per page it uses. Corners are
+//! rounded like the frame the image belongs to.
 
-use std::collections::HashMap;
+use std::{
+    collections::HashMap,
+    time::{Duration, Instant},
+};
 
 use hashlink::DefaultHashBuilder;
 
@@ -9,13 +13,21 @@ use etagere::{AllocId, AtlasAllocator, size2};
 
 use crate::{
     gpu::{Bound, Layer, instances::Instances},
-    gpu_config::ImageAtlas,
     utils::{Color, Corners},
 };
 
 /// What an image takes beyond its own pixels, on each side, so filtering does not pick up a
 /// neighbor.
 const BORDER: u32 = 1;
+
+/// The side of a page, if the GPU takes it.
+const PAGE: u32 = 4096;
+
+/// The longest side a page, and so an image with its border, can have.
+const MOST: u32 = 8192;
+
+/// How long a page stays once its last image is gone, in case more come.
+const KEEP: Duration = Duration::from_secs(5);
 
 /// What the atlas holds, and so what a texture copied into it must be.
 pub const ATLAS_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
@@ -65,24 +77,31 @@ pub(super) fn uv(
     )
 }
 
-struct Atlas {
+/// One texture of the atlas, with the room left in it. An image too big for a page gets a page of
+/// its own size.
+struct Page {
     texture: wgpu::Texture,
     bind: wgpu::BindGroup,
+    allocator: AtlasAllocator,
+    size: [u32; 2],
+    images: u32,
+    /// Since when no image is in it.
+    empty_since: Option<Instant>,
 }
 
-impl Atlas {
+impl Page {
     fn new(
         device: &wgpu::Device,
         pipeline: &wgpu::RenderPipeline,
         screen: &wgpu::Buffer,
         sampler: &wgpu::Sampler,
-        side: u32,
+        size: [u32; 2],
     ) -> Self {
         let texture = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("image atlas"),
             size: wgpu::Extent3d {
-                width: side,
-                height: side,
+                width: size[0],
+                height: size[1],
                 depth_or_array_layers: 1,
             },
             mip_level_count: 1,
@@ -91,13 +110,28 @@ impl Atlas {
             format: ATLAS_FORMAT,
             usage: wgpu::TextureUsages::TEXTURE_BINDING
                 | wgpu::TextureUsages::COPY_DST
-                // growing copies it into a bigger one, and tests read it back
-                | wgpu::TextureUsages::COPY_SRC,
+                // tests read it back
+                | if cfg!(test) {
+                    wgpu::TextureUsages::COPY_SRC
+                } else {
+                    wgpu::TextureUsages::empty()
+                },
             view_formats: &[],
         });
         let view = texture.create_view(&Default::default());
         let bind = bind(device, pipeline, screen, &view, sampler);
-        Self { texture, bind }
+        Self {
+            texture,
+            bind,
+            allocator: AtlasAllocator::new(size2(size[0] as i32, size[1] as i32)),
+            size,
+            images: 0,
+            empty_since: None,
+        }
+    }
+
+    fn bytes(&self) -> usize {
+        self.size[0] as usize * self.size[1] as usize * 4
     }
 }
 
@@ -145,21 +179,21 @@ pub struct ImagePipeline {
     sampler: wgpu::Sampler,
     /// How the pipeline reads the transform list, see `TransformBuffer`.
     pub transforms: wgpu::BindGroupLayout,
-    /// Created with the first image, as it is large.
-    atlas: Option<Atlas>,
-    allocator: AtlasAllocator,
-    /// The side of the atlas, and the sides it starts at and can grow to.
-    side: u32,
-    start: u32,
+    /// The pages, made with the images that need them. A freed page leaves a hole to be reused,
+    /// as images name their page by index.
+    pages: Vec<Option<Page>>,
+    /// The side of a page, and of the longest image with its border.
+    page: u32,
     most: u32,
-    /// What growing the atlas recorded, which has to run before anything is copied into it.
-    pending: Vec<wgpu::CommandBuffer>,
-    /// Per image id: its allocation, and the pixel in the atlas it starts at.
-    regions: HashMap<u64, (AllocId, [f32; 2]), DefaultHashBuilder>,
+    /// Per image id: its page, its allocation, and the pixel in the page it starts at.
+    regions: HashMap<u64, (usize, AllocId, [f32; 2]), DefaultHashBuilder>,
     /// Images drawn in place, by id.
     external: HashMap<u64, External, DefaultHashBuilder>,
-    /// Per layer, how many of its instances come from the atlas. The in-place ones follow them.
-    atlas_counts: Vec<u32>,
+    /// The batches of every layer, in instance order: a page and how many instances come from it.
+    /// The in-place ones follow them.
+    runs: Vec<(usize, u32)>,
+    /// Per layer, where its batches end in `runs`.
+    run_ends: Vec<usize>,
     /// The ids of the in-place images of every layer, in instance order.
     in_place: Vec<u64>,
     /// Per layer, where its in-place images end in `in_place`.
@@ -174,9 +208,8 @@ impl ImagePipeline {
         device: &wgpu::Device,
         format: wgpu::TextureFormat,
         screen: &wgpu::Buffer,
-        atlas: ImageAtlas,
     ) -> Self {
-        let (start, most) = atlas.resolve(device.limits().max_texture_dimension_2d);
+        let limit = device.limits().max_texture_dimension_2d;
         let shader = device.create_shader_module(wgpu::include_wgsl!("wgsl/image.wgsl"));
         let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("image pipeline"),
@@ -220,24 +253,22 @@ impl ImagePipeline {
                 min_filter: wgpu::FilterMode::Linear,
                 ..Default::default()
             }),
-            atlas: None,
+            pages: Vec::new(),
+            page: PAGE.min(limit),
+            most: MOST.min(limit),
+            regions: HashMap::default(),
             external: HashMap::default(),
-            atlas_counts: Vec::new(),
+            runs: Vec::new(),
+            run_ends: Vec::new(),
             in_place: Vec::new(),
             in_place_ends: Vec::new(),
-            allocator: AtlasAllocator::new(size2(start as i32, start as i32)),
-            side: start,
-            start,
-            most,
-            pending: Vec::new(),
-            regions: HashMap::default(),
             instances: Instances::new(device, "image instances", 64),
             ends: Vec::new(),
             scratch: Vec::new(),
         }
     }
 
-    /// Upload once per image. Returns false if the atlas is full.
+    /// Upload once per image. Returns false if there is no room for it, even in a new page.
     ///
     /// Each image gets a pixel of space around it, so filtering does not pick up a neighbor.
     pub fn load(
@@ -249,18 +280,12 @@ impl ImagePipeline {
         width: u32,
         height: u32,
     ) -> bool {
-        let placed = self.reserve(device, id, width, height);
-        // the copy into the bigger atlas runs first, or it would cover what is written next
-        queue.submit(self.pending.drain(..));
-        let Some([x, y]) = placed else {
-            return false;
-        };
-        let Some(atlas) = &self.atlas else {
+        let Some((page, [x, y])) = self.reserve(device, id, width, height) else {
             return false;
         };
         queue.write_texture(
             wgpu::TexelCopyTextureInfo {
-                texture: &atlas.texture,
+                texture: &page.texture,
                 mip_level: 0,
                 origin: wgpu::Origin3d { x, y, z: 0 },
                 aspect: wgpu::TextureAspect::All,
@@ -291,10 +316,7 @@ impl ImagePipeline {
         width: u32,
         height: u32,
     ) -> bool {
-        let Some([x, y]) = self.reserve(device, id, width, height) else {
-            return false;
-        };
-        let Some(atlas) = &self.atlas else {
+        let Some((page, [x, y])) = self.reserve(device, id, width, height) else {
             return false;
         };
         encoder.copy_texture_to_texture(
@@ -305,7 +327,7 @@ impl ImagePipeline {
                 aspect: wgpu::TextureAspect::All,
             },
             wgpu::TexelCopyTextureInfo {
-                texture: &atlas.texture,
+                texture: &page.texture,
                 mip_level: 0,
                 origin: wgpu::Origin3d { x, y, z: 0 },
                 aspect: wgpu::TextureAspect::All,
@@ -336,133 +358,123 @@ impl ImagePipeline {
         );
     }
 
-    /// What growing the atlas recorded, to submit before the copy `load_gpu` recorded.
-    pub fn take_pending(&mut self) -> Vec<wgpu::CommandBuffer> {
-        std::mem::take(&mut self.pending)
-    }
-
-    /// The longest side an image can have, which is the room the atlas can reach less its border.
+    /// The longest side an image can have, which is what a page can reach less its border.
     pub fn max_image(&self) -> u32 {
         self.most - 2 * BORDER
     }
 
-    /// Releases the atlas while no image is in it, and returns the bytes that gave back. It is
-    /// made again, at its first side, with the next image.
+    /// Frees the pages that hold no image, without waiting, and returns the bytes that gave back.
     pub fn shrink(&mut self) -> usize {
-        if !self.regions.is_empty() || self.atlas.is_none() {
-            return 0;
+        self.free_empty(None)
+    }
+
+    /// Frees the empty pages, or only those empty for `KEEP` when `now` is given.
+    fn free_empty(&mut self, now: Option<Instant>) -> usize {
+        let mut freed = 0;
+        for slot in &mut self.pages {
+            let Some(page) = slot else { continue };
+            let gone = match (page.empty_since, now) {
+                (Some(_), None) => true,
+                (Some(since), Some(now)) => now.duration_since(since) >= KEEP,
+                _ => false,
+            };
+            if gone {
+                freed += page.bytes();
+                *slot = None;
+            }
         }
-        let freed = self.side as usize * self.side as usize * 4;
-        self.atlas = None;
-        self.side = self.start;
-        self.allocator = AtlasAllocator::new(size2(self.side as i32, self.side as i32));
+        while self.pages.last().is_some_and(Option::is_none) {
+            self.pages.pop();
+        }
         freed
     }
 
-    /// Finds room for an image and its border, and the pixel it starts at. `None` if the atlas is
-    /// full and cannot grow. An image that is already there keeps its place.
+    /// Finds room for an image and its border, in the first page that has it or in a new one, and
+    /// the pixel it starts at. `None` if it is longer than a page can be. An image that is already
+    /// there keeps its place.
     fn reserve(
         &mut self,
         device: &wgpu::Device,
         id: u64,
         width: u32,
         height: u32,
-    ) -> Option<[u32; 2]> {
-        if let Some(&(_, [x, y])) = self.regions.get(&id) {
-            return Some([x as u32, y as u32]);
+    ) -> Option<(&Page, [u32; 2])> {
+        if let Some(&(page, _, [x, y])) = self.regions.get(&id) {
+            return Some((self.pages[page].as_ref()?, [x as u32, y as u32]));
         }
         let room = size2((width + 2 * BORDER) as i32, (height + 2 * BORDER) as i32);
-        let slot = loop {
-            if let Some(slot) = self.allocator.allocate(room) {
-                break slot;
-            }
-            if self.side >= self.most || !self.grow(device) {
-                return None;
+        let found = self.pages.iter_mut().enumerate().find_map(|(i, page)| {
+            Some((i, page.as_mut()?.allocator.allocate(room)?))
+        });
+        let (index, slot) = match found {
+            Some(found) => found,
+            None => {
+                let size = [
+                    self.page.max(room.width as u32),
+                    self.page.max(room.height as u32),
+                ];
+                if size[0] > self.most || size[1] > self.most {
+                    return None;
+                }
+                // an image bigger than a page gets one that is only as big as it needs
+                let size = if size == [self.page; 2] {
+                    size
+                } else {
+                    [room.width as u32, room.height as u32]
+                };
+                let mut page =
+                    Page::new(device, &self.pipeline, &self.screen, &self.sampler, size);
+                let slot = page.allocator.allocate(room)?;
+                let index = self.pages.iter().position(Option::is_none);
+                let index = index.unwrap_or(self.pages.len());
+                if index == self.pages.len() {
+                    self.pages.push(None);
+                }
+                self.pages[index] = Some(page);
+                (index, slot)
             }
         };
         let (x, y) = (
             slot.rectangle.min.x as u32 + BORDER,
             slot.rectangle.min.y as u32 + BORDER,
         );
-        let side = self.side;
-        self.atlas.get_or_insert_with(|| {
-            Atlas::new(device, &self.pipeline, &self.screen, &self.sampler, side)
-        });
-        self.regions.insert(id, (slot.id, [x as f32, y as f32]));
-        Some([x, y])
-    }
-
-    /// Doubles the atlas, up to the most it can have. Images are placed again in the bigger one,
-    /// and copied over by a command buffer for `take_pending`.
-    fn grow(&mut self, device: &wgpu::Device) -> bool {
-        let mut side = self.side;
-        while side < self.most {
-            side = (side * 2).min(self.most);
-            // the shelves may not fit again, which takes another doubling
-            if self.repack(device, side) {
-                return true;
-            }
-        }
-        false
-    }
-
-    fn repack(&mut self, device: &wgpu::Device, side: u32) -> bool {
-        let mut allocator = AtlasAllocator::new(size2(side as i32, side as i32));
-        let Some(old) = &self.atlas else {
-            // without a texture yet, the first image makes one at this side
-            self.allocator = allocator;
-            self.side = side;
-            return true;
-        };
-        let bigger = Atlas::new(device, &self.pipeline, &self.screen, &self.sampler, side);
-        let mut encoder = device.create_command_encoder(&Default::default());
-        let mut regions = self.regions.clone();
-        for (&id, &(slot, _)) in &self.regions {
-            let from = self.allocator.get(slot);
-            let Some(to) = allocator.allocate(from.size()) else {
-                return false;
-            };
-            let at = to.rectangle.min;
-            let origin = |x: i32, y: i32| wgpu::Origin3d {
-                x: x as u32,
-                y: y as u32,
-                z: 0,
-            };
-            let (mut src, mut dst) = (old.texture.as_image_copy(), bigger.texture.as_image_copy());
-            (src.origin, dst.origin) = (origin(from.min.x, from.min.y), origin(at.x, at.y));
-            let size = wgpu::Extent3d {
-                width: from.width() as u32,
-                height: from.height() as u32,
-                depth_or_array_layers: 1,
-            };
-            encoder.copy_texture_to_texture(src, dst, size);
-            regions.insert(id, (to.id, [(at.x + BORDER as i32) as f32, (at.y + BORDER as i32) as f32]));
-        }
-        self.pending.push(encoder.finish());
-        self.regions = regions;
-        self.allocator = allocator;
-        self.atlas = Some(bigger);
-        self.side = side;
-        true
+        let page = self.pages[index].as_mut()?;
+        page.images += 1;
+        page.empty_since = None;
+        self.regions
+            .insert(id, (index, slot.id, [x as f32, y as f32]));
+        Some((&*page, [x, y]))
     }
 
     /// For tests: how many images of the last `prepare` are drawn in place, and from the atlas.
     #[cfg(test)]
     pub fn counts(&self) -> (usize, u32) {
-        (self.in_place.len(), self.atlas_counts.iter().sum())
+        (self.in_place.len(), self.runs.iter().map(|r| r.1).sum())
     }
 
-    /// For tests: the atlas, and the pixel an image starts at.
+    /// For tests: the page, and the pixel an image starts at.
     #[cfg(test)]
     pub fn placed(&self, id: u64) -> Option<(&wgpu::Texture, [u32; 2])> {
-        let &(_, [x, y]) = self.regions.get(&id)?;
-        Some((&self.atlas.as_ref()?.texture, [x as u32, y as u32]))
+        let &(page, _, [x, y]) = self.regions.get(&id)?;
+        Some((&self.pages[page].as_ref()?.texture, [x as u32, y as u32]))
+    }
+
+    /// For tests: how many pages there are.
+    #[cfg(test)]
+    pub fn page_count(&self) -> usize {
+        self.pages.iter().flatten().count()
     }
 
     /// Gives an image's space in the atlas back.
     pub fn unload(&mut self, id: u64) {
-        if let Some((slot, _)) = self.regions.remove(&id) {
-            self.allocator.deallocate(slot);
+        if let Some((page, slot, _)) = self.regions.remove(&id)
+            && let Some(page) = self.pages[page].as_mut()
+        {
+            page.allocator.deallocate(slot);
+            page.images -= 1;
+            if page.images == 0 {
+                page.empty_since = Some(Instant::now());
+            }
         }
         self.external.remove(&id);
     }
@@ -470,31 +482,42 @@ impl ImagePipeline {
     /// Builds the instances of every layer: the atlas images, then the ones drawn in place.
     /// Images that are not loaded are left out.
     pub fn prepare(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, layers: &[Layer]) {
+        self.free_empty(Some(Instant::now()));
         let data = &mut self.scratch;
         data.clear();
         self.ends.clear();
-        self.atlas_counts.clear();
+        self.runs.clear();
+        self.run_ends.clear();
         self.in_place.clear();
         self.in_place_ends.clear();
-        let atlas = [self.side as f32; 2];
         for layer in layers {
-            let start = data.len();
-            data.extend(layer.images.iter().filter_map(|i| {
-                let &(_, origin) = self.regions.get(&i.id)?;
-                let (uv_pos, uv_size) = uv(origin, i.source, atlas);
-                Some(Instance {
-                    pos: i.pos,
-                    size: i.size,
-                    radius: i.radius,
-                    uv_pos,
-                    uv_size,
-                    clip: i.clip,
-                    tint: i.tint,
-                    transform: i.transform,
-                    flags: i.pixelated.into(),
-                })
-            }));
-            self.atlas_counts.push((data.len() - start) as u32);
+            for (index, page) in self.pages.iter().enumerate() {
+                let Some(page) = page else { continue };
+                let before = data.len();
+                let size = page.size.map(|side| side as f32);
+                data.extend(layer.images.iter().filter_map(|i| {
+                    let &(at, _, origin) = self.regions.get(&i.id)?;
+                    if at != index {
+                        return None;
+                    }
+                    let (uv_pos, uv_size) = uv(origin, i.source, size);
+                    Some(Instance {
+                        pos: i.pos,
+                        size: i.size,
+                        radius: i.radius,
+                        uv_pos,
+                        uv_size,
+                        clip: i.clip,
+                        tint: i.tint,
+                        transform: i.transform,
+                        flags: i.pixelated.into(),
+                    })
+                }));
+                if data.len() > before {
+                    self.runs.push((index, (data.len() - before) as u32));
+                }
+            }
+            self.run_ends.push(self.runs.len());
             // most windows have none, and then the images need no second look
             let looking = if self.external.is_empty() {
                 &[][..]
@@ -542,10 +565,14 @@ impl ImagePipeline {
             pass.set_vertex_buffer(0, self.instances.slice());
             *bound = Bound::Images;
         }
-        let split = range.start + self.atlas_counts[layer];
-        if let (Some(atlas), true) = (&self.atlas, split > range.start) {
-            pass.set_bind_group(0, &atlas.bind, &[]);
-            pass.draw(0..6, range.start..split);
+        let mut split = range.start;
+        let first_run = layer.checked_sub(1).map_or(0, |l| self.run_ends[l]);
+        for &(page, count) in &self.runs[first_run..self.run_ends[layer]] {
+            if let Some(page) = &self.pages[page] {
+                pass.set_bind_group(0, &page.bind, &[]);
+                pass.draw(0..6, split..split + count);
+            }
+            split += count;
         }
         let first = layer.checked_sub(1).map_or(0, |l| self.in_place_ends[l]);
         let mine = &self.in_place[first..self.in_place_ends[layer]];
