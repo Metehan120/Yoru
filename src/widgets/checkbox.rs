@@ -5,7 +5,7 @@ use crate::{
     Ui,
     raw_elements::{NodeId, frame::Frame, text},
     utils::{Color, Cursor, Font, Size, TextAlign, Vec2},
-    widgets::common::{Callback, Placement, line_height, part},
+    widgets::common::{Callback, LINE_HEIGHT, Placement, line_height, part},
 };
 
 /// Colors and sizes of a `Checkbox`.
@@ -138,6 +138,7 @@ impl CheckboxHandle {
         if let Some(mut l) = ui.text_mut(self.label) {
             l.style.color = style.text;
             l.style.font_size = style.font_size;
+            l.style.line_height = LINE_HEIGHT;
             l.style.font = style.font;
             l.align = style.align;
             l.geometry.height = Size::Px(line);

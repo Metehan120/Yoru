@@ -3,7 +3,7 @@ use crate::{
     Ui,
     raw_elements::{NodeId, frame::Frame, text},
     utils::{Color, Cursor, Font, Size, TextAlign, Vec2},
-    widgets::common::{Placement, line_height},
+    widgets::common::{LINE_HEIGHT, Placement, line_height},
 };
 
 /// Colors and sizes of a `Button`.
@@ -113,6 +113,7 @@ impl ButtonHandle {
         if let Some(mut l) = ui.text_mut(self.label) {
             l.style.color = style.text;
             l.style.font_size = style.font_size;
+            l.style.line_height = LINE_HEIGHT;
             l.style.font = style.font;
             l.align = style.align;
             l.geometry.width = Size::Px((self.width - 2.0 * style.padding).max(0.0));

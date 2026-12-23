@@ -10,7 +10,7 @@ use crate::{
     input::KeyEvent,
     raw_elements::{Drag, DragPhase, NodeId, TextEvent, frame, text},
     utils::{Color, Size, TextAlign, TextLayout, Vec2},
-    widgets::common::{Placement, line_height, part},
+    widgets::common::{LINE_HEIGHT, Placement, line_height, part},
 };
 
 /// How wide a single line is laid out, so that it never wraps.
@@ -69,6 +69,7 @@ impl Field {
             ui.child_of(clip, |ui| {
                 let label = |text: String, color: Color| {
                     text::RawText::new(text, Size::Px(0.0), Size::Px(0.0), style.font_size, color)
+                        .line_height(LINE_HEIGHT)
                 };
                 hint = ui.text(label(placeholder, style.placeholder));
                 text = ui.text(label(String::new(), style.text));
@@ -173,6 +174,7 @@ impl Field {
             if let Some(mut t) = ui.text_mut(id) {
                 t.style.color = color;
                 t.style.font_size = style.font_size;
+                t.style.line_height = LINE_HEIGHT;
                 t.style.font = style.font;
             }
         }

@@ -1069,6 +1069,19 @@ impl Ui<'_> {
         self.tree.window.display_scale
     }
 
+    /// The color of the window's scrollbar thumbs. The default is a translucent white, which a
+    /// light background needs changed.
+    ///
+    /// ```
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// ui.set_scroll_bar_color(yoru::utils::Color::rgba(0, 0, 0, 90));
+    /// # }
+    /// ```
+    pub fn set_scroll_bar_color(&mut self, color: crate::utils::Color) {
+        self.tree.scene.bar_color = Some(color);
+        self.relayout();
+    }
+
     /// Scales the whole window, like a zoom: at 1.5 everything is half as big again, and the window
     /// has two thirds of the logical size it had. Sizes stay in logical pixels, and text and edges
     /// are drawn at full resolution. It lasts when the window moves to another display, until

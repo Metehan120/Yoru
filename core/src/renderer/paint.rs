@@ -51,6 +51,8 @@ pub struct Scene {
     /// Where each node's target is, by the slot of its id. An entry can be left over from an
     /// earlier layout, so the id found there is checked.
     slot_target: Vec<u32>,
+    /// Of every scrollbar thumb, translucent white unless set.
+    pub bar_color: Option<Color>,
     /// Set by a layout, cleared once the GPU has the new layers.
     pub fresh: bool,
     /// The layer the thumbs of each scrolling node are over.
@@ -429,7 +431,7 @@ impl Scene {
     /// so its content cannot cover them. Higher layers, such as a popup's, still do.
     pub fn push_thumb(&mut self, id: NodeId, geometry: &Geometry, ctx: Context) {
         self.bars.push((id, ctx.layer));
-        let color = Color::rgba(255, 255, 255, 90);
+        let color = self.bar_color.unwrap_or(Color::rgba(255, 255, 255, 90));
         for axis in [Axis::Vertical, Axis::Horizontal] {
             if let Some(thumb) = geometry.thumb(axis) {
                 let radius = Corners::all(thumb.size.min_element() / 2.0);

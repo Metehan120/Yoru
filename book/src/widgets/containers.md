@@ -20,6 +20,9 @@ Panel::new(Size::Px(400.0), Size::Px(300.0), Color::hex(0x181A20))
 
 ## ScrollArea
 
+Scrollbar thumbs are translucent white. On a light theme, give the window a darker one with
+`ui.set_scroll_bar_color(Color::rgba(0, 0, 0, 90))`.
+
 A scrolling column, or a row with `.horizontal(true)`:
 
 ```rust,ignore

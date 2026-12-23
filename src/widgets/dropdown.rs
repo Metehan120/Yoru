@@ -7,7 +7,7 @@ use crate::{
     raw_elements::{NodeId, frame::Frame, text},
     EventId,
     utils::{Area, Color, Cursor, Direction, Font, Size, Vec2},
-    widgets::common::{Callback, Placement, line_height},
+    widgets::common::{Callback, LINE_HEIGHT, Placement, line_height},
 };
 
 /// Above everything an app is likely to stack.
@@ -249,6 +249,7 @@ fn line(text: String, width: f32, style: &DropdownStyle) -> text::RawText {
         style.text,
     )
     .font(style.font)
+    .line_height(LINE_HEIGHT)
     .at(Vec2::new(PADDING, (style.height - height) / 2.0))
 }
 

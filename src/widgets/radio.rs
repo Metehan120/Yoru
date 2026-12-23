@@ -1,4 +1,4 @@
-use crate::widgets::common::{Callback, Placement, line_height, part};
+use crate::widgets::common::{Callback, LINE_HEIGHT, Placement, line_height, part};
 use std::{cell::Cell, rc::Rc};
 
 use crate::widgets::ACCENT;
@@ -162,6 +162,7 @@ impl RadioGroupHandle {
             if let Some(mut l) = ui.text_mut(option.label) {
                 l.style.color = style.text;
                 l.style.font_size = style.font_size;
+                l.style.line_height = LINE_HEIGHT;
                 l.style.font = style.font;
                 l.geometry.height = Size::Px(line);
                 l.geometry.offset = Vec2::new(style.size + style.gap, (row_h - line) / 2.0);

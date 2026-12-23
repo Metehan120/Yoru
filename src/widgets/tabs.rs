@@ -5,7 +5,7 @@ use crate::{
     Ui,
     raw_elements::{NodeId, frame::Frame, text},
     utils::{Color, Cursor, Font, Size, TextAlign, Vec2},
-    widgets::common::{Callback, Placement, line_height, part},
+    widgets::common::{Callback, LINE_HEIGHT, Placement, line_height, part},
 };
 
 /// Colors and sizes of the headers of `Tabs`.
@@ -154,6 +154,7 @@ impl TabsHandle {
             if let Some(mut l) = ui.text_mut(labels[n]) {
                 l.style.color = if on { style.active_text } else { style.text };
                 l.style.font_size = style.font_size;
+                l.style.line_height = LINE_HEIGHT;
                 l.style.font = style.font;
                 l.align = style.align;
                 l.geometry.width = Size::Px((tab_w - 2.0 * style.padding).max(0.0));

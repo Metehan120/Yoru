@@ -8,7 +8,7 @@ use crate::{
     utils::{Color, Cursor, Font, Size, Vec2},
 };
 use crate::widgets::{
-    common::{Callback, at_root, line_height},
+    common::{Callback, LINE_HEIGHT, at_root, line_height},
     dropdown::place,
 };
 
@@ -253,6 +253,7 @@ fn line(label: String, enabled: bool, width: f32, style: &MenuStyle) -> text::Ra
         color,
     )
     .font(style.font)
+    .line_height(LINE_HEIGHT)
     .at(Vec2::new(PADDING, (style.item_height - height) / 2.0))
 }
 

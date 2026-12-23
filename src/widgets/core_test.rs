@@ -1,10 +1,15 @@
 //! Tests of how the widgets sit in the tree, which need the core's internals (feature `testing`).
 #![allow(unused_imports)]
+use std::{
+    cell::Cell,
+    rc::Rc,
+    time::{Duration, Instant},
+};
 use yoru_core::raw_elements::ElementKind;
-use std::{cell::Cell, rc::Rc, time::{Duration, Instant}};
 
 use crate::widgets::{
-    Button, Dropdown, Panel, PasswordInput, ScrollArea, Text, Tooltip, VirtualList, tooltip::place,
+    Button, Checkbox, Dropdown, Menu, Panel, PasswordInput, RadioGroup, ScrollArea, Tabs, Text,
+    TextInput, Tooltip, VirtualList, tooltip::place,
 };
 use crate::{
     NodeId, Ui, WindowOptions,
@@ -33,7 +38,11 @@ fn the_list_is_as_wide_as_the_button_a_layout_made() {
     let mut tree = RenderTree::new();
     let dropdown = Dropdown::new(["a", "b"], 100.0).build(&mut tree.ui());
     // a layout stretched it past the width it was made with
-    tree.nodes.node_mut(dropdown.root).element.geometry_mut().size = Vec2::new(240.0, 32.0);
+    tree.nodes
+        .node_mut(dropdown.root)
+        .element
+        .geometry_mut()
+        .size = Vec2::new(240.0, 32.0);
     dropdown.open(&mut tree.ui());
 
     let backdrop = *tree.nodes.roots.last().unwrap();
@@ -374,4 +383,41 @@ fn a_filling_virtual_list_follows_the_size_of_its_parent() {
     // a removed list lets go of its hook
     tree.ui().remove_element(parent);
     tree.prepare();
+}
+
+#[test]
+fn widget_labels_fill_the_line_made_for_them() {
+    let mut tree = RenderTree::new();
+    let mut ui = tree.ui();
+    Button::new("Go", 60.0, 30.0).build(&mut ui);
+    Checkbox::new("check", 100.0).build(&mut ui);
+    RadioGroup::new(["a", "b"], 100.0).build(&mut ui);
+    Tabs::new(200.0, 100.0).tab("one", |_| {}).build(&mut ui);
+    TextInput::new(100.0).build(&mut ui);
+    Dropdown::new(["a"], 100.0).build(&mut ui).open(&mut ui);
+    Menu::new(160.0).item("a").build().open_at(&mut ui, Vec2::ZERO);
+
+    let mut texts = 0;
+    let mut left = tree.nodes.roots.clone();
+    while let Some(id) = left.pop() {
+        let node = tree.nodes.node(id);
+        left.extend(&node.children);
+        if let Element::Text(text) = &node.element {
+            assert_eq!(text.style.line_height, 1.6, "{:?}", text.text);
+            texts += 1;
+        }
+    }
+    assert!(texts >= 9, "{texts}");
+}
+
+#[test]
+fn the_scrollbar_color_can_be_changed() {
+    let mut tree = RenderTree::new();
+    let dark = Color::rgba(0, 0, 0, 90);
+    tree.ui().set_scroll_bar_color(dark);
+    assert_eq!(
+        tree.scene.bar_color.map(|c| c.get_color()),
+        Some(dark.get_color())
+    );
+    assert!(tree.nodes.is_dirty());
 }

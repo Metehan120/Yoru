@@ -94,9 +94,13 @@ pub(crate) fn part(color: Color) -> Frame {
     Frame::new(Size::Px(0.0), Size::Px(0.0), color)
 }
 
+/// The line height of widget text, as a multiple of the font size. A label has to be given it too,
+/// or it sits at the top of the room made for it.
+pub(crate) const LINE_HEIGHT: f32 = 1.6;
+
 /// The height of a line of widget text.
 pub(crate) fn line_height(font_size: f32) -> f32 {
-    font_size * 1.6
+    font_size * LINE_HEIGHT
 }
 
 /// The builders of widgets with a `placement`.
