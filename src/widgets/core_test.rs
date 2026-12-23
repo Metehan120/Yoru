@@ -3,7 +3,9 @@
 use yoru_core::raw_elements::ElementKind;
 use std::{cell::Cell, rc::Rc, time::{Duration, Instant}};
 
-use crate::widgets::{Button, Dropdown, Panel, PasswordInput, ScrollArea, Text, Tooltip, tooltip::place};
+use crate::widgets::{
+    Button, Dropdown, Panel, PasswordInput, ScrollArea, Text, Tooltip, VirtualList, tooltip::place,
+};
 use crate::{
     NodeId, Ui, WindowOptions,
     input::{MouseButton, MouseKind},
@@ -331,4 +333,45 @@ fn filling_text_wraps_to_the_width_it_is_given() {
     let narrow = height(&tree);
     assert!(narrow > wide, "{narrow} {wide}");
     assert_eq!(top(&tree), narrow);
+}
+
+#[test]
+fn a_filling_virtual_list_follows_the_size_of_its_parent() {
+    let Some(mut tree) = tree_with_gpu(400, 600) else {
+        return;
+    };
+    let last = Rc::new(Cell::new(0));
+    let seen = last.clone();
+    let parent = tree
+        .ui()
+        .frame(Frame::new(Size::Px(200.0), Size::Px(100.0), BLACK));
+    let mut list = None;
+    tree.ui().child_of(parent, |ui| {
+        let built = VirtualList::new(10.0, 10.0)
+            .count(1000)
+            .fill()
+            .row(move |ui, i, _| {
+                seen.set(seen.get().max(i));
+                ui.frame(Frame::new(Size::Fill, Size::Px(20.0), BLACK));
+            })
+            .build(ui);
+        list = Some(built.list);
+    });
+    let list = list.unwrap();
+    tree.prepare();
+    tree.prepare();
+    assert_eq!(tree.ui().area(list).unwrap().size, Vec2::new(200.0, 100.0));
+    let before = last.get();
+
+    // only the parent changes, the window stays as it is
+    tree.ui().frame_mut(parent).unwrap().geometry.height = Size::Px(500.0);
+    tree.prepare();
+    // the rows are there without anything else asking for a frame
+    // 400px more, in rows of 20px with a gap of 8px
+    assert!(last.get() >= before + 14, "{before} then {}", last.get());
+    assert!(tree.nodes.is_dirty());
+
+    // a removed list lets go of its hook
+    tree.ui().remove_element(parent);
+    tree.prepare();
 }

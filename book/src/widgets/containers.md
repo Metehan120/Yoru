@@ -93,6 +93,7 @@ list.refresh(ui);
 - The list does not watch your data. Call `set_count` when the number of items changes, and `refresh` when their content does.
 - A row's own state is gone once it scrolls away, so keep state in your data.
 - `.fit(|window| size)` resizes the list with the window.
+- `.fill()` makes it take the room its parent has, such as a pane of a `Splitter`, and follow it.
 
 ## HoverArea
 

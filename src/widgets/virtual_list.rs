@@ -1,4 +1,8 @@
-use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    collections::BTreeMap,
+    rc::Rc,
+};
 
 use crate::{
     Ui,
@@ -279,6 +283,27 @@ pub struct VirtualHandle {
 }
 
 impl VirtualHandle {
+    /// Takes up the size the last layout gave the list, which a splitter or a `Fill` can change
+    /// with the window staying as it is.
+    fn follow(&self, ui: &mut Ui) {
+        let Some(size) = ui.area(self.list).map(|area| area.size) else {
+            return;
+        };
+        {
+            let mut state = self.state.borrow_mut();
+            // a hidden list, or one not laid out yet, has no size to take
+            if size.y() <= 0.0 || (size.x() == state.width && size.y() == state.height) {
+                return;
+            }
+            (state.width, state.height) = (size.x(), size.y());
+            if let Some(mut frame) = ui.frame_mut(state.spacer) {
+                frame.geometry.width = Size::Px(size.x());
+            }
+            state.range = None;
+        }
+        self.sync(ui);
+    }
+
     fn sync(&self, ui: &mut Ui) {
         let window = ui.window_size();
         {
@@ -370,6 +395,7 @@ pub struct VirtualList {
     style: VirtualListStyle,
     fit: Option<Fit>,
     row: Option<RowBuilder>,
+    fill: bool,
 }
 
 impl VirtualList {
@@ -384,6 +410,7 @@ impl VirtualList {
             focus_on_click: false,
             stay_focused_on_escape: false,
             on_key: None,
+            fill: false,
             style: VirtualListStyle::default(),
             fit: None,
             row: None,
@@ -392,6 +419,13 @@ impl VirtualList {
 
     pub fn count(mut self, count: usize) -> Self {
         self.count = count;
+        self
+    }
+
+    /// Takes the room its parent has instead of the size given to `new`, and follows it as that
+    /// changes, as in a pane of a `Splitter`.
+    pub fn fill(mut self) -> Self {
+        self.fill = true;
         self
     }
 
@@ -499,10 +533,16 @@ impl VirtualList {
             focus_on_click,
             stay_focused_on_escape,
             on_key,
+            fill,
         } = self;
 
+        let (wide, tall) = if fill {
+            (Size::Fill, Size::Fill)
+        } else {
+            (Size::Px(width), Size::Px(height))
+        };
         let list = ui.frame(
-            Frame::new(Size::Px(width), Size::Px(height), style.background)
+            Frame::new(wide, tall, style.background)
                 .radius(style.radius)
                 .scrollable(true)
                 .scroll_bar(style.scroll_bar)
@@ -553,6 +593,17 @@ impl VirtualList {
 
         let hook = handle.clone();
         ui.on_update(list, move |ui, _| hook.sync(ui));
+        // the size is only known after a layout, and `on_update` runs before it
+        let laid_out = handle.clone();
+        let own = Rc::new(Cell::new(None));
+        let id = own.clone();
+        own.set(Some(ui.add_on_layout(move |ui| {
+            if ui.area(laid_out.list).is_some() {
+                laid_out.follow(ui);
+            } else if let Some(id) = id.get() {
+                ui.remove_on_layout(id);
+            }
+        })));
         handle
     }
 }
