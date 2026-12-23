@@ -561,7 +561,9 @@ fn a_message_handler_runs_only_when_woken_and_in_order() {
     let mut tree = RenderTree::new();
     let seen = Rc::new(std::cell::RefCell::new(Vec::new()));
     let sink = seen.clone();
-    let mailbox = tree.ui().on_message(move |_, message: u32| sink.borrow_mut().push(message));
+    let mailbox = tree
+        .ui()
+        .on_message(move |_, message: u32| sink.borrow_mut().push(message));
 
     // sent from another thread, which only queues them
     let sender = mailbox.clone();
@@ -699,16 +701,21 @@ fn bench_selecting_across() {
             ui.stack(StackLayout::vertical(Size::Fill, Size::Fill), |ui| {
                 for _ in 0..ROWS {
                     ui.stack(StackLayout::horizontal(Size::Fill, Size::Px(10.0)), |ui| {
-                        texts.push(ui.text(
-                            RawText::new("row".into(), Size::Fill, Size::Px(10.0), 10.0, BLACK)
-                                .selectable(true),
-                        ));
+                        texts.push(
+                            ui.text(
+                                RawText::new("row".into(), Size::Fill, Size::Px(10.0), 10.0, BLACK)
+                                    .selectable(true),
+                            ),
+                        );
                     });
                 }
             });
         });
 
-    println!("{:>9} {:>12} {:>12}", "texts", "total (us)", "per text (ns)");
+    println!(
+        "{:>9} {:>12} {:>12}",
+        "texts", "total (us)", "per text (ns)"
+    );
     for span in [1usize, 10, 100, 1_000, 10_000, ROWS - 1] {
         let (from, to) = (texts[0], texts[span]);
         let runs = if span >= 10_000 { 20 } else { 2_000 };
@@ -1094,8 +1101,8 @@ fn block_under_stops_clicks_and_hover_from_reaching_what_is_behind() {
     let mut cover = Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK);
     cover.cursor = Some(crate::utils::Cursor::Click);
     let cover = tree.ui().frame(cover);
-    let selectable = RawText::new("text".into(), Size::Px(10.0), Size::Px(10.0), 10.0, BLACK)
-        .selectable(true);
+    let selectable =
+        RawText::new("text".into(), Size::Px(10.0), Size::Px(10.0), 10.0, BLACK).selectable(true);
     let text = tree.ui().text(selectable);
     let at = Vec2::splat(5.0);
 
@@ -1115,7 +1122,6 @@ fn block_under_stops_clicks_and_hover_from_reaching_what_is_behind() {
     assert!(tree.click(at) && tree.hover(at));
     assert_eq!((clicks.get(), hovers.get()), (1, 1));
 }
-
 
 #[test]
 fn a_wrapper_marks_by_the_part_it_borrows() {
@@ -1168,10 +1174,16 @@ fn a_scale_set_by_the_user_wins_over_the_display_until_reset() {
     let mut tree = RenderTree::new();
     tree.window.physical = [800, 600];
     tree.rescale(2.0);
-    assert_eq!((tree.ui().scale_factor(), tree.window.size()), (2.0, Vec2::new(400.0, 300.0)));
+    assert_eq!(
+        (tree.ui().scale_factor(), tree.window.size()),
+        (2.0, Vec2::new(400.0, 300.0))
+    );
 
     tree.ui().set_scale_factor(4.0);
-    assert_eq!((tree.ui().scale_factor(), tree.window.size()), (4.0, Vec2::new(200.0, 150.0)));
+    assert_eq!(
+        (tree.ui().scale_factor(), tree.window.size()),
+        (4.0, Vec2::new(200.0, 150.0))
+    );
     assert_eq!(tree.ui().display_scale_factor(), 2.0);
 
     // moving to another display does not undo it
@@ -1186,7 +1198,10 @@ fn a_scale_set_by_the_user_wins_over_the_display_until_reset() {
 
     tree.nodes.dirty = false;
     tree.ui().reset_scale_factor();
-    assert_eq!((tree.ui().scale_factor(), tree.window.size()), (1.0, Vec2::new(800.0, 600.0)));
+    assert_eq!(
+        (tree.ui().scale_factor(), tree.window.size()),
+        (1.0, Vec2::new(800.0, 600.0))
+    );
     assert!(tree.nodes.dirty, "the window is drawn again");
 }
 
@@ -1235,7 +1250,9 @@ fn children_can_be_changed_by_index_whatever_they_are() {
 fn every_live_element_is_visited_once() {
     let mut tree = RenderTree::new();
     let (root, children) = column(&mut tree, &[Size::Px(1.0), Size::Px(2.0), Size::Px(3.0)]);
-    let popup = tree.ui().frame(Frame::new(Size::Fill, Size::Fill, BLACK).visible(false));
+    let popup = tree
+        .ui()
+        .frame(Frame::new(Size::Fill, Size::Fill, BLACK).visible(false));
     // a slot left empty, and one used again
     tree.ui().remove_element(children[0]);
     tree.ui().remove_element(children[1]);
@@ -1246,12 +1263,16 @@ fn every_live_element_is_visited_once() {
     // reading marks nothing
     tree.nodes.dirty = false;
     let mut seen = Vec::new();
-    tree.ui().all_element_mut(|id, _| seen.push(id));
+    tree.ui().all_elements_mut(|id, _| seen.push(id));
     assert!(!tree.nodes.is_dirty());
     assert_eq!(seen.len(), 4);
-    assert!([root, children[2], popup, text].iter().all(|id| seen.contains(id)));
+    assert!(
+        [root, children[2], popup, text]
+            .iter()
+            .all(|id| seen.contains(id))
+    );
 
-    tree.ui().all_element_mut(|_, element| match element {
+    tree.ui().all_elements_mut(|_, element| match element {
         ElementMut::Frame(mut f) => f.geometry.width = Size::Px(7.0),
         ElementMut::Text(mut t) => t.style.font_size = 20.0,
         _ => {}
