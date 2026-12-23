@@ -69,7 +69,6 @@ impl Field {
             ui.child_of(clip, |ui| {
                 let label = |text: String, color: Color| {
                     text::RawText::new(text, Size::Px(0.0), Size::Px(0.0), style.font_size, color)
-                        .line_height(LINE_HEIGHT)
                 };
                 hint = ui.text(label(placeholder, style.placeholder));
                 text = ui.text(label(String::new(), style.text));
@@ -157,6 +156,13 @@ impl Field {
 
     fn apply_style(&mut self, ui: &mut Ui) {
         let (style, view, focused) = (self.style, self.view(), self.focused);
+        // one line is centered in its box. More of them have to be spaced as `text_layout` spaces
+        // them, 1.25, since the caret and clicks are placed by that
+        let spacing = if self.editor.multiline {
+            1.25
+        } else {
+            LINE_HEIGHT
+        };
         if let Some(mut f) = ui.frame_mut(self.ids.root) {
             f.style.color = style.background;
             f.style.radius = style.radius.into();
@@ -174,7 +180,7 @@ impl Field {
             if let Some(mut t) = ui.text_mut(id) {
                 t.style.color = color;
                 t.style.font_size = style.font_size;
-                t.style.line_height = LINE_HEIGHT;
+                t.style.line_height = spacing;
                 t.style.font = style.font;
             }
         }

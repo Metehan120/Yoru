@@ -421,3 +421,36 @@ fn the_scrollbar_color_can_be_changed() {
     );
     assert!(tree.nodes.is_dirty());
 }
+
+#[test]
+fn the_caret_of_a_multiline_input_is_on_the_line_it_types_in() {
+    let Some(mut tree) = tree_with_gpu(400, 300) else {
+        return;
+    };
+    let input = TextInput::new(300.0)
+        .multiline(true)
+        .build(&mut tree.ui());
+    input.set_text(&mut tree.ui(), "a\nb\nc\nd");
+    tree.prepare();
+
+    let (mut text, mut caret) = (None, None);
+    let mut left = tree.nodes.roots.clone();
+    while let Some(id) = left.pop() {
+        let node = tree.nodes.node(id);
+        left.extend(&node.children);
+        match &node.element {
+            Element::Text(t) if t.text.starts_with('a') => {
+                text = Some((t.geometry.offset.y(), t.style.line_px()));
+            }
+            // the only part as thin as a caret
+            Element::Frame(f) if f.geometry.width == Size::Px(1.5) => {
+                caret = Some(f.geometry.offset.y() + 20.0 / 2.0);
+            }
+            _ => {}
+        }
+    }
+    let ((top, line), caret) = (text.unwrap(), caret.unwrap());
+    // the middle of the fourth line, as it is drawn
+    let middle = top + 3.5 * line;
+    assert!((caret - middle).abs() < 1.0, "caret {caret}, line {middle}");
+}
