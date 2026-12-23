@@ -139,9 +139,6 @@ impl Pass<'_> {
             && matches!(g.width, Size::Fill | Size::Percent(_))
             && g.size.x() != area.size.x();
         (g.pos, g.size) = (area.pos, area.size);
-        if g.scrolls() {
-            g.scroll = g.clamped_scroll(g.scroll);
-        }
         let g = *g;
 
         // a layer counts from the parent's, so moving a node moves what is inside it
@@ -194,6 +191,7 @@ impl Pass<'_> {
         if g.scrolls() {
             let g = node.element.geometry_mut();
             g.content = content;
+            // only here, as the content of the last layout says nothing about where this one ends
             let scroll = g.clamped_scroll(g.scroll);
             if scroll != g.scroll {
                 g.scroll = scroll;
@@ -233,7 +231,7 @@ impl Pass<'_> {
             extent = extent.max(child.end());
             self.child(id, child.translate(pos - parent.scroll), parent.context);
         }
-        extent.max(parent.scroll)
+        extent
     }
 
     fn stack(&mut self, children: &[NodeId], stack: Stack, parent: Parent) -> Vec2 {
@@ -291,7 +289,7 @@ impl Pass<'_> {
                 parent.context,
             );
         }
-        extent.max(parent.scroll) + padding.total()
+        extent + padding.total()
     }
 
     fn grid(

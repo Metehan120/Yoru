@@ -454,3 +454,42 @@ fn the_caret_of_a_multiline_input_is_on_the_line_it_types_in() {
     let middle = top + 3.5 * line;
     assert!((caret - middle).abs() < 1.0, "caret {caret}, line {middle}");
 }
+
+#[test]
+fn a_scroll_position_is_kept_within_the_content_of_the_same_layout() {
+    let Some(mut tree) = tree_with_gpu(400, 300) else {
+        return;
+    };
+    for axis in [None, Some(Axis::Vertical)] {
+        let root = tree.ui().frame(Frame::new(Size::Fill, Size::Fill, BLACK));
+        let (mut page, mut inner) = (NodeId::DEAD, NodeId::DEAD);
+        tree.ui().child_of(root, |ui| {
+            let size = Size::Px(100.0);
+            page = match axis {
+                Some(axis) => ui.stack(StackLayout::new(axis, size, size).scrollable(true), |_| {}),
+                None => ui.frame(Frame::new(size, size, BLACK).scrollable(true)),
+            };
+            ui.child_of(page, |ui| {
+                inner = ui.frame(Frame::new(Size::Px(50.0), Size::Px(500.0), BLACK));
+            });
+        });
+        let mut scroll = |height: f32, to: Option<f32>| {
+            tree.ui().frame_mut(inner).unwrap().geometry.height = Size::Px(height);
+            if let Some(to) = to {
+                tree.ui().set_scroll(page, Vec2::new(0.0, to));
+            }
+            tree.prepare();
+            assert!(!tree.nodes.is_dirty(), "took more than one frame");
+            tree.ui().scroll_of(page).unwrap().y()
+        };
+        // before the first layout
+        assert_eq!(scroll(500.0, Some(107.0)), 107.0);
+        assert_eq!(scroll(500.0, Some(f32::MAX)), 400.0);
+        // to an end that is only there since this frame
+        assert_eq!(scroll(900.0, Some(f32::MAX)), 800.0);
+        // content that shrinks takes the position with it
+        assert_eq!(scroll(300.0, None), 200.0);
+        assert_eq!(scroll(50.0, None), 0.0);
+        tree.ui().remove_element(root);
+    }
+}
