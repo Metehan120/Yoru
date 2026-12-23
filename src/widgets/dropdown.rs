@@ -71,6 +71,7 @@ struct State {
 pub struct DropdownHandle {
     pub root: NodeId,
     label: NodeId,
+    chevron: NodeId,
     state: Rc<RefCell<State>>,
     on_change: Callback<usize>,
 }
@@ -100,6 +101,23 @@ impl DropdownHandle {
             state.selected = None;
         }
         self.show_selected(ui);
+    }
+
+    /// What it shows while nothing is selected.
+    pub fn set_placeholder(&self, ui: &mut Ui, placeholder: &str) {
+        self.state.borrow_mut().placeholder = placeholder.to_string();
+        self.show_selected(ui);
+    }
+
+    /// Restyles the button and the list, which is closed if it is open.
+    pub fn set_style(&self, ui: &mut Ui, style: DropdownStyle) {
+        self.close(ui);
+        self.state.borrow_mut().style = style;
+        self.apply(ui);
+    }
+
+    pub fn change_cursor(&self, ui: &mut Ui, cursor: Cursor) {
+        ui.change_cursor(self.root, cursor);
     }
 
     /// Replaces the handler:
@@ -153,6 +171,38 @@ impl DropdownHandle {
             self.set_selected(ui, Some(index));
             self.on_change.call(ui, &index);
         }
+    }
+
+    /// Gives the button its style. The list takes it when it opens.
+    fn apply(&self, ui: &mut Ui) {
+        let (style, width) = {
+            let state = self.state.borrow();
+            (state.style, state.width)
+        };
+        if let Some(mut f) = ui.frame_mut(self.root) {
+            f.geometry.height = Size::Px(style.height);
+            f.style.color = style.background;
+            f.style.radius = style.radius.into();
+            f.style.border = style.border_width;
+            f.style.border_color = style.border_color;
+            f.set_on_hover(move |_, (mut s, _)| s.color = style.hover);
+            f.set_on_leave(move |_, (mut s, _)| s.color = style.background);
+        }
+        if let Some(mut l) = ui.text_mut(self.label) {
+            let line = line_height(style.font_size);
+            l.style.font_size = style.font_size;
+            l.style.font = style.font;
+            l.geometry.height = Size::Px(line);
+            l.geometry.offset = Vec2::new(PADDING, (style.height - line) / 2.0);
+        }
+        if let Some(mut f) = ui.frame_mut(self.chevron) {
+            f.style.color = style.placeholder;
+            f.geometry.offset = Vec2::new(
+                width - PADDING - CHEVRON,
+                (style.height - CHEVRON * 0.6) / 2.0,
+            );
+        }
+        self.show_selected(ui);
     }
 
     fn show_selected(&self, ui: &mut Ui) {
@@ -233,6 +283,11 @@ impl DropdownHandle {
                     });
                 }
             });
+            // a selection further down is brought to the middle, and layout stops at the ends
+            if let Some(i) = state.selected {
+                let above = (VISIBLE / 2) as f32;
+                ui.set_scroll(list, Vec2::new(0.0, (i as f32 - above) * row));
+            }
         });
         backdrop
     }
@@ -334,33 +389,25 @@ impl Dropdown {
 
     pub fn build(self, ui: &mut Ui) -> DropdownHandle {
         let (style, width) = (self.style, self.width);
-        let root = ui.frame(
-            self.placement
-                .frame(Size::Px(width), Size::Px(style.height), style.background)
-                .radius(style.radius)
-                .border(style.border_width, style.border_color),
-        );
+        let root = ui.frame(self.placement.frame(
+            Size::Px(width),
+            Size::Px(style.height),
+            style.background,
+        ));
 
-        let mut label = root;
+        let (mut label, mut chevron) = (root, root);
         ui.child_of(root, |ui| {
             label = ui.text(line(String::new(), width - 3.0 * PADDING - CHEVRON, &style));
-            ui.frame(
-                Frame::new(
-                    Size::Px(CHEVRON),
-                    Size::Px(CHEVRON * 0.6),
-                    style.placeholder,
-                )
-                .triangle(Direction::Down)
-                .at(Vec2::new(
-                    width - PADDING - CHEVRON,
-                    (style.height - CHEVRON * 0.6) / 2.0,
-                )),
+            let size = (Size::Px(CHEVRON), Size::Px(CHEVRON * 0.6));
+            chevron = ui.frame(
+                Frame::new(size.0, size.1, style.placeholder).triangle(Direction::Down),
             );
         });
 
         let handle = DropdownHandle {
             root,
             label,
+            chevron,
             state: Rc::new(RefCell::new(State {
                 selected: self.selected.filter(|&i| i < self.options.len()),
                 options: self.options,
@@ -374,12 +421,10 @@ impl Dropdown {
         if let Some(mut f) = self.on_change {
             handle.on_change.set(move |ui, &index| f(ui, index));
         }
-        handle.show_selected(ui);
+        handle.apply(ui);
 
         let inner = handle.clone();
         if let Some(mut frame) = ui.frame_mut(root) {
-            frame.set_on_hover(move |_, (mut s, _)| s.color = style.hover);
-            frame.set_on_leave(move |_, (mut s, _)| s.color = style.background);
             frame.set_on_click(move |ui, _| inner.open(ui));
         }
         handle

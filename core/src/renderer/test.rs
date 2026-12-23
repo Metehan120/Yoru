@@ -1230,3 +1230,36 @@ fn children_can_be_changed_by_index_whatever_they_are() {
     assert_eq!(ui.frame_mut(frame).unwrap().geometry.width, Size::Px(20.0));
     assert_eq!(ui.text_mut(text).unwrap().style.font_size, 20.0);
 }
+
+#[test]
+fn every_live_element_is_visited_once() {
+    let mut tree = RenderTree::new();
+    let (root, children) = column(&mut tree, &[Size::Px(1.0), Size::Px(2.0), Size::Px(3.0)]);
+    let popup = tree.ui().frame(Frame::new(Size::Fill, Size::Fill, BLACK).visible(false));
+    // a slot left empty, and one used again
+    tree.ui().remove_element(children[0]);
+    tree.ui().remove_element(children[1]);
+    let size = Size::Px(10.0);
+    let text = RawText::new("a".to_string(), size, size, 14.0, BLACK);
+    let text = tree.ui().text(text);
+
+    // reading marks nothing
+    tree.nodes.dirty = false;
+    let mut seen = Vec::new();
+    tree.ui().all_element_mut(|id, _| seen.push(id));
+    assert!(!tree.nodes.is_dirty());
+    assert_eq!(seen.len(), 4);
+    assert!([root, children[2], popup, text].iter().all(|id| seen.contains(id)));
+
+    tree.ui().all_element_mut(|_, element| match element {
+        ElementMut::Frame(mut f) => f.geometry.width = Size::Px(7.0),
+        ElementMut::Text(mut t) => t.style.font_size = 20.0,
+        _ => {}
+    });
+    assert!(tree.nodes.is_dirty());
+    let mut ui = tree.ui();
+    for id in [children[2], popup] {
+        assert_eq!(ui.frame_mut(id).unwrap().geometry.width, Size::Px(7.0));
+    }
+    assert_eq!(ui.text_mut(text).unwrap().style.font_size, 20.0);
+}

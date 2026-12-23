@@ -588,8 +588,39 @@ impl Ui<'_> {
     /// ```
     pub fn child_mut(&mut self, id: NodeId, index: usize) -> Option<ElementMut<'_>> {
         let child = *self.children(id).get(index)?;
+        self.any_mut(child)
+    }
+
+    /// Runs `f` on every element of the window, whatever kind it is, one after the other. That
+    /// includes hidden ones and the parts widgets are made of. The order is not that of the tree.
+    ///
+    /// Only writing marks the tree. A widget's handle keeps its own style, so a later `set_style`
+    /// or a hover can undo what is written to its parts here.
+    ///
+    /// ```
+    /// # use yoru::{mutable::ElementMut, utils::Font};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// ui.all_elements_mut(|_, element| {
+    ///     if let ElementMut::Text(mut text) = element {
+    ///         text.style.font = Font::Monospace;
+    ///     }
+    /// });
+    /// # }
+    /// ```
+    pub fn all_elements_mut(&mut self, mut f: impl FnMut(NodeId, ElementMut<'_>)) {
+        // `f` has no way to add or remove nodes, so the slots stay as they are
+        for slot in 0..self.tree.nodes.arena.slots() {
+            if let Some(id) = self.tree.nodes.arena.id_at(slot)
+                && let Some(element) = self.any_mut(id)
+            {
+                f(id, element);
+            }
+        }
+    }
+
+    fn any_mut(&mut self, id: NodeId) -> Option<ElementMut<'_>> {
         let tree: *mut RenderTree = self.tree.get_mut();
-        Some(match self.tree.element_mut(child)? {
+        Some(match self.tree.element_mut(id)? {
             Element::Frame(f) => ElementMut::Frame(FrameMut::new(f, unsafe { &mut *tree })),
             Element::Text(t) => ElementMut::Text(TextMut::new(t, unsafe { &mut *tree })),
             Element::Stack(s) => ElementMut::Stack(StackMut::new(s, unsafe { &mut *tree })),

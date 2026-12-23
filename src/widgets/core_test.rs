@@ -8,7 +8,7 @@ use std::{
 use yoru_core::raw_elements::ElementKind;
 
 use crate::widgets::{
-    Button, Checkbox, Dropdown, Menu, Panel, PasswordInput, RadioGroup, ScrollArea, Tabs, Text,
+    Button, Checkbox, Dropdown, DropdownStyle, Menu, Panel, PasswordInput, RadioGroup, ScrollArea, Tabs, Text,
     TextInput, Tooltip, VirtualList, tooltip::place,
 };
 use crate::{
@@ -491,5 +491,60 @@ fn a_scroll_position_is_kept_within_the_content_of_the_same_layout() {
         assert_eq!(scroll(300.0, None), 200.0);
         assert_eq!(scroll(50.0, None), 0.0);
         tree.ui().remove_element(root);
+    }
+}
+
+#[test]
+fn a_dropdown_takes_a_new_style_and_opens_at_its_selection() {
+    let Some(mut tree) = tree_with_gpu(400, 600) else {
+        return;
+    };
+    let options = (0..30).map(|i| i.to_string());
+    let dropdown = Dropdown::new(options, 200.0).build(&mut tree.ui());
+    dropdown.set_placeholder(&mut tree.ui(), "none");
+    dropdown.open(&mut tree.ui());
+    let style = DropdownStyle {
+        background: Color::rgb(1, 1, 1),
+        hover: Color::rgb(2, 2, 2),
+        placeholder: Color::rgb(3, 3, 3),
+        font_size: 20.0,
+        height: 50.0,
+        ..DropdownStyle::default()
+    };
+    dropdown.set_style(&mut tree.ui(), style);
+    assert!(!dropdown.is_open());
+    tree.prepare();
+
+    let color = |tree: &mut RenderTree, id: NodeId| {
+        tree.ui().frame_mut(id).unwrap().style.color.get_color()
+    };
+    let [label, chevron] = *tree.ui().children(dropdown.root) else {
+        panic!("not a label and a chevron");
+    };
+    assert_eq!(tree.ui().area(dropdown.root).unwrap().size.y(), 50.0);
+    assert_eq!(color(&mut tree, chevron), style.placeholder.get_color());
+    {
+        let mut ui = tree.ui();
+        let text = ui.text_mut(label).unwrap();
+        assert_eq!((text.text.as_str(), text.style.font_size), ("none", 20.0));
+        assert_eq!(text.style.color.get_color(), style.placeholder.get_color());
+        // centered in the new height
+        assert_eq!(text.geometry.offset.y(), (50.0 - 20.0 * 1.6) / 2.0);
+    }
+    // the hover colors are those of the new style too
+    tree.hover(Vec2::new(20.0, 20.0));
+    assert_eq!(color(&mut tree, dropdown.root), style.hover.get_color());
+    tree.hover(Vec2::new(390.0, 590.0));
+    assert_eq!(color(&mut tree, dropdown.root), style.background.get_color());
+
+    // rows of 50px, 8 of 30 in view
+    for (selected, scroll) in [(0, 0.0), (15, 11.0 * 50.0), (29, 22.0 * 50.0)] {
+        dropdown.set_selected(&mut tree.ui(), Some(selected));
+        dropdown.open(&mut tree.ui());
+        tree.prepare();
+        let backdrop = *tree.nodes.roots.last().unwrap();
+        let list = tree.ui().children(backdrop)[0];
+        assert_eq!(tree.ui().scroll_of(list).unwrap().y(), scroll);
+        dropdown.close(&mut tree.ui());
     }
 }

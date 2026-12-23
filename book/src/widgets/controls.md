@@ -74,7 +74,7 @@ let speed = Dropdown::new(["0.5x", "1x", "2x"], 120.0)
 speed.set_options(ui, ["slow", "fast"]);
 ```
 
-The list opens above everything else and blocks input behind it. A click outside or Escape closes it.
+The list opens above everything else and blocks input behind it, scrolled to the selected option. A click outside or Escape closes it. `set_style` changes the colors and sizes of the button and the list, and `set_placeholder` what it shows while nothing is selected.
 
 ## Menu
 

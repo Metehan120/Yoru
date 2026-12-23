@@ -60,6 +60,21 @@ impl Arena {
         slot.node.as_mut()
     }
 
+    /// How many slots there are, with or without a node.
+    pub fn slots(&self) -> usize {
+        self.slots.len()
+    }
+
+    /// The id of the node in a slot, if there is one.
+    pub fn id_at(&self, index: usize) -> Option<NodeId> {
+        let slot = self.slots.get(index)?;
+        slot.node.as_ref()?;
+        Some(NodeId {
+            index: index as u32,
+            generation: slot.generation,
+        })
+    }
+
     pub fn contains_key(&self, id: &NodeId) -> bool {
         self.get(id).is_some()
     }
