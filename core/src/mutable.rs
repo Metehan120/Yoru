@@ -131,6 +131,14 @@ element_mut!(TextMut, RawText, text::Style, Change::Layout);
 element_mut!(StackMut, StackLayout);
 element_mut!(GridMut, GridLayout);
 
+/// An element of any kind to read or change, from `Ui::child_mut`.
+pub enum ElementMut<'a> {
+    Frame(FrameMut<'a>),
+    Text(TextMut<'a>),
+    Stack(StackMut<'a>),
+    Grid(GridMut<'a>),
+}
+
 /// What a handler's writes ask for. The larger one wins.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default, Debug)]
 pub(crate) enum Change {

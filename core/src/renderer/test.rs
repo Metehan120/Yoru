@@ -8,7 +8,7 @@ use std::{
 use crate::{
     Ui,
     gpu::{Gpu, Transform},
-    mutable::{GeometryMut, StyleMut},
+    mutable::{ElementMut, GeometryMut, StyleMut},
     raw_elements::{
         Element, NodeId,
         events::Interest,
@@ -1188,4 +1188,45 @@ fn a_scale_set_by_the_user_wins_over_the_display_until_reset() {
     tree.ui().reset_scale_factor();
     assert_eq!((tree.ui().scale_factor(), tree.window.size()), (1.0, Vec2::new(800.0, 600.0)));
     assert!(tree.nodes.dirty, "the window is drawn again");
+}
+
+#[test]
+fn children_can_be_changed_by_index_whatever_they_are() {
+    let mut tree = RenderTree::new();
+    let row = StackLayout::horizontal(Size::Auto, Size::Auto);
+    let (mut frame, mut text) = (NodeId::DEAD, NodeId::DEAD);
+    let root = tree.ui().stack(row, |ui| {
+        frame = ui.frame(Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK));
+        let size = Size::Px(10.0);
+        text = ui.text(RawText::new("a".to_string(), size, size, 14.0, BLACK));
+        ui.stack(StackLayout::vertical(Size::Auto, Size::Auto), |_| {});
+    });
+    let mut ui = tree.ui();
+    assert_eq!(ui.children(root)[..2], [frame, text]);
+    assert_eq!(ui.children(root).len(), 3);
+    assert!(ui.child_mut(root, 3).is_none());
+    assert!(ui.children(NodeId::DEAD).is_empty() && ui.child_mut(NodeId::DEAD, 0).is_none());
+
+    // reading marks nothing
+    tree.nodes.dirty = false;
+    let mut ui = tree.ui();
+    let Some(ElementMut::Frame(read)) = ui.child_mut(root, 0) else {
+        panic!("not a frame");
+    };
+    assert_eq!(read.geometry.width, Size::Px(10.0));
+    assert!(!tree.nodes.is_dirty());
+
+    let mut ui = tree.ui();
+    for i in 0..ui.children(root).len() {
+        match ui.child_mut(root, i) {
+            Some(ElementMut::Frame(mut f)) => f.geometry.width = Size::Px(20.0),
+            Some(ElementMut::Text(mut t)) => t.style.font_size = 20.0,
+            Some(ElementMut::Stack(mut s)) => s.gap = 5.0,
+            _ => panic!("no such child was added"),
+        }
+    }
+    assert!(tree.nodes.is_dirty());
+    let mut ui = tree.ui();
+    assert_eq!(ui.frame_mut(frame).unwrap().geometry.width, Size::Px(20.0));
+    assert_eq!(ui.text_mut(text).unwrap().style.font_size, 20.0);
 }

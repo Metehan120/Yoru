@@ -18,7 +18,7 @@ pub use crate::renderer::profile::Recording;
 pub use crate::renderer::{input::EventId, render_tree::HookId, tasks::TaskId};
 
 use crate::{
-    mutable::{FrameMut, GridMut, StackMut, TextMut},
+    mutable::{ElementMut, FrameMut, GridMut, StackMut, TextMut},
     raw_elements::{
         Element, FileDrop, MouseEvent, NodeId,
         events::Interest,
@@ -564,6 +564,37 @@ impl Ui<'_> {
             Element::Grid(g) => Some(GridMut::new(g, unsafe { &mut *tree })),
             _ => None,
         }
+    }
+
+    /// The children of a node, in the order they were added. Empty if there is no such node.
+    pub fn children(&self, id: NodeId) -> &[NodeId] {
+        self.tree.nodes.get(id).map_or(&[], |node| &node.children)
+    }
+
+    /// The child at `index` to read or change, whatever kind of element it is. Only writing to it
+    /// marks the tree, as with `frame_mut`. `None` past the last child.
+    ///
+    /// ```
+    /// # use yoru::{NodeId, mutable::ElementMut, utils::Color};
+    /// # fn demo(ui: &mut yoru::Ui, row: NodeId) {
+    /// for i in 0..ui.children(row).len() {
+    ///     match ui.child_mut(row, i) {
+    ///         Some(ElementMut::Frame(mut frame)) => frame.style.color = Color::hex(0xFFB454),
+    ///         Some(ElementMut::Text(mut text)) => text.style.font_size = 18.0,
+    ///         _ => {}
+    ///     }
+    /// }
+    /// # }
+    /// ```
+    pub fn child_mut(&mut self, id: NodeId, index: usize) -> Option<ElementMut<'_>> {
+        let child = *self.children(id).get(index)?;
+        let tree: *mut RenderTree = self.tree.get_mut();
+        Some(match self.tree.element_mut(child)? {
+            Element::Frame(f) => ElementMut::Frame(FrameMut::new(f, unsafe { &mut *tree })),
+            Element::Text(t) => ElementMut::Text(TextMut::new(t, unsafe { &mut *tree })),
+            Element::Stack(s) => ElementMut::Stack(StackMut::new(s, unsafe { &mut *tree })),
+            Element::Grid(g) => ElementMut::Grid(GridMut::new(g, unsafe { &mut *tree })),
+        })
     }
 
     /// Removes a frame's image. False if there was none.
