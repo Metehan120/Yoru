@@ -283,8 +283,9 @@ impl DropdownHandle {
                     });
                 }
             });
-            // a selection further down is brought to the middle, and layout stops at the ends
-            if let Some(i) = state.selected {
+            // a selection further down is brought to the middle, and layout stops at the ends. It
+            // does not for a list that cannot scroll, which would only be shifted
+            if let Some(i) = state.selected.filter(|_| state.options.len() > VISIBLE) {
                 let above = (VISIBLE / 2) as f32;
                 ui.set_scroll(list, Vec2::new(0.0, (i as f32 - above) * row));
             }

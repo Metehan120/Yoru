@@ -548,3 +548,25 @@ fn a_dropdown_takes_a_new_style_and_opens_at_its_selection() {
         dropdown.close(&mut tree.ui());
     }
 }
+
+#[test]
+fn a_dropdown_that_fits_does_not_shift_to_its_selection() {
+    let Some(mut tree) = tree_with_gpu(400, 600) else {
+        return;
+    };
+    // up to the most that show without scrolling
+    for count in [6, 8] {
+        let options = (0..count).map(|i| i.to_string());
+        let dropdown = Dropdown::new(options, 200.0)
+            .selected(count - 1)
+            .build(&mut tree.ui());
+        dropdown.open(&mut tree.ui());
+        tree.prepare();
+        let backdrop = *tree.nodes.roots.last().unwrap();
+        let mut ui = tree.ui();
+        let list = ui.children(backdrop)[0];
+        let first = ui.children(list)[0];
+        assert_eq!(ui.position_of(first), ui.position_of(list), "{count}");
+        dropdown.close(&mut ui);
+    }
+}
