@@ -4,6 +4,7 @@
 
 <p align="center">
   <a href="#getting-started"><b>Get started</b></a> &nbsp;·&nbsp;
+  <a href="https://crates.io/crates/yoru"><b>crates.io</b></a> &nbsp;·&nbsp;
   <a href="book/src/introduction.md"><b>Read the book</b></a> &nbsp;·&nbsp;
   <a href="ARCHITECTURE.md"><b>Architecture</b></a> &nbsp;·&nbsp;
   <a href="CONTRIBUTING.md"><b>Contribute</b></a>
@@ -21,7 +22,7 @@ Yoru is at 0.1, and its API can still change.
 
 ## Getting started
 
-You need a recent stable Rust. Add Yoru to your `Cargo.toml`:
+You need a recent stable Rust. Yoru is on [crates.io](https://crates.io/crates/yoru), so add it to your `Cargo.toml`:
 
 ```toml
 [dependencies]
