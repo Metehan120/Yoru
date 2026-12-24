@@ -196,6 +196,8 @@ impl Screen {
             attributes = attributes.with_min_surface_size(logical(size));
         }
         // what the desktop groups windows by, and matches a `.desktop` file against
+        #[cfg(not(target_os = "linux"))]
+        let _ = app_id;
         #[cfg(target_os = "linux")]
         {
             use winit::platform::{
@@ -586,7 +588,7 @@ impl<const DEBUG: bool> ApplicationHandler for App<DEBUG> {
         for screen in self
             .screens
             .iter()
-            .filter(|s| !s.tree.animations.is_empty())
+            .filter(|s| !s.tree.animations.is_empty() && !s.tree.window.occluded)
         {
             screen.request_redraw();
         }
@@ -647,7 +649,12 @@ impl<const DEBUG: bool> ApplicationHandler for App<DEBUG> {
             WindowEvent::RedrawRequested => {
                 let drawn = screen.draw::<DEBUG>(overlay.then_some(*at));
                 screen.update_cursor(*at);
-                !drawn || screen.nodes.is_dirty()
+                // a covered window is drawn again once it can be seen
+                (!drawn && !screen.window.occluded) || screen.nodes.is_dirty()
+            }
+            WindowEvent::Occluded(occluded) => {
+                screen.window.occluded = occluded;
+                !occluded
             }
             WindowEvent::ModifiersChanged(modifiers) => {
                 screen.input.modifiers = modifiers.state();

@@ -149,8 +149,8 @@
 //!
 //! # Platforms
 //!
-//! Linux (Wayland and X11) and Windows 11. It needs a GPU with a Vulkan driver. macOS has not been
-//! tried.
+//! Linux (Wayland and X11, with a Vulkan driver), Windows 11 and macOS. macOS support is new, and has
+//! not been run on a Mac yet.
 
 pub use yoru_core::*;
 

@@ -25,6 +25,19 @@ struct Ids {
     caret: NodeId,
 }
 
+/// The keys a Mac has instead of Home and End: Command with left and right goes to the ends of the
+/// line, and with up and down to those of the text. Returns the key to handle, and whether Command
+/// still counts for it.
+pub(super) fn mac_key(key: &Key, command: bool) -> (Key, bool) {
+    match key {
+        Key::Named(NamedKey::ArrowLeft) if command => (Key::Named(NamedKey::Home), false),
+        Key::Named(NamedKey::ArrowRight) if command => (Key::Named(NamedKey::End), false),
+        Key::Named(NamedKey::ArrowUp) if command => (Key::Named(NamedKey::Home), true),
+        Key::Named(NamedKey::ArrowDown) if command => (Key::Named(NamedKey::End), true),
+        _ => (key.clone(), command),
+    }
+}
+
 /// What a key press asked for.
 pub(super) struct KeyOutcome {
     pub edited: bool,
@@ -225,7 +238,12 @@ impl Field {
         };
         self.follow = true;
 
-        match &event.logical_key {
+        let (key, command) = if cfg!(target_os = "macos") {
+            mac_key(&event.logical_key, command)
+        } else {
+            (event.logical_key.clone(), command)
+        };
+        match &key {
             Key::Character(c) if command => {
                 outcome.edited = shortcut(&mut self.editor, &c.to_lowercase(), shift);
             }

@@ -131,3 +131,19 @@ fn the_shortcuts_undo_and_redo() {
     assert!(super::shortcut(&mut editor, "y", false));
     assert_eq!(editor.text, "a");
 }
+
+#[test]
+fn command_and_an_arrow_go_to_the_ends_on_a_mac() {
+    use super::field::mac_key;
+    use crate::input::{Key, NamedKey};
+    let named = |key| Key::Named(key);
+    for (key, becomes) in [
+        (NamedKey::ArrowLeft, (NamedKey::Home, false)),
+        (NamedKey::ArrowRight, (NamedKey::End, false)),
+        (NamedKey::ArrowUp, (NamedKey::Home, true)),
+        (NamedKey::ArrowDown, (NamedKey::End, true)),
+    ] {
+        assert_eq!(mac_key(&named(key), true), (named(becomes.0), becomes.1));
+        assert_eq!(mac_key(&named(key), false), (named(key), false));
+    }
+}

@@ -17,6 +17,8 @@ use crate::{
 pub struct WindowState {
     /// Kept for the input method and the mouse cursor.
     pub handle: Option<Arc<dyn Window>>,
+    /// Fully covered by other windows. macOS gives no frame to draw then.
+    pub occluded: bool,
     /// In physical pixels. Everything else is in logical ones, see `size`.
     pub physical: [u32; 2],
     /// The logical size asked for, which `size` is until the window exists, and then the last
@@ -47,6 +49,7 @@ impl Default for WindowState {
     fn default() -> Self {
         Self {
             handle: None,
+            occluded: false,
             physical: [0, 0],
             asked: WindowOptions::DEFAULT_SIZE,
             scale: 1.0,

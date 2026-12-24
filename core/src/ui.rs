@@ -933,7 +933,7 @@ impl Ui<'_> {
         self.tree.globals.add_mouse(Rc::new(RefCell::new(f)))
     }
 
-    /// Files dragged onto the window, on Wayland and X11. The paths are read when the drag enters, so
+    /// Files dragged onto the window. The paths are read when the drag enters, so
     /// `Hover` carries them, and `Drop` follows when it is let go.
     ///
     /// ```

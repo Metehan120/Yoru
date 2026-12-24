@@ -4,13 +4,22 @@ use std::path::PathBuf;
 
 /// The files of a `text/uri-list`. Anything that is not a local file is left out.
 pub(crate) fn paths(uris: &[String]) -> Vec<PathBuf> {
-    uris.iter().filter_map(|uri| path(uri)).collect()
+    uris.iter()
+        .filter_map(|uri| decode(uri, cfg!(windows)))
+        .map(PathBuf::from)
+        .collect()
 }
 
-fn path(uri: &str) -> Option<PathBuf> {
+/// On Windows a drive follows the first slash, `file:///C:/a`, and a host is a network share,
+/// `file://server/share/a`.
+fn decode(uri: &str, windows: bool) -> Option<String> {
     let rest = uri.trim().strip_prefix("file://")?;
     // a host, which is empty or `localhost` for a local file, comes before the first slash
-    let rest = &rest[rest.find('/')?..];
+    let (host, mut rest) = rest.split_at(rest.find('/')?);
+    let share = windows && !host.is_empty() && host != "localhost";
+    if windows && rest.as_bytes().get(2) == Some(&b':') {
+        rest = &rest[1..];
+    }
     let bytes = rest.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
@@ -27,7 +36,12 @@ fn path(uri: &str) -> Option<PathBuf> {
             }
         }
     }
-    String::from_utf8(out).ok().map(PathBuf::from)
+    let path = String::from_utf8(out).ok()?;
+    Some(if share {
+        format!("//{host}{path}")
+    } else {
+        path
+    })
 }
 
 #[cfg(test)]

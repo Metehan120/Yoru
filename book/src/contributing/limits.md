@@ -24,6 +24,6 @@ Retained GUIs have well-known problems. Here is what Yoru tries for each one.
 ## Current limits
 
 - No screen reader support yet.
-- Tested on Linux (Wayland and X11) and Windows 11, not on macOS.
+- Tested on Linux (Wayland and X11) and Windows 11. macOS is supported in code, but has not been run on a Mac yet.
 - It runs on a beta of winit (0.31), whose API is still moving.
 - A rotated element inside a clip inside another rotated element can draw slightly outside that clip.

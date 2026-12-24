@@ -32,7 +32,7 @@ The handle reads and writes the content with `text()` and `set_text(ui, ..)`, an
 | Ctrl+Shift+Z, Ctrl+Y | Redo |
 | Escape | Leave the field |
 
-On macOS the shortcuts use Command, and words are moved over with Alt. `ui.shortcut()` and `ui.word_jump()` report the right key for the system.
+On macOS the shortcuts use Command, and words are moved over with Option. Command with left and right goes to the ends of the line, and with up and down to those of the text. `ui.shortcut()` and `ui.word_jump()` report the right key for the system.
 
 The mouse places the caret and selects, a double click takes a word and a triple click a block. Input methods for Chinese, Japanese and Korean work, with the text being composed shown in place. Combined emoji and accents are edited as one character.
 

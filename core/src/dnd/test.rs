@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use super::paths;
+use super::{decode, paths};
 
 fn one(uri: &str) -> Vec<PathBuf> {
     paths(&[uri.to_string()])
@@ -35,4 +35,20 @@ fn what_is_not_a_local_file_is_left_out() {
     ];
     let uris: Vec<String> = uris.iter().map(|u| u.to_string()).collect();
     assert_eq!(paths(&uris), [PathBuf::from("/ok")]);
+}
+
+#[test]
+fn windows_drives_and_shares_become_paths() {
+    let windows = |uri| decode(uri, true);
+    assert_eq!(
+        windows("file:///C:/my%20dir/a.txt").as_deref(),
+        Some("C:/my dir/a.txt")
+    );
+    assert_eq!(windows("file://localhost/C:/a").as_deref(), Some("C:/a"));
+    assert_eq!(
+        windows("file://nas/films/a%20b.mkv").as_deref(),
+        Some("//nas/films/a b.mkv")
+    );
+    // elsewhere that is a file like any other
+    assert_eq!(decode("file:///C:/a", false).as_deref(), Some("/C:/a"));
 }
