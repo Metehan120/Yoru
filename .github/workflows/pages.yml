@@ -1,9 +1,7 @@
 name: Website
 
+# only by hand, from the Actions tab or with `gh workflow run pages.yml`
 on:
-  push:
-    branches: [main]
-    paths: ["book/**", "website/**", ".github/workflows/pages.yml"]
   workflow_dispatch:
 
 permissions:

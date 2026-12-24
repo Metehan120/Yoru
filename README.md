@@ -3,9 +3,9 @@
 <p align="center">A GPU-accelerated, cross-platform GUI framework in Rust.</p>
 
 <p align="center">
-  <a href="#getting-started"><b>Get started</b></a> &nbsp;·&nbsp;
+  <a href="https://metehan120.github.io/Yoru/book/getting-started.html"><b>Get started</b></a> &nbsp;·&nbsp;
   <a href="https://crates.io/crates/yoru"><b>crates.io</b></a> &nbsp;·&nbsp;
-  <a href="book/src/introduction.md"><b>Read the book</b></a> &nbsp;·&nbsp;
+  <a href="https://metehan120.github.io/Yoru/book/introduction.html"><b>Read the book</b></a> &nbsp;·&nbsp;
   <a href="ARCHITECTURE.md"><b>Architecture</b></a> &nbsp;·&nbsp;
   <a href="CONTRIBUTING.md"><b>Contribute</b></a>
 </p>
@@ -60,7 +60,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 `setup` runs once. `.build(ui)` adds an element and returns its id, or a handle for widgets with more to change. The click handler gets `ui` again, and uses the label's id to change it. Yoru draws a new frame because something changed.
 
-The [book](book/src/introduction.md) goes on from here, and `cargo doc --open` has an example on most items.
+The [book](https://metehan120.github.io/Yoru/book/introduction.html) goes on from here, and `cargo doc --open` has an example on most items.
 
 ## Showcase
 
@@ -145,7 +145,7 @@ A tree you change in place is an old idea. What Yoru adds is that wiring two wid
 
 The price is that keeping the UI in step with your data is your job. In return, you decide what changes and when, and nothing runs behind your back to work it out.
 
-Yoru does not restrict you to that. If you want reactive widgets, which update themselves when your data changes, you can build them on top: the built-in widgets use only the public API, so yours can do everything they do. The [trade-offs](book/src/contributing/limits.md) behind the design are in the book.
+Yoru does not restrict you to that. If you want reactive widgets, which update themselves when your data changes, you can build them on top: the built-in widgets use only the public API, so yours can do everything they do. The [trade-offs](https://metehan120.github.io/Yoru/book/contributing/limits.html) behind the design are in the book.
 
 ## Examples
 
@@ -160,7 +160,7 @@ Clone the repository and run one with `cargo run --release --example <name>`:
 | `duel` | **Lantern Duel**, a card battle against the computer: a fanned hand, dragging, springs and sparks, all from Yoru's public API |
 | `bad_apple` | A video where every pixel is a `Frame`, as a stress test. Needs `ffmpeg` and a video: `-- bad_apple.mp4 [columns]` |
 
-The [book](book/src/examples.md) covers the others, and [`apps/yoru-media-player`](apps/yoru-media-player) is a video player demo that keeps frames on the GPU from decoder to screen.
+The [book](https://metehan120.github.io/Yoru/book/examples.html) covers the others, and [`apps/yoru-media-player`](apps/yoru-media-player) is a video player demo that keeps frames on the GPU from decoder to screen.
 
 ## AI use
 
