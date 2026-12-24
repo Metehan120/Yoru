@@ -21,7 +21,7 @@ use crate::{
     raw_elements::text::Style,
     utils::{Font, Look, Spans, TextAlign, TextLayout, Weight, Wrap},
 };
-use layout::{layout_text, limit, lines_of, reshape, set_text, shape};
+use layout::{layout_text, limit, lines_of, metrics, reshape, set_text, shape};
 use renderer::GlyphRenderer;
 
 /// A text to draw: what to shape, and where and how to show it.
@@ -253,7 +253,7 @@ impl TextPipeline {
 
     /// Shapes a text as it is, without a box to wrap in.
     fn line(&mut self, text: &str, font_size: f32, font: Font) -> Buffer {
-        let mut buffer = Buffer::new(&mut self.fonts, Metrics::new(font_size, font_size * 1.25));
+        let mut buffer = Buffer::new(&mut self.fonts, metrics(font_size, font_size * 1.25));
         buffer.set_size(None, None);
         set_text(
             &mut buffer,

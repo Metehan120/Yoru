@@ -2,6 +2,7 @@ use std::{
     cell::{Cell, RefCell},
     collections::BTreeMap,
     rc::Rc,
+    time::Duration,
 };
 
 use crate::{
@@ -192,12 +193,9 @@ impl State {
             ui.child_of(id, |ui| build(ui, i, handle));
             row = Some(id);
         });
-        let Some(id) = row else { return };
-
-        if let Some(size) = ui.wanted_size(id) {
-            self.measure(i, size.y());
+        if let Some(id) = row {
+            self.rows.insert(i, Row { id, y });
         }
-        self.rows.insert(i, Row { id, y });
     }
 
     fn place(&mut self, ui: &mut Ui) {
@@ -262,6 +260,10 @@ impl State {
                 if !self.rows.contains_key(&i) {
                     self.add_row(ui, handle, i);
                 }
+                // the ones already there too, a text only wraps in its first layout
+                if let Some(size) = self.rows.get(&i).and_then(|row| ui.wanted_size(row.id)) {
+                    self.measure(i, size.y());
+                }
             }
             self.range = Some(wanted);
             self.place(ui);
@@ -283,8 +285,8 @@ pub struct VirtualHandle {
 }
 
 impl VirtualHandle {
-    /// Takes up the size the last layout gave the list, which a splitter or a `Fill` can change
-    /// with the window staying as it is.
+    /// Takes up what the last layout gave: the heights of the rows, and the size of the list, which
+    /// a splitter or a `Fill` can change with the window staying as it is.
     fn follow(&self, ui: &mut Ui) {
         let Some(size) = ui.area(self.list).map(|area| area.size) else {
             return;
@@ -292,12 +294,14 @@ impl VirtualHandle {
         {
             let mut state = self.state.borrow_mut();
             // a hidden list, or one not laid out yet, has no size to take
-            if size.y() <= 0.0 || (size.x() == state.width && size.y() == state.height) {
+            if size.y() <= 0.0 {
                 return;
             }
-            (state.width, state.height) = (size.x(), size.y());
-            if let Some(mut frame) = ui.frame_mut(state.spacer) {
-                frame.geometry.width = Size::Px(size.x());
+            if size.x() != state.width || size.y() != state.height {
+                (state.width, state.height) = (size.x(), size.y());
+                if let Some(mut frame) = ui.frame_mut(state.spacer) {
+                    frame.geometry.width = Size::Px(size.x());
+                }
             }
             state.range = None;
         }
@@ -346,14 +350,26 @@ impl VirtualHandle {
     /// # }
     /// ```
     pub fn set_count(&self, ui: &mut Ui, count: usize) {
-        self.state.borrow_mut().reset(ui, count);
-        self.sync(ui);
+        self.reset(ui, Some(count));
     }
 
     /// Builds the visible rows again, after their data changed.
     pub fn refresh(&self, ui: &mut Ui) {
-        let count = self.state.borrow().count;
-        self.set_count(ui, count);
+        self.reset(ui, None);
+    }
+
+    /// Without a count it stays as it is. Asked for while a row is being built, it waits until the
+    /// rows are done.
+    fn reset(&self, ui: &mut Ui, count: Option<usize>) {
+        let Ok(mut state) = self.state.try_borrow_mut() else {
+            let handle = self.clone();
+            ui.timeout(Duration::ZERO, move |ui| handle.reset(ui, count));
+            return;
+        };
+        let count = count.unwrap_or(state.count);
+        state.reset(ui, count);
+        drop(state);
+        self.sync(ui);
     }
 }
 

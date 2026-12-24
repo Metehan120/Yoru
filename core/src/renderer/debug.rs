@@ -81,15 +81,15 @@ fn tint(element: &Element) -> Color {
 fn kind(element: &Element) -> String {
     match element {
         Element::Frame(_) => "Frame".into(),
-        Element::Text(t) => {
-            let mut shown: String = t.text.chars().take(24).collect();
-            if shown.len() < t.text.len() {
+        Element::Text(text) => {
+            let mut shown: String = text.text.chars().take(24).collect();
+            if shown.len() < text.text.len() {
                 shown.push('…');
             }
             format!("Text {shown:?}")
         }
-        Element::Stack(s) => format!("Stack {:?} gap {}", s.axis, s.gap),
-        Element::Grid(g) => format!("Grid gap {}", g.gap),
+        Element::Stack(stack) => format!("Stack {:?} gap {}", stack.axis, stack.gap),
+        Element::Grid(grid) => format!("Grid gap {}", grid.gap),
     }
 }
 
@@ -99,10 +99,10 @@ fn short(id: Option<NodeId>) -> String {
 
 fn asked(size: Size) -> String {
     match size {
-        Size::Px(v) => format!("{v}"),
+        Size::Px(px) => format!("{px}"),
         Size::Fill => "Fill".into(),
         Size::Auto => "Auto".into(),
-        Size::Percent(v) => format!("{v}%"),
+        Size::Percent(percent) => format!("{percent}%"),
     }
 }
 
@@ -158,9 +158,9 @@ impl RenderTree {
             if !node.element.visible() {
                 continue;
             }
-            let g = node.element.geometry();
-            let area = g.area();
-            let transform = match g.rotation {
+            let geometry = node.element.geometry();
+            let area = geometry.area();
+            let transform = match geometry.rotation {
                 0.0 => parent,
                 degrees => parent.rotated(area.center(), degrees),
             };
@@ -179,24 +179,24 @@ impl RenderTree {
         let Some(node) = self.nodes.get(id) else {
             return format!("#{} removed", id.index);
         };
-        let g = node.element.geometry();
+        let geometry = node.element.geometry();
         let mut line = format!(
             "#{} {} at ({:.0}, {:.0}) size {:.0}x{:.0} asked {}x{}",
             id.index,
             kind(&node.element),
-            g.pos.x(),
-            g.pos.y(),
-            g.size.x(),
-            g.size.y(),
-            asked(g.width),
-            asked(g.height),
+            geometry.pos.x(),
+            geometry.pos.y(),
+            geometry.size.x(),
+            geometry.size.y(),
+            asked(geometry.width),
+            asked(geometry.height),
         );
 
         if let Some(target) = self.scene.target(id) {
             write!(line, " layer {}", target.layer).ok();
         }
         line.push_str(&flags(&node.element));
-        if g.size.x() <= 0.0 || g.size.y() <= 0.0 {
+        if geometry.size.x() <= 0.0 || geometry.size.y() <= 0.0 {
             line.push_str(" ZERO-SIZE");
         }
         line
@@ -299,7 +299,7 @@ impl RenderTree {
         let window = Bounds::new(Vec2::ZERO, self.window.size());
         let placed = self.placed();
         for node in &placed {
-            let Some(element) = self.nodes.get(node.id).map(|n| &n.element) else {
+            let Some(element) = self.nodes.get(node.id).map(|node| &node.element) else {
                 continue;
             };
             let edge = tint(element);

@@ -14,7 +14,7 @@ A scrollbar thumb wins over what it covers. Otherwise a press starts a drag on a
 
 ## No bubbling
 
-An event goes to the one node that wants it. The wheel is the exception: it goes down the targets under the cursor until a handler or a scrolling node has used the movement.
+An event goes to the one node that wants it. The wheel is the exception: it goes down the targets under the cursor, the highest layer first, until a handler or a scrolling node has used the movement.
 
 ## Focus and text
 

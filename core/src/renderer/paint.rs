@@ -109,30 +109,30 @@ fn paint_frame(
 /// Gets the image of a texture onto the GPU if it is not there. `shown` is the size of its frame,
 /// and `layout` the number of the running one.
 fn load_texture(texture: &mut Texture, shown: Vec2, layout: u64, gpu: &mut Gpu) {
-    let (w, h) = (texture.size.x() as u32, texture.size.y() as u32);
+    let (width, height) = (texture.size.x() as u32, texture.size.y() as u32);
     match &mut texture.pixels {
         // uploaded on first use
         Pixels::Cpu(rgba) if texture.image.is_none() => {
-            texture.image = gpu.load_image_shared(rgba, w, h);
+            texture.image = gpu.load_image_shared(rgba, width, height);
         }
         Pixels::Gpu(source) if texture.image.is_none() => {
-            texture.image = gpu.load_gpu_image(source, w, h);
+            texture.image = gpu.load_gpu_image(source, width, height);
         }
         Pixels::InPlace(source) if texture.image.is_none() => {
-            texture.image = gpu.load_gpu_image_in_place(source.clone(), w, h);
+            texture.image = gpu.load_gpu_image_in_place(source.clone(), width, height);
         }
         Pixels::Draw(painter) => {
             let scale = gpu.scale();
             let size = (shown * scale).max(Vec2::splat(1.0));
-            let (w, h) = (size.x() as u32, size.y() as u32);
-            let (w, h) = (w.min(gpu.atlas_max()), h.min(gpu.atlas_max()));
-            let size = Vec2::new(w as f32, h as f32);
+            let (width, height) = (size.x() as u32, size.y() as u32);
+            let (width, height) = (width.min(gpu.atlas_max()), height.min(gpu.atlas_max()));
+            let size = Vec2::new(width as f32, height as f32);
             // drawn on every layout, but once, however many passes that takes to settle
             if painter.layout != Some(layout) || texture.size != size || texture.image.is_none() {
                 // its space goes back before it asks for new
                 texture.image = None;
                 texture.size = size;
-                texture.image = painter.paint(gpu, w, h);
+                texture.image = painter.paint(gpu, width, height);
                 painter.layout = Some(layout);
             }
         }

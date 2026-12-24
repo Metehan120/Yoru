@@ -22,11 +22,11 @@ fn text_size(text: &RawText, gpu: Measure) -> Vec2 {
     let Some(gpu) = gpu else {
         return Vec2::ZERO;
     };
-    let g = &text.geometry;
-    let width = match g.width {
-        Size::Px(v) => v,
+    let geometry = &text.geometry;
+    let width = match geometry.width {
+        Size::Px(px) => px,
         Size::Auto => f32::MAX,
-        _ => g.size.x(),
+        _ => geometry.size.x(),
     };
     // before its first layout, a text that will be wrapped is measured as one line
     let width = if width > 0.0 { width } else { f32::MAX };
@@ -63,19 +63,22 @@ impl Nodes {
         {
             return cached;
         }
-        let g = node.element.geometry();
+        let geometry = node.element.geometry();
         // children are only measured when something is `Auto`
-        let content = if g.width == Size::Auto || g.height == Size::Auto {
+        let content = if geometry.width == Size::Auto || geometry.height == Size::Auto {
             self.content_size(node, gpu)
         } else {
             Vec2::ZERO
         };
         let pick = |size: Size, content: f32| match size {
-            Size::Px(v) => v,
+            Size::Px(px) => px,
             Size::Fill | Size::Percent(_) => 0.0,
             Size::Auto => content,
         };
-        let wanted = Vec2::new(pick(g.width, content.x()), pick(g.height, content.y()));
+        let wanted = Vec2::new(
+            pick(geometry.width, content.x()),
+            pick(geometry.height, content.y()),
+        );
         node.wanted.set(Some((self.sizes, wanted)));
         wanted
     }
@@ -105,8 +108,8 @@ impl Nodes {
         let mut fills = 0;
         for &child in children {
             let node = self.node(child);
-            let g = node.element.geometry();
-            match axis.split(g.width, g.height).0 {
+            let geometry = node.element.geometry();
+            match axis.split(geometry.width, geometry.height).0 {
                 Size::Fill => fills += 1,
                 Size::Auto => left -= axis.main(self.wanted_of(node, gpu.as_deref_mut())),
                 sized => left -= sized.resolve(total, 0.0),
@@ -149,25 +152,26 @@ impl Nodes {
 
     fn grid_size(&self, grid: &GridLayout, children: &[NodeId], mut gpu: Measure) -> Vec2 {
         // without a fixed width, the last frame's size picks the column count
-        let width = match grid.geometry.width {
-            Size::Px(v) => v,
+        let given = match grid.geometry.width {
+            Size::Px(px) => px,
             _ => grid.geometry.size.x(),
         };
         let shown = self.shown(children);
         let children = &*shown;
-        let (mut w, mut h, mut rows) = (0.0f32, 0.0f32, 0usize);
-        for row in children.chunks(grid.columns_for(width)) {
-            let (mut row_w, mut row_h) = (grid.gap * row.len().saturating_sub(1) as f32, 0.0f32);
+        let (mut width, mut height, mut rows) = (0.0f32, 0.0f32, 0usize);
+        for row in children.chunks(grid.columns_for(given)) {
+            let (mut row_width, mut row_height) =
+                (grid.gap * row.len().saturating_sub(1) as f32, 0.0f32);
             for &child in row {
                 let wanted = self.wanted_size(child, gpu.as_deref_mut());
-                row_w += wanted.x();
-                row_h = row_h.max(wanted.y());
+                row_width += wanted.x();
+                row_height = row_height.max(wanted.y());
             }
-            w = w.max(row_w);
-            h += row_h;
+            width = width.max(row_width);
+            height += row_height;
             rows += 1;
         }
-        h += grid.gap * rows.saturating_sub(1) as f32;
-        Vec2::new(w, h) + grid.padding.total()
+        height += grid.gap * rows.saturating_sub(1) as f32;
+        Vec2::new(width, height) + grid.padding.total()
     }
 }

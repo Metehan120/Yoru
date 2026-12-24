@@ -82,6 +82,13 @@ impl Default for Waker {
 }
 
 impl Waker {
+    /// One without an event loop, and what it wakes.
+    #[cfg(test)]
+    pub fn detached() -> (Self, Receiver<TaskId>) {
+        let (ready, woken) = channel();
+        (Self { proxy: None, ready }, woken)
+    }
+
     /// Does nothing once the app has quit.
     pub fn request_redraw(&self) {
         if let Some(proxy) = &self.proxy {
@@ -502,7 +509,8 @@ impl<const DEBUG: bool> App<DEBUG> {
         for (from, request) in requests {
             match request {
                 Request::Open(mut tree, options) => {
-                    tree.waker = self.waker.clone();
+                    // a message sent before now woke nobody, as the window was not in `screens`
+                    tree.tasks.wake_all();
                     tree.new_fonts.extend(self.fonts.iter().cloned());
                     tree.new_default_font = tree.new_default_font.or(self.default_font);
                     if let Err(error) = self.open(el, Screen::new(tree, options)) {
@@ -654,6 +662,12 @@ impl<const DEBUG: bool> ApplicationHandler for App<DEBUG> {
                 };
                 screen.text(&event)
             }
+            // keys already held when the window gets the focus were pressed for another one
+            WindowEvent::KeyboardInput {
+                event,
+                is_synthetic: true,
+                ..
+            } if event.state == ElementState::Pressed => false,
             WindowEvent::KeyboardInput { event, .. } => {
                 if DEBUG
                     && event.state == ElementState::Pressed
@@ -711,10 +725,8 @@ impl<const DEBUG: bool> ApplicationHandler for App<DEBUG> {
                 changed
             }
             WindowEvent::Focused(focused) => {
-                if !focused {
-                    screen.drop_mouse();
-                }
-                screen.window_focus(focused)
+                let dropped = !focused && screen.drop_mouse();
+                screen.window_focus(focused) || dropped
             }
             // a drag is accepted if it carries files, whose paths are read as it enters
             WindowEvent::DragEntered { id, .. } => {

@@ -56,7 +56,7 @@ impl RenderTree {
             let node = self.nodes.get(id)?;
             let (parent, cursor) = (node.parent, node.element.cursor());
             // a text's box can be much wider than its text, so the default I-beam needs a closer look
-            let blank = matches!(&node.element, Element::Text(t) if t.cursor.is_none())
+            let blank = matches!(&node.element, Element::Text(text) if text.cursor.is_none())
                 && !self.on_text(id, mouse);
             if let Some(cursor) = cursor.filter(|_| !blank) {
                 return Some((cursor, Some(id)));
@@ -82,15 +82,16 @@ impl RenderTree {
             self.input.captured
         };
         if let MouseKind::Release(button) = kind {
-            self.input.held.retain(|&b| b != button);
+            self.input.held.retain(|&held| held != button);
         }
         target.is_some_and(|id| self.fire_mouse(id, kind, cursor)) || seen
     }
 
     /// For when the release of held buttons will never arrive.
-    pub fn drop_mouse(&mut self) {
+    pub fn drop_mouse(&mut self) -> bool {
         self.input.held.clear();
         self.input.captured = None;
+        self.release()
     }
 
     fn fire_mouse(&mut self, id: NodeId, kind: MouseKind, cursor: Vec2) -> bool {
@@ -109,11 +110,11 @@ impl RenderTree {
 
     /// The cursor as seen by a node.
     fn pointer(&self, id: NodeId, cursor: Vec2) -> Option<Pointer> {
-        let g = self.nodes.get(id)?.element.geometry();
+        let geometry = self.nodes.get(id)?.element.geometry();
         Some(Pointer {
             cursor,
-            local: self.scene.local(id, cursor) - g.pos,
-            size: g.size,
+            local: self.scene.local(id, cursor) - geometry.pos,
+            size: geometry.size,
         })
     }
 
@@ -215,13 +216,13 @@ impl RenderTree {
             self.input.dragging = None;
             return false;
         };
-        let g = node.element.geometry();
-        let Some(to) = g.scroll_for_thumb(axis, at - grab) else {
+        let geometry = node.element.geometry();
+        let Some(to) = geometry.scroll_for_thumb(axis, at - grab) else {
             return false;
         };
         let scroll = match axis {
-            Axis::Horizontal => Vec2::new(to, g.scroll.y()),
-            Axis::Vertical => Vec2::new(g.scroll.x(), to),
+            Axis::Horizontal => Vec2::new(to, geometry.scroll.y()),
+            Axis::Vertical => Vec2::new(geometry.scroll.x(), to),
         };
         self.scroll_to(id, scroll)
     }
@@ -304,9 +305,9 @@ impl RenderTree {
         let Some(node) = self.nodes.get_mut(id) else {
             return false;
         };
-        let g = node.element.geometry_mut();
-        let changed = scroll != g.scroll;
-        g.scroll = scroll;
+        let geometry = node.element.geometry_mut();
+        let changed = scroll != geometry.scroll;
+        geometry.scroll = scroll;
         if changed {
             self.nodes.repaint(id);
         }

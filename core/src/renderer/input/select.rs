@@ -24,12 +24,13 @@ impl RenderTree {
     }
 
     fn excluded(&self, id: NodeId) -> bool {
-        self.text_of(id).is_some_and(|l| l.exclude_from_global)
+        self.text_of(id)
+            .is_some_and(|raw_text| raw_text.exclude_from_global)
     }
 
     fn text_of(&self, id: NodeId) -> Option<&RawText> {
         match &self.nodes.get(id)?.element {
-            Element::Text(l) => Some(l),
+            Element::Text(raw_text) => Some(raw_text),
             _ => None,
         }
     }
@@ -38,13 +39,13 @@ impl RenderTree {
         let Some(node) = self.nodes.get_mut(id) else {
             return false;
         };
-        let Element::Text(l) = &mut node.element else {
+        let Element::Text(raw_text) = &mut node.element else {
             return false;
         };
-        if l.selection == selection {
+        if raw_text.selection == selection {
             return false;
         }
-        l.selection = selection;
+        raw_text.selection = selection;
         self.nodes.repaint(id);
         true
     }
@@ -52,12 +53,12 @@ impl RenderTree {
     /// A text's layout, and the cursor relative to its box.
     fn layout_under(&mut self, id: NodeId, cursor: Vec2) -> Option<(TextLayout, Vec2)> {
         let cursor = self.scene.local(id, cursor);
-        let Element::Text(l) = &self.nodes.get(id)?.element else {
+        let Element::Text(raw_text) = &self.nodes.get(id)?.element else {
             return None;
         };
         // the same shaping as drawing, which also keeps it for the next call
-        let layout = self.gpu.as_mut()?.drawn_text_layout(&l.to_item());
-        Some((layout, cursor - l.geometry.pos))
+        let layout = self.gpu.as_mut()?.drawn_text_layout(&raw_text.to_item());
+        Some((layout, cursor - raw_text.geometry.pos))
     }
 
     /// The link of the span under the cursor, if the text has links.
@@ -88,7 +89,7 @@ impl RenderTree {
         let Some(at) = self.index_under(id, cursor) else {
             return false;
         };
-        let Some(text) = self.text_of(id).map(|l| l.text.clone()) else {
+        let Some(text) = self.text_of(id).map(|raw_text| raw_text.text.clone()) else {
             return false;
         };
         let range = match self.input.clicks {
@@ -110,7 +111,7 @@ impl RenderTree {
         word: (usize, usize),
         cursor: Vec2,
     ) -> bool {
-        let Some((anchor, _)) = self.text_of(id).and_then(|l| l.selection) else {
+        let Some((anchor, _)) = self.text_of(id).and_then(|raw_text| raw_text.selection) else {
             return false;
         };
         let global = self.input.global_select && !self.excluded(id);
@@ -131,7 +132,7 @@ impl RenderTree {
         };
         let selection = match self.input.clicks {
             2 | 3 => {
-                let Some(text) = self.text_of(id).map(|l| l.text.clone()) else {
+                let Some(text) = self.text_of(id).map(|raw_text| raw_text.text.clone()) else {
                     return false;
                 };
                 let around = if self.input.clicks == 2 {
@@ -163,20 +164,24 @@ impl RenderTree {
             Some(path)
         };
 
-        let (a, b) = (path(from)?, path(to)?);
-        let shared = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
-        if shared == 0 || shared == a.len() || shared == b.len() {
+        let (from_path, to_path) = (path(from)?, path(to)?);
+        let shared = from_path
+            .iter()
+            .zip(&to_path)
+            .take_while(|(from, to)| from == to)
+            .count();
+        if shared == 0 || shared == from_path.len() || shared == to_path.len() {
             return None;
         }
         // which of the shared parent's children each end is in
-        let children = &self.nodes.get(a[shared - 1])?.children;
-        let at = |id| children.iter().position(|&c| c == id);
-        let (ia, ib) = (at(a[shared])?, at(b[shared])?);
-        let forward = ia < ib;
+        let children = &self.nodes.get(from_path[shared - 1])?.children;
+        let index_of = |id| children.iter().position(|&child| child == id);
+        let (from_index, to_index) = (index_of(from_path[shared])?, index_of(to_path[shared])?);
+        let forward = from_index < to_index;
         let (first, last) = if forward { (from, to) } else { (to, from) };
 
         // a walk over those children and what is between them
-        let mut stack: Vec<NodeId> = children[ia.min(ib)..=ia.max(ib)]
+        let mut stack: Vec<NodeId> = children[from_index.min(to_index)..=from_index.max(to_index)]
             .iter()
             .rev()
             .copied()
@@ -186,7 +191,7 @@ impl RenderTree {
             let node = self.nodes.get(id)?;
             started |= id == first;
             if started
-                && matches!(&node.element, Element::Text(l) if l.selectable && !l.exclude_from_global)
+                && matches!(&node.element, Element::Text(raw_text) if raw_text.selectable && !raw_text.exclude_from_global)
             {
                 found.push(id);
             }
@@ -218,7 +223,7 @@ impl RenderTree {
         let (anchor, at) = match self.input.clicks {
             clicks @ (2 | 3) => {
                 let around = if clicks == 2 { word_at } else { block_at };
-                let Some(text) = self.text_of(over).map(|l| l.text.clone()) else {
+                let Some(text) = self.text_of(over).map(|raw_text| raw_text.text.clone()) else {
                     return false;
                 };
                 let edge = around(&text, at);
@@ -241,7 +246,7 @@ impl RenderTree {
 
         // the first and last in part, all between them whole
         for &node in &covered {
-            let len = self.text_of(node).map_or(0, |l| l.text.len());
+            let len = self.text_of(node).map_or(0, |raw_text| raw_text.text.len());
             let range = if node == id {
                 (anchor, if forward { len } else { 0 })
             } else if node == over {
@@ -282,10 +287,10 @@ impl RenderTree {
             .selection
             .iter()
             .filter_map(|&id| {
-                let l = self.text_of(id)?;
-                let (from, to) = l.selected_range()?;
+                let raw_text = self.text_of(id)?;
+                let (from, to) = raw_text.selected_range()?;
                 // the text can have been replaced since, so the range is not trusted
-                l.text.get(from..to)
+                raw_text.text.get(from..to)
             })
             .collect();
         (!pieces.is_empty()).then(|| pieces.join("\n"))
@@ -296,13 +301,13 @@ impl RenderTree {
         let Some(&id) = self.input.selection.first() else {
             return false;
         };
-        let Key::Character(c) = key else {
+        let Key::Character(character) = key else {
             return false;
         };
         if !self.input.shortcut() {
             return false;
         }
-        match c.to_lowercase().as_str() {
+        match character.to_lowercase().as_str() {
             "c" => {
                 let Some(text) = self.selected_text() else {
                     return false;
@@ -311,7 +316,7 @@ impl RenderTree {
                 true
             }
             "a" => {
-                let Some(len) = self.text_of(id).map(|l| l.text.len()) else {
+                let Some(len) = self.text_of(id).map(|raw_text| raw_text.text.len()) else {
                     return false;
                 };
                 self.forget_all_but(id);

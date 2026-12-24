@@ -609,3 +609,139 @@ fn a_button_keeps_its_icon_and_its_text_apart() {
     let id = ui.children(plain.root)[0];
     assert_eq!(ui.text_mut(id).unwrap().text.as_str(), "Text");
 }
+
+#[test]
+fn virtual_rows_make_room_for_text_that_wraps() {
+    let Some(mut tree) = tree_with_gpu(400, 600) else {
+        return;
+    };
+    let words = "one two three four five six seven eight nine ten ".repeat(3);
+    let rows = Rc::new(std::cell::RefCell::new(Vec::new()));
+    let made = rows.clone();
+    let parent = tree
+        .ui()
+        .frame(Frame::new(Size::Px(200.0), Size::Px(400.0), BLACK));
+    tree.ui().child_of(parent, |ui| {
+        VirtualList::new(200.0, 400.0)
+            .count(50)
+            .fill()
+            .row(move |ui, i, _| {
+                let text = Text::new(&words).width(Size::Fill).height(Size::Auto);
+                made.borrow_mut().push((i, text.build(ui)));
+            })
+            .build(ui);
+    });
+    // as built, and then with the texts wrapped to another width
+    let mut heights = Vec::new();
+    for width in [200.0, 120.0] {
+        tree.ui().frame_mut(parent).unwrap().geometry.width = Size::Px(width);
+        for _ in 0..6 {
+            tree.prepare();
+        }
+        assert!(!tree.nodes.is_dirty(), "it never settles");
+        // where the list puts each row, as a row out of view keeps the position it was last drawn at
+        let mut placed: Vec<(usize, f32, f32)> = rows
+            .borrow()
+            .iter()
+            .filter_map(|&(i, text)| {
+                let row = tree.nodes.get(tree.nodes.get(text)?.parent?)?;
+                let geometry = row.element.geometry();
+                Some((i, geometry.offset.y(), geometry.size.y()))
+            })
+            .collect();
+        placed.sort_by_key(|row| row.0);
+        assert!(placed.len() > 2);
+        for pair in placed.windows(2) {
+            let gap = pair[1].1 - (pair[0].1 + pair[0].2);
+            assert!((gap - 8.0).abs() < 0.1, "a gap of {gap} at {width}");
+        }
+        heights.push(placed[0].2);
+    }
+    assert!(heights[0] > 40.0 && heights[1] > heights[0], "{heights:?}");
+}
+
+#[test]
+fn closing_a_modal_from_its_field_takes_the_focus_out_of_it() {
+    use crate::{
+        input::{ElementState, Key, KeyCode, KeyEvent, NamedKey, PhysicalKey, TextEvent},
+        widgets::Modal,
+    };
+    let mut tree = RenderTree::new();
+    let modal = Modal::new(Size::Px(200.0), Size::Px(100.0))
+        .open(true)
+        .build(&mut tree.ui(), |_| {});
+    let sent = Rc::new(Cell::new(0));
+    let (count, to_close) = (sent.clone(), modal.clone());
+    let mut input = None;
+    tree.ui().child_of(modal.card, |ui| {
+        let field = TextInput::new(100.0).on_submit(move |ui, _| {
+            count.set(count.get() + 1);
+            to_close.close(ui);
+        });
+        input = Some(field.build(ui));
+    });
+    let input = input.unwrap();
+    assert!(input.focus(&mut tree.ui()));
+
+    let enter = KeyEvent {
+        physical_key: PhysicalKey::Code(KeyCode::Enter),
+        logical_key: Key::Named(NamedKey::Enter),
+        text: None,
+        location: crate::winit::keyboard::KeyLocation::Standard,
+        state: ElementState::Pressed,
+        repeat: false,
+        text_with_all_modifiers: None,
+        key_without_modifiers: Key::Named(NamedKey::Enter),
+    };
+    tree.key(&enter);
+    tree.key(&enter);
+    tree.text(&TextEvent::Commit("typed".into()));
+    assert!(!modal.is_open());
+    assert_eq!((sent.get(), input.text().as_str()), (1, ""));
+
+    // focus outside of it is left alone
+    let other = TextInput::new(100.0).build(&mut tree.ui());
+    modal.open(&mut tree.ui());
+    other.focus(&mut tree.ui());
+    modal.close(&mut tree.ui());
+    assert_eq!(tree.ui().focused(), Some(other.root));
+}
+
+#[test]
+fn a_field_on_a_hidden_tab_takes_no_text() {
+    use crate::input::TextEvent;
+    let mut tree = RenderTree::new();
+    let mut input = None;
+    let tabs = Tabs::new(200.0, 100.0)
+        .tab("a", |ui| input = Some(TextInput::new(100.0).build(ui)))
+        .tab("b", |_| {})
+        .build(&mut tree.ui());
+    let input = input.unwrap();
+    input.focus(&mut tree.ui());
+    tree.text(&TextEvent::Commit("seen".into()));
+    tabs.select(&mut tree.ui(), 1);
+    tree.text(&TextEvent::Commit("unseen".into()));
+    assert_eq!(input.text(), "seen");
+    assert_eq!(tree.ui().focused(), None);
+}
+
+#[test]
+fn a_row_can_change_its_list_while_it_is_built() {
+    let mut tree = RenderTree::new();
+    let built = Rc::new(Cell::new(0));
+    let seen = built.clone();
+    VirtualList::new(100.0, 100.0)
+        .count(1)
+        .row(move |ui, _, list| {
+            seen.set(seen.get() + 1);
+            if seen.get() == 1 {
+                list.refresh(ui);
+                list.set_count(ui, 3);
+            }
+        })
+        .build(&mut tree.ui());
+    assert_eq!(built.get(), 1);
+    tree.run_tasks(Instant::now() + Duration::from_secs(1));
+    // the one row again, and then all three
+    assert_eq!(built.get(), 1 + 1 + 3);
+}

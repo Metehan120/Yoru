@@ -97,6 +97,10 @@ impl ModalHandle {
         if !self.state.open.replace(false) {
             return;
         }
+        // or typing would go on in a field that cannot be seen
+        if ui.focused().and_then(|id| ui.root_of(id)) == Some(self.root) {
+            ui.blur();
+        }
         if let Some(mut f) = ui.frame_mut(self.root) {
             f.visible = false;
         }

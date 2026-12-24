@@ -1004,6 +1004,8 @@ impl Ui<'_> {
         let id = WindowId::next();
         let mut tree = RenderTree::for_window(id);
         tree.window.asked = options.asked_size();
+        // before `f`, whose `on_message` hands out copies of it
+        tree.waker = self.tree.waker.clone();
         f(&mut tree.ui());
         self.tree
             .requests

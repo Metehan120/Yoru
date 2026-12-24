@@ -12,6 +12,13 @@ use crate::{
     utils::{self, Font, Look, TextAlign, TextLayout, TextLine},
 };
 
+/// cosmic-text panics on a size or line height of 0, which an animated text passes through. `max`
+/// also turns a NaN into the smallest size.
+pub fn metrics(font_size: f32, line_height: f32) -> Metrics {
+    const SMALLEST: f32 = 0.01;
+    Metrics::new(font_size.max(SMALLEST), line_height.max(SMALLEST))
+}
+
 /// The layout behind `TextPipeline::layout`, on its own so it can be tested without a GPU.
 pub fn layout_text(
     fonts: &mut FontSystem,
@@ -22,7 +29,7 @@ pub fn layout_text(
     look: Look,
     default: Font,
 ) -> TextLayout {
-    let mut buffer = Buffer::new(fonts, Metrics::new(font_size, font_size * look.line_height));
+    let mut buffer = Buffer::new(fonts, metrics(font_size, font_size * look.line_height));
     buffer.set_size(Some(width), None);
     set_text(&mut buffer, text, font_size, look, default, align_of(align));
     buffer.shape_until_scroll(fonts, false);
@@ -250,7 +257,7 @@ fn of_run(
         .font_size
         .filter(|&size| size != font_size && size > 0.0)
     {
-        attrs = attrs.metrics(Metrics::new(size, size * look.line_height));
+        attrs = attrs.metrics(metrics(size, size * look.line_height));
         if look.letter_spacing != 0.0 {
             attrs = attrs.letter_spacing(look.letter_spacing / size);
         }
@@ -339,8 +346,7 @@ fn cut(fonts: &mut FontSystem, buffer: &mut Buffer, item: &TextItem) {
 /// Shapes and wraps an item's text in its box.
 pub fn shape(fonts: &mut FontSystem, item: &TextItem, default: Font) -> Buffer {
     let style = &item.style;
-    let metrics = Metrics::new(style.font_size, style.line_px());
-    let mut buffer = Buffer::new(fonts, metrics);
+    let mut buffer = Buffer::new(fonts, metrics(style.font_size, style.line_px()));
     buffer.set_size(Some(item.size[0]), Some(item.size[1]));
     fit(&mut buffer, item);
     set_text(

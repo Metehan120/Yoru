@@ -1285,3 +1285,122 @@ fn every_live_element_is_visited_once() {
     }
     assert_eq!(ui.text_mut(text).unwrap().style.font_size, 20.0);
 }
+
+#[test]
+fn a_message_handler_made_with_its_window_can_be_woken() {
+    let mut tree = RenderTree::new();
+    let (waker, woken) = crate::app::Waker::detached();
+    tree.waker = waker;
+    let got = Rc::new(Cell::new(0));
+    let seen = got.clone();
+    let mut mailbox = None;
+    tree.ui().open_window(WindowOptions::default(), |ui| {
+        mailbox = Some(ui.on_message(move |_, message| seen.set(message)));
+    });
+    let mailbox = mailbox.unwrap();
+    mailbox.send(7).unwrap();
+    assert_eq!(woken.try_recv(), Ok(mailbox.task()));
+
+    // the event loop read that before the window was there, so opening it wakes everything
+    let Some(Request::Open(mut child, _)) = tree.requests.pop() else {
+        panic!("no window asked for");
+    };
+    child.tasks.wake_all();
+    child.run_tasks(Instant::now());
+    assert_eq!(got.get(), 7);
+}
+
+#[test]
+fn a_drag_ends_when_its_release_will_not_arrive() {
+    use crate::raw_elements::events::DragPhase;
+    let mut tree = RenderTree::new();
+    let last = Rc::new(Cell::new(None));
+    let seen = last.clone();
+    let mut frame = Frame::new(Size::Px(100.0), Size::Px(100.0), BLACK);
+    frame.set_on_drag(move |_, _, drag| seen.set(Some(drag.phase)));
+    let id = tree.ui().frame(frame);
+    targets(&mut tree, &[id]);
+
+    tree.press(Vec2::splat(5.0));
+    tree.drop_mouse();
+    assert!(matches!(last.take(), Some(DragPhase::End)));
+    assert!(!tree.drag(Vec2::splat(50.0)));
+    assert!(last.take().is_none());
+}
+
+#[test]
+fn scrolling_to_the_end_counts_wrapped_texts_never_seen() {
+    let Some(mut tree) = tree_with_gpu(400, 600) else {
+        return;
+    };
+    let words = "one two three four five six seven eight nine ten ".repeat(4);
+    let text = || RawText::new(words.clone(), Size::Fill, Size::Auto, 14.0, BLACK);
+    let page = StackLayout::vertical(Size::Px(150.0), Size::Px(200.0)).scrollable(true);
+    let mut rows = Vec::new();
+    let page = tree.ui().stack(page, |ui| {
+        for i in 0..40 {
+            // on its own, and inside a row of its own
+            rows.push(if i % 2 == 0 {
+                ui.text(text())
+            } else {
+                ui.stack(StackLayout::vertical(Size::Fill, Size::Auto), |ui| {
+                    ui.text(text());
+                })
+            });
+        }
+    });
+    tree.ui().set_scroll(page, (0.0, f32::MAX));
+    tree.prepare();
+    assert!(!tree.nodes.is_dirty(), "took more than one frame");
+
+    let bottom = |tree: &mut RenderTree| {
+        let last = tree.ui().area(rows[39]).unwrap();
+        assert!(last.size.y() > 60.0, "not wrapped: {last:?}");
+        last.end().y()
+    };
+    assert_eq!(bottom(&mut tree), 200.0);
+
+    // narrower, so every text gets higher, the ones out of view too
+    tree.ui().stack_mut(page).unwrap().geometry.width = Size::Px(100.0);
+    tree.ui().set_scroll(page, (0.0, f32::MAX));
+    tree.prepare();
+    assert!(!tree.nodes.is_dirty(), "took more than one frame");
+    assert_eq!(bottom(&mut tree), 200.0);
+}
+
+#[test]
+fn the_wheel_goes_to_the_highest_layer_first() {
+    let mut tree = RenderTree::new();
+    // the higher one was added, and so painted, first
+    let (above, below) = (
+        tree.ui().frame(Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK)),
+        tree.ui().frame(Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK)),
+    );
+    targets(&mut tree, &[above, below]);
+    tree.scene.targets.clear();
+    for (id, layer) in [(above, 5), (below, 0)] {
+        let geometry = tree.nodes.node_mut(id).element.geometry_mut();
+        geometry.scrollable = true;
+        geometry.content = Vec2::splat(500.0);
+        let area = geometry.area().bounds();
+        tree.scene.add_target(Target {
+            id,
+            layer,
+            clip: Bounds::EVERYTHING,
+            transform: 0,
+            area,
+        });
+    }
+    let scrolls = |tree: &mut RenderTree| {
+        [above, below].map(|id| tree.ui().scroll_of(id).unwrap().y())
+    };
+    tree.scroll(Vec2::splat(5.0), Vec2::new(0.0, 30.0));
+    assert_eq!(scrolls(&mut tree), [30.0, 0.0]);
+
+    // one that does not scroll, but blocks, keeps it from what is behind
+    let frame = frame_of(&mut tree, above);
+    frame.geometry.scrollable = false;
+    frame.blocks_input = true;
+    tree.scroll(Vec2::splat(5.0), Vec2::new(0.0, 30.0));
+    assert_eq!(scrolls(&mut tree), [30.0, 0.0]);
+}

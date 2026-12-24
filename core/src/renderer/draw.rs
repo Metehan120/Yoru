@@ -45,17 +45,17 @@ struct Grid {
 impl Flow {
     fn of(element: &Element, size: Vec2) -> Self {
         match element {
-            Element::Stack(s) => Flow::Stack(Stack {
-                axis: s.axis,
-                gap: s.gap,
-                padding: s.padding,
-                align: s.align,
-                justify: s.justify,
+            Element::Stack(stack) => Flow::Stack(Stack {
+                axis: stack.axis,
+                gap: stack.gap,
+                padding: stack.padding,
+                align: stack.align,
+                justify: stack.justify,
             }),
-            Element::Grid(g) => Flow::Grid(Grid {
-                columns: g.columns_for(size.x()),
-                gap: g.gap,
-                padding: g.padding,
+            Element::Grid(grid) => Flow::Grid(Grid {
+                columns: grid.columns_for(size.x()),
+                gap: grid.gap,
+                padding: grid.padding,
             }),
             _ => Flow::Free,
         }
@@ -76,6 +76,8 @@ struct Pass<'a> {
     scene: &'a mut Scene,
     gpu: &'a mut Gpu,
     unsettled: bool,
+    /// Something was measured at another width than it got, so the sizes of this pass are not final.
+    stale: bool,
     /// The highest layer reached by the subtree being walked.
     highest: u16,
 }
@@ -92,6 +94,7 @@ pub fn layout(nodes: &mut Nodes, scene: &mut Scene, gpu: &mut Gpu, window: Vec2)
             scene: &mut *scene,
             gpu: &mut *gpu,
             unsettled: false,
+            stale: false,
             highest: 0,
         };
         pass.roots(window);
@@ -108,18 +111,19 @@ pub fn layout(nodes: &mut Nodes, scene: &mut Scene, gpu: &mut Gpu, window: Vec2)
 /// Whether an element's size was measured at another width than the `size` it is given now, and
 /// depends on that width.
 fn is_stale(element: &Element, size: Vec2) -> bool {
-    let g = element.geometry();
-    if g.size.x() == size.x() {
+    let geometry = element.geometry();
+    if geometry.size.x() == size.x() {
         return false;
     }
     match element {
         // only an `Auto` grid measures itself, and only its width picks the columns
         Element::Grid(_) => {
-            (g.width == Size::Auto || g.height == Size::Auto) && !matches!(g.width, Size::Px(_))
+            (geometry.width == Size::Auto || geometry.height == Size::Auto)
+                && !matches!(geometry.width, Size::Px(_))
         }
         // a text wrapped to the width it is given was measured with the last one
         Element::Text(_) => {
-            g.height == Size::Auto && matches!(g.width, Size::Fill | Size::Percent(_))
+            geometry.height == Size::Auto && matches!(geometry.width, Size::Fill | Size::Percent(_))
         }
         _ => false,
     }
@@ -146,10 +150,10 @@ impl Pass<'_> {
         for i in 0..self.nodes.roots.len() {
             let id = self.nodes.roots[i];
             let node = self.nodes.node(id);
-            let g = node.element.geometry();
+            let geometry = node.element.geometry();
             let wanted = self.nodes.wanted_of(node, Some(self.gpu));
-            let size = g.resolve(window, window, wanted);
-            self.visit(id, Area::new(g.offset, size), context);
+            let size = geometry.resolve(window, window, wanted);
+            self.visit(id, Area::new(geometry.offset, size), context);
         }
     }
 
@@ -165,19 +169,20 @@ impl Pass<'_> {
         let flow = Flow::of(&node.element, area.size);
         let stale = is_stale(&node.element, area.size);
 
-        let g = node.element.geometry_mut();
-        (g.pos, g.size) = (area.pos, area.size);
-        let g = *g;
+        let geometry = node.element.geometry_mut();
+        (geometry.pos, geometry.size) = (area.pos, area.size);
+        let geometry = *geometry;
         if stale {
             self.nodes.forget_sizes();
+            self.stale = true;
             self.unsettled = true;
         }
 
         // 2. it is painted
         // a layer counts from the parent's, so moving a node moves what is inside it
-        context.layer = context.layer.saturating_add(g.layer);
-        if g.rotation != 0.0 {
-            self.scene.rotate(&mut context, area, g.rotation);
+        context.layer = context.layer.saturating_add(geometry.layer);
+        if geometry.rotation != 0.0 {
+            self.scene.rotate(&mut context, area, geometry.rotation);
         }
         let node = self.nodes.node_mut(id);
         self.scene.paint(id, &mut node.element, context, self.gpu);
@@ -191,13 +196,13 @@ impl Pass<'_> {
         let mut inner = context;
         // children draw over a frame, its image included
         inner.layer = inner.layer.saturating_add(is_frame as u16);
-        if g.scrolls() || g.clip {
+        if geometry.scrolls() || geometry.clip {
             inner.clip = context.clip.intersect(area.bounds());
         }
         let parent = Parent {
             area,
-            scroll: g.scroll,
-            scrollable_x: g.scrollable_x,
+            scroll: geometry.scroll,
+            scrollable_x: geometry.scrollable_x,
             context: inner,
         };
         let content = match flow {
@@ -210,12 +215,12 @@ impl Pass<'_> {
         // 4. what depends on the size of the content
         // an `Auto` grid sized itself from the last frame
         if matches!(flow, Flow::Grid(_))
-            && g.height == Size::Auto
+            && geometry.height == Size::Auto
             && (content.y() - area.size.y()).abs() > 0.5
         {
             self.unsettled = true;
         }
-        if g.scrolls() {
+        if geometry.scrolls() {
             self.finish_scroll(id, content, context);
         }
 
@@ -224,12 +229,13 @@ impl Pass<'_> {
 
     /// Keeps the scroll of a node inside its new content, and paints its scrollbars.
     fn finish_scroll(&mut self, id: NodeId, content: Vec2, context: Context) {
-        let g = self.nodes.node_mut(id).element.geometry_mut();
-        g.content = content;
-        // only here, as the content of the last layout says nothing about where this one ends
-        let scroll = g.clamped_scroll(g.scroll);
-        if scroll != g.scroll {
-            g.scroll = scroll;
+        let geometry = self.nodes.node_mut(id).element.geometry_mut();
+        geometry.content = content;
+        // only here, as the content of the last layout says nothing about where this one ends, and
+        // neither does a pass whose sizes are not final
+        let scroll = geometry.clamped_scroll(geometry.scroll);
+        if scroll != geometry.scroll && !self.stale {
+            geometry.scroll = scroll;
             self.unsettled = true;
         }
 
@@ -237,12 +243,16 @@ impl Pass<'_> {
             layer: self.highest,
             ..context
         };
-        self.scene.push_thumb(id, g, over);
+        self.scene.push_thumb(id, geometry, over);
     }
 
-    /// Culled children are skipped with their whole subtree.
+    /// Culled children are skipped with their whole subtree, unless they got another width: the
+    /// texts inside wrap to it, and how high they are counts towards the content.
     fn child(&mut self, id: NodeId, area: Area, context: Context) {
-        if reaches(&self.nodes.node(id).element, context.clip, area) {
+        let element = &self.nodes.node(id).element;
+        let geometry = element.geometry();
+        let rewraps = geometry.height == Size::Auto && geometry.size.x() != area.size.x();
+        if rewraps || reaches(element, context.clip, area) {
             self.visit(id, area, context);
         }
     }
@@ -258,10 +268,10 @@ impl Pass<'_> {
             if !node.element.visible() {
                 continue;
             }
-            let g = node.element.geometry();
-            let room = (size - g.offset).max(Vec2::ZERO);
+            let geometry = node.element.geometry();
+            let room = (size - geometry.offset).max(Vec2::ZERO);
             let wanted = self.nodes.wanted_of(node, Some(self.gpu));
-            let child = Area::new(g.offset, g.resolve(size, room, wanted));
+            let child = Area::new(geometry.offset, geometry.resolve(size, room, wanted));
             extent = extent.max(child.end());
             self.child(id, child.translate(pos - parent.scroll), parent.context);
         }
@@ -287,9 +297,9 @@ impl Pass<'_> {
         let mut extent = Vec2::ZERO;
         for &id in children {
             let node = self.nodes.node(id);
-            let g = node.element.geometry();
+            let geometry = node.element.geometry();
             let wanted = self.nodes.wanted_of(node, Some(self.gpu));
-            let (main_asked, cross_asked) = axis.split(g.width, g.height);
+            let (main_asked, cross_asked) = axis.split(geometry.width, geometry.height);
             let (main_wanted, cross_wanted) = axis.split(wanted.x(), wanted.y());
 
             // how big it is
@@ -346,9 +356,9 @@ impl Pass<'_> {
 
             for (column, &id) in row.iter().enumerate() {
                 let node = self.nodes.node(id);
-                let g = node.element.geometry();
+                let geometry = node.element.geometry();
                 let wanted = self.nodes.wanted_of(node, Some(self.gpu));
-                let child = g.resolve(room, room, wanted);
+                let child = geometry.resolve(room, room, wanted);
                 let x = column as f32 * (cell + gap);
                 right = right.max(x + child.x());
                 let at = pos + Vec2::new(x, y) - parent.scroll;

@@ -367,3 +367,16 @@ fn spans_carry_size_decorations_and_their_index() {
         .collect();
     assert_eq!(lines, [(true, false), (false, true)]);
 }
+
+#[test]
+fn a_font_size_or_line_height_of_zero_is_shaped_without_a_panic() {
+    for size in [0.0, -1.0, f32::NAN] {
+        shaped(LONG, [100.0, 500.0], TextAlign::Left, None, |s| {
+            s.font_size = size;
+            s.letter_spacing = 1.0;
+        });
+    }
+    shaped(LONG, [100.0, 500.0], TextAlign::Left, None, |s| {
+        s.line_height = 0.0
+    });
+}

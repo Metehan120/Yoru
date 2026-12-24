@@ -2,9 +2,13 @@
 //! `thread-pool`. One thread takes the jobs in the order they came, so a page is there before the
 //! pixels for it, and a space that is used again is written in the order it was asked for.
 
-use std::sync::Arc;
-
-use flume::{Sender, unbounded};
+use std::{
+    sync::{
+        Arc,
+        mpsc::{Sender, SyncSender, channel, sync_channel},
+    },
+    thread::JoinHandle,
+};
 
 use super::image_pipeline::{Lazy, make_page, write};
 use crate::app::Waker;
@@ -22,12 +26,24 @@ enum Job {
         rgba: Arc<Vec<u8>>,
     },
     /// Answered when every job before it is done.
-    Fence(Sender<()>),
+    Fence(SyncSender<()>),
     Waker(Waker),
 }
 
 pub struct Worker {
-    jobs: Sender<Job>,
+    /// `Some` until it is dropped, which is what ends the thread.
+    jobs: Option<Sender<Job>>,
+    thread: Option<JoinHandle<()>>,
+}
+
+/// The thread holds the device, and letting go of it while the process exits can crash.
+impl Drop for Worker {
+    fn drop(&mut self) {
+        self.jobs = None;
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
 }
 
 impl Worker {
@@ -37,8 +53,8 @@ impl Worker {
         screen: wgpu::Buffer,
         sampler: wgpu::Sampler,
     ) -> Self {
-        let (jobs, queue) = unbounded();
-        std::thread::Builder::new()
+        let (jobs, queue) = channel();
+        let thread = std::thread::Builder::new()
             .name("yoru-images".into())
             .spawn(move || {
                 let mut waker = Waker::default();
@@ -65,11 +81,21 @@ impl Worker {
                 }
             })
             .expect("could not start the thread of the images");
-        Self { jobs }
+        Self {
+            jobs: Some(jobs),
+            thread: Some(thread),
+        }
+    }
+
+    /// False if the thread is gone.
+    fn send(&self, job: Job) -> bool {
+        self.jobs
+            .as_ref()
+            .is_some_and(|jobs| jobs.send(job).is_ok())
     }
 
     pub fn make(&self, page: Arc<Lazy>, size: [u32; 2]) {
-        let _ = self.jobs.send(Job::Make { page, size });
+        self.send(Job::Make { page, size });
     }
 
     pub fn upload(
@@ -80,7 +106,7 @@ impl Worker {
         size: [u32; 2],
         rgba: Arc<Vec<u8>>,
     ) {
-        let _ = self.jobs.send(Job::Upload {
+        self.send(Job::Upload {
             page,
             queue,
             at,
@@ -90,13 +116,13 @@ impl Worker {
     }
 
     pub fn set_waker(&self, waker: Waker) {
-        let _ = self.jobs.send(Job::Waker(waker));
+        self.send(Job::Waker(waker));
     }
 
     /// Waits until everything sent so far is done.
     pub fn idle(&self) {
-        let (done, wait) = flume::bounded(1);
-        if self.jobs.send(Job::Fence(done)).is_ok() {
+        let (done, wait) = sync_channel(1);
+        if self.send(Job::Fence(done)) {
             let _ = wait.recv();
         }
     }

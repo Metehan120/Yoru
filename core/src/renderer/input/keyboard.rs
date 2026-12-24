@@ -1,5 +1,7 @@
 //! The focus, key presses and text from the keyboard or the input method.
 
+use std::iter::successors;
+
 use winit::keyboard::{Key, NamedKey};
 
 use super::Event;
@@ -16,7 +18,7 @@ impl RenderTree {
             return true;
         }
         let escape_pressed = event.logical_key == Key::Named(NamedKey::Escape);
-        let Some(id) = self.input.focused else {
+        let Some(id) = self.shown_focus() else {
             return escape_pressed && self.clear_selection();
         };
         let Some(escape) = self.nodes.get(id).and_then(|node| node.element.escape()) else {
@@ -31,9 +33,20 @@ impl RenderTree {
             .is_some()
     }
 
+    /// The focused node. One that is hidden, itself or by a parent such as the page of a tab, loses
+    /// the focus instead of taking keys nobody sees arrive.
+    fn shown_focus(&mut self) -> Option<NodeId> {
+        let focused = self.input.focused?;
+        let mut up = successors(self.nodes.get(focused), |node| self.nodes.get(node.parent?));
+        if up.any(|node| !node.element.visible()) {
+            self.set_focus(None);
+        }
+        self.input.focused
+    }
+
     /// Sends text from the input method to the focused node.
     pub fn text(&mut self, event: &TextEvent) -> bool {
-        let Some(id) = self.input.focused else {
+        let Some(id) = self.shown_focus() else {
             return false;
         };
         let ran = self

@@ -89,6 +89,13 @@ impl Scheduler {
         }
     }
 
+    /// `wake` for every task that waits for it.
+    pub fn wake_all(&mut self) {
+        for task in self.tasks.values_mut().filter(|task| task.wake) {
+            task.at = Some(Instant::now());
+        }
+    }
+
     /// Returns false if the task already ran or was removed.
     pub fn cancel(&mut self, id: TaskId) -> bool {
         self.tasks.remove(&id).is_some()

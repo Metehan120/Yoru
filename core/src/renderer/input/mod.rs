@@ -12,7 +12,7 @@ mod keyboard;
 mod mouse;
 mod select;
 
-use std::{cell::Cell, time::Instant};
+use std::{cell::Cell, cmp::Reverse, time::Instant};
 
 use winit::{event::MouseButton, keyboard::ModifiersState};
 
@@ -142,14 +142,20 @@ impl RenderTree {
             .filter(|&id| wanted(&self.nodes.node(id).element))
     }
 
-    /// The targets under the cursor, last painted first.
+    /// The targets under the cursor, topmost first like `top_where`: the highest layer, and in one
+    /// layer what was painted last.
     fn under(&self, cursor: Vec2) -> impl Iterator<Item = (&Target, &Element)> {
         let hits = self.scene.candidates(cursor).rev();
-        hits.filter(move |target| self.scene.hit(target, cursor))
-            .filter_map(move |target| {
+        let mut hits: Vec<_> = hits
+            .filter(|target| self.scene.hit(target, cursor))
+            .filter_map(|target| {
                 let element = &self.nodes.get(target.id)?.element;
                 element.visible().then_some((target, element))
             })
+            .collect();
+        // stable, so the order within a layer stays
+        hits.sort_by_key(|(target, _)| Reverse(target.layer));
+        hits.into_iter()
     }
 
     /// `under`, down to the first element that blocks input.
