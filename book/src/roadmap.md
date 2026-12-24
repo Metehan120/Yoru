@@ -4,7 +4,7 @@ Done: relative positioning and layout, text, images, clipping and scrolling, hov
 
 Not yet:
 
-- [ ] Accessibility. Not in the near future.
+- [ ] Screen reader support. Not in the near future.
 
 ## About AI
 

@@ -17,17 +17,13 @@ Retained GUIs have well-known problems. Here is what Yoru tries for each one.
 
 ## What it costs
 
-- **You sync your data.** A change to your data needs the line that edits the UI.
 - **No partial repaint.** A change walks and uploads everything visible, so it costs in proportion to what is on screen, not to what changed. A try at partial repaints cost more than the full one in benchmarks.
 - **Layout can take up to three passes** when a grid or scroll position depends on its own result.
 - **`unsafe` inside** the mutation wrappers.
 
-## What is missing or limited
+## Current limits
 
-- No accessibility support.
+- No screen reader support yet.
 - Tested on Linux (Wayland and X11) and Windows 11, not on macOS.
 - It runs on a beta of winit (0.31), whose API is still moving.
-- The image atlas does not evict images by itself, only frees pages that hold none. [Unload](../widgets/images-and-shapes.md) what you do not need.
 - A rotated element inside a clip inside another rotated element can draw slightly outside that clip.
-- Handlers do not bubble to parents.
-- Controls such as buttons and sliders cannot be used with the keyboard on their own.

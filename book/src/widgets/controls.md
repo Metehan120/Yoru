@@ -1,6 +1,6 @@
 # Controls
 
-These are used with the mouse. Only text inputs take the keyboard on their own.
+Keyboard control is up to your app: handle keys with `on_key` on what has the focus, or for the whole window with `ui.on_keyboard_event`. See [Input](../input.md).
 
 ## Button
 

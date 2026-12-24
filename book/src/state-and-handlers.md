@@ -107,4 +107,4 @@ button.set_on_click(move |ui, _| {
 
 ## Connecting data to the UI
 
-Yoru does not derive the UI from your data. For a label, the connecting line is `Text::set_text`. For a long list it is `list.set_count`, and otherwise `ui.clear_children(id)` and building the rows again. Keeping the two in step is your job, and in return nothing runs behind your back.
+Yoru does not derive the UI from your data. For a label, the connecting line is `Text::set_text`. For a long list it is `list.set_count`, and otherwise `ui.clear_children(id)` and building the rows again. You decide what changes and when, and nothing runs behind your back.
