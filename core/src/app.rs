@@ -15,11 +15,13 @@ use std::{
     error::Error,
     path::PathBuf,
     rc::Rc,
-    sync::Arc,
+    sync::{
+        Arc,
+        mpsc::{Receiver, Sender, channel},
+    },
     time::Instant,
 };
 
-use flume::{Receiver, Sender, unbounded};
 use winit::{
     application::ApplicationHandler,
     data_transfer::TypeHint,
@@ -74,7 +76,7 @@ impl Default for Waker {
     fn default() -> Self {
         Self {
             proxy: None,
-            ready: unbounded().0,
+            ready: channel().0,
         }
     }
 }
@@ -328,7 +330,7 @@ impl<const DEBUG: bool> App<DEBUG> {
         // a failure is kept for `run` to return
         let el = event_loop::<ANY_THREAD>();
         let proxy = el.as_ref().ok().map(EventLoop::create_proxy);
-        let (ready_tx, ready) = unbounded();
+        let (ready_tx, ready) = channel();
         let waker = Waker {
             proxy: proxy.clone(),
             ready: ready_tx,

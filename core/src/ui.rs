@@ -9,7 +9,7 @@ use std::{
     cell::{RefCell, UnsafeCell},
     ops::{Deref, DerefMut},
     rc::Rc,
-    sync::Arc,
+    sync::{Arc, mpsc},
     time::{Duration, Instant},
 };
 
@@ -880,7 +880,7 @@ impl Ui<'_> {
         M: Send + 'static,
         F: FnMut(&mut Ui, M) + 'static,
     {
-        let (messages, received) = flume::unbounded();
+        let (messages, received) = mpsc::channel();
         let task = self.tree.tasks.schedule_wake(Box::new(move |ui| {
             while let Ok(message) = received.try_recv() {
                 f(ui, message);

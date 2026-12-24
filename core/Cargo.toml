@@ -22,7 +22,6 @@ etagere = "=0.3"
 unicode-segmentation = "1"
 arboard = { version = "3", default-features = false }
 enum_dispatch = "0.3"
-flume = { version = "0.12", default-features = false }
 
 [features]
 default = ["clipboard-image"]
