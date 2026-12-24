@@ -25,7 +25,7 @@ You need a recent stable Rust. Add Yoru to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-yoru = { git = "https://github.com/metehan120/yoru" }
+yoru = "0.1"
 ```
 
 A window with a label and a button:

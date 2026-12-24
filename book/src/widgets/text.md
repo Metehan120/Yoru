@@ -118,5 +118,5 @@ notes.set_source(ui, "# Notes\n\n- milk\n- eggs");
 It is read with [`pulldown-cmark`](https://crates.io/crates/pulldown-cmark), behind the `markdown` feature, which is on by default. Turn default features off and keep `clipboard-image` and `icons` if you do not want the dependency:
 
 ```toml
-yoru = { git = "https://github.com/metehan120/yoru", default-features = false, features = ["clipboard-image", "icons"] }
+yoru = { version = "0.1", default-features = false, features = ["clipboard-image", "icons"] }
 ```

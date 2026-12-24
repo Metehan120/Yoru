@@ -40,7 +40,7 @@ let config = WgpuConfig::default().with_image_memory(memory);
 With the `thread-pool` feature, making pages and writing pixels run on a thread of their own, so a 64 MiB page or a big image never stalls a frame. The image takes its space at once and shows in the frame after its pixels are in, which asks for that frame by itself. Pages and uploads run on that one thread in the order they were asked for, so a space that is used again is never written out of order.
 
 ```toml
-yoru = { git = "https://github.com/metehan120/yoru", features = ["thread-pool"] }
+yoru = { version = "0.1", features = ["thread-pool"] }
 ```
 
 An image keeps its space while its element exists, even when scrolled out of view.
