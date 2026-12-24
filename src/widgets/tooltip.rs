@@ -37,7 +37,7 @@ impl Default for TooltipStyle {
     fn default() -> Self {
         Self {
             background: Color::hex(0x2E313B),
-            text: Color::hex(0xFFFFFF),
+            text: Color::WHITE,
             border_color: Color::hex(0x3A3D48),
             border_width: 1.0,
             radius: 6,

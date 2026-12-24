@@ -1,4 +1,4 @@
-//! `TextInput`: a field with a caret, selection, clipboard and input method support. `editor` is
+//! `TextInput`: a field with a caret, selection, undo, clipboard and input method support. `editor` is
 //! the text and caret logic, with no UI, and `field` is how it is shown and driven.
 
 mod editor;
@@ -44,9 +44,9 @@ impl Default for TextInputStyle {
     fn default() -> Self {
         Self {
             background: Color::hex(0x22242C),
-            text: Color::hex(0xFFFFFF),
+            text: Color::WHITE,
             placeholder: Color::hex(0x9A9DAA),
-            caret: Color::hex(0xFFFFFF),
+            caret: Color::WHITE,
             selection: Color::rgba(255, 180, 84, 90),
             focus: ACCENT,
             border_color: Color::hex(0x22242C),
@@ -85,7 +85,7 @@ impl TextInputHandle {
         self.field.borrow().editor.text.clone()
     }
 
-    /// Does not call `on_change`.
+    /// Does not call `on_change`. A new text cannot be undone with Ctrl+Z.
     pub fn set_text(&self, ui: &mut Ui, text: &str) {
         let mut field = self.field.borrow_mut();
         field.editor.set_text(text);
@@ -156,7 +156,7 @@ impl TextInputHandle {
     }
 }
 
-/// A text field with selection, clipboard and input method support.
+/// A text field with selection, undo, clipboard and input method support.
 ///
 /// ```
 /// # use yoru::{widgets::TextInput};
@@ -390,8 +390,8 @@ fn listen(
     ui.on_update(root, move |ui, _| field.borrow_mut().blink(ui));
 }
 
-/// Copy, cut, paste and select all. Returns true if the text changed.
-fn shortcut(editor: &mut editor::Editor, key: &str) -> bool {
+/// Copy, cut, paste, select all, undo and redo. Returns true if the text changed.
+fn shortcut(editor: &mut editor::Editor, key: &str, shift: bool) -> bool {
     match key {
         "a" => editor.select_all(),
         "c" | "x" => {
@@ -404,6 +404,9 @@ fn shortcut(editor: &mut editor::Editor, key: &str) -> bool {
             }
         }
         "v" => return clipboard::get().is_some_and(|pasted| editor.insert(&pasted)),
+        "z" if shift => return editor.redo(),
+        "z" => return editor.undo(),
+        "y" => return editor.redo(),
         _ => {}
     }
     false

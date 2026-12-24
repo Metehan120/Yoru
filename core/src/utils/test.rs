@@ -1,4 +1,4 @@
-use super::{Area, Bounds, Vec2};
+use super::{Area, Bounds, Color, Vec2};
 
 #[test]
 fn vec2_operators_are_component_wise() {
@@ -77,4 +77,11 @@ fn a_point_finds_its_grapheme_and_span() {
         [None, Some("x"), Some("x"), None]
     );
     assert!(spans.run_at(4).is_none());
+}
+
+#[test]
+fn named_colors_are_what_they_say() {
+    assert_eq!(Color::WHITE, Color::hex(0xFFFFFF));
+    assert_eq!(Color::BLACK, Color::hex(0x000000));
+    assert_eq!(Color::TRANSPARENT.get_color(), [0.0; 4]);
 }

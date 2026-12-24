@@ -114,12 +114,18 @@ impl RenderTree {
             return false;
         };
         let global = self.input.global_select && !self.excluded(id);
-        match self.selectable_at(cursor).filter(|&over| !self.excluded(over)) {
-            Some(over) if over != id && global => return self.extend_across(id, anchor, word, over, cursor),
+        match self
+            .selectable_at(cursor)
+            .filter(|&over| !self.excluded(over))
+        {
+            Some(over) if over != id && global => {
+                return self.extend_across(id, anchor, word, over, cursor);
+            }
             // over what is left out, the selection stays as it was
             None if self.input.selection.len() > 1 => return false,
             _ => {}
         }
+
         let Some(at) = self.index_under(id, cursor) else {
             return false;
         };
@@ -137,6 +143,7 @@ impl RenderTree {
             }
             _ => (anchor, at),
         };
+
         let mut changed = self.forget_all_but(id);
         changed |= self.set_selection(id, Some(selection));
         changed
@@ -155,16 +162,20 @@ impl RenderTree {
             path.reverse();
             Some(path)
         };
+
         let (a, b) = (path(from)?, path(to)?);
         let shared = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
         if shared == 0 || shared == a.len() || shared == b.len() {
             return None;
         }
+        // which of the shared parent's children each end is in
         let children = &self.nodes.get(a[shared - 1])?.children;
         let at = |id| children.iter().position(|&c| c == id);
         let (ia, ib) = (at(a[shared])?, at(b[shared])?);
         let forward = ia < ib;
         let (first, last) = if forward { (from, to) } else { (to, from) };
+
+        // a walk over those children and what is between them
         let mut stack: Vec<NodeId> = children[ia.min(ib)..=ia.max(ib)]
             .iter()
             .rev()
@@ -174,7 +185,8 @@ impl RenderTree {
         while let Some(id) = stack.pop() {
             let node = self.nodes.get(id)?;
             started |= id == first;
-            if started && matches!(&node.element, Element::Text(l) if l.selectable && !l.exclude_from_global)
+            if started
+                && matches!(&node.element, Element::Text(l) if l.selectable && !l.exclude_from_global)
             {
                 found.push(id);
             }
@@ -217,6 +229,8 @@ impl RenderTree {
             }
             _ => (anchor, at),
         };
+
+        // what the selection no longer reaches
         let mut changed = false;
         let kept: std::collections::HashSet<NodeId> = covered.iter().copied().collect();
         for node in std::mem::take(&mut self.input.selection) {
@@ -224,6 +238,8 @@ impl RenderTree {
                 changed |= self.set_selection(node, None);
             }
         }
+
+        // the first and last in part, all between them whole
         for &node in &covered {
             let len = self.text_of(node).map_or(0, |l| l.text.len());
             let range = if node == id {

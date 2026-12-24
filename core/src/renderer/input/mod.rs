@@ -12,7 +12,6 @@ mod keyboard;
 mod mouse;
 mod select;
 
-use crate::raw_elements::ElementKind;
 use std::{cell::Cell, time::Instant};
 
 use winit::{event::MouseButton, keyboard::ModifiersState};
@@ -22,13 +21,13 @@ pub use global::{EventId, Globals};
 use crate::{
     mutable::{Change, GeometryMut, StyleMut, Tracked},
     raw_elements::{
-        Drag, Element, NodeId, Pointer, Styled,
+        Drag, Element, ElementKind, NodeId, Pointer, Styled,
         events::{Handlers, InputHandlers, Interest},
         frame::Frame,
         layout::Axis,
         text::RawText,
     },
-    renderer::{paint::Target, render_tree::RenderTree},
+    renderer::{render_tree::RenderTree, scene::Target},
     ui::Ui,
     utils::{Area, Vec2},
 };
@@ -117,11 +116,7 @@ impl RenderTree {
     }
 
     /// A higher layer wins, and on a tie the later one, which is drawn on top.
-    pub fn top_where(
-        &self,
-        cursor: Vec2,
-        wanted: impl Fn(&Element) -> bool,
-    ) -> Option<NodeId> {
+    pub fn top_where(&self, cursor: Vec2, wanted: impl Fn(&Element) -> bool) -> Option<NodeId> {
         let mut best: Option<&Target> = None;
         for target in self.scene.candidates(cursor) {
             if best.is_some_and(|best| target.layer < best.layer) {
@@ -141,6 +136,7 @@ impl RenderTree {
                 best = Some(target);
             }
         }
+
         // a blocker that does not want it hides what is behind
         best.map(|target| target.id)
             .filter(|&id| wanted(&self.nodes.node(id).element))
@@ -286,6 +282,7 @@ impl RenderTree {
                 slot(handlers).get_or_insert(handler);
             }
         }
+
         match changed.get() {
             Change::None => {}
             Change::Paint => self.nodes.repaint(id),

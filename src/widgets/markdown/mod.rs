@@ -179,7 +179,7 @@ impl Markdown {
     pub fn build(self, ui: &mut Ui) -> MarkdownHandle {
         let root = ui.frame(
             self.placement
-                .frame(self.width, Size::Auto, Color::rgba(0, 0, 0, 0)),
+                .frame(self.width, Size::Auto, Color::TRANSPARENT),
         );
         let handle = MarkdownHandle {
             root,

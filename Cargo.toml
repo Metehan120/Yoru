@@ -18,8 +18,10 @@ pulldown-cmark = { version = "0.13.6", default-features = false, optional = true
 yoru-core = { path = "core", default-features = false }
 
 [features]
-default = ["clipboard-image", "markdown"]
+default = ["clipboard-image", "icons", "markdown"]
 clipboard-image = ["yoru-core/clipboard-image"]
+# the `Icon` enum and its font, 58 KB
+icons = ["yoru-core/icons"]
 profile = ["yoru-core/profile"]
 # image pages and uploads run off the UI thread
 thread-pool = ["yoru-core/thread-pool"]

@@ -1,12 +1,11 @@
 //! Measuring: how big a node wants to be.
 
-use crate::raw_elements::ElementKind;
 use std::borrow::Cow;
 
 use crate::{
     gpu::Gpu,
     raw_elements::{
-        Element, NodeId,
+        Element, ElementKind, NodeId,
         layout::{Axis, GridLayout},
         text::RawText,
     },
@@ -113,6 +112,7 @@ impl Nodes {
                 sized => left -= sized.resolve(total, 0.0),
             }
         }
+
         Share {
             per_fill: (left / fills.max(1) as f32).max(0.0),
             spare: if fills == 0 { left.max(0.0) } else { 0.0 },

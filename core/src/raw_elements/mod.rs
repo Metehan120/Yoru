@@ -56,9 +56,10 @@ use crate::{
 /// The builders of everything that owns a `Geometry` and can be hidden.
 macro_rules! geometry_builders {
     () => {
-        /// The offset inside a parent frame. Parent layouts place their children themselves.
-        pub fn at(mut self, offset: $crate::utils::Vec2) -> Self {
-            self.geometry.offset = offset;
+        /// The offset inside a parent frame, a `Vec2` or `(x, y)`. Parent layouts place their
+        /// children themselves.
+        pub fn at(mut self, offset: impl Into<$crate::utils::Vec2>) -> Self {
+            self.geometry.offset = offset.into();
             self
         }
 

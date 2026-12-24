@@ -44,7 +44,7 @@ impl Default for DropdownStyle {
             list: Color::hex(0x1B1D24),
             selected: ACCENT,
             selected_text: ON_ACCENT,
-            text: Color::hex(0xFFFFFF),
+            text: Color::WHITE,
             placeholder: Color::hex(0x9A9DAA),
             border_color: Color::hex(0x3A3D48),
             border_width: 1.0,
@@ -239,8 +239,7 @@ impl DropdownHandle {
             ui.window_size(),
         );
 
-        let mut backdrop =
-            Frame::new(Size::Fill, Size::Fill, Color::rgba(0, 0, 0, 0)).block_input(true);
+        let mut backdrop = Frame::new(Size::Fill, Size::Fill, Color::TRANSPARENT).block_input(true);
         backdrop.geometry.layer = LAYER;
         let handle = self.clone();
         backdrop.set_on_click(move |ui, _| handle.close(ui));

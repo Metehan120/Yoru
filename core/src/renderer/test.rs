@@ -18,8 +18,9 @@ use crate::{
     },
     renderer::{
         layout::Share,
-        paint::{Context, Fitted, Scene, Target, fit_image, frame_rect, push_rect, shadow_rect},
+        paint::{Fitted, fit_image, frame_rect, push_rect, shadow_rect},
         render_tree::RenderTree,
+        scene::{Context, Scene, Target},
     },
     utils::{Area, Bounds, Color, Ease, Fit, Shape, Size, Vec2},
     window::{Request, WindowOptions},

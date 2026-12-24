@@ -849,3 +849,55 @@ fn shared_pixels_are_there_once_the_images_are_idle() {
     let view = out.slice(..).get_mapped_range().unwrap();
     assert_eq!(view[..4], [255, 0, 0, 255]);
 }
+
+#[cfg(feature = "icons")]
+#[test]
+fn every_icon_is_drawn_and_a_square_sits_in_the_middle() {
+    use super::TextItem;
+    use crate::{
+        raw_elements::text::Style,
+        utils::{Icon, Span, Spans, TextAlign},
+    };
+    use std::sync::Arc;
+
+    let layer = |icon: Icon| {
+        let spans = Arc::new(Spans::new([Span::icon(icon)]));
+        let mut style = Style::new(40.0 / Icon::SCALE, Color::WHITE);
+        style.line_height = Icon::SCALE;
+        Layer {
+            texts: vec![TextItem {
+                text: spans.text.clone(),
+                pos: [0.0; 2],
+                size: [40.0; 2],
+                style,
+                spans: Some(spans),
+                clip: Bounds::EVERYTHING,
+                align: TextAlign::Left,
+                transform: 0,
+            }],
+            ..Layer::default()
+        }
+    };
+    let layers = Icon::ALL.iter().map(|&icon| layer(icon)).collect();
+    let Some(frames) = render_texts(layers, 64, 40) else {
+        return;
+    };
+    // the box of what is drawn, as left, top, right and bottom
+    let ink = |data: &[u8]| {
+        let lit = (0..40)
+            .flat_map(|y| (0..64).map(move |x| (x, y)))
+            .filter(|(x, y)| data[y * 256 + x * 4] > 60);
+        lit.fold(None, |seen: Option<[usize; 4]>, (x, y)| {
+            let [l, t, r, b] = seen.unwrap_or([x, y, x, y]);
+            Some([l.min(x), t.min(y), r.max(x), b.max(y)])
+        })
+    };
+    for (icon, data) in Icon::ALL.iter().zip(&frames) {
+        let [_, _, right, _] = ink(data).unwrap_or_else(|| panic!("{icon:?} is empty"));
+        assert!(right < 40, "{icon:?} is wider than its box");
+        assert_eq!(Icon::from_char(icon.char()), Some(*icon));
+    }
+    let square = Icon::ALL.iter().position(|&i| i == Icon::Square).unwrap();
+    let [left, top, right, bottom] = ink(&frames[square]).unwrap();
+    assert!(left.abs_diff(39 - right) <= 1 && top.abs_diff(39 - bottom) <= 1);
+}

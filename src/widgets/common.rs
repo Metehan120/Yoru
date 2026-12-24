@@ -106,8 +106,8 @@ pub(crate) fn line_height(font_size: f32) -> f32 {
 /// The builders of widgets with a `placement`.
 macro_rules! placement_builders {
     () => {
-        pub fn at(mut self, offset: $crate::utils::Vec2) -> Self {
-            self.placement.at = offset;
+        pub fn at(mut self, offset: impl Into<$crate::utils::Vec2>) -> Self {
+            self.placement.at = offset.into();
             self
         }
 
@@ -196,9 +196,9 @@ macro_rules! handle_methods {
 
         impl $handle {
             /// Moves the widget.
-            pub fn set_at(&self, ui: &mut $crate::Ui, offset: $crate::utils::Vec2) {
+            pub fn set_at(&self, ui: &mut $crate::Ui, offset: impl Into<$crate::utils::Vec2>) {
                 if let Some(mut f) = ui.frame_mut(self.root) {
-                    f.geometry.offset = offset;
+                    f.geometry.offset = offset.into();
                 }
             }
 

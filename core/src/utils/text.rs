@@ -36,6 +36,21 @@ impl Span {
         }
     }
 
+    /// An icon in a line of text, sized to fit the letters around it.
+    ///
+    /// ```
+    /// # use yoru::{widgets::Text, utils::{Icon, Span}};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// Text::rich([Span::icon(Icon::Star), Span::new(" 4.8")]).build(ui);
+    /// # }
+    /// ```
+    #[cfg(feature = "icons")]
+    pub fn icon(icon: super::Icon) -> Self {
+        Self::new(icon.char())
+            .font(super::Icon::font())
+            .weight(Weight::NORMAL)
+    }
+
     pub fn color(mut self, color: Color) -> Self {
         self.color = Some(color);
         self

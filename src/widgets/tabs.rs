@@ -253,7 +253,7 @@ impl<'a> Tabs<'a> {
         .frame(
             Size::Px(self.width),
             Size::Px(self.height),
-            Color::rgba(0, 0, 0, 0),
+            Color::TRANSPARENT,
         )
     }
 
@@ -294,7 +294,7 @@ impl<'a> Tabs<'a> {
                 let page = ui.frame(Frame::new(
                     Size::Px(width),
                     Size::Px(0.0),
-                    Color::rgba(0, 0, 0, 0),
+                    Color::TRANSPARENT,
                 ));
                 ui.child_of(page, content);
                 pages.push(page);

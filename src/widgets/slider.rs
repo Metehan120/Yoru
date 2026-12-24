@@ -27,13 +27,13 @@ impl Default for SliderStyle {
         Self {
             track: Color::hex(0x23262F),
             fill: ACCENT,
-            knob: Color::hex(0xFFFFFF),
+            knob: Color::WHITE,
             track_height: 6.0,
             track_radius: 3,
             knob_size: 20.0,
             knob_radius: None,
             knob_border_width: 0.0,
-            knob_border_color: Color::hex(0xFFFFFF),
+            knob_border_color: Color::WHITE,
         }
     }
 }
@@ -214,7 +214,7 @@ impl Slider {
         self.placement.frame(
             Size::Px(self.width + knob),
             Size::Px(height),
-            Color::rgba(0, 0, 0, 0),
+            Color::TRANSPARENT,
         )
     }
 

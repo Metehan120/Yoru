@@ -36,7 +36,7 @@ impl Default for CheckboxStyle {
             checked: ACCENT,
             checked_edge: ACCENT,
             mark: ON_ACCENT,
-            text: Color::hex(0xFFFFFF),
+            text: Color::WHITE,
             box_size: 20.0,
             radius: 5,
             edge_width: 2.0,
@@ -214,7 +214,7 @@ impl Checkbox {
         self.placement.frame(
             Size::Px(self.width),
             Size::Px(row_h),
-            Color::rgba(0, 0, 0, 0),
+            Color::TRANSPARENT,
         )
     }
 

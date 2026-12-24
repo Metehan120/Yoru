@@ -28,10 +28,12 @@ The handle reads and writes the content with `text()` and `set_text(ui, ..)`, an
 | Backspace, Delete | Delete. With Ctrl, a word |
 | Ctrl+A | Select all |
 | Ctrl+C, Ctrl+X, Ctrl+V | Copy, cut, paste |
+| Ctrl+Z | Undo |
+| Ctrl+Shift+Z, Ctrl+Y | Redo |
 | Escape | Leave the field |
 
 On macOS the shortcuts use Command, and words are moved over with Alt. `ui.shortcut()` and `ui.word_jump()` report the right key for the system.
 
 The mouse places the caret and selects, a double click takes a word and a triple click a block. Input methods for Chinese, Japanese and Korean work, with the text being composed shown in place. Combined emoji and accents are edited as one character.
 
-A `TextInput` has no undo. The `editor` [example](../examples.md) shows how an app can add it.
+Undo takes back a word of typing, a run of deleting, or one paste or cut at a time, and calls `on_change` like any edit. `set_text` with a new text and `clear_on_submit` start over, so there is nothing to undo after them.

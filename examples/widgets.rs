@@ -3,7 +3,7 @@ use std::time::Duration;
 use yoru::{
     App, NodeId,
     raw_elements::{frame::Frame, text},
-    utils::{Color, Direction, Size, Vec2},
+    utils::{Color, Direction, Size},
     widgets::{
         Button, ButtonStyle, Checkbox, CheckboxStyle, Dropdown, ProgressBar, Slider, Text,
         TextInput, TextInputStyle, Toggle, Tooltip,
@@ -16,7 +16,7 @@ const MUTED: Color = Color::hex(0x9A9DAA);
 fn counter(status: NodeId) -> Button {
     let mut clicks = 0;
     Button::new("Click me", 140.0, 40.0)
-        .at(Vec2::new(40.0, 100.0))
+        .at((40.0, 100.0))
         .on_click(move |ui| {
             clicks += 1;
             if let Some(mut l) = ui.text_mut(status) {
@@ -46,11 +46,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     15.0,
                     MUTED,
                 )
-                .at(Vec2::new(40.0, 320.0)),
+                .at((40.0, 320.0)),
             );
 
             TextInput::new(420.0)
-                .at(Vec2::new(40.0, 40.0))
+                .at((40.0, 40.0))
                 .placeholder("Name")
                 .on_submit(move |ui, text| {
                     if let Some(mut l) = ui.text_mut(status) {
@@ -64,7 +64,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
             let mut restyled = false;
             Button::new("Restyle", 140.0, 40.0)
-                .at(Vec2::new(360.0, 100.0))
+                .at((360.0, 100.0))
                 .on_click(move |ui| {
                     restyled = !restyled;
                     if restyled {
@@ -86,11 +86,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .build(ui);
 
             Button::new("Outline", 140.0, 40.0)
-                .at(Vec2::new(200.0, 100.0))
+                .at((200.0, 100.0))
                 .style(ButtonStyle {
-                    background: Color::rgba(0, 0, 0, 0),
+                    background: Color::TRANSPARENT,
                     hover: Color::hex(0x22242C),
-                    text: Color::hex(0xFFFFFF),
+                    text: Color::WHITE,
                     border_width: 2.0,
                     radius: 20,
                     ..ButtonStyle::default()
@@ -98,7 +98,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .build(ui);
 
             Checkbox::new("Sharp corners", 200.0)
-                .at(Vec2::new(260.0, 160.0))
+                .at((260.0, 160.0))
                 .style(CheckboxStyle {
                     radius: 0,
                     mark_radius: 0,
@@ -108,7 +108,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .build(ui);
 
             Checkbox::new("Enable thing", 200.0)
-                .at(Vec2::new(40.0, 160.0))
+                .at((40.0, 160.0))
                 .checked(true)
                 .on_change(move |ui, on| {
                     if let Some(mut l) = ui.text_mut(status) {
@@ -118,12 +118,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .build(ui);
 
             let progress = ProgressBar::new(320.0)
-                .at(Vec2::new(50.0, 240.0))
+                .at((50.0, 240.0))
                 .value(0.5)
                 .build(ui);
 
             Slider::new(300.0)
-                .at(Vec2::new(40.0, 200.0))
+                .at((40.0, 200.0))
                 .value(0.5)
                 .on_change(move |ui, t| {
                     progress.set(ui, t);
@@ -134,7 +134,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .build(ui);
 
             TextInput::new(420.0)
-                .at(Vec2::new(40.0, 360.0))
+                .at((40.0, 360.0))
                 .placeholder("Notes, Enter for a new line, Ctrl+Enter submits")
                 .multiline(true)
                 .style(TextInputStyle {
@@ -149,7 +149,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .build(ui);
 
             Text::new("Select across lines: this text wraps to the box width, so a drag can cover several lines at once.")
-                .at(Vec2::new(480.0, 360.0))
+                .at((480.0, 360.0))
                 .width(Size::Px(260.0))
                 .height(Size::Px(120.0))
                 .build(ui);
@@ -157,7 +157,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let fruits = ["Apple", "Banana", "Cherry", "Date", "Elderberry", "Fig"];
             let more = ["Grape", "Honeydew", "Kiwi", "Lemon", "Mango"];
             Dropdown::new(fruits.into_iter().chain(more), 200.0)
-                .at(Vec2::new(480.0, 40.0))
+                .at((480.0, 40.0))
                 .placeholder("Pick a fruit")
                 .on_change(move |ui, index| {
                     Text::set_text(ui, status, &format!("picked option {}", index + 1));
@@ -165,7 +165,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .build(ui);
 
             Toggle::new()
-                .at(Vec2::new(40.0, 280.0))
+                .at((40.0, 280.0))
                 .on_change(move |ui, on| {
                     if let Some(mut l) = ui.text_mut(status) {
                         l.text = format!("toggle {}", if on { "on" } else { "off" }).into();

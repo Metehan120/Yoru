@@ -24,13 +24,13 @@ pub struct HoverAreaStyle {
 impl Default for HoverAreaStyle {
     fn default() -> Self {
         Self {
-            background: Color::rgba(0, 0, 0, 0),
+            background: Color::TRANSPARENT,
             highlight: Color::rgba(255, 255, 255, 18),
             marker: ACCENT,
             marker_size: 14.0,
             marker_layer: 8,
             show_marker: true,
-            border_color: Color::rgba(0, 0, 0, 0),
+            border_color: Color::TRANSPARENT,
             border_width: 0.0,
             radius: 0,
         }
@@ -85,8 +85,8 @@ impl HoverArea {
         }
     }
 
-    pub fn at(mut self, offset: Vec2) -> Self {
-        self.at = offset;
+    pub fn at(mut self, offset: impl Into<Vec2>) -> Self {
+        self.at = offset.into();
         self
     }
 

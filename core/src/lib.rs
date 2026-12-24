@@ -34,7 +34,7 @@
 //!     let mut app = App::new().set_app_title("Counter");
 //!
 //!     app.setup(|ui| {
-//!         let white = Color::hex(0xFFFFFF);
+//!         let white = Color::WHITE;
 //!         let label = ui.text(
 //!             RawText::new("0".into(), Size::Px(200.0), Size::Px(24.0), 18.0, white)
 //!                 .at(Vec2::new(20.0, 20.0)),
@@ -175,7 +175,7 @@ pub mod testing {
     pub use crate::{
         gpu::{Gpu, Transform},
         raw_elements::{Element, events::Interest},
-        renderer::{paint::Target, render_tree::RenderTree},
+        renderer::{render_tree::RenderTree, scene::Target},
     };
 
     /// A tree with an offscreen GPU, or `None` where there is none to test on.

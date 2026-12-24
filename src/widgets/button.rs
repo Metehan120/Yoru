@@ -1,4 +1,6 @@
 use crate::widgets::{ACCENT, ACCENT_HOVER, ON_ACCENT};
+#[cfg(feature = "icons")]
+use crate::utils::{Icon, Span};
 use crate::{
     Ui,
     raw_elements::{NodeId, frame::Frame, text},
@@ -60,9 +62,33 @@ pub struct ButtonHandle {
 handle_methods!(ButtonHandle);
 
 impl ButtonHandle {
+    /// Keeps the icon, if there is one.
     pub fn set_text(&self, ui: &mut Ui, text: &str) {
         if let Some(mut l) = ui.text_mut(self.label) {
+            #[cfg(feature = "icons")]
+            if let Some((icon, _)) = split_icon(&l.text) {
+                l.set_spans(with_icon(icon, text));
+                return;
+            }
             l.text = text.to_string().into();
+        }
+    }
+
+    /// Changes the icon, or adds one, and keeps the text.
+    ///
+    /// ```
+    /// # use yoru::{widgets::Button, utils::Icon};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let play = Button::new("", 36.0, 36.0).icon(Icon::Play).build(ui);
+    /// play.set_on_click(ui, move |ui| play.set_icon(ui, Icon::Pause));
+    /// # }
+    /// ```
+    #[cfg(feature = "icons")]
+    pub fn set_icon(&self, ui: &mut Ui, icon: Icon) {
+        if let Some(mut l) = ui.text_mut(self.label) {
+            let text = l.text.clone();
+            let text = split_icon(&text).map_or(text.as_str(), |(_, text)| text);
+            l.set_spans(with_icon(icon, text));
         }
     }
 
@@ -123,6 +149,25 @@ impl ButtonHandle {
     }
 }
 
+/// Between an icon and the text after it.
+#[cfg(feature = "icons")]
+const ICON_GAP: &str = "  ";
+
+#[cfg(feature = "icons")]
+fn with_icon(icon: Icon, text: &str) -> impl Iterator<Item = Span> {
+    let text = (!text.is_empty()).then(|| Span::new([ICON_GAP, text].concat()));
+    std::iter::once(Span::icon(icon)).chain(text)
+}
+
+/// The icon a label starts with, and the text after it.
+#[cfg(feature = "icons")]
+fn split_icon(label: &str) -> Option<(Icon, &str)> {
+    let mut chars = label.chars();
+    let icon = Icon::from_char(chars.next()?)?;
+    let text = chars.as_str();
+    Some((icon, text.strip_prefix(ICON_GAP).unwrap_or(text)))
+}
+
 fn hover_colors(frame: &mut Frame, style: ButtonStyle) {
     let (background, hover) = (style.background, style.hover);
     frame.set_on_hover(move |_, (mut s, _)| s.color = hover);
@@ -141,6 +186,8 @@ fn hover_colors(frame: &mut Frame, style: ButtonStyle) {
 /// ```
 pub struct Button {
     label: String,
+    #[cfg(feature = "icons")]
+    icon: Option<Icon>,
     width: f32,
     height: f32,
     style: ButtonStyle,
@@ -152,6 +199,8 @@ impl Button {
     pub fn new(label: &str, width: f32, height: f32) -> Self {
         Self {
             label: label.to_string(),
+            #[cfg(feature = "icons")]
+            icon: None,
             width,
             height,
             placement: Placement::new(Some(Cursor::Click)),
@@ -161,6 +210,21 @@ impl Button {
     }
 
     placement_builders!();
+
+    /// An icon before the label, or alone when the label is empty:
+    ///
+    /// ```
+    /// # use yoru::{widgets::Button, utils::Icon};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// Button::new("Save", 120.0, 36.0).icon(Icon::Save).build(ui);
+    /// Button::new("", 36.0, 36.0).icon(Icon::Trash2).build(ui);
+    /// # }
+    /// ```
+    #[cfg(feature = "icons")]
+    pub fn icon(mut self, icon: Icon) -> Self {
+        self.icon = Some(icon);
+        self
+    }
 
     pub fn style(mut self, style: ButtonStyle) -> Self {
         self.style = style;
@@ -200,6 +264,8 @@ impl Button {
 
     pub fn build(self, ui: &mut Ui) -> ButtonHandle {
         let root = ui.frame(self.frame());
+        #[cfg(feature = "icons")]
+        let icon = self.icon;
         let Button {
             label,
             width,
@@ -234,6 +300,10 @@ impl Button {
             width,
             height,
         };
+        #[cfg(feature = "icons")]
+        if let Some(icon) = icon {
+            handle.set_icon(ui, icon);
+        }
         handle.layout_label(ui, style);
         handle
     }

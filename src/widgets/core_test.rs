@@ -570,3 +570,42 @@ fn a_dropdown_that_fits_does_not_shift_to_its_selection() {
         dropdown.close(&mut ui);
     }
 }
+
+#[test]
+fn positions_can_be_written_as_pairs() {
+    let mut tree = RenderTree::new();
+    let mut ui = tree.ui();
+    let button = Button::new("", 10.0, 10.0).at((3.0, 4.0)).build(&mut ui);
+    let offset = |ui: &mut Ui| ui.frame_mut(button.root).unwrap().geometry.offset;
+    assert_eq!(offset(&mut ui), Vec2::new(3.0, 4.0));
+    button.set_at(&mut ui, (5.0, 6.0));
+    assert_eq!(offset(&mut ui), Vec2::new(5.0, 6.0));
+}
+
+#[cfg(feature = "icons")]
+#[test]
+fn a_button_keeps_its_icon_and_its_text_apart() {
+    use crate::utils::Icon;
+    let mut tree = RenderTree::new();
+    let mut ui = tree.ui();
+    let button = Button::new("Save", 100.0, 30.0)
+        .icon(Icon::Save)
+        .build(&mut ui);
+    let label = |ui: &mut Ui| {
+        let id = ui.children(button.root)[0];
+        ui.text_mut(id).unwrap().text.to_string()
+    };
+    let with = |icon: Icon, text: &str| format!("{}{text}", icon.char());
+
+    assert_eq!(label(&mut ui), with(Icon::Save, "  Save"));
+    button.set_text(&mut ui, "Saved");
+    button.set_icon(&mut ui, Icon::Check);
+    assert_eq!(label(&mut ui), with(Icon::Check, "  Saved"));
+    button.set_text(&mut ui, "");
+    assert_eq!(label(&mut ui), with(Icon::Check, ""));
+
+    let plain = Button::new("Plain", 100.0, 30.0).build(&mut ui);
+    plain.set_text(&mut ui, "Text");
+    let id = ui.children(plain.root)[0];
+    assert_eq!(ui.text_mut(id).unwrap().text.as_str(), "Text");
+}

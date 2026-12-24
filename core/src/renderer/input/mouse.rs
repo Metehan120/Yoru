@@ -1,13 +1,12 @@
 //! The pointer: hover, clicks, drags, the wheel and the cursor icon.
 
-use crate::raw_elements::ElementKind;
 use std::time::{Duration, Instant};
 
 use super::{Dragging, Event};
 use crate::{
     raw_elements::{
-        Drag, DragPhase, Element, MouseEvent, MouseKind, NodeId, Pointer, events::Interest,
-        layout::Axis,
+        Drag, DragPhase, Element, ElementKind, MouseEvent, MouseKind, NodeId, Pointer,
+        events::Interest, layout::Axis,
     },
     renderer::render_tree::RenderTree,
     utils::{Cursor, Vec2},
@@ -290,6 +289,7 @@ impl RenderTree {
                 }
                 continue;
             }
+
             let Some(node) = self.nodes.get(id) else {
                 continue;
             };

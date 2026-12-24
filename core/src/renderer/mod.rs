@@ -1,12 +1,16 @@
 //! The tree of elements behind each window, and what is done with it each frame. Nothing here is
 //! public, so this is for people working on Yoru itself.
 //!
-//! - `render_tree`: one window's state, with its nodes, input, tasks and the GPU once it exists.
+//! - `render_tree`: one window's state, with its nodes, input, tasks and the GPU once it exists. Its
+//!   `prepare` and `draw` are the frame, so start reading there.
+//! - `window_state`: what the tree knows of its window, with the mouse cursor and input method.
+//! - `hooks`: the draw and layout hooks and `on_update`.
 //! - `nodes` and `arena`: the tree. Ids are a slot and a generation, so a lookup is an array index
 //!   and the id of a removed node finds nothing.
 //! - `layout` and `draw`: measuring, and the pass that places every node and fills the `Scene`. It
 //!   runs again, up to three times, when a result depends on the layout it feeds.
-//! - `paint`: turns elements into draw items, layers and hit targets.
+//! - `scene`: what a layout produces, the draw layers and hit targets.
+//! - `paint`: turns elements into the draw items of the scene.
 //! - `input`: finds what an event goes to, using the hit targets from the last layout.
 //! - `tasks` and `animation`: timed work, run on the UI thread when the event loop wakes.
 //! - `debug`: the debug overlay and the reports behind it.
@@ -19,6 +23,7 @@ pub mod animation;
 pub mod arena;
 pub mod debug;
 pub mod draw;
+pub mod hooks;
 pub mod input;
 pub mod layout;
 pub mod nodes;
@@ -26,7 +31,9 @@ pub mod paint;
 #[cfg(feature = "profile")]
 pub mod profile;
 pub mod render_tree;
+pub mod scene;
 pub mod tasks;
+pub mod window_state;
 
 #[cfg(test)]
 mod test;

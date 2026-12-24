@@ -9,6 +9,15 @@ use crate::utils::{block_at, extend_words, word_at};
 
 const MASK: char = '\u{2022}';
 
+/// One step of the history: at `at`, `removed` was replaced with `inserted`.
+struct Edit {
+    at: usize,
+    removed: String,
+    inserted: String,
+    /// The caret and the anchor before it.
+    before: (usize, Option<usize>),
+}
+
 #[derive(Default)]
 pub(super) struct Editor {
     pub text: String,
@@ -20,6 +29,10 @@ pub(super) struct Editor {
     pub secret: bool,
     /// What a double or triple click started on.
     word: (usize, usize),
+    undo: Vec<Edit>,
+    redo: Vec<Edit>,
+    /// Whether typing goes on in the last step, which moving the caret ends.
+    open: bool,
 }
 
 impl Editor {
@@ -39,17 +52,96 @@ impl Editor {
             .collect()
     }
 
+    /// Starts a new history, unless the text stays the same.
     pub fn set_text(&mut self, text: &str) {
-        self.text = self.clean(text);
+        let text = self.clean(text);
+        if text != self.text {
+            self.forget_history();
+            self.text = text;
+        }
         self.caret = self.text.len();
         self.anchor = None;
     }
 
-    /// Empties the field and returns what was in it.
+    /// Empties the field and returns what was in it. This cannot be undone.
     pub fn take(&mut self) -> String {
+        self.forget_history();
         self.caret = 0;
         self.anchor = None;
         std::mem::take(&mut self.text)
+    }
+
+    fn forget_history(&mut self) {
+        self.undo.clear();
+        self.redo.clear();
+        self.open = false;
+    }
+
+    /// Every edit goes through here. Leaves the caret after what was inserted.
+    fn replace(&mut self, from: usize, to: usize, with: &str) {
+        let removed = &self.text[from..to];
+        let last = self.undo.last_mut().filter(|_| self.open);
+        match last {
+            // a typed character goes on in the step before it, up to the start of the next word.
+            // A secret field does not give away where its words are
+            Some(last)
+                if removed.is_empty()
+                    && !last.inserted.is_empty()
+                    && from == last.at + last.inserted.len()
+                    && with.graphemes(true).count() == 1
+                    && (self.secret
+                        || with.starts_with(char::is_whitespace)
+                        || !last.inserted.ends_with(char::is_whitespace)) =>
+            {
+                last.inserted.push_str(with);
+            }
+            // so does deleting one after the other, backwards or forwards
+            Some(last) if with.is_empty() && last.inserted.is_empty() && to == last.at => {
+                last.removed.insert_str(0, removed);
+                last.at = from;
+            }
+            Some(last) if with.is_empty() && last.inserted.is_empty() && from == last.at => {
+                last.removed.push_str(removed);
+            }
+            _ => self.undo.push(Edit {
+                at: from,
+                removed: removed.to_string(),
+                inserted: with.to_string(),
+                before: (self.caret, self.anchor),
+            }),
+        }
+        self.redo.clear();
+        self.open = true;
+
+        self.text.replace_range(from..to, with);
+        self.caret = from + with.len();
+        self.anchor = None;
+    }
+
+    /// Takes the last step back. Returns false if there is none.
+    pub fn undo(&mut self) -> bool {
+        let Some(edit) = self.undo.pop() else {
+            return false;
+        };
+        let end = edit.at + edit.inserted.len();
+        self.text.replace_range(edit.at..end, &edit.removed);
+        (self.caret, self.anchor) = edit.before;
+        self.redo.push(edit);
+        self.open = false;
+        true
+    }
+
+    /// Does the last undone step again. Returns false if there is none.
+    pub fn redo(&mut self) -> bool {
+        let Some(edit) = self.redo.pop() else {
+            return false;
+        };
+        let end = edit.at + edit.removed.len();
+        self.text.replace_range(edit.at..end, &edit.inserted);
+        (self.caret, self.anchor) = (edit.at + edit.inserted.len(), None);
+        self.undo.push(edit);
+        self.open = false;
+        true
     }
 
     pub fn selection(&self) -> Option<(usize, usize)> {
@@ -58,18 +150,17 @@ impl Editor {
     }
 
     pub fn select_all(&mut self) {
+        self.open = false;
         self.anchor = Some(0);
         self.caret = self.text.len();
     }
 
     pub fn delete_selection(&mut self) -> bool {
-        let selection = self.selection();
-        self.anchor = None;
-        let Some((from, to)) = selection else {
+        let Some((from, to)) = self.selection() else {
+            self.anchor = None;
             return false;
         };
-        self.text.replace_range(from..to, "");
-        self.caret = from;
+        self.replace(from, to, "");
         true
     }
 
@@ -79,9 +170,8 @@ impl Editor {
         if text.is_empty() {
             return false;
         }
-        self.delete_selection();
-        self.text.insert_str(self.caret, &text);
-        self.caret += text.len();
+        let (from, to) = self.selection().unwrap_or((self.caret, self.caret));
+        self.replace(from, to, &text);
         true
     }
 
@@ -92,8 +182,7 @@ impl Editor {
         let from = self.before(word);
         let changed = from < self.caret;
         if changed {
-            self.text.replace_range(from..self.caret, "");
-            self.caret = from;
+            self.replace(from, self.caret, "");
         }
         changed
     }
@@ -105,7 +194,7 @@ impl Editor {
         let to = self.after(word);
         let changed = to > self.caret;
         if changed {
-            self.text.replace_range(self.caret..to, "");
+            self.replace(self.caret, to, "");
         }
         changed
     }
@@ -148,6 +237,7 @@ impl Editor {
 
     /// Moves the caret, growing the selection when `extend`.
     pub fn move_to(&mut self, to: usize, extend: bool) {
+        self.open = false;
         self.anchor = extend.then(|| self.anchor.unwrap_or(self.caret));
         self.caret = to;
     }
@@ -155,6 +245,7 @@ impl Editor {
     /// The mouse selecting at `at`: by character, by word after a double click, or by block after
     /// a triple click. Returns the click count that was applied.
     pub fn select_at(&mut self, at: usize, clicks: u8, start: bool) -> u8 {
+        self.open = false;
         let clicks = if clicks == 2 && self.secret {
             3
         } else {

@@ -24,8 +24,10 @@ arboard = { version = "3", default-features = false }
 enum_dispatch = "0.3"
 
 [features]
-default = ["clipboard-image"]
+default = ["clipboard-image", "icons"]
 clipboard-image = ["arboard/image-data"]
+# the `Icon` enum and its font
+icons = []
 profile = []
 # page creation and pixel uploads of images run on a thread of their own
 thread-pool = []

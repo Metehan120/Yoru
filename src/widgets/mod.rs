@@ -57,7 +57,7 @@ pub const ON_ACCENT: Color = Color::hex(0x15130E);
 macro_rules! frame_methods {
     () => {
         /// The offset inside a parent frame. Parent layouts place their children themselves.
-        pub fn at(mut self, offset: $crate::utils::Vec2) -> Self {
+        pub fn at(mut self, offset: impl Into<$crate::utils::Vec2>) -> Self {
             self.frame = self.frame.at(offset);
             self
         }
@@ -81,7 +81,7 @@ macro_rules! frame_methods {
         /// A soft copy of the shape under it, moved by `offset`.
         pub fn shadow(
             mut self,
-            offset: $crate::utils::Vec2,
+            offset: impl Into<$crate::utils::Vec2>,
             blur: f32,
             color: $crate::utils::Color,
         ) -> Self {

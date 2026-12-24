@@ -1,3 +1,5 @@
+#[cfg(feature = "icons")]
+use crate::utils::Icon;
 use crate::{
     Ui,
     input::{Drag, KeyEvent},
@@ -15,7 +17,7 @@ use crate::{
 /// let title = Text::new("Settings")
 ///     .font_size(28.0)
 ///     .bold()
-///     .color(Color::hex(0xFFFFFF))
+///     .color(Color::WHITE)
 ///     .width(Size::Px(240.0))
 ///     .build(ui);
 ///
@@ -54,7 +56,7 @@ impl Text {
     pub fn new(text: &str) -> Self {
         Self {
             text: text.to_string(),
-            style: text::Style::new(15.0, Color::hex(0xFFFFFF)),
+            style: text::Style::new(15.0, Color::WHITE),
             width: Size::Fill,
             height: None,
             align: TextAlign::Left,
@@ -98,6 +100,24 @@ impl Text {
             spans: Some(spans.into_iter().collect()),
             ..Self::new("")
         }
+    }
+
+    /// An icon in a square of `size`, with everything else a `Text` can do:
+    ///
+    /// ```
+    /// # use yoru::{widgets::Text, utils::{Color, Icon}};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// Text::icon(Icon::Search, 20.0).color(Color::WHITE).at((12.0, 8.0)).build(ui);
+    /// # }
+    /// ```
+    #[cfg(feature = "icons")]
+    pub fn icon(icon: Icon, size: f32) -> Self {
+        Self::rich([Span::icon(icon)])
+            .font_size(size / Icon::SCALE)
+            .line_height(Icon::SCALE)
+            .selectable(false)
+            .width(Size::Px(size))
+            .height(Size::Px(size))
     }
 
     pub fn weight(mut self, weight: Weight) -> Self {
@@ -230,8 +250,8 @@ impl Text {
         self
     }
 
-    pub fn at(mut self, offset: Vec2) -> Self {
-        self.at = offset;
+    pub fn at(mut self, offset: impl Into<Vec2>) -> Self {
+        self.at = offset.into();
         self
     }
 
@@ -252,8 +272,8 @@ impl Text {
     /// use yoru::{utils::Color, widgets::Text};
     ///
     /// let _subtitle = Text::new("Over a video")
-    ///     .color(Color::rgb(255, 255, 255))
-    ///     .outline(2.0, Color::rgb(0, 0, 0));
+    ///     .color(Color::WHITE)
+    ///     .outline(2.0, Color::BLACK);
     /// ```
     pub fn outline(mut self, width: f32, color: Color) -> Self {
         self.style.outline = width;

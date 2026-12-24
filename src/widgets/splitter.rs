@@ -96,9 +96,9 @@ impl SplitterHandle {
         self.on_resize.set(move |ui, &size| f(ui, size));
     }
 
-    pub fn set_at(&self, ui: &mut Ui, offset: Vec2) {
+    pub fn set_at(&self, ui: &mut Ui, offset: impl Into<Vec2>) {
         if let Some(mut s) = ui.stack_mut(self.root) {
-            s.geometry.offset = offset;
+            s.geometry.offset = offset.into();
         }
     }
 
@@ -200,8 +200,8 @@ impl Splitter {
         self
     }
 
-    pub fn at(mut self, offset: Vec2) -> Self {
-        self.at = offset;
+    pub fn at(mut self, offset: impl Into<Vec2>) -> Self {
+        self.at = offset.into();
         self
     }
 
@@ -239,7 +239,7 @@ impl Splitter {
         second: impl FnOnce(&mut Ui),
     ) -> SplitterHandle {
         let (axis, style) = (self.axis, self.style);
-        let clear = Color::rgba(0, 0, 0, 0);
+        let clear = Color::TRANSPARENT;
         let state = Rc::new(State {
             axis,
             size: Cell::new(self.first.max(self.min_first)),

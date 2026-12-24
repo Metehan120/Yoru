@@ -49,3 +49,85 @@ fn secret_fields_hide_text_and_words() {
     assert_eq!(editor.select_at(1, 2, true), 3);
     assert_eq!(editor.selection(), Some((0, 5)));
 }
+
+fn type_each(editor: &mut Editor, text: &str) {
+    for c in text.chars() {
+        editor.insert(&c.to_string());
+    }
+}
+
+#[test]
+fn undo_takes_back_words_and_redo_brings_them_back() {
+    let mut editor = Editor::new(false, false);
+    type_each(&mut editor, "one two");
+    assert!(editor.undo());
+    assert_eq!((editor.text.as_str(), editor.caret), ("one ", 4));
+    assert!(editor.undo());
+    assert!(!editor.undo());
+    assert_eq!(editor.text, "");
+
+    assert!(editor.redo());
+    assert!(editor.redo());
+    assert!(!editor.redo());
+    assert_eq!((editor.text.as_str(), editor.caret), ("one two", 7));
+
+    // a new edit drops what could be done again
+    editor.undo();
+    editor.insert("x");
+    assert!(!editor.redo());
+    assert_eq!(editor.text, "one x");
+}
+
+#[test]
+fn undo_restores_a_replaced_selection() {
+    let mut editor = typed("hello world");
+    editor.move_to(6, false);
+    editor.move_to(11, true);
+    type_each(&mut editor, "you");
+    assert_eq!(editor.text, "hello you");
+    editor.undo();
+    assert_eq!(editor.text, "hello world");
+    assert_eq!(editor.selection(), Some((6, 11)));
+}
+
+#[test]
+fn deleting_in_a_row_is_one_step_until_the_caret_moves() {
+    let mut editor = typed("abcd e\u{301}f");
+    editor.backspace(false);
+    editor.backspace(false);
+    assert_eq!(editor.text, "abcd ");
+    editor.move_to(0, false);
+    editor.delete(false);
+    editor.delete(false);
+    assert_eq!(editor.text, "cd ");
+    editor.undo();
+    assert_eq!((editor.text.as_str(), editor.caret), ("abcd ", 0));
+    editor.undo();
+    assert_eq!(editor.text, "abcd e\u{301}f");
+}
+
+#[test]
+fn a_secret_is_undone_whole_and_a_new_text_starts_over() {
+    let mut editor = Editor::new(false, true);
+    type_each(&mut editor, "ab cd");
+    editor.undo();
+    assert_eq!(editor.text, "");
+
+    editor.insert("ab");
+    editor.set_text("ab");
+    assert!(editor.undo());
+    editor.set_text("other");
+    assert!(!editor.undo() && !editor.redo());
+    editor.take();
+    assert!(!editor.undo());
+}
+
+#[test]
+fn the_shortcuts_undo_and_redo() {
+    let mut editor = typed("a");
+    assert!(super::shortcut(&mut editor, "z", false));
+    assert!(super::shortcut(&mut editor, "z", true));
+    assert!(super::shortcut(&mut editor, "z", false));
+    assert!(super::shortcut(&mut editor, "y", false));
+    assert_eq!(editor.text, "a");
+}

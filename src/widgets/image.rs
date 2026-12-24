@@ -31,7 +31,7 @@ impl Image {
     pub fn new(rgba: Arc<Vec<u8>>, width: u32, height: u32) -> Self {
         let (w, h) = (width as f32, height as f32);
         Self {
-            frame: Frame::new(Size::Px(w), Size::Px(h), Color::rgba(0, 0, 0, 0))
+            frame: Frame::new(Size::Px(w), Size::Px(h), Color::TRANSPARENT)
                 .texture(rgba, Vec2::new(w, h)),
         }
     }

@@ -84,8 +84,8 @@ impl ProgressBar {
         self
     }
 
-    pub fn at(mut self, offset: Vec2) -> Self {
-        self.at = offset;
+    pub fn at(mut self, offset: impl Into<Vec2>) -> Self {
+        self.at = offset.into();
         self
     }
 

@@ -115,6 +115,7 @@ impl Stats {
             "max",
             "frames",
         );
+
         for recording in self.recordings() {
             // indented as in `NAMES`
             let name = NAMES.iter().find(|n| n.trim_start() == recording.name);

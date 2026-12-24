@@ -4,7 +4,7 @@
 let title = Text::new("Merhaba, 世界 👋")
     .font_size(28.0)
     .bold()
-    .color(Color::hex(0xFFFFFF))
+    .color(Color::WHITE)
     .build(ui);
 
 Text::set_text(ui, title, "Changed");
@@ -63,6 +63,20 @@ Text::rich([
 .build(ui);
 ```
 
+## Icons
+
+Yoru comes with 170 common icons from [Lucide](https://lucide.dev/icons), as the `Icon` enum. They are drawn as text, so they take a text's color, handlers and animations, and stay sharp at any size:
+
+```rust,ignore
+Text::icon(Icon::Search, 20.0).color(Color::WHITE).build(ui);
+Text::rich([Span::icon(Icon::Star), Span::new(" 4.8")]).build(ui);
+
+let play = Button::new("Play", 100.0, 36.0).icon(Icon::Play).build(ui);
+play.set_icon(ui, Icon::Pause);
+```
+
+A `Button` with an empty label shows its icon alone. `Icon::ALL` lists them, and the `icons` example shows them with their names. They add 58 KB and are behind the `icons` feature, which is on by default. If your app ships them, include Lucide's license, `core/assets/icons/LICENSE`.
+
 ## Selecting and copying
 
 A `Text` can be selected with the mouse and copied: a double click takes a word, a triple click a block. `.selectable(false)` turns that off. `.selection_color(..)` changes the highlight, and `ui.selected_text()` reads it.
@@ -101,8 +115,8 @@ notes.set_source(ui, "# Notes\n\n- milk\n- eggs");
 - **It is as high as its text**, so put it in a `ScrollArea` for a long document. `set_source` replaces everything drawn.
 - **Style:** `MarkdownStyle` has the colors, fonts, size, spacing and the code block look. Headings are scaled from `font_size`.
 
-It is read with [`pulldown-cmark`](https://crates.io/crates/pulldown-cmark), behind the `markdown` feature, which is on by default. Turn default features off and keep `clipboard-image` if you do not want the dependency:
+It is read with [`pulldown-cmark`](https://crates.io/crates/pulldown-cmark), behind the `markdown` feature, which is on by default. Turn default features off and keep `clipboard-image` and `icons` if you do not want the dependency:
 
 ```toml
-yoru = { git = "https://github.com/metehan120/yoru", default-features = false, features = ["clipboard-image"] }
+yoru = { git = "https://github.com/metehan120/yoru", default-features = false, features = ["clipboard-image", "icons"] }
 ```

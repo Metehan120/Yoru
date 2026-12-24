@@ -1,6 +1,6 @@
 # Painting
 
-`renderer/paint.rs`. A layout fills a `Scene`, which is all the GPU and the input code need:
+`renderer/scene.rs`, `renderer/paint.rs`. A layout fills a `Scene`, which is all the GPU and the input code need:
 
 ```rust,noplayground
 struct Scene {

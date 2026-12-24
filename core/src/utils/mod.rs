@@ -4,6 +4,8 @@ mod color;
 mod ease;
 mod fit;
 mod geometry;
+#[cfg(feature = "icons")]
+mod icon;
 mod shape;
 mod text;
 
@@ -11,6 +13,8 @@ pub use color::*;
 pub use ease::*;
 pub use fit::*;
 pub use geometry::*;
+#[cfg(feature = "icons")]
+pub use icon::*;
 pub use shape::*;
 pub use text::*;
 

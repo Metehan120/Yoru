@@ -1,0 +1,150 @@
+//! What the tree knows of its window: size, scale, the mouse cursor and the input method.
+
+use std::sync::Arc;
+
+use winit::{
+    dpi::{LogicalPosition, LogicalSize},
+    window::{
+        ImeCapabilities, ImeEnableRequest, ImeHint, ImePurpose, ImeRequest, ImeRequestData, Window,
+    },
+};
+
+use crate::{
+    utils::{Cursor, Vec2},
+    window::WindowOptions,
+};
+
+pub struct WindowState {
+    /// Kept for the input method and the mouse cursor.
+    pub handle: Option<Arc<dyn Window>>,
+    /// In physical pixels. Everything else is in logical ones, see `size`.
+    pub physical: [u32; 2],
+    /// The logical size asked for, which `size` is until the window exists, and then the last
+    /// size it had, for while it is minimized.
+    pub asked: Vec2,
+    /// Physical pixels per logical pixel: `user_scale` if there is one, else `display_scale`.
+    pub scale: f32,
+    /// What the display asks for, followed when the window moves to another display.
+    pub display_scale: f32,
+    /// Set with `Ui::set_scale_factor`, and kept over changes of the display.
+    pub user_scale: Option<f32>,
+    /// Asked for with `Ui::set_cursor`, shown where nothing under the mouse has its own.
+    pub cursor: Cursor,
+    /// The cursor of what is under the mouse, which wins over `cursor`.
+    pub hover_cursor: Option<Cursor>,
+    shown_cursor: Cursor,
+    ime: Ime,
+}
+
+/// What the input method was told, kept so it can be enabled with the latest of it.
+struct Ime {
+    enabled: bool,
+    purpose: ImePurpose,
+    area: (Vec2, Vec2),
+}
+
+impl Default for WindowState {
+    fn default() -> Self {
+        Self {
+            handle: None,
+            physical: [0, 0],
+            asked: WindowOptions::DEFAULT_SIZE,
+            scale: 1.0,
+            display_scale: 1.0,
+            user_scale: None,
+            cursor: Cursor::Normal,
+            hover_cursor: None,
+            shown_cursor: Cursor::Normal,
+            ime: Ime {
+                enabled: false,
+                purpose: ImePurpose::Normal,
+                area: (Vec2::ZERO, Vec2::new(1.0, 1.0)),
+            },
+        }
+    }
+}
+
+impl WindowState {
+    pub fn size(&self) -> Vec2 {
+        if self.physical.contains(&0) {
+            return self.asked;
+        }
+        Vec2::new(self.physical[0] as f32, self.physical[1] as f32) / self.scale
+    }
+
+    fn ime_data(&self) -> ImeRequestData {
+        let (pos, size) = self.ime.area;
+        ImeRequestData::default()
+            .with_hint_and_purpose(ImeHint::NONE, self.ime.purpose)
+            .with_cursor_area(
+                LogicalPosition::new(pos.x() as f64, pos.y() as f64).into(),
+                LogicalSize::new(size.x().max(1.0) as f64, size.y().max(1.0) as f64).into(),
+            )
+    }
+
+    /// Turns the input method on or off, which is on while a text field has the focus.
+    pub fn ime_enabled(&mut self, on: bool) {
+        let Some(window) = &self.handle else { return };
+        if on == self.ime.enabled {
+            return;
+        }
+        let request = if on {
+            let caps = ImeCapabilities::new()
+                .with_hint_and_purpose()
+                .with_cursor_area();
+            match ImeEnableRequest::new(caps, self.ime_data()) {
+                Some(enable) => ImeRequest::Enable(enable),
+                None => return,
+            }
+        } else {
+            ImeRequest::Disable
+        };
+        if window.request_ime_update(request).is_ok() {
+            self.ime.enabled = on;
+        }
+    }
+
+    /// Where the input method shows its candidates, in logical pixels.
+    pub fn ime_area(&mut self, pos: Vec2, size: Vec2) {
+        if self.ime.area == (pos, size) {
+            return;
+        }
+        self.ime.area = (pos, size);
+        self.ime_update();
+    }
+
+    pub fn ime_purpose(&mut self, purpose: ImePurpose) {
+        if self.ime.purpose == purpose {
+            return;
+        }
+        self.ime.purpose = purpose;
+        self.ime_update();
+    }
+
+    fn ime_update(&self) {
+        if let (Some(window), true) = (&self.handle, self.ime.enabled) {
+            window
+                .request_ime_update(ImeRequest::Update(self.ime_data()))
+                .ok();
+        }
+    }
+
+    pub fn apply_cursor(&mut self) {
+        let wanted = self.hover_cursor.unwrap_or(self.cursor);
+        if wanted == self.shown_cursor {
+            return;
+        }
+        if let Some(window) = &self.handle {
+            match wanted.icon() {
+                Some(icon) => {
+                    if self.shown_cursor == Cursor::Hidden {
+                        window.set_cursor_visible(true);
+                    }
+                    window.set_cursor(winit::cursor::Cursor::Icon(icon));
+                }
+                None => window.set_cursor_visible(false),
+            }
+            self.shown_cursor = wanted;
+        }
+    }
+}

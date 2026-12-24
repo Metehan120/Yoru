@@ -27,7 +27,7 @@ impl Default for ToggleStyle {
         Self {
             off: Color::hex(0x3A3D49),
             on: ACCENT,
-            knob: Color::hex(0xFFFFFF),
+            knob: Color::WHITE,
             width: 44.0,
             height: 24.0,
             knob_size: 18.0,

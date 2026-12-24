@@ -32,7 +32,7 @@ pub struct VirtualListStyle {
 impl Default for VirtualListStyle {
     fn default() -> Self {
         Self {
-            background: Color::rgba(0, 0, 0, 0),
+            background: Color::TRANSPARENT,
             radius: 0,
             gap: 8.0,
             overscan: 160.0,
@@ -187,7 +187,7 @@ impl State {
         let mut row = None;
         ui.child_of(spacer, |ui| {
             let id = ui.frame(
-                Frame::new(Size::Fill, Size::Auto, Color::rgba(0, 0, 0, 0)).at(Vec2::new(0.0, y)),
+                Frame::new(Size::Fill, Size::Auto, Color::TRANSPARENT).at(Vec2::new(0.0, y)),
             );
             ui.child_of(id, |ui| build(ui, i, handle));
             row = Some(id);
@@ -429,8 +429,8 @@ impl VirtualList {
         self
     }
 
-    pub fn at(mut self, offset: Vec2) -> Self {
-        self.at = offset;
+    pub fn at(mut self, offset: impl Into<Vec2>) -> Self {
+        self.at = offset.into();
         self
     }
 
@@ -566,7 +566,7 @@ impl VirtualList {
             spacer = Some(ui.frame(Frame::new(
                 Size::Px(width),
                 Size::Px(0.0),
-                Color::rgba(0, 0, 0, 0),
+                Color::TRANSPARENT,
             )));
         });
 

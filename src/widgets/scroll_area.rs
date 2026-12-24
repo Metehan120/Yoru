@@ -40,9 +40,9 @@ impl ScrollAreaHandle {
     /// log.scroll_to(ui, Vec2::ZERO);
     /// # }
     /// ```
-    pub fn scroll_to(&self, ui: &mut Ui, scroll: Vec2) {
+    pub fn scroll_to(&self, ui: &mut Ui, scroll: impl Into<Vec2>) {
         if let Some(mut f) = ui.frame_mut(self.root) {
-            f.geometry.scroll = scroll;
+            f.geometry.scroll = scroll.into();
         }
     }
 }
@@ -75,7 +75,7 @@ pub struct ScrollArea {
 impl ScrollArea {
     pub fn new(width: Size, height: Size) -> Self {
         Self {
-            frame: Frame::new(width, height, Color::rgba(0, 0, 0, 0)),
+            frame: Frame::new(width, height, Color::TRANSPARENT),
             horizontal: false,
             gap: 0.0,
             padding: Padding::ZERO,

@@ -15,7 +15,7 @@ use std::{
 
 #[cfg(feature = "profile")]
 pub use crate::renderer::profile::Recording;
-pub use crate::renderer::{input::EventId, render_tree::HookId, tasks::TaskId};
+pub use crate::renderer::{hooks::HookId, input::EventId, tasks::TaskId};
 
 use crate::{
     mutable::{ElementMut, FrameMut, GridMut, StackMut, TextMut},
@@ -93,7 +93,7 @@ impl Ui<'_> {
     /// ```
     /// # use yoru::{raw_elements::text::RawText, utils::{Color, Size}};
     /// # fn demo(ui: &mut yoru::Ui) {
-    /// let label = RawText::new("hi".into(), Size::Px(80.0), Size::Px(24.0), 16.0, Color::hex(0xFFFFFF));
+    /// let label = RawText::new("hi".into(), Size::Px(80.0), Size::Px(24.0), 16.0, Color::WHITE);
     /// let label = ui.text(label);
     /// # }
     /// ```
@@ -1235,14 +1235,14 @@ impl Ui<'_> {
     ///         Rect::new(Size::Fill, Size::Px(900.0), Color::hex(0xFFB454)).build(ui);
     ///     });
     ///
-    /// ui.set_scroll(page, Vec2::new(0.0, f32::MAX));
+    /// ui.set_scroll(page, (0.0, f32::MAX));
     /// # }
     /// ```
-    pub fn set_scroll(&mut self, id: NodeId, scroll: Vec2) {
+    pub fn set_scroll(&mut self, id: NodeId, scroll: impl Into<Vec2>) {
         let Some(node) = self.tree.nodes.get_mut(id) else {
             return;
         };
-        node.element.geometry_mut().scroll = scroll.max(Vec2::ZERO);
+        node.element.geometry_mut().scroll = scroll.into().max(Vec2::ZERO);
         self.tree.nodes.repaint(id);
     }
 

@@ -195,7 +195,7 @@ An idle frame skips step 4 and the upload in step 5 and draws the layers already
 
 ## Painting: scene, layers and hit targets
 
-`renderer/paint.rs`. A layout fills a `Scene`:
+`renderer/scene.rs`, `renderer/paint.rs`. A layout fills a `Scene`, and `paint` turns the elements into its draw items:
 
 ```rust
 Scene {

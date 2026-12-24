@@ -1,12 +1,11 @@
 //! The debug overlay of a `DebugApp`, and the reports `Ui::debug_tree` and `Ui::debug_at` print.
 //! Boxes come from walking the tree after the layout, so the layout itself records nothing.
 
-use crate::raw_elements::ElementKind;
 use std::{fmt::Write, sync::Arc};
 
 use crate::{
     gpu::{Layer, RectInstance, TextItem, Transform},
-    raw_elements::{Element, NodeId, events::Interest, text::Style},
+    raw_elements::{Element, ElementKind, NodeId, events::Interest, text::Style},
     renderer::render_tree::RenderTree,
     utils::{Bounds, Color, Corners, Font, Size, TextAlign, Vec2},
 };
@@ -34,6 +33,15 @@ impl Placed {
 
 const LABEL_SIZE: f32 = 12.0;
 const LABEL_PAD: f32 = 6.0;
+
+/// The kinds of input that go to one node, which the reports name.
+const WINNERS: [(&str, Interest); 5] = [
+    ("click", Interest::Click),
+    ("hover", Interest::Hover),
+    ("drag", Interest::Drag),
+    ("mouse", Interest::Mouse),
+    ("wheel", Interest::Wheel),
+];
 
 fn rect(
     area: Bounds,
@@ -110,11 +118,13 @@ fn flags(element: &Element) -> String {
         (Interest::Wheel, "wheel"),
         (Interest::Select, "select"),
     ];
+
     for (interest, name) in interests {
         if element.listens(interest) {
             write!(out, " {name}").ok();
         }
     }
+
     if element.blocks_input() {
         out.push_str(" blocks-input");
     }
@@ -181,6 +191,7 @@ impl RenderTree {
             asked(g.width),
             asked(g.height),
         );
+
         if let Some(target) = self.scene.target(id) {
             write!(line, " layer {}", target.layer).ok();
         }
@@ -225,6 +236,7 @@ impl RenderTree {
             };
             writeln!(out, "  {}{note}", self.describe(placed.id)).ok();
         }
+
         out.push_str("hit targets under it, topmost first:\n");
         let mut targets: Vec<(u16, NodeId)> = (self.scene.candidates(at))
             .filter(|target| self.scene.hit(target, at))
@@ -235,14 +247,7 @@ impl RenderTree {
         for (_, id) in targets {
             writeln!(out, "  {}", self.describe(id)).ok();
         }
-        let interests = [
-            ("click", Interest::Click),
-            ("hover", Interest::Hover),
-            ("drag", Interest::Drag),
-            ("mouse", Interest::Mouse),
-            ("wheel", Interest::Wheel),
-        ];
-        for (name, interest) in interests {
+        for (name, interest) in WINNERS {
             let winner = self.top(at, interest);
             writeln!(out, "{name} -> {}", self.name(winner)).ok();
         }
@@ -265,15 +270,8 @@ impl RenderTree {
             Some(top) => self.describe(top.id),
             None => "nothing".into(),
         };
-        let winners = [
-            ("click", Interest::Click),
-            ("hover", Interest::Hover),
-            ("drag", Interest::Drag),
-            ("mouse", Interest::Mouse),
-            ("wheel", Interest::Wheel),
-        ];
         out.push('\n');
-        for (name, interest) in winners {
+        for (name, interest) in WINNERS {
             write!(out, "{name} {}  ", short(self.top(at, interest))).ok();
         }
         if let Some((cursor, from)) = self.cursor_source(at) {
@@ -305,7 +303,7 @@ impl RenderTree {
                 continue;
             };
             let edge = tint(element);
-            let fill = Color::rgba(0, 0, 0, 0);
+            let fill = Color::TRANSPARENT;
             layer
                 .rects
                 .push(rect(node.bounds(), window, fill, 1.0, edge, 0));
@@ -321,11 +319,12 @@ impl RenderTree {
                 .rects
                 .push(rect(top.bounds(), window, fill, 1.0, edge, 0));
         }
+
         if let Some(hit) = self.top_where(pointer, |_| true)
             && let Some(node) = placed.iter().find(|placed| placed.id == hit)
         {
             let edge = Color::rgba(255, 60, 200, 255);
-            let clear = Color::rgba(0, 0, 0, 0);
+            let clear = Color::TRANSPARENT;
             layer
                 .rects
                 .push(rect(node.bounds(), window, clear, 2.0, edge, 0));

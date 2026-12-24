@@ -45,7 +45,7 @@ pub struct Canvas {
 
 impl Canvas {
     pub fn new(width: Size, height: Size, draw: impl FnMut(&mut CanvasTarget) + 'static) -> Self {
-        let mut frame = Frame::new(width, height, Color::rgba(0, 0, 0, 0));
+        let mut frame = Frame::new(width, height, Color::TRANSPARENT);
         frame.texture = Some(Box::new(Texture::drawn(draw)));
         Self { frame }
     }

@@ -134,7 +134,7 @@ impl Texture {
             size: Vec2::new(width as f32, height as f32),
             fit: Fit::Stretch,
             source: None,
-            tint: Color::rgb(255, 255, 255),
+            tint: Color::WHITE,
             pixelated: false,
             image: None,
         }
@@ -289,9 +289,9 @@ impl Frame {
         self
     }
 
-    pub fn shadow(mut self, offset: Vec2, blur: f32, color: Color) -> Self {
+    pub fn shadow(mut self, offset: impl Into<Vec2>, blur: f32, color: Color) -> Self {
         self.style.shadow = Some(Shadow {
-            offset,
+            offset: offset.into(),
             blur,
             color,
         });

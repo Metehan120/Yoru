@@ -4,6 +4,12 @@
 pub struct Color([f32; 4]);
 
 impl Color {
+    pub const WHITE: Self = Self::rgb(255, 255, 255);
+    pub const BLACK: Self = Self::rgb(0, 0, 0);
+    /// Draws nothing. It is black underneath, so to fade a color out, `lerp` to that color with an
+    /// alpha of 0 instead.
+    pub const TRANSPARENT: Self = Self::rgba(0, 0, 0, 0);
+
     pub const fn rgba(r: u8, g: u8, b: u8, a: u8) -> Self {
         Self([
             r as f32 / 255.0,
@@ -21,12 +27,13 @@ impl Color {
     pub const fn hex(v: u32) -> Self {
         Self::rgb((v >> 16) as u8, (v >> 8) as u8, v as u8)
     }
+
     /// The color `t` of the way to `to`.
     ///
     /// ```
     /// # use yoru::{utils::Color};
     /// # fn demo(ui: &mut yoru::Ui) {
-    /// let half = Color::hex(0x000000).lerp(Color::hex(0xFFFFFF), 0.5);
+    /// let half = Color::BLACK.lerp(Color::WHITE, 0.5);
     /// # }
     /// ```
     pub fn lerp(self, to: Self, t: f32) -> Self {

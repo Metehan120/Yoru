@@ -51,7 +51,7 @@ impl Style {
             max_lines: 0,
             ellipsis: false,
             outline: 0.0,
-            outline_color: Color::rgb(0, 0, 0),
+            outline_color: Color::BLACK,
         }
     }
 
@@ -114,7 +114,7 @@ impl RawText {
     /// ```
     /// # use yoru::{raw_elements::text::RawText, utils::{Color, Size}};
     /// # fn demo(ui: &mut yoru::Ui) {
-    /// let mut label = RawText::new("42".into(), Size::Px(80.0), Size::Px(24.0), 16.0, Color::hex(0xFFFFFF));
+    /// let mut label = RawText::new("42".into(), Size::Px(80.0), Size::Px(24.0), 16.0, Color::WHITE);
     /// label.set_on_drag(|_, _, drag| println!("{}", drag.delta.x()));
     /// ui.text(label);
     /// # }
@@ -129,7 +129,7 @@ impl RawText {
     /// ```
     /// # use yoru::{raw_elements::text::RawText, utils::{Color, Size}};
     /// # fn demo(ui: &mut yoru::Ui) {
-    /// let mut label = RawText::new("42".into(), Size::Px(80.0), Size::Px(24.0), 16.0, Color::hex(0xFFFFFF));
+    /// let mut label = RawText::new("42".into(), Size::Px(80.0), Size::Px(24.0), 16.0, Color::WHITE);
     /// label.set_on_wheel(|_, dy| {
     ///     println!("{dy}");
     ///     true
@@ -146,7 +146,7 @@ impl RawText {
     /// ```
     /// # use yoru::{raw_elements::text::RawText, utils::{Color, Size, Span}};
     /// # fn demo(ui: &mut yoru::Ui) {
-    /// let mut note = RawText::new(String::new(), Size::Fill, Size::Px(20.0), 15.0, Color::hex(0xFFFFFF))
+    /// let mut note = RawText::new(String::new(), Size::Fill, Size::Px(20.0), 15.0, Color::WHITE)
     ///     .rich([Span::new("see "), Span::new("the docs").underline().link("https://docs.rs")]);
     /// note.set_on_link(|_, link| println!("open {link}"));
     /// ui.text(note);

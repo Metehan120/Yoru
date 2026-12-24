@@ -36,7 +36,7 @@ impl Default for RadioStyle {
             edge: Color::hex(0x3A3D49),
             selected_edge: ACCENT,
             dot: ACCENT,
-            text: Color::hex(0xFFFFFF),
+            text: Color::WHITE,
             size: 20.0,
             dot_size: 10.0,
             edge_width: 2.0,
@@ -240,7 +240,7 @@ impl RadioGroup {
         let root = ui.frame(self.placement.frame(
             Size::Px(self.width),
             Size::Px(style.height(self.labels.len())),
-            Color::rgba(0, 0, 0, 0),
+            Color::TRANSPARENT,
         ));
 
         let mut options = Vec::with_capacity(self.labels.len());
@@ -249,7 +249,7 @@ impl RadioGroup {
                 let mut row = Frame::new(
                     Size::Px(self.width),
                     Size::Px(style.row_height()),
-                    Color::rgba(0, 0, 0, 0),
+                    Color::TRANSPARENT,
                 );
                 row.cursor = Some(Cursor::Click);
                 let row = ui.frame(row);

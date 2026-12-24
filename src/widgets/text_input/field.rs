@@ -65,7 +65,7 @@ impl Field {
 
         let (mut clip, mut text, mut hint, mut caret) = (root, root, root, root);
         ui.child_of(root, |ui| {
-            clip = ui.frame(part(Color::rgba(0, 0, 0, 0)).clip(true));
+            clip = ui.frame(part(Color::TRANSPARENT).clip(true));
             ui.child_of(clip, |ui| {
                 let label = |text: String, color: Color| {
                     text::RawText::new(text, Size::Px(0.0), Size::Px(0.0), style.font_size, color)
@@ -227,7 +227,7 @@ impl Field {
 
         match &event.logical_key {
             Key::Character(c) if command => {
-                outcome.edited = shortcut(&mut self.editor, &c.to_lowercase());
+                outcome.edited = shortcut(&mut self.editor, &c.to_lowercase(), shift);
             }
             Key::Named(NamedKey::Backspace) => outcome.edited = self.editor.backspace(word),
             Key::Named(NamedKey::Delete) => outcome.edited = self.editor.delete(word),

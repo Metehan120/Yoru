@@ -125,6 +125,10 @@ impl TextPipeline {
             frame: 0,
             default: Font::Default,
         };
+        #[cfg(feature = "icons")]
+        text.fonts
+            .db_mut()
+            .load_font_source(cosmic_text::fontdb::Source::Binary(Arc::new(crate::utils::Icon::FILE)));
         text.load_faces();
         text
     }

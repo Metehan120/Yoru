@@ -152,6 +152,7 @@ Clone the repository and run them with `cargo run --release --example <name>`:
 |---|---|
 | `anime` | A sidebar and a wrapping grid of cards with hover and click, inside a scroll area |
 | `todo` | A todo app from the widgets: text input, tabs, checkboxes and a virtual list. Pass `36k` or `250k` for a very large list, and `plain` to turn the virtual list off |
+| `icons` | Every built-in icon. Click one for its name |
 | `markdown` | A `Markdown` in a scroll area. Pass a `.md` file to show it |
 | `panes` | `Splitter`, `RadioGroup`, a right-click `Menu` and a `Modal` confirm in one window |
 | `widgets` | Most of the widgets on one screen, including a multi-line text input and a dropdown |
@@ -225,6 +226,7 @@ It is written by AI, and is a demo of what Yoru can do, not an optimized or fini
 - Basics: `Text`, `Rect`, `Circle`, `Ellipse`, `Triangle`, `Polygon`, `Star`, `Ring`, `Image`, `Panel` (a frame that takes children) and `ScrollArea` (a column or row that scrolls)
 - Controls: `Button`, `Checkbox`, `Toggle`, `RadioGroup`, `Dropdown`, `Slider`, `ProgressBar`, `Tabs` and `HoverArea`, plus a `Tooltip` for any frame or text; any frame can block input to what is behind it (`block_input`), and any raw element can let it through (`block_under(false)`)
 - Layout: `Splitter` (two panes with a draggable divider), `Modal` (a card over a backdrop that takes all input) and `Menu` (a context or drop-down menu opened at a point or under a node)
+- `Icon`: 170 common icons from Lucide, drawn as text, for `Text`, `Span` and `Button` (the `icons` feature, on by default)
 - `Markdown`: headings, bold, italic, strikethrough, code, links, quotes, lists with tasks, and rules from Markdown text, read with `pulldown-cmark` (the `markdown` feature, on by default)
 - `VirtualList`: builds only the visible rows, which can differ in height, and follows the window size
 - `TextInput`: single or multi-line, selection, word jumps, copy/cut/paste, IME composition for CJK and alignment, with `PasswordInput` for passwords; combined emoji and accents are edited as one character

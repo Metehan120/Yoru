@@ -42,7 +42,7 @@ impl Default for MenuStyle {
         Self {
             background: Color::hex(0x1B1D24),
             hover: Color::hex(0x2E313B),
-            text: Color::hex(0xFFFFFF),
+            text: Color::WHITE,
             disabled_text: Color::hex(0x6A6D7A),
             separator: Color::hex(0x2E313B),
             border_color: Color::hex(0x3A3D48),
@@ -105,7 +105,8 @@ impl MenuHandle {
 
     /// Shows the menu with its top left corner at `point`, in window coordinates, moved to stay
     /// inside the window. A click outside or Escape closes it.
-    pub fn open_at(&self, ui: &mut Ui, point: Vec2) {
+    pub fn open_at(&self, ui: &mut Ui, point: impl Into<Vec2>) {
+        let point = point.into();
         let size = self.state.borrow().size();
         self.open_in(ui, |window| fit(point, size, window));
     }
@@ -171,8 +172,7 @@ impl MenuHandle {
         let width = size.x() - 2.0 * INSET;
         let ui = &mut at_root(ui);
 
-        let mut backdrop =
-            Frame::new(Size::Fill, Size::Fill, Color::rgba(0, 0, 0, 0)).block_input(true);
+        let mut backdrop = Frame::new(Size::Fill, Size::Fill, Color::TRANSPARENT).block_input(true);
         backdrop.geometry.layer = LAYER;
         let handle = self.clone();
         backdrop.set_on_click(move |ui, _| handle.close(ui));
