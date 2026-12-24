@@ -1,7 +1,5 @@
 //! The focus, key presses and text from the keyboard or the input method.
 
-use std::iter::successors;
-
 use winit::keyboard::{Key, NamedKey};
 
 use super::Event;
@@ -37,8 +35,7 @@ impl RenderTree {
     /// the focus instead of taking keys nobody sees arrive.
     fn shown_focus(&mut self) -> Option<NodeId> {
         let focused = self.input.focused?;
-        let mut up = successors(self.nodes.get(focused), |node| self.nodes.get(node.parent?));
-        if up.any(|node| !node.element.visible()) {
+        if !self.nodes.is_shown(focused) {
             self.set_focus(None);
         }
         self.input.focused

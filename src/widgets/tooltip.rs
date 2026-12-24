@@ -9,8 +9,8 @@ use crate::{
         text,
     },
     EventId, TaskId,
-    utils::{Color, Direction, Font, Size, TextAlign, Vec2},
-    widgets::common::line_height,
+    utils::{Color, Direction, Font, Size, Vec2},
+    widgets::common::text_box,
 };
 
 /// Over dropdown lists too.
@@ -137,15 +137,8 @@ impl TooltipHandle {
         };
 
         let size = style.font_size;
-        // without a GPU, as in tests, the size is a guess
-        let measured = ui
-            .text_width(&content, size, style.font)
-            .unwrap_or(content.chars().count() as f32 * size * 0.55);
-        let width = (measured.ceil() + 1.0).min(style.max_width);
-        let height = ui
-            .text_layout(&content, size, width, TextAlign::Left, style.font)
-            .map_or(line_height(size), |layout| layout.height());
-        let outer = Vec2::new(width, height) + style.padding * 2.0;
+        let text = text_box(ui, &content, size, style.font, style.max_width);
+        let outer = text + style.padding * 2.0;
         let at = place(
             side,
             anchor.pos,
@@ -162,7 +155,7 @@ impl TooltipHandle {
         panel.style.shadow = style.shadow;
         panel.geometry.layer = LAYER;
         let label =
-            text::RawText::new(content, Size::Px(width), Size::Px(height), size, style.text)
+            text::RawText::new(content, Size::Px(text.x()), Size::Px(text.y()), size, style.text)
                 .font(style.font)
                 .at(style.padding);
 

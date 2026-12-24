@@ -1,9 +1,9 @@
 //! The retained tree: nodes, their links, and what changed since the last layout.
 
-use std::cell::Cell;
+use std::{cell::Cell, iter::successors};
 
 use crate::{
-    raw_elements::{Element, NodeId},
+    raw_elements::{Element, ElementKind, NodeId},
     renderer::arena::Arena,
     utils::Vec2,
 };
@@ -68,6 +68,13 @@ impl Nodes {
 
     pub fn contains(&self, id: NodeId) -> bool {
         self.arena.contains_key(&id)
+    }
+
+    /// Whether a node exists, and neither it nor a parent is hidden.
+    pub fn is_shown(&self, id: NodeId) -> bool {
+        self.contains(id)
+            && successors(self.get(id), |node| self.get(node.parent?))
+                .all(|node| node.element.visible())
     }
 
     /// Panics on an unknown id. Use only for ids that are known to be alive.

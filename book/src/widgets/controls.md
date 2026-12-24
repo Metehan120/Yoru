@@ -1,6 +1,17 @@
 # Controls
 
-Keyboard control is up to your app: handle keys with `on_key` on what has the focus, or for the whole window with `ui.on_keyboard_event`. See [Input](../input.md).
+Some controls can be used with the keyboard:
+
+| Widget | Keys |
+|---|---|
+| An open `Dropdown` or `Menu` | Up, Down, Home and End move, Enter or Space picks, Escape closes |
+| `Dropdown` with the focus | Enter, Space, Up, Down, Home or End opens it |
+| `RadioGroup` with the focus | Up, Down, Home and End choose |
+| `Slider` with the focus | The arrow keys move it by 5%, Home and End go to the ends |
+
+An open list takes the focus by itself and gives it back when it closes. The others are given it by a click if you build them with `.focus_on_click(true)`, or by `ui.focus(handle.root)` after that. An `on_key` of your own replaces these keys.
+
+The rest is up to your app, and Tab does not move the focus: handle keys with `on_key` on what has the focus, or for the whole window with `ui.on_keyboard_event`. See [Input](../input.md).
 
 ## Button
 
@@ -46,6 +57,33 @@ Slider::new(240.0)
     .on_change(move |ui, value| progress.set(ui, value))
     .build(ui);
 ```
+
+## ColorPicker
+
+A square for the saturation and brightness, a bar for the hue, and a field for the hex code:
+
+```rust,ignore
+let brush = ColorPicker::new(240.0)
+    .value(Color::hex(0xFFB454))
+    .on_change(|_, color| println!("{:?}", color.get_color()))
+    .build(ui);
+
+brush.set_value(ui, Color::hex(0x3E63DD)); // does not call on_change
+let color = brush.value();
+```
+
+Colors are opaque: an alpha you pass in is ignored. The knobs stick out by half their size at the edges, so leave them some room inside anything that clips. To open it from a button, put it in a [`Popover`](containers.md).
+
+## Spinner
+
+A turning ring, for work that takes an unknown time:
+
+```rust,ignore
+let loading = Spinner::new(24.0).build(ui);
+Spinner::set_visible(ui, loading, false);
+```
+
+Frames are drawn as long as it turns. When it or a parent is hidden it stops, and goes on once it is shown again. One that is only scrolled out of view keeps turning.
 
 ## RadioGroup
 
@@ -130,3 +168,21 @@ Tooltip::new("This cannot be undone")
 ```
 
 It shows after the pointer rests on the target, and goes away on a press, the wheel, or when the pointer leaves. If it does not fit on the asked side, it goes to the other. It uses the target's hover and leave handlers, so setting those on the target afterwards replaces it.
+
+## Toast
+
+Short messages at the edge of the window that go away by themselves. Build one for the window, and show as many messages as you need:
+
+```rust,ignore
+let toast = Toast::new()
+    .duration(Duration::from_secs(3))
+    .align(Align::Center)
+    .build(ui);
+
+toast.show(ui, "Saved");
+
+let error = ToastStyle { border_color: Color::hex(0xE5484D), ..ToastStyle::default() };
+toast.show_styled(ui, "Could not save", error);
+```
+
+They stack up at the bottom right unless you set `align` or `top(true)`. A click takes a message away early, `clear` takes all of them, and `show` returns the id of the message for `ui.remove_element`.

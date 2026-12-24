@@ -2,13 +2,12 @@ use std::{cell::RefCell, rc::Rc};
 
 use crate::{
     NodeId, Ui,
-    input::{ElementState, Key, NamedKey},
+    input::KeyEvent,
     raw_elements::{frame::Frame, text},
-    EventId,
     utils::{Color, Cursor, Font, Size, Vec2},
 };
 use crate::widgets::{
-    common::{Callback, LINE_HEIGHT, at_root, line_height},
+    common::{Callback, LINE_HEIGHT, Popup, Row, at_root, confirms, line_height},
     dropdown::place,
 };
 
@@ -22,7 +21,7 @@ const PADDING: f32 = 10.0;
 #[derive(Clone, Copy)]
 pub struct MenuStyle {
     pub background: Color,
-    /// The item under the pointer.
+    /// The item under the pointer or reached with the keys.
     pub hover: Color,
     pub text: Color,
     pub disabled_text: Color,
@@ -65,8 +64,7 @@ struct State {
     entries: Vec<Entry>,
     width: f32,
     style: MenuStyle,
-    /// The backdrop that holds the list, and the handler for Escape.
-    open: Option<(NodeId, EventId)>,
+    open: Option<Popup>,
 }
 
 impl State {
@@ -104,7 +102,8 @@ impl MenuHandle {
     }
 
     /// Shows the menu with its top left corner at `point`, in window coordinates, moved to stay
-    /// inside the window. A click outside or Escape closes it.
+    /// inside the window. A click outside or Escape closes it. It has the focus while it is open:
+    /// the arrow keys, Home and End move in it, and Enter or Space picks.
     pub fn open_at(&self, ui: &mut Ui, point: impl Into<Vec2>) {
         let point = point.into();
         let size = self.state.borrow().size();
@@ -123,9 +122,22 @@ impl MenuHandle {
 
     pub fn close(&self, ui: &mut Ui) {
         let open = self.state.borrow_mut().open.take();
-        if let Some((backdrop, escape)) = open {
-            ui.remove_element(backdrop);
-            ui.remove_event(escape);
+        if let Some(popup) = open {
+            popup.close(ui);
+        }
+    }
+
+    /// A key while it is open.
+    fn key(&self, ui: &mut Ui, event: &KeyEvent) {
+        let mut state = self.state.borrow_mut();
+        let Some(popup) = &mut state.open else {
+            return;
+        };
+        if popup.step(ui, event).is_none()
+            && let Some(index) = popup.active.filter(|_| confirms(event))
+        {
+            drop(state);
+            self.pick(ui, index);
         }
     }
 
@@ -146,16 +158,10 @@ impl MenuHandle {
             return;
         }
         let at = at(ui.window_size());
-        let backdrop = self.build_list(ui, at);
-        let handle = self.clone();
-        let escape = ui.on_keyboard_event(move |ui, event| {
-            if event.state == ElementState::Pressed
-                && event.logical_key == Key::Named(NamedKey::Escape)
-            {
-                handle.close(ui);
-            }
-        });
-        self.state.borrow_mut().open = Some((backdrop, escape));
+        let popup = self.build_list(ui, at);
+        let list = popup.list;
+        self.state.borrow_mut().open = Some(popup);
+        ui.focus(list);
     }
 
     fn pick(&self, ui: &mut Ui, index: usize) {
@@ -165,7 +171,7 @@ impl MenuHandle {
 
     /// The list goes in a root of its own, so no parent clips it, over a backdrop that closes it
     /// and keeps the input from what is behind.
-    fn build_list(&self, ui: &mut Ui, at: Vec2) -> NodeId {
+    fn build_list(&self, ui: &mut Ui, at: Vec2) -> Popup {
         let state = self.state.borrow();
         let style = state.style;
         let size = state.size();
@@ -178,14 +184,20 @@ impl MenuHandle {
         backdrop.set_on_click(move |ui, _| handle.close(ui));
         let backdrop = ui.frame(backdrop);
 
+        let mut list = backdrop;
+        let mut rows = Vec::with_capacity(state.entries.len());
         ui.child_of(backdrop, |ui| {
-            let list = Frame::new(Size::Px(size.x()), Size::Px(size.y()), style.background)
+            let mut frame = Frame::new(Size::Px(size.x()), Size::Px(size.y()), style.background)
                 .at(at)
                 .radius(style.radius)
                 .border(style.border_width, style.border_color)
                 .shadow(Vec2::new(0.0, 8.0), 18.0, Color::rgba(0, 0, 0, 140))
                 .block_input(true);
-            let list = ui.frame(list);
+            // Escape is for closing it
+            frame.escape = false;
+            let handle = self.clone();
+            frame.set_on_key(move |ui, _, event| handle.key(ui, event));
+            list = ui.frame(frame);
             ui.child_of(list, |ui| {
                 let (mut y, mut index) = (INSET, 0);
                 for entry in &state.entries {
@@ -198,7 +210,13 @@ impl MenuHandle {
                         }
                         Entry::Item { label, enabled } => {
                             let row = item(y, width, &style);
-                            let row = ui.frame(self.wire(row, *enabled, index, &style));
+                            let row = ui.frame(self.wire(row, *enabled, index));
+                            rows.push(Row {
+                                id: row,
+                                rest: style.background,
+                                active: style.hover,
+                                enabled: *enabled,
+                            });
                             ui.child_of(row, |ui| {
                                 ui.text(line(label.clone(), *enabled, width, &style));
                             });
@@ -209,18 +227,28 @@ impl MenuHandle {
                 }
             });
         });
-        backdrop
+        let handle = self.clone();
+        Popup::new(ui, backdrop, list, rows, move |ui| handle.close(ui))
     }
 
     /// The hover and click of an item. A disabled one has none, and only takes the input.
-    fn wire(&self, mut row: Frame, enabled: bool, index: usize, style: &MenuStyle) -> Frame {
+    fn wire(&self, mut row: Frame, enabled: bool, index: usize) -> Frame {
         if !enabled {
             return row;
         }
-        let (rest, hover) = (style.background, style.hover);
         row.cursor = Some(Cursor::Click);
-        row.set_on_hover(move |_, (mut s, _)| s.color = hover);
-        row.set_on_leave(move |_, (mut s, _)| s.color = rest);
+        let handle = self.clone();
+        row.set_on_hover(move |ui, _| {
+            if let Some(popup) = &mut handle.state.borrow_mut().open {
+                popup.activate(ui, Some(index));
+            }
+        });
+        let handle = self.clone();
+        row.set_on_leave(move |ui, _| {
+            if let Some(popup) = &mut handle.state.borrow_mut().open {
+                popup.leave(ui, index);
+            }
+        });
         let handle = self.clone();
         row.set_on_click(move |ui, _| handle.pick(ui, index));
         row

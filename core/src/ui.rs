@@ -155,6 +155,12 @@ impl Ui<'_> {
         self.tree.nodes.root_of(id)
     }
 
+    /// Whether a node exists, and neither it nor a parent is hidden. It may still be scrolled out of
+    /// view.
+    pub fn is_shown(&self, id: NodeId) -> bool {
+        self.tree.nodes.is_shown(id)
+    }
+
     /// Where the last layout put the current parent. `None` at the top level.
     pub fn parent_area(&self) -> Option<Area> {
         Some(self.tree.nodes.get(self.parent?)?.element.geometry().area())

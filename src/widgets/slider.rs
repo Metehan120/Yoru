@@ -3,10 +3,14 @@ use std::{cell::Cell, rc::Rc};
 use crate::widgets::ACCENT;
 use crate::{
     Ui,
+    input::{ElementState, Key, KeyEvent, NamedKey},
     raw_elements::{NodeId, frame::Frame},
     utils::{Color, Cursor, Shape, Size, Vec2},
     widgets::common::{Callback, Placement, part},
 };
+
+/// How far an arrow key moves it.
+const STEP: f32 = 0.05;
 
 /// Colors and sizes of a `Slider`. No `knob_radius` makes the knob round.
 #[derive(Clone, Copy)]
@@ -102,6 +106,27 @@ impl SliderHandle {
         self.on_change.set(move |ui, &value| f(ui, value));
     }
 
+    /// The user moves it.
+    fn change(&self, ui: &mut Ui, value: f32) {
+        self.set_value(ui, value);
+        self.on_change.call(ui, &self.value.get());
+    }
+
+    fn key(&self, ui: &mut Ui, event: &KeyEvent) {
+        let value = self.value.get();
+        let to = match event.logical_key {
+            Key::Named(NamedKey::ArrowLeft | NamedKey::ArrowDown) => value - STEP,
+            Key::Named(NamedKey::ArrowRight | NamedKey::ArrowUp) => value + STEP,
+            Key::Named(NamedKey::Home) => 0.0,
+            Key::Named(NamedKey::End) => 1.0,
+            _ => return,
+        };
+        // at an end there is nothing to report
+        if event.state == ElementState::Pressed && to.clamp(0.0, 1.0) != value {
+            self.change(ui, to);
+        }
+    }
+
     fn apply(&self, ui: &mut Ui) {
         let style = self.style.get();
         let (width, t) = (self.width.get(), self.value.get());
@@ -144,7 +169,8 @@ impl SliderHandle {
     }
 }
 
-/// A value from 0 to 1, set by clicking or dragging.
+/// A value from 0 to 1, set by clicking or dragging. With `.focus_on_click(true)`, the arrow keys,
+/// Home and End move it too while it has the focus.
 ///
 /// The value goes from 0 to 1:
 ///
@@ -220,6 +246,7 @@ impl Slider {
 
     pub fn build(self, ui: &mut Ui) -> SliderHandle {
         let root = ui.frame(self.frame());
+        let keys = self.placement.takes_keys();
         let Slider {
             width,
             value,
@@ -256,9 +283,12 @@ impl Slider {
                 let knob = inner.style.get().knob_size;
                 let width = inner.width.get();
                 let t = ((drag.cursor.x() - geometry.pos.x() - knob / 2.0) / width).clamp(0.0, 1.0);
-                inner.set_value(ui, t);
-                inner.on_change.call(ui, &t);
+                inner.change(ui, t);
             });
+            if keys {
+                let inner = handle.clone();
+                frame.set_on_key(move |ui, _, event| inner.key(ui, event));
+            }
         }
         handle
     }

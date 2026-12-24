@@ -10,7 +10,7 @@ use crate::{
     utils::{Color, Size, Vec2},
 };
 
-/// Above the dropdowns and menus a modal's own content opens.
+/// Below the dropdowns and menus, which a modal's own content can open.
 const LAYER: u16 = 200;
 
 /// Colors of a `Modal`.

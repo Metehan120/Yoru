@@ -5,8 +5,8 @@ use yoru::{
     raw_elements::{frame::Frame, text},
     utils::{Color, Direction, Size},
     widgets::{
-        Button, ButtonStyle, Checkbox, CheckboxStyle, Dropdown, ProgressBar, Slider, Text,
-        TextInput, TextInputStyle, Toggle, Tooltip,
+        Button, ButtonStyle, Checkbox, CheckboxStyle, Collapsible, ColorPicker, Dropdown, Popover,
+        ProgressBar, Slider, Spinner, Text, TextInput, TextInputStyle, Toast, Toggle, Tooltip,
     },
 };
 
@@ -28,7 +28,7 @@ fn counter(status: NodeId) -> Button {
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut app = App::new()
         .set_app_title("widgets")
-        .set_window_size(780.0, 520.0);
+        .set_window_size(780.0, 620.0);
 
     app.setup(|ui| {
         let root = ui.frame(
@@ -125,6 +125,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             Slider::new(300.0)
                 .at((40.0, 200.0))
                 .value(0.5)
+                .focus_on_click(true)
                 .on_change(move |ui, t| {
                     progress.set(ui, t);
                     if let Some(mut l) = ui.text_mut(status) {
@@ -159,10 +160,44 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             Dropdown::new(fruits.into_iter().chain(more), 200.0)
                 .at((480.0, 40.0))
                 .placeholder("Pick a fruit")
+                .focus_on_click(true)
                 .on_change(move |ui, index| {
                     Text::set_text(ui, status, &format!("picked option {}", index + 1));
                 })
                 .build(ui);
+
+            let picker = Popover::new(Size::Px(272.0), Size::Px(270.0)).build(ui, |ui| {
+                ColorPicker::new(240.0)
+                    .at((16.0, 16.0))
+                    .value(Color::hex(0xFFB454))
+                    .on_change(move |ui, color| {
+                        if let Some(mut l) = ui.text_mut(status) {
+                            l.style.color = color;
+                        }
+                    })
+                    .build(ui);
+            });
+            let color_button = Button::new("Status color", 140.0, 36.0)
+                .at((110.0, 274.0))
+                .build(ui);
+            color_button.set_on_click(ui, move |ui| picker.open_below(ui, color_button.root));
+
+            let toast = Toast::new().build(ui);
+            let mut shown = 0;
+            Button::new("Show a toast", 140.0, 40.0)
+                .at((540.0, 100.0))
+                .on_click(move |ui| {
+                    shown += 1;
+                    toast.show(ui, format!("Message {shown}"));
+                })
+                .build(ui);
+
+            Collapsible::new("More", Size::Px(240.0))
+                .at((480.0, 160.0))
+                .build(ui, |ui| {
+                    Text::new("Working on it").build(ui);
+                    Spinner::new(28.0).build(ui);
+                });
 
             Toggle::new()
                 .at((40.0, 280.0))

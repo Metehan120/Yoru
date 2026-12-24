@@ -38,10 +38,11 @@
 //! # The widgets
 //!
 //! Text and input: `Text`, `Markdown` (formatted text from Markdown, with the default `markdown` feature), `TextInput`, `PasswordInput`. Buttons and choices: `Button`, `Checkbox`,
-//! `Toggle`, `RadioGroup`, `Dropdown`, `Slider`, `Tabs`. Display: `Image`, `Canvas`, `Rect` and the other shapes,
-//! `ProgressBar`, `Tooltip`. Containers: `Panel`, `ScrollArea`, `HoverArea`, `Splitter` for two panes with a
+//! `Toggle`, `RadioGroup`, `Dropdown`, `Slider`, `ColorPicker`, `Tabs`. Display: `Image`, `Canvas`, `Rect` and the other shapes,
+//! `ProgressBar`, `Spinner`, `Tooltip`, and `Toast` for short messages. Containers: `Panel`, `ScrollArea`,
+//! `HoverArea`, `Collapsible` for content under a header that hides it, `Splitter` for two panes with a
 //! draggable divider, and `VirtualList`, for long lists, which only builds the rows that are on
-//! screen. Over the rest: `Modal` for a card that takes all the input, and `Menu` for a list that
+//! screen. Over the rest: `Modal` for a card that takes all the input, `Popover` for any content under a button, and `Menu` for a list that
 //! opens at the pointer or under a node.
 
 use crate::utils::Color;
@@ -320,6 +321,8 @@ mod common;
 mod button;
 mod canvas;
 mod checkbox;
+mod collapsible;
+mod color_picker;
 mod dropdown;
 mod hover_area;
 mod image;
@@ -329,15 +332,18 @@ mod menu;
 mod modal;
 mod panel;
 mod password_input;
+mod popover;
 mod progress_bar;
 mod radio;
 mod scroll_area;
 mod shapes;
 mod slider;
+mod spinner;
 mod splitter;
 mod tabs;
 mod text;
 mod text_input;
+mod toast;
 mod toggle;
 pub(crate) mod tooltip;
 mod virtual_list;
@@ -351,6 +357,8 @@ pub use {
     button::*,
     canvas::*,
     checkbox::*,
+    color_picker::{ColorPicker, ColorPickerHandle, ColorPickerStyle},
+    collapsible::{Collapsible, CollapsibleHandle, CollapsibleStyle},
     dropdown::{Dropdown, DropdownHandle, DropdownStyle},
     hover_area::*,
     image::*,
@@ -358,15 +366,18 @@ pub use {
     modal::{Modal, ModalHandle, ModalStyle},
     panel::*,
     password_input::*,
+    popover::{Popover, PopoverHandle, PopoverStyle},
     progress_bar::*,
     radio::{RadioGroup, RadioGroupHandle, RadioStyle},
     scroll_area::*,
     shapes::*,
     slider::*,
+    spinner::{Spinner, SpinnerStyle},
     splitter::{Splitter, SplitterHandle, SplitterStyle},
     tabs::*,
     text::*,
     text_input::*,
+    toast::{Toast, ToastHandle, ToastStyle},
     toggle::*,
     tooltip::{Tooltip, TooltipHandle, TooltipStyle},
     virtual_list::*,

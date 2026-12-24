@@ -58,6 +58,22 @@ split.set_size(ui, 300.0); // clamped to the minimums
 
 `horizontal` puts the panes side by side, `vertical` one above the other. `first_size` is the size of the first pane along the divider, in pixels, and the second takes the rest. The handle has the ids of both panes and the divider (`first`, `divider`, `second`), if you want to change them.
 
+## Collapsible
+
+A header that shows and hides what is under it when it is clicked:
+
+```rust,ignore
+let advanced = Collapsible::new("Advanced", Size::Fill)
+    .on_change(|_, open| println!("open: {open}"))
+    .build(ui, |ui| {
+        Checkbox::new("Verbose log", 200.0).build(ui);
+    });
+
+advanced.set_open(ui, true); // does not call on_change
+```
+
+The content is a column that is built once, and keeps its state while hidden. In a column, what is below moves up when it closes. It is closed at first unless you set `.open(true)`. For an accordion, close the others in `on_change`.
+
 ## Modal
 
 A card over a dimmed backdrop that takes all the input, so nothing behind it can be reached while it is open. It is built hidden, and the closure adds the content of the card:
@@ -74,6 +90,21 @@ confirm.open(ui);
 ```
 
 A click on the backdrop and Escape close it, unless you turn that off with `close_on_backdrop(false)` or `close_on_escape(false)`. `open`, `close` and `toggle` do not call `on_close` twice. Menus and dropdowns opened from inside it appear above it. `remove` takes it out of the window for good.
+
+## Popover
+
+A box with any content that opens under a button, without a shade over the window:
+
+```rust,ignore
+let colors = Popover::new(Size::Px(272.0), Size::Px(270.0)).build(ui, |ui| {
+    ColorPicker::new(240.0).at((16.0, 16.0)).build(ui);
+});
+
+let button = Button::new("Color", 120.0, 36.0).build(ui);
+button.set_on_click(ui, move |ui| colors.open_below(ui, button.root));
+```
+
+It goes above the button when only that fits, and stays inside the window. A click outside or Escape closes it and calls `on_close`. The content is built once and keeps its state. For a list of actions, use a [`Menu`](controls.md).
 
 ## VirtualList
 

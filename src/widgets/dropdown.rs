@@ -3,11 +3,10 @@ use std::{cell::RefCell, rc::Rc};
 use crate::widgets::{ACCENT, ON_ACCENT};
 use crate::{
     Ui,
-    input::{ElementState, Key, NamedKey},
+    input::KeyEvent,
     raw_elements::{NodeId, frame::Frame, text},
-    EventId,
     utils::{Area, Color, Cursor, Direction, Font, Size, Vec2},
-    widgets::common::{Callback, LINE_HEIGHT, Placement, line_height},
+    widgets::common::{Callback, LINE_HEIGHT, Placement, Popup, Row, confirms, line_height, step},
 };
 
 /// Above everything an app is likely to stack.
@@ -62,8 +61,7 @@ struct State {
     placeholder: String,
     width: f32,
     style: DropdownStyle,
-    /// The backdrop that holds the list, and the handler for Escape.
-    open: Option<(NodeId, EventId)>,
+    open: Option<Popup>,
 }
 
 /// Reads and changes a built `Dropdown`.
@@ -137,7 +135,9 @@ impl DropdownHandle {
         self.state.borrow().open.is_some()
     }
 
-    /// Shows the list, unless there are no options. A click outside or Escape closes it.
+    /// Shows the list, unless there are no options. A click outside or Escape closes it. The list
+    /// has the focus while it is open: the arrow keys, Home and End move in it, and Enter or Space
+    /// picks.
     pub fn open(&self, ui: &mut Ui) {
         if self.is_open() || self.state.borrow().options.is_empty() {
             return;
@@ -145,23 +145,38 @@ impl DropdownHandle {
         let Some(button) = ui.area(self.root) else {
             return;
         };
-        let backdrop = self.build_list(ui, button);
-        let handle = self.clone();
-        let escape = ui.on_keyboard_event(move |ui, event| {
-            if event.state == ElementState::Pressed
-                && event.logical_key == Key::Named(NamedKey::Escape)
-            {
-                handle.close(ui);
-            }
-        });
-        self.state.borrow_mut().open = Some((backdrop, escape));
+        let mut popup = self.build_list(ui, button);
+        popup.active = self.selected();
+        let list = popup.list;
+        self.state.borrow_mut().open = Some(popup);
+        ui.focus(list);
     }
 
     pub fn close(&self, ui: &mut Ui) {
         let open = self.state.borrow_mut().open.take();
-        if let Some((backdrop, escape)) = open {
-            ui.remove_element(backdrop);
-            ui.remove_event(escape);
+        if let Some(popup) = open {
+            popup.close(ui);
+        }
+    }
+
+    /// A key while the list is open.
+    fn key(&self, ui: &mut Ui, event: &KeyEvent) {
+        let mut state = self.state.borrow_mut();
+        let (row, count) = (state.style.height, state.options.len());
+        let Some(popup) = &mut state.open else {
+            return;
+        };
+        if let Some(to) = popup.step(ui, event) {
+            // a list that cannot scroll would only be shifted
+            if count > VISIBLE {
+                let top = to as f32 * row;
+                let room = (VISIBLE - 1) as f32 * row;
+                let scroll = ui.scroll_of(popup.list).map_or(0.0, |s| s.y());
+                ui.set_scroll(popup.list, Vec2::new(0.0, scroll.clamp(top - room, top)));
+            }
+        } else if let Some(index) = popup.active.filter(|_| confirms(event)) {
+            drop(state);
+            self.pick(ui, index);
         }
     }
 
@@ -222,7 +237,7 @@ impl DropdownHandle {
     ///
     /// It is as wide as the button is, which a layout may have made different from the width the
     /// dropdown was created with, and falls back to that before anything is laid out.
-    fn build_list(&self, ui: &mut Ui, button: Area) -> NodeId {
+    fn build_list(&self, ui: &mut Ui, button: Area) -> Popup {
         let state = self.state.borrow();
         let style = state.style;
         let width = if button.size.x() > 0.0 {
@@ -246,20 +261,26 @@ impl DropdownHandle {
 
         let ui = &mut ui.at_root();
         let backdrop = ui.frame(backdrop);
+        let mut list = backdrop;
+        let mut rows = Vec::with_capacity(state.options.len());
         ui.child_of(backdrop, |ui| {
-            let list = Frame::new(Size::Px(width), Size::Px(height), style.list)
+            let mut frame = Frame::new(Size::Px(width), Size::Px(height), style.list)
                 .at(at)
                 .radius(style.radius)
                 .border(style.border_width, style.border_color)
                 .shadow(Vec2::new(0.0, 8.0), 18.0, Color::rgba(0, 0, 0, 140))
                 .scrollable(state.options.len() > VISIBLE)
                 .block_input(true);
-            let list = ui.frame(list);
+            // Escape is for closing it
+            frame.escape = false;
+            let handle = self.clone();
+            frame.set_on_key(move |ui, _, event| handle.key(ui, event));
+            list = ui.frame(frame);
             ui.child_of(list, |ui| {
                 for (i, option) in state.options.iter().enumerate() {
                     let selected = state.selected == Some(i);
                     // the selected row keeps its color under the pointer, its text is for that one
-                    let (rest, hover) = if selected {
+                    let (rest, active) = if selected {
                         (style.selected, style.selected)
                     } else {
                         (style.list, style.hover)
@@ -268,11 +289,27 @@ impl DropdownHandle {
                         .at(Vec2::new(0.0, i as f32 * row))
                         .radius(style.radius);
                     item.cursor = Some(Cursor::Click);
-                    item.set_on_hover(move |_, (mut s, _)| s.color = hover);
-                    item.set_on_leave(move |_, (mut s, _)| s.color = rest);
+                    let handle = self.clone();
+                    item.set_on_hover(move |ui, _| {
+                        if let Some(popup) = &mut handle.state.borrow_mut().open {
+                            popup.activate(ui, Some(i));
+                        }
+                    });
+                    let handle = self.clone();
+                    item.set_on_leave(move |ui, _| {
+                        if let Some(popup) = &mut handle.state.borrow_mut().open {
+                            popup.leave(ui, i);
+                        }
+                    });
                     let handle = self.clone();
                     item.set_on_click(move |ui, _| handle.pick(ui, i));
                     let item = ui.frame(item);
+                    rows.push(Row {
+                        id: item,
+                        rest,
+                        active,
+                        enabled: true,
+                    });
                     ui.child_of(item, |ui| {
                         let mut label = line(option.clone(), width - 2.0 * PADDING, &style);
                         if selected {
@@ -289,7 +326,8 @@ impl DropdownHandle {
                 ui.set_scroll(list, Vec2::new(0.0, (i as f32 - above) * row));
             }
         });
-        backdrop
+        let handle = self.clone();
+        Popup::new(ui, backdrop, list, rows, move |ui| handle.close(ui))
     }
 }
 
@@ -320,7 +358,8 @@ pub(crate) fn place(anchor: Vec2, button: f32, list: Vec2, window: Vec2) -> Vec2
     Vec2::new(anchor.x().min(window.x() - list.x()).max(0.0), y)
 }
 
-/// A button that opens a list to pick one option from. Long lists scroll.
+/// A button that opens a list to pick one option from. Long lists scroll. With
+/// `.focus_on_click(true)`, Enter, Space and the arrow keys open it too while it has the focus.
 ///
 /// ```
 /// # use yoru::{widgets::Dropdown};
@@ -389,6 +428,7 @@ impl Dropdown {
 
     pub fn build(self, ui: &mut Ui) -> DropdownHandle {
         let (style, width) = (self.style, self.width);
+        let keys = self.placement.takes_keys();
         let root = ui.frame(self.placement.frame(
             Size::Px(width),
             Size::Px(style.height),
@@ -426,6 +466,14 @@ impl Dropdown {
         let inner = handle.clone();
         if let Some(mut frame) = ui.frame_mut(root) {
             frame.set_on_click(move |ui, _| inner.open(ui));
+            if keys {
+                let inner = handle.clone();
+                frame.set_on_key(move |ui, _, event| {
+                    if confirms(event) || step(event, None, 1, |_| true).is_some() {
+                        inner.open(ui);
+                    }
+                });
+            }
         }
         handle
     }

@@ -3,10 +3,11 @@
 use std::{cell::RefCell, rc::Rc};
 
 use crate::{
-    Ui,
+    EventId, NodeId, Ui,
+    input::{ElementState, Key, KeyEvent, NamedKey},
     raw_elements::frame::Frame,
     raw_elements::{KeyHandler, MouseHandler},
-    utils::{Color, Cursor, Size, Vec2},
+    utils::{Color, Cursor, Font, Size, TextAlign, Vec2},
 };
 
 type Slot<A> = Option<Box<dyn FnMut(&mut Ui, &A)>>;
@@ -66,6 +67,12 @@ impl Placement {
         }
     }
 
+    /// Whether the widget handles keys itself: it is given the focus by a click, and the app has not
+    /// put an `on_key` of its own in place.
+    pub fn takes_keys(&self) -> bool {
+        self.focus_on_click && self.on_key.is_none()
+    }
+
     /// A widget's outer frame.
     pub fn frame(&self, width: Size, height: Size, color: Color) -> Frame {
         let mut frame = Frame::new(width, height, color)
@@ -101,6 +108,138 @@ pub(crate) const LINE_HEIGHT: f32 = 1.6;
 /// The height of a line of widget text.
 pub(crate) fn line_height(font_size: f32) -> f32 {
     font_size * LINE_HEIGHT
+}
+
+/// The size of a wrapped text no wider than `max`. Without a GPU, as in tests, it is a guess.
+pub(crate) fn text_box(ui: &mut Ui, text: &str, size: f32, font: Font, max: f32) -> Vec2 {
+    let measured = ui
+        .text_width(text, size, font)
+        .unwrap_or(text.chars().count() as f32 * size * 0.55);
+    let width = (measured.ceil() + 1.0).min(max);
+    let height = ui
+        .text_layout(text, size, width, TextAlign::Left, font)
+        .map_or(line_height(size), |layout| layout.height());
+    Vec2::new(width, height)
+}
+
+/// Whether a key event is a press of Enter or Space. The repeats of a held key are not, or the
+/// press that opens a list would also pick from it.
+pub(crate) fn confirms(event: &KeyEvent) -> bool {
+    event.state == ElementState::Pressed
+        && !event.repeat
+        && (event.logical_key == Key::Named(NamedKey::Enter)
+            || event.logical_key == Key::Character(" ".into()))
+}
+
+/// The row that Up, Down, Home or End goes to from `at`, around the ends and past those that are
+/// not `enabled`. `None` for other keys.
+pub(crate) fn step(
+    event: &KeyEvent,
+    at: Option<usize>,
+    count: usize,
+    enabled: impl Fn(usize) -> bool,
+) -> Option<usize> {
+    if event.state != ElementState::Pressed {
+        return None;
+    }
+    let last = count.checked_sub(1)?;
+    let (from, by) = match event.logical_key {
+        Key::Named(NamedKey::ArrowDown) => (at.map_or(0, |i| i + 1), 1),
+        Key::Named(NamedKey::ArrowUp) => (at.map_or(last, |i| i + last), last),
+        Key::Named(NamedKey::Home) => (0, 1),
+        Key::Named(NamedKey::End) => (last, last),
+        _ => return None,
+    };
+    // going back one is going on by all the others
+    (0..count)
+        .map(|n| (from + n * by) % count)
+        .find(|&i| enabled(i))
+}
+
+/// A row of a `Popup`, with its colors.
+pub(crate) struct Row {
+    pub id: NodeId,
+    pub rest: Color,
+    pub active: Color,
+    pub enabled: bool,
+}
+
+/// An open list over the window, of a `Dropdown` or a `Menu`. The list has the focus while it is
+/// open, so keys do not also go to what had it before, which gets it back.
+pub(crate) struct Popup {
+    backdrop: NodeId,
+    pub list: NodeId,
+    escape: EventId,
+    before: Option<NodeId>,
+    rows: Vec<Row>,
+    /// The row under the pointer or reached with the keys.
+    pub active: Option<usize>,
+}
+
+impl Popup {
+    /// `close` is called on Escape. The caller focuses `list` once it has stored the popup.
+    pub fn new(
+        ui: &mut Ui,
+        backdrop: NodeId,
+        list: NodeId,
+        rows: Vec<Row>,
+        close: impl Fn(&mut Ui) + 'static,
+    ) -> Self {
+        let escape = ui.on_keyboard_event(move |ui, event| {
+            if event.state == ElementState::Pressed
+                && event.logical_key == Key::Named(NamedKey::Escape)
+            {
+                close(ui);
+            }
+        });
+        Self {
+            backdrop,
+            list,
+            escape,
+            before: ui.focused(),
+            rows,
+            active: None,
+        }
+    }
+
+    pub fn close(self, ui: &mut Ui) {
+        // a press on a row or the backdrop has taken the focus from the list already
+        if ui.focused().is_none_or(|id| id == self.list) {
+            match self.before.filter(|&id| ui.is_shown(id)) {
+                Some(id) => ui.focus(id),
+                None => ui.blur(),
+            };
+        }
+        ui.remove_element(self.backdrop);
+        ui.remove_event(self.escape);
+    }
+
+    /// Moves the highlight.
+    pub fn activate(&mut self, ui: &mut Ui, row: Option<usize>) {
+        let old = std::mem::replace(&mut self.active, row);
+        for (row, on) in [(old, false), (row, true)] {
+            if let Some(row) = row.and_then(|i| self.rows.get(i))
+                && let Some(mut f) = ui.frame_mut(row.id)
+            {
+                f.style.color = if on { row.active } else { row.rest };
+            }
+        }
+    }
+
+    /// The pointer left a row, which the keys may have moved on from.
+    pub fn leave(&mut self, ui: &mut Ui, row: usize) {
+        if self.active == Some(row) {
+            self.activate(ui, None);
+        }
+    }
+
+    /// Moves the highlight with the arrow keys, Home and End, and returns the row it went to.
+    pub fn step(&mut self, ui: &mut Ui, event: &KeyEvent) -> Option<usize> {
+        let rows = &self.rows;
+        let to = step(event, self.active, rows.len(), |i| rows[i].enabled)?;
+        self.activate(ui, Some(to));
+        Some(to)
+    }
 }
 
 /// The builders of widgets with a `placement`.
@@ -141,7 +280,8 @@ macro_rules! placement_builders {
             self
         }
 
-        /// Whether a click gives it the focus, which key events go to.
+        /// Whether a click gives it the focus, which key events go to. A `Dropdown`, `RadioGroup` or
+        /// `Slider` can then be used with the keyboard.
         pub fn focus_on_click(mut self, focus: bool) -> Self {
             self.placement.focus_on_click = focus;
             self
@@ -152,7 +292,7 @@ macro_rules! placement_builders {
             self
         }
 
-        /// Key events while it has the focus.
+        /// Key events while it has the focus. It replaces the keys a widget has of its own.
         ///
         /// Keys arrive while it has the focus:
         ///

@@ -1,4 +1,4 @@
-use crate::widgets::common::{Callback, LINE_HEIGHT, Placement, line_height, part};
+use crate::widgets::common::{Callback, LINE_HEIGHT, Placement, line_height, part, step};
 use std::{cell::Cell, rc::Rc};
 
 use crate::widgets::ACCENT;
@@ -118,7 +118,7 @@ impl RadioGroupHandle {
         self.on_change.set(move |ui, &index| f(ui, index));
     }
 
-    /// What a click on an option does.
+    /// What a click on an option does, and an arrow key that goes to it.
     fn pick(&self, ui: &mut Ui, index: usize) {
         if self.selected.get() == Some(index) {
             return;
@@ -171,7 +171,8 @@ impl RadioGroupHandle {
     }
 }
 
-/// Round options, one under the other, of which one is chosen by clicking it.
+/// Round options, one under the other, of which one is chosen by clicking it. With
+/// `.focus_on_click(true)`, Up, Down, Home and End choose too while it has the focus.
 ///
 /// ```
 /// # use yoru::widgets::{RadioGroup};
@@ -219,7 +220,7 @@ impl RadioGroup {
         self
     }
 
-    /// Called with the index when a click chooses another option.
+    /// Called with the index when the user chooses another option.
     ///
     /// ```
     /// # use yoru::widgets::{RadioGroup};
@@ -237,6 +238,7 @@ impl RadioGroup {
 
     pub fn build(self, ui: &mut Ui) -> RadioGroupHandle {
         let style = self.style;
+        let keys = self.placement.takes_keys();
         let root = ui.frame(self.placement.frame(
             Size::Px(self.width),
             Size::Px(style.height(self.labels.len())),
@@ -289,7 +291,24 @@ impl RadioGroup {
         for (i, option) in handle.options.iter().enumerate() {
             let inner = handle.clone();
             if let Some(mut frame) = ui.frame_mut(option.row) {
-                frame.set_on_click(move |ui, _| inner.pick(ui, i));
+                frame.set_on_click(move |ui, _| {
+                    // the option is what was clicked, but the group is what takes the keys
+                    if keys {
+                        ui.focus(inner.root);
+                    }
+                    inner.pick(ui, i);
+                });
+            }
+        }
+        if keys {
+            let inner = handle.clone();
+            if let Some(mut frame) = ui.frame_mut(root) {
+                frame.set_on_key(move |ui, _, event| {
+                    let count = inner.options.len();
+                    if let Some(to) = step(event, inner.selected(), count, |_| true) {
+                        inner.pick(ui, to);
+                    }
+                });
             }
         }
         handle
