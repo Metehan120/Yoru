@@ -1,5 +1,5 @@
 //! Yoru: a GPU-accelerated, cross-platform GUI framework. This crate is what most programs
-//! depend on: it re-exports all of [`yoru-core`](https://github.com/metehan120/yoru/tree/main/core)
+//! depend on: it re-exports all of [`yoru-core`](https://crates.io/crates/yoru-core)
 //! (the elements, layout, input, the renderer, `App` and `Ui`) and adds the ready-made
 //! [`widgets`].
 //!
