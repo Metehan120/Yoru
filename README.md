@@ -126,7 +126,7 @@ The design has a name, **F.R.A.M.E.**:
 | `icons` | yes | 170 [Lucide](https://lucide.dev) icons, drawn as text |
 | `markdown` | yes | The `Markdown` widget |
 | `clipboard-image` | yes | Images on the clipboard |
-| `thread-pool` | yes | Image uploads on a thread of their own |
+| `thread-pool` | no | Image uploads on a thread of their own |
 | `profile` | no | The CPU time of each part of a frame |
 
 If you want none of the widgets, depend on `yoru-core`, from the same repository. `yoru` re-exports its types, so the two work together.
