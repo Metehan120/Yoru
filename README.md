@@ -164,7 +164,7 @@ The [book](book/src/examples.md) covers the others, and [`apps/yoru-media-player
 
 ## AI use
 
-Yoru is built together with AI. The widgets and examples are written by AI, and much of the renderer is AI-assisted. Architecture, design direction, testing and benchmarking are mine. AI-assisted contributions are welcome on the terms in [CONTRIBUTING.md](CONTRIBUTING.md).
+Yoru is built together with AI. The widgets and examples are written by AI, and much of the renderer is AI-assisted and audited by me. Architecture, design direction, testing and benchmarking are mine. AI-assisted contributions are welcome on the terms in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
