@@ -21,7 +21,7 @@ use crate::{
     raw_elements::text::Style,
     utils::{Font, Look, Spans, TextAlign, TextLayout, Weight, Wrap},
 };
-use layout::{layout_text, limit, lines_of, metrics, reshape, set_text, shape};
+use layout::{layout_text, lines_of, metrics, reshape, set_text, shape};
 use renderer::GlyphRenderer;
 
 /// A text to draw: what to shape, and where and how to show it.
@@ -128,7 +128,9 @@ impl TextPipeline {
         #[cfg(feature = "icons")]
         text.fonts
             .db_mut()
-            .load_font_source(cosmic_text::fontdb::Source::Binary(Arc::new(crate::utils::Icon::FILE)));
+            .load_font_source(cosmic_text::fontdb::Source::Binary(Arc::new(
+                crate::utils::Icon::FILE,
+            )));
         text.load_faces();
         text
     }
@@ -299,13 +301,7 @@ impl TextPipeline {
             buffer: shape(fonts, item, default),
             frame,
         });
-        lines_of(
-            &shaped.buffer,
-            &item.text,
-            item.size[0],
-            item.align,
-            limit(item),
-        )
+        lines_of(&shaped.buffer, &item.text, item.size[0], item.align)
     }
 
     /// The width of the widest line of a text without wrapping.

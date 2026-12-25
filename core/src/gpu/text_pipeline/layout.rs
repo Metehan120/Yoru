@@ -1,8 +1,8 @@
 //! Shaping text with cosmic-text, and turning a shaped line into caret and selection positions.
 
 use cosmic_text::{
-    Align, Attrs, AttrsList, Buffer, BufferLine, Color, Ellipsize, EllipsizeHeightLimit, Family,
-    FontSystem, LayoutRun, LineEnding, LineIter, Metrics, Scroll, Shaping, Style, UnderlineStyle,
+    Align, Attrs, AttrsList, AttrsOwned, Buffer, BufferLine, Color, Ellipsize, Family, FontSystem,
+    LayoutLine, LayoutRun, LineEnding, LineIter, Metrics, Scroll, Shaping, Style, UnderlineStyle,
     Weight, Wrap,
 };
 use unicode_segmentation::UnicodeSegmentation;
@@ -11,6 +11,10 @@ use crate::{
     gpu::TextItem,
     utils::{self, Font, Look, TextAlign, TextLayout, TextLine},
 };
+
+const ELLIPSIS: &str = "…";
+/// How far past its box a line can be and still fit, for rounding.
+const SLACK: f32 = 0.1;
 
 /// cosmic-text panics on a size or line height of 0, which an animated text passes through. `max`
 /// also turns a NaN into the smallest size.
@@ -33,26 +37,25 @@ pub fn layout_text(
     buffer.set_size(Some(width), None);
     set_text(&mut buffer, text, font_size, look, default, align_of(align));
     buffer.shape_until_scroll(fonts, false);
-    lines_of(&buffer, text, width, align, None)
+    lines_of(&buffer, text, width, align)
 }
 
 /// The caret and selection positions of an already shaped text.
-pub fn lines_of(
-    buffer: &Buffer,
-    text: &str,
-    width: f32,
-    align: TextAlign,
-    limit: Option<usize>,
-) -> TextLayout {
+pub fn lines_of(buffer: &Buffer, text: &str, width: f32, align: TextAlign) -> TextLayout {
     // `line_i` counts paragraphs, so glyph offsets are relative to where each starts
-    let paragraphs = paragraph_starts(text, buffer.lines.iter().map(|line| line.text()));
+    let paragraphs = paragraph_starts(text, &buffer.lines);
 
     let lines = buffer
         .layout_runs()
-        .take(limit.unwrap_or(usize::MAX))
         .map(|run| {
             let base = paragraphs.get(run.line_i).copied().unwrap_or(0);
-            let (cells, mut xs) = positions(&run, base);
+            let (mut cells, mut xs) = positions(&run, base);
+            if buffer.lines[run.line_i].metadata().is_some() {
+                // the ellipsis is not in the text, so both its sides are where it was cut
+                let end = base + run.text.len() - ELLIPSIS.len();
+                cells.iter_mut().for_each(|c| c.1 = c.1.min(end));
+                xs.iter_mut().for_each(|x| x.0 = x.0.min(end));
+            }
             if xs.is_empty() {
                 // no glyphs to take a position from, so an empty line is aligned by hand
                 xs.push((
@@ -80,11 +83,17 @@ pub fn lines_of(
 
 /// Where each paragraph of the shaped text begins. cosmic-text also breaks at a lone `\r` and,
 /// for rich text, at other separators, so they are found from what it made of the text.
-fn paragraph_starts<'a>(text: &str, paragraphs: impl Iterator<Item = &'a str>) -> Vec<usize> {
+fn paragraph_starts(text: &str, paragraphs: &[BufferLine]) -> Vec<usize> {
     let mut at = 0;
     paragraphs
+        .iter()
         .enumerate()
-        .map(|(i, paragraph)| {
+        .map(|(i, line)| {
+            // of one that was cut, the metadata is its whole length
+            let (paragraph, len) = match line.metadata() {
+                Some(len) => (&line.text()[..line.text().len() - ELLIPSIS.len()], len),
+                None => (line.text(), line.text().len()),
+            };
             if i > 0 {
                 let rest = &text[at..];
                 at += if rest.starts_with("\r\n") || rest.starts_with("\n\r") {
@@ -100,7 +109,7 @@ fn paragraph_starts<'a>(text: &str, paragraphs: impl Iterator<Item = &'a str>) -
             } else {
                 at + rest.find(paragraph).unwrap_or(0)
             };
-            at = start + paragraph.len();
+            at = start + len;
             start
         })
         .collect()
@@ -313,33 +322,106 @@ fn fit(buffer: &mut Buffer, item: &TextItem) {
         utils::Wrap::Glyph => Wrap::Glyph,
         utils::Wrap::None => Wrap::None,
     });
-    // cosmic-text limits each paragraph on its own, `cut` does the text as a whole
-    buffer.set_ellipsize(limit(item).map_or(Ellipsize::None, |lines| {
-        Ellipsize::End(EllipsizeHeightLimit::Lines(lines))
-    }));
 }
 
-/// Ends the paragraph that runs past the limit with an ellipsis where the limit falls in it. Lines
-/// after the limit are still there, and are not drawn.
+/// Drops what is past the limit of an item, and ends what it cuts off with an ellipsis. cosmic-text
+/// can do this too, but it starts the last line with the space it wrapped at, gives the ellipsis
+/// the style of the first span, and does not see the paragraphs that follow.
 fn cut(fonts: &mut FontSystem, buffer: &mut Buffer, item: &TextItem) {
     let Some(limit) = limit(item) else {
         return;
     };
-    let (font_size, wrap) = (buffer.metrics().font_size, buffer.wrap());
-    let (width, hinting, tab) = (buffer.size().0, buffer.hinting(), buffer.tab_width());
-    let mut before = 0;
-    for line in &mut buffer.lines {
-        let count = line.layout_opt().map_or(0, Vec::len);
-        if before + count > limit {
-            let left = limit - before;
-            if left > 0 && left < count {
-                let ellipsize = Ellipsize::End(EllipsizeHeightLimit::Lines(left));
-                line.reset_layout();
-                line.layout(fonts, font_size, width, wrap, ellipsize, None, tab, hinting);
-            }
+    // of all lines, only those that do not wrap can be wider than the box
+    let wide = |line: &LayoutLine| buffer.wrap() == Wrap::None && line.w > item.size[0] + SLACK;
+
+    let mut left = limit;
+    let mut cuts = Vec::new();
+    for (i, paragraph) in buffer.lines.iter().enumerate() {
+        // those below the box are not laid out
+        let lines = paragraph.layout_opt().map_or(&[][..], Vec::as_slice);
+        let Some(last) = lines.get(..left.min(lines.len())).and_then(<[_]>::last) else {
+            continue;
+        };
+        let end = last.glyphs.iter().map(|g| g.end).max().unwrap_or(0);
+        let more = lines.len() >= left
+            && std::iter::once(&paragraph.text()[end..])
+                .chain(buffer.lines[i + 1..].iter().map(BufferLine::text))
+                .any(|text| !text.trim().is_empty());
+        if more || wide(last) {
+            cuts.push((i, left));
+        }
+        if lines.len() >= left {
+            buffer.lines.truncate(i + 1);
             break;
         }
-        before += count;
+        left -= lines.len();
+    }
+    for (i, lines) in cuts {
+        end_with_ellipsis(fonts, buffer, i, lines);
+    }
+}
+
+/// Replaces the end of a paragraph with an ellipsis, so that it takes `count` lines. The length it
+/// had is kept as its metadata.
+fn end_with_ellipsis(fonts: &mut FontSystem, buffer: &mut Buffer, i: usize, count: usize) {
+    let (font_size, wrap) = (buffer.metrics().font_size, buffer.wrap());
+    let (width, hinting, tab) = (buffer.size().0, buffer.hinting(), buffer.tab_width());
+    let room = width.unwrap_or(f32::MAX) + SLACK;
+    let paragraph = &mut buffer.lines[i];
+    let (text, attrs) = (paragraph.text().to_string(), paragraph.attrs_list().clone());
+
+    // the last line, in text order, up to where it leaves the box
+    let mut glyphs: Vec<(usize, usize, f32)> = paragraph
+        .layout_opt()
+        .and_then(|lines| lines.get(count.min(lines.len()) - 1))
+        .map(|line| line.glyphs.iter().map(|g| (g.start, g.end, g.w)).collect())
+        .unwrap_or_default();
+    glyphs.sort_by_key(|g| g.0);
+    let start = glyphs.first().map_or(0, |g| g.0);
+    let mut x = 0.0;
+    let end = glyphs
+        .iter()
+        .take_while(|g| {
+            x += g.2;
+            x <= room
+        })
+        .map(|g| g.1)
+        .max()
+        .unwrap_or(start);
+
+    // a few letters make room for the ellipsis, and how many is only known by shaping it, as
+    // letters can join and kern
+    let ends = text[start..end]
+        .grapheme_indices(true)
+        .map(|(at, _)| start + at);
+    for end in std::iter::once(end).chain(ends.rev()) {
+        let kept = start + text[start..end].trim_end().len();
+        let mut attrs = attrs.clone();
+        // the style of the letter before it
+        let style = attrs.get_span(if kept > start { kept - 1 } else { start });
+        let style = AttrsOwned::new(&style);
+        attrs.split_off(kept);
+        attrs.add_span(kept..kept + ELLIPSIS.len(), &style.as_attrs());
+
+        paragraph.set_text(
+            [&text[..kept], ELLIPSIS].concat(),
+            paragraph.ending(),
+            attrs,
+        );
+        paragraph.set_metadata(text.len());
+        let lines = paragraph.layout(
+            fonts,
+            font_size,
+            width,
+            wrap,
+            Ellipsize::None,
+            None,
+            tab,
+            hinting,
+        );
+        if lines.len() <= count && lines.last().is_none_or(|line| line.w <= room) {
+            break;
+        }
     }
 }
 
@@ -386,7 +468,11 @@ pub fn reshape(fonts: &mut FontSystem, buffer: &mut Buffer, item: &TextItem, def
 
         let old = &buffer.lines;
         let same = |line: &BufferLine, &(text, ending): &(&str, LineEnding)| {
-            line.text() == text && line.ending() == ending && line.attrs_list() == &attrs
+            // one with metadata was cut, and its text is not what it was made from
+            line.metadata().is_none()
+                && line.text() == text
+                && line.ending() == ending
+                && line.attrs_list() == &attrs
         };
         let before = old
             .iter()
@@ -408,10 +494,6 @@ pub fn reshape(fonts: &mut FontSystem, buffer: &mut Buffer, item: &TextItem, def
             });
         let end = old.len() - after;
         buffer.lines.splice(before..end, changed);
-        if limit(item).is_some() {
-            // a kept line may have been cut by `cut` for a limit that now falls elsewhere
-            buffer.lines.iter_mut().for_each(BufferLine::reset_layout);
-        }
         // new lines are not marked as needing shaping, so without a change the buffer would not
         // look at them. A change of scroll makes it, and keeps the shaping it has.
         let away = Scroll {

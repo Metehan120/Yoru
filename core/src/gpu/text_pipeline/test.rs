@@ -72,6 +72,16 @@ fn a_reused_buffer_shapes_like_a_new_one() {
     };
 
     let mut fonts = FontSystem::new();
+    let cut = item(
+        "a line long enough that it wraps in the box, more than once, twice",
+        TextAlign::Left,
+        400.0,
+        2,
+    );
+    let whole = shape(&mut fonts, &cut, Font::Default).lines[0]
+        .text()
+        .to_string();
+    assert!(whole.ends_with('…'));
     let steps = [
         "one\ntwo\nthree",
         "one\ntwo!\nthree",
@@ -82,6 +92,9 @@ fn a_reused_buffer_shapes_like_a_new_one() {
         "a line long enough that it wraps in the box\r\nand more",
         "",
         "\n\n",
+        "a line long enough that it wraps in the box, more than once, twice",
+        // what that one was cut to, which now is the whole text
+        &whole,
         "x",
     ];
     // a box with room for everything, one that shows two lines, and a limit of two lines
@@ -99,6 +112,8 @@ fn a_reused_buffer_shapes_like_a_new_one() {
             let fresh = shape(&mut fonts, &next, Font::Default);
             assert_eq!(glyphs(&buffer), glyphs(&fresh), "{step:?}");
             assert_eq!(buffer.lines.len(), fresh.lines.len(), "{step:?}");
+            let cut = |buffer: &cosmic_text::Buffer| buffer.lines[0].metadata();
+            assert_eq!(cut(&buffer), cut(&fresh), "{step:?}");
         }
     }
 }
@@ -379,4 +394,97 @@ fn a_font_size_or_line_height_of_zero_is_shaped_without_a_panic() {
     shaped(LONG, [100.0, 500.0], TextAlign::Left, None, |s| {
         s.line_height = 0.0
     });
+}
+
+/// The lines drawn, as text.
+fn drawn(buffer: &cosmic_text::Buffer) -> Vec<String> {
+    let line = |run: cosmic_text::LayoutRun| {
+        let from = run.glyphs.iter().map(|g| g.start).min().unwrap_or(0);
+        let to = run.glyphs.iter().map(|g| g.end).max().unwrap_or(0);
+        run.text[from..to].to_string()
+    };
+    buffer.layout_runs().map(line).collect()
+}
+
+#[test]
+fn a_cut_text_ends_neatly() {
+    use crate::utils::Wrap;
+    let cut = |text: &str, lines: u16, wrap: Wrap| {
+        let buffer = shaped(text, [100.0, 500.0], TextAlign::Left, None, |s| {
+            s.max_lines = lines;
+            s.wrap = wrap;
+        });
+        assert!(buffer.layout_runs().all(|run| run.line_w <= 100.1));
+        drawn(&buffer)
+    };
+    // a line does not start with the space it wrapped at, nor is there one before the ellipsis
+    for lines in 1..4 {
+        let cut = cut(LONG, lines, Wrap::Word);
+        assert_eq!(cut.len(), lines as usize);
+        assert!(cut.iter().all(|line| !line.starts_with(' ')), "{cut:?}");
+        let last = cut.last().unwrap();
+        assert!(last.ends_with('…') && !last.ends_with(" …"), "{cut:?}");
+    }
+    // what comes after the limit can be another paragraph, but an empty one is nothing to miss
+    assert_eq!(cut("a\nb\nc", 2, Wrap::Word), ["a", "b…"]);
+    assert_eq!(cut("a\n\nc", 2, Wrap::Word), ["a", "…"]);
+    assert_eq!(cut("a\nb\n\n", 2, Wrap::Word), ["a", "b"]);
+    // without wrapping, each paragraph that is too wide is cut
+    let wide = cut(&format!("{LONG}\nshort\n{LONG}"), 3, Wrap::None);
+    assert!(wide[0].ends_with('…') && wide[1] == "short" && wide[2] == wide[0]);
+    // a family is one grapheme, and is not cut in two
+    let family = "👨‍👩‍👧‍👦";
+    let families = cut(&family.repeat(20), 1, Wrap::Word);
+    let kept = families[0].strip_suffix('…').unwrap();
+    assert!(!kept.is_empty() && kept.replace(family, "").is_empty());
+}
+
+#[test]
+fn an_ellipsis_looks_like_the_letter_before_it() {
+    use crate::utils::Span;
+    let spans = vec![Span::new("Big ").font_size(28.0), Span::new(LONG)];
+    let buffer = shaped("", [100.0, 500.0], TextAlign::Left, Some(spans), |s| {
+        s.max_lines = 2
+    });
+    let run = buffer.layout_runs().last().unwrap();
+    let last = run.glyphs.last().unwrap();
+    assert_eq!((last.font_size, last.metadata), (14.0, 2));
+}
+
+#[test]
+fn a_box_too_narrow_for_an_ellipsis_is_no_problem() {
+    for width in [0.0, 1.0, 5.0, 12.0] {
+        for lines in 1..3 {
+            let buffer = shaped(LONG, [width, 500.0], TextAlign::Left, None, |s| {
+                s.max_lines = lines
+            });
+            assert!(buffer.layout_runs().count() <= lines as usize);
+        }
+    }
+}
+
+#[test]
+fn positions_in_a_cut_text_stay_inside_of_it() {
+    use super::layout::lines_of;
+    use crate::utils::Wrap;
+    let hebrew = "שלום עולם זה טקסט ארוך מאוד שלא נכנס בשורה אחת";
+    for text in [
+        LONG.to_string(),
+        hebrew.to_string(),
+        format!("é\r\n{LONG}"),
+        // several cut paragraphs, so those after one have to be found
+        format!("{LONG}\n{hebrew}\r\nend"),
+    ] {
+        for wrap in [Wrap::Word, Wrap::None] {
+            let buffer = shaped(&text, [100.0, 500.0], TextAlign::Left, None, |s| {
+                s.max_lines = 3;
+                s.wrap = wrap;
+            });
+            let layout = lines_of(&buffer, &text, 100.0, TextAlign::Left);
+            for (line, drawn) in layout.lines.iter().zip(drawn(&buffer)) {
+                assert!(line.xs.iter().all(|x| text.is_char_boundary(x.0)));
+                assert_eq!(&text[line.start..line.end], drawn.trim_end_matches('…'));
+            }
+        }
+    }
 }

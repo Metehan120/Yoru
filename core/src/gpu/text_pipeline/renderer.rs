@@ -10,10 +10,7 @@ use cosmic_text::{Buffer, FontSystem, LayoutRun, SwashCache, UnderlineStyle};
 use crate::gpu::{
     Bound, Layer, TextItem,
     instances::Instances,
-    text_pipeline::{
-        atlas::{Atlas, Glyph},
-        layout::limit,
-    },
+    text_pipeline::atlas::{Atlas, Glyph},
 };
 
 /// One glyph quad, in physical pixels and atlas texels.
@@ -220,7 +217,8 @@ impl GlyphRenderer {
                 let start = self.scratch.len();
                 let n = self.ranges.len();
                 if reuse && self.last_items.get(n) == Some(item) {
-                    self.scratch.extend_from_slice(&self.last[self.last_ranges[n].clone()]);
+                    self.scratch
+                        .extend_from_slice(&self.last[self.last_ranges[n].clone()]);
                     self.items.push(item.clone());
                     self.ranges.push(start..self.scratch.len());
                     hits += 1;
@@ -290,7 +288,6 @@ impl GlyphRenderer {
                 };
                 let runs = buffer(item)
                     .layout_runs()
-                    .take(limit(item).unwrap_or(usize::MAX))
                     .skip_while(|run| !visible(run))
                     .take_while(visible);
 

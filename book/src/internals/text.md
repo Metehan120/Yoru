@@ -10,7 +10,7 @@ A text whose string changed takes over the buffer of one that left the screen wi
 
 The regular and bold faces of the default font are loaded when a window's pipeline is made, since loading a face takes a few milliseconds and would otherwise land on the first frame that uses it.
 
-`max_lines` and `ellipsis` are cosmic-text's ellipsizing, which counts the lines of each paragraph on its own. So after shaping, the paragraph the limit falls in is laid out again with the lines it has left, and lines past the limit are kept but not drawn. Each span's index is kept on its glyphs, which is how drawing finds a span's background.
+`max_lines` and `ellipsis` are Yoru's own, in `cut`. The text is laid out as usual, and if it goes on after the last line shown, the end of that line is replaced with "…" in the style of the letter before it. Paragraphs after it are dropped from the buffer. Each span's index is kept on its glyphs, which is how drawing finds a span's background.
 
 A selected text uses the same shaped buffer for its highlight rects, and so does finding the link under the cursor.
 
