@@ -17,7 +17,7 @@ You own your data, Yoru owns the UI, and you write the line that connects them.
 
 ## What you need
 
-- A recent Rust toolchain
+- Rust 1.96 or newer
 - A GPU, with a Vulkan driver on Linux
 - Linux (Wayland or X11), Windows 11 or macOS, which compiles but has not been run on a Mac yet
 

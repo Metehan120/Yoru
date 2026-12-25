@@ -1,17 +1,19 @@
 [workspace]
 members = ["core"]
-exclude = ["apps/yoru-media-player", "apps/yoru-painter", "benchmarks/todo", "website", "book", "benchmarks"]
+exclude = ["apps/yoru-media-player", "apps/yoru-painter", "benchmarks/todo"]
 
 [package]
 name = "yoru"
 version = "0.1.0"
 edition = "2024"
+rust-version = "1.96"
 description = "A GPU-accelerated, retained-mode GUI framework"
 license = "MIT"
 repository = "https://github.com/metehan120/yoru"
 readme = "README.md"
 keywords = ["gui", "ui", "wgpu", "widgets", "retained"]
 categories = ["gui", "rendering"]
+exclude = ["/.github", "/benchmarks", "/book", "/website"]
 
 [dependencies]
 pulldown-cmark = { version = "0.13.6", default-features = false, optional = true }

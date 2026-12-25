@@ -22,7 +22,7 @@ Yoru is at 0.1, and its API can still change.
 
 ## Getting started
 
-You need a recent stable Rust. Yoru is on [crates.io](https://crates.io/crates/yoru), so add it to your `Cargo.toml`:
+You need Rust 1.96 or newer. Yoru is on [crates.io](https://crates.io/crates/yoru), so add it to your `Cargo.toml`:
 
 ```toml
 [dependencies]

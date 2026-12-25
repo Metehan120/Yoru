@@ -9,7 +9,7 @@ Thanks for wanting to help. Bug reports, fixes, widgets, examples and documentat
 
 ## Setup
 
-You need a recent stable Rust and a GPU that [wgpu](https://wgpu.rs) supports. Yoru is tested on Linux (Wayland and X11) and Windows 11.
+You need Rust 1.96 or newer and a GPU that [wgpu](https://wgpu.rs) supports. Yoru is tested on Linux (Wayland and X11) and Windows 11.
 
 ```sh
 git clone https://github.com/Metehan120/Yoru
