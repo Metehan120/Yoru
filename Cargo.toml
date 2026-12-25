@@ -1,6 +1,6 @@
 [workspace]
 members = ["core"]
-exclude = ["apps/yoru-media-player", "apps/yoru-painter", "benchmarks/todo"]
+exclude = ["apps/yoru-media-player", "apps/yoru-painter", "benchmarks/todo", "website", "book", "benchmarks"]
 
 [package]
 name = "yoru"
