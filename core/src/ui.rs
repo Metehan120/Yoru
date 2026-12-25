@@ -710,20 +710,26 @@ impl Ui<'_> {
         self.tree.remove_element(id)
     }
 
-    /// Runs `f` before every drawn frame for as long as the frame exists. None if `id` is not a
-    /// frame. A frame can have several, which run in the order they were added.
+    /// Runs `f` before every drawn frame for as long as the node `id` exists. It can have several,
+    /// which run in the order they were added. None if there is no such node.
+    ///
+    /// Writing to a node marks the tree to be laid out again, so write only what changed.
     ///
     /// ```
     /// # use yoru::{widgets::Rect, utils::{Color, Size}};
     /// # fn demo(ui: &mut yoru::Ui) {
     /// let dot = Rect::new(Size::Px(8.0), Size::Px(8.0), Color::hex(0xFFB454)).build(ui);
-    /// let hook = ui.on_update(dot, |ui, id| {
+    /// let added = ui.on_update(dot, |ui, id| {
     ///     let wide = ui.window_size().x() > 600.0;
-    ///     if let Some(mut frame) = ui.frame_mut(id) {
+    ///     if let Some(mut frame) = ui.frame_mut(id)
+    ///         && frame.visible != wide
+    ///     {
     ///         frame.visible = wide;
     ///     }
     /// });
-    /// ui.remove_on_update(hook.unwrap());
+    /// if let Some(hook) = added {
+    ///     ui.remove_on_update(hook);
+    /// }
     /// # }
     /// ```
     pub fn on_update<F: FnMut(&mut Ui, NodeId) + 'static>(
@@ -731,7 +737,7 @@ impl Ui<'_> {
         id: NodeId,
         f: F,
     ) -> Option<HookId> {
-        self.frame_mut(id)?;
+        self.tree.nodes.get(id)?;
         Some(self.tree.hooks.add_update(id, Rc::new(RefCell::new(f))))
     }
 

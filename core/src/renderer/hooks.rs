@@ -8,7 +8,7 @@ use crate::{
     ui::Ui,
 };
 
-/// Names a draw or layout hook, to remove it.
+/// Names a draw or layout hook or an `on_update` handler, to remove it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct HookId(u64);
 

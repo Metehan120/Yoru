@@ -16,7 +16,7 @@ Panel::new(Size::Px(400.0), Size::Px(300.0), Color::hex(0x181A20))
     });
 ```
 
-`.block_input(true)` stops clicks, hover and the wheel from reaching what is behind it, for popups and modals. `.hover(color)` changes color under the pointer.
+`.block_input(true)` stops clicks, hover and the wheel from reaching what is behind it, for popups and modals. `.hover(color)` changes color under the pointer, and `.on_hover(..)` and `.on_leave(..)` run your own code. They work together.
 
 ## ScrollArea
 
