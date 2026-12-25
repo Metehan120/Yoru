@@ -16,7 +16,6 @@ pub type Handler<S> = Box<dyn FnMut(&mut Ui, (StyleMut<'_, S>, GeometryMut<'_>))
 pub type MoveHandler<S> = Box<dyn FnMut(&mut Ui, (StyleMut<'_, S>, GeometryMut<'_>), &Pointer)>;
 pub type DragHandler<S> = Box<dyn FnMut(&mut Ui, (StyleMut<'_, S>, GeometryMut<'_>), &Drag)>;
 /// Gets the id of its node.
-pub type UpdateHandler = Box<dyn FnMut(&mut Ui, NodeId)>;
 pub type TextHandler = Box<dyn FnMut(&mut Ui, &TextEvent)>;
 /// Gets the wheel amount (positive scrolls down). Returns false to pass the wheel on to what is behind.
 pub type WheelHandler = Box<dyn FnMut(&mut Ui, f32) -> bool>;
@@ -135,7 +134,6 @@ pub struct InputHandlers {
     pub text: Option<TextHandler>,
     pub wheel: Option<WheelHandler>,
     pub mouse: Option<MouseHandler>,
-    pub update: Option<UpdateHandler>,
     /// For texts, a click on a span made with `Span::link`.
     pub link: Option<LinkHandler>,
 }

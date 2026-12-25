@@ -117,7 +117,7 @@ pub use node_id::NodeId;
 pub use events::{Drag, DragPhase, FileDrop, MouseEvent, MouseKind, Pointer, TextEvent};
 pub use events::{
     DragHandler, Handler, KeyHandler, LinkHandler, MouseHandler, MoveHandler, TextHandler,
-    UpdateHandler, WheelHandler,
+    WheelHandler,
 };
 
 use enum_dispatch::enum_dispatch;

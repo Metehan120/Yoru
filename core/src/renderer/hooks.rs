@@ -13,15 +13,31 @@ use crate::{
 pub struct HookId(u64);
 
 type FrameHook = Rc<RefCell<dyn FnMut(&mut Ui)>>;
+type UpdateHook = Rc<RefCell<dyn FnMut(&mut Ui, NodeId)>>;
 
 #[derive(Default)]
 pub struct Hooks {
     pub draw: HookList,
     pub layout: HookList,
-    /// Nodes with an `on_update` handler.
-    pub updates: Vec<NodeId>,
+    /// The `on_update` handlers and their nodes. A removed one is None until the next run, so that
+    /// removing one during a run does not shift the others.
+    updates: Vec<(HookId, NodeId, Option<UpdateHook>)>,
     /// The hooks being run, kept between frames so that running them allocates nothing.
     running: Vec<FrameHook>,
+}
+
+impl Hooks {
+    pub fn add_update(&mut self, node: NodeId, hook: UpdateHook) -> HookId {
+        let id = HookId(next_id());
+        self.updates.push((id, node, Some(hook)));
+        id
+    }
+
+    pub fn remove_update(&mut self, id: HookId) {
+        if let Some((.., hook)) = self.updates.iter_mut().find(|(hook, ..)| *hook == id) {
+            *hook = None;
+        }
+    }
 }
 
 #[derive(Default)]
@@ -57,11 +73,16 @@ impl RenderTree {
     }
 
     pub fn run_updates(&mut self) {
-        self.hooks.updates.retain(|&id| self.nodes.contains(id));
-        // handlers only ever add to the list
+        self.hooks
+            .updates
+            .retain(|(_, node, hook)| hook.is_some() && self.nodes.contains(*node));
+        // by index, since a handler can add others, which start on the next frame
         for i in 0..self.hooks.updates.len() {
-            let id = self.hooks.updates[i];
-            self.invoke(id, |h| &mut h.update, |ui, f| f(ui, id));
+            let (_, node, hook) = self.hooks.updates[i].clone();
+            // an earlier handler can have removed the node
+            if let Some(hook) = hook.filter(|_| self.nodes.contains(node)) {
+                (hook.borrow_mut())(&mut self.ui(), node);
+            }
         }
     }
 }

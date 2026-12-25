@@ -1404,3 +1404,58 @@ fn the_wheel_goes_to_the_highest_layer_first() {
     tree.scroll(Vec2::splat(5.0), Vec2::new(0.0, 30.0));
     assert_eq!(scrolls(&mut tree), [30.0, 0.0]);
 }
+
+#[test]
+fn a_frame_can_have_several_updates() {
+    let mut tree = RenderTree::new();
+    let (root, frames) = column(&mut tree, &[Size::Px(10.0); 2]);
+    let log = Rc::new(Cell::new(0));
+    // each run adds its digit, so the log shows the order as well
+    let digit = |digit: u32| {
+        let log = log.clone();
+        move |_: &mut Ui, _: NodeId| log.set(log.get() * 10 + digit)
+    };
+    let mut ui = tree.ui();
+    let first = ui.on_update(frames[0], digit(1)).unwrap();
+    // removes one that already ran, which must not skip the next
+    ui.on_update(frames[0], move |ui, _| ui.remove_on_update(first));
+    ui.on_update(frames[0], digit(2));
+    ui.on_update(frames[1], digit(3));
+    tree.run_updates();
+    assert_eq!(log.replace(0), 123);
+    tree.run_updates();
+    assert_eq!(log.replace(0), 23);
+
+    // a node removed by an earlier handler does not run, and its handlers are freed
+    let other = frames[1];
+    tree.ui().on_update(frames[0], digit(4));
+    tree.ui().on_update(frames[0], move |ui, _| {
+        ui.remove_element(other);
+    });
+    tree.ui().on_update(other, digit(5));
+    tree.run_updates();
+    let ran = log.replace(0);
+    tree.run_updates();
+    assert_eq!((ran, log.replace(0)), (234, 24));
+    // the node is gone, and a stack is not a frame
+    assert!(tree.ui().on_update(other, digit(6)).is_none());
+    assert!(tree.ui().on_update(root, digit(6)).is_none());
+}
+
+#[test]
+fn an_update_can_remove_itself() {
+    let mut tree = RenderTree::new();
+    let (_, frames) = column(&mut tree, &[Size::Px(10.0)]);
+    let runs = Rc::new(Cell::new(0));
+    let hook = Rc::new(Cell::new(None));
+    let (count, own) = (runs.clone(), hook.clone());
+    hook.set(tree.ui().on_update(frames[0], move |ui, _| {
+        count.set(count.get() + 1);
+        ui.remove_on_update(own.get().unwrap());
+    }));
+    tree.run_updates();
+    tree.run_updates();
+    assert_eq!(runs.get(), 1);
+    // the handler is freed too
+    assert_eq!(Rc::strong_count(&runs), 1);
+}

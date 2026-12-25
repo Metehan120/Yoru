@@ -710,30 +710,34 @@ impl Ui<'_> {
         self.tree.remove_element(id)
     }
 
-    /// Runs `f` before every drawn frame for as long as the frame exists. False if `id` is not a
-    /// frame.
+    /// Runs `f` before every drawn frame for as long as the frame exists. None if `id` is not a
+    /// frame. A frame can have several, which run in the order they were added.
     ///
     /// ```
     /// # use yoru::{widgets::Rect, utils::{Color, Size}};
     /// # fn demo(ui: &mut yoru::Ui) {
     /// let dot = Rect::new(Size::Px(8.0), Size::Px(8.0), Color::hex(0xFFB454)).build(ui);
-    /// ui.on_update(dot, |ui, id| {
+    /// let hook = ui.on_update(dot, |ui, id| {
     ///     let wide = ui.window_size().x() > 600.0;
     ///     if let Some(mut frame) = ui.frame_mut(id) {
     ///         frame.visible = wide;
     ///     }
     /// });
+    /// ui.remove_on_update(hook.unwrap());
     /// # }
     /// ```
-    pub fn on_update<F: FnMut(&mut Ui, NodeId) + 'static>(&mut self, id: NodeId, f: F) -> bool {
-        let Some(mut frame) = self.frame_mut(id) else {
-            return false;
-        };
-        frame.borrow_mut().handlers_mut().input.update = Some(Box::new(f));
-        if !self.tree.hooks.updates.contains(&id) {
-            self.tree.hooks.updates.push(id);
-        }
-        true
+    pub fn on_update<F: FnMut(&mut Ui, NodeId) + 'static>(
+        &mut self,
+        id: NodeId,
+        f: F,
+    ) -> Option<HookId> {
+        self.frame_mut(id)?;
+        Some(self.tree.hooks.add_update(id, Rc::new(RefCell::new(f))))
+    }
+
+    /// Removes a handler registered with [`Ui::on_update`]. It can remove itself.
+    pub fn remove_on_update(&mut self, id: HookId) {
+        self.tree.hooks.remove_update(id);
     }
 
     /// Runs `f` once, after `delay`, on the UI thread. The task belongs to the node `id` and is dropped

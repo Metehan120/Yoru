@@ -49,7 +49,7 @@ let hook = ui.add_on_draw(|ui| {
 ui.remove_on_draw(hook);
 ```
 
-`on_update` does the same for one element. A hook runs when a frame is drawn and does not cause one. To keep it running, ask for the next frame with a `Waker`.
+`on_update` does the same for one element. An element can have several, and `remove_on_update` takes one off again. A hook runs when a frame is drawn and does not cause one. To keep it running, ask for the next frame with a `Waker`.
 
 ## After layout
 
