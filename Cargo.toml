@@ -15,7 +15,7 @@ categories = ["gui", "rendering"]
 
 [dependencies]
 pulldown-cmark = { version = "0.13.6", default-features = false, optional = true }
-yoru-core = { path = "core", default-features = false }
+yoru-core = { version = "0.1.0", path = "core", default-features = false }
 
 [features]
 default = ["clipboard-image", "icons", "markdown"]
