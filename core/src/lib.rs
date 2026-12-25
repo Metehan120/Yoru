@@ -215,3 +215,8 @@ pub use wgpu;
 pub use winit;
 pub mod mutable;
 pub mod states;
+
+/// Compiles the example in the README with the doc tests.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct Readme;
