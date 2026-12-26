@@ -11,7 +11,13 @@ Clone the repository and run an example with `cargo run --release --example <nam
 | `mutations` | Adding and removing nodes by id while the app runs, and what a removed id answers |
 | `windows` | Opens more windows, which send messages back to the first |
 | `editor` | A small code editor with highlighting, selection, undo and open and save: `-- src/ui.rs` |
-| `duel` | Lantern Duel |
+| `duel` | Lantern Duel, see below |
+| `bad_apple` | A video where every pixel is a `Frame`, as a stress test. Needs `ffmpeg` and a video: `-- bad_apple.mp4 [columns]` |
+| `panes` | A splitter, a radio group, a right-click menu and a modal |
+| `markdown` | The `Markdown` widget in a scroll area. Pass a file to show your own |
+| `shapes` | Circles, triangles, images and other shapes |
+| `text_input`, `slider`, `tabs`, `hover` | One widget each |
+| `anime_small` | A smaller take on `anime` |
 
 ## Lantern Duel
 

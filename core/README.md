@@ -61,7 +61,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-The book has a chapter on [custom widgets](https://metehan120.github.io/Yoru/book/custom-widgets.html), and explains [how Yoru works inside](https://metehan120.github.io/Yoru/book/internals/overview.html).
+The [Yoru website](https://metehan120.github.io/Yoru/) has the documentation. Its book has a chapter on [custom widgets](https://metehan120.github.io/Yoru/book/custom-widgets.html), and explains [how Yoru works inside](https://metehan120.github.io/Yoru/book/internals/overview.html).
 
 ## Features
 

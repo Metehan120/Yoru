@@ -79,12 +79,20 @@ The content is a column that is built once, and keeps its state while hidden. In
 A card over a dimmed backdrop that takes all the input, so nothing behind it can be reached while it is open. It is built hidden, and the closure adds the content of the card:
 
 ```rust,ignore
-let confirm = Modal::new(Size::Px(360.0), Size::Auto)
+let confirm = Modal::new(Size::Px(320.0), Size::Px(120.0))
     .on_close(|_| println!("closed"))
     .build(ui, |ui| {
-        Text::new("Delete this file?").build(ui);
-        Button::new("Cancel", 100.0, 36.0).on_click(move |ui| confirm.close(ui)).build(ui);
+        Text::new("Delete this file?").at((24.0, 24.0)).build(ui);
     });
+
+// a button that closes it needs the handle, so it is added to the card afterwards
+let cancel = confirm.clone();
+ui.child_of(confirm.card, |ui| {
+    Button::new("Cancel", 100.0, 36.0)
+        .at((24.0, 64.0))
+        .on_click(move |ui| cancel.close(ui))
+        .build(ui);
+});
 
 confirm.open(ui);
 ```

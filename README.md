@@ -3,6 +3,7 @@
 <p align="center">A GPU-accelerated, cross-platform GUI framework in Rust.</p>
 
 <p align="center">
+  <a href="https://metehan120.github.io/Yoru/"><b>Website</b></a> &nbsp;·&nbsp;
   <a href="https://metehan120.github.io/Yoru/book/getting-started.html"><b>Get started</b></a> &nbsp;·&nbsp;
   <a href="https://crates.io/crates/yoru"><b>crates.io</b></a> &nbsp;·&nbsp;
   <a href="https://metehan120.github.io/Yoru/book/introduction.html"><b>Read the book</b></a> &nbsp;·&nbsp;
@@ -60,7 +61,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 `setup` runs once. `.build(ui)` adds an element and returns its id, or a handle for widgets with more to change. The click handler gets `ui` again, and uses the label's id to change it. Yoru draws a new frame because something changed.
 
-The [book](https://metehan120.github.io/Yoru/book/introduction.html) goes on from here, and `cargo doc --open` has an example on most items.
+## Documentation
+
+The [website](https://metehan120.github.io/Yoru/) is the place to start for documentation, examples and widgets you can try in the browser.
+
+- **[The book](https://metehan120.github.io/Yoru/book/introduction.html)** teaches Yoru from a first window to widgets, layout, input, animation and drawing with the GPU.
+- **[The API reference](https://docs.rs/yoru)** has an example on most items. `cargo doc --open` builds the same offline.
+- **[ARCHITECTURE.md](ARCHITECTURE.md)** explains how it works inside, for people who want to change it.
 
 ## Showcase
 
