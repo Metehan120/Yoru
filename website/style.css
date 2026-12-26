@@ -49,9 +49,10 @@ code { font-family: var(--mono); font-size: 0.9em; color: #f0d9a8; }
 .panel { background: var(--card); border-radius: 10px; padding: 24px; }
 
 header { padding: 20px 0; }
-header .wrap { display: flex; align-items: center; justify-content: flex-end; gap: 1rem; flex-wrap: wrap; }
+header .wrap { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+.brand { display: flex; align-items: center; gap: 12px; font-size: 1.5rem; font-weight: 700; }
+.brand svg { height: 34px; }
 .masthead { display: flex; flex-direction: column; align-items: center; text-align: center; padding-top: 2rem; }
-.masthead .logo { height: 130px; margin-bottom: 1rem; }
 .masthead .lead { max-width: 44rem; }
 .masthead .actions { justify-content: center; }
 .hero { padding-top: 1rem; }
