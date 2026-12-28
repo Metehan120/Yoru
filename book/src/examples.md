@@ -12,6 +12,7 @@ Clone the repository and run an example with `cargo run --release --example <nam
 | `windows` | Opens more windows, which send messages back to the first |
 | `editor` | A small code editor with highlighting, selection, undo and open and save: `-- src/ui.rs` |
 | `duel` | Lantern Duel, see below |
+| `liquid_glass` | Apple's "Liquid Glass" look, see below |
 | `bad_apple` | A video where every pixel is a `Frame`, as a stress test. Needs `ffmpeg` and a video: `-- bad_apple.mp4 [columns]` |
 | `panes` | A splitter, a radio group, a right-click menu and a modal |
 | `markdown` | The `Markdown` widget in a scroll area. Pass a file to show your own |
@@ -25,6 +26,14 @@ A playable card battle against the computer, built with nothing but Yoru's publi
 
 ```sh
 cargo run --release --example duel
+```
+
+## Liquid glass
+
+A tab bar, search, menu, slider and magnifier that look like Apple's "Liquid Glass", with no shader and no `Canvas`. Each piece is a frame with a [backdrop](widgets/images-and-shapes.md#backdrops), which bends and blurs whatever is under it: pictures, texts, and other glass. A gradient frame under it is the lit rim, and springs move everything. Drag the lens in the tab bar, pinch the loose one on a touchpad, and turn on slow motion in the menu.
+
+```sh
+cargo run --release --example liquid_glass
 ```
 
 ## Yoru Media Player

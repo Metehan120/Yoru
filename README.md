@@ -81,6 +81,28 @@ The [website](https://metehan120.github.io/Yoru/) is the place to start for docu
   </tr>
 </table>
 
+## Custom widgets should not be a luxury
+
+The `liquid_glass` example recreates Apple's "Liquid Glass" look: a tab bar, search, menu, slider and magnifier that bend, blur and magnify whatever is under them, text and other glass included. It has no shader of its own. Each piece of glass is a few frames, and one of them has a backdrop:
+
+```rust
+Panel::new(Size::Px(320.0), Size::Px(64.0), Color::rgba(20, 20, 30, 90))
+    .radius(32)
+    .layer(5)
+    .backdrop(Backdrop::blur(16.0).bend(1.0))
+    .build(ui, |ui| {
+        Text::new("glass").build(ui);
+    });
+```
+
+With the frame rate uncapped, it runs at around 3,200 FPS on a Ryzen 5 5600X and an RX 6600 XT, for about 0.3 ms of CPU time per frame. Most of that is wgpu and the driver recording and submitting the frame: Yoru's own part, with the animations, layout and painting, is about 0.02 ms.
+
+Most built-in widgets take a backdrop too, and an app that uses none does not pay for it.
+
+```sh
+cargo run --release --example liquid_glass
+```
+
 ## How it works
 
 **You own your data, Yoru owns the UI, and you write the line that connects them.** For a label that line is `set_text`. For a list it is `list.set_count`, or clearing the children and building them again.
@@ -120,7 +142,7 @@ The design has a name, **F.R.A.M.E.**:
 - **Text input:** single and multi-line, passwords, selection, clipboard, undo and redo, and input methods for CJK
 - **Text:** wrapping, rich spans, links, right-to-left and mixed scripts, emoji, custom fonts, and selection across several texts
 - **Long lists:** `VirtualList` builds only the rows near the view, and rows can differ in height
-- **Drawing:** rounded corners, borders, gradients, shadows, shapes, rotation and images
+- **Drawing:** rounded corners, borders, gradients, shadows, shapes, rotation, images, and backdrops that blur and bend what is behind
 - **Your own GPU work:** show a wgpu texture, or draw into a `Canvas`
 - **Input:** click, hover, drag, wheel, pinch, touchpad, key and focus handlers on elements, touchpad scrolling that glides on, shortcuts for the whole window, and file drop
 - **Time:** timers, eased animations, and hooks that run on every frame drawn
@@ -165,6 +187,7 @@ Clone the repository and run one with `cargo run --release --example <name>`:
 | `editor` | A small code editor with highlighting, undo, and open and save |
 | `windows` | Several windows that send each other messages |
 | `duel` | **Lantern Duel**, a card battle against the computer: a fanned hand, dragging, springs and sparks, all from Yoru's public API |
+| `liquid_glass` | Apple's "Liquid Glass" look, bending what is behind it, with no shader of its own |
 | `bad_apple` | A video where every pixel is a `Frame`, as a stress test. Needs `ffmpeg` and a video: `-- bad_apple.mp4 [columns]` |
 
 The [book](https://metehan120.github.io/Yoru/book/examples.html) covers the others, and [`apps/yoru-media-player`](apps/yoru-media-player) is a video player demo that keeps frames on the GPU from decoder to screen.

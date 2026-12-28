@@ -90,6 +90,22 @@ macro_rules! frame_methods {
             self
         }
 
+        /// Shows what is behind it, blurred or bent like by glass, under its color. See `Backdrop`.
+        ///
+        /// ```
+        /// # use yoru::{widgets::Rect, utils::{Backdrop, Color, Size}};
+        /// # fn demo(ui: &mut yoru::Ui) {
+        /// Rect::new(Size::Fill, Size::Px(56.0), Color::rgba(20, 20, 30, 120))
+        ///     .layer(1)
+        ///     .backdrop(Backdrop::blur(24.0))
+        ///     .build(ui);
+        /// # }
+        /// ```
+        pub fn backdrop(mut self, backdrop: $crate::utils::Backdrop) -> Self {
+            self.frame = self.frame.backdrop(backdrop);
+            self
+        }
+
         /// Fades from the color to `to`, `angle` in degrees.
         pub fn gradient(mut self, to: $crate::utils::Color, angle: f32) -> Self {
             self.frame = self.frame.gradient(to, angle);

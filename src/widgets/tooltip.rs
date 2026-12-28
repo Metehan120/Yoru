@@ -9,8 +9,8 @@ use crate::{
         text,
     },
     EventId, TaskId,
-    utils::{Color, Direction, Font, Size, Vec2},
-    widgets::common::text_box,
+    utils::{Backdrop, Color, Direction, Font, Size, Vec2},
+    widgets::common::{glass, text_box},
 };
 
 /// Over dropdown lists too.
@@ -58,6 +58,7 @@ impl Default for TooltipStyle {
 struct State {
     text: String,
     style: TooltipStyle,
+    backdrop: Option<Backdrop>,
     delay: Duration,
     side: Direction,
     /// Waiting for the delay to pass.
@@ -131,9 +132,9 @@ impl TooltipHandle {
         let Some(anchor) = ui.area(self.target) else {
             return;
         };
-        let (content, style, side) = {
+        let (content, style, side, backdrop) = {
             let state = self.state.borrow();
-            (state.text.clone(), state.style, state.side)
+            (state.text.clone(), state.style, state.side, state.backdrop)
         };
 
         let size = style.font_size;
@@ -152,6 +153,7 @@ impl TooltipHandle {
             .at(at)
             .radius(style.radius)
             .border(style.border_width, style.border_color);
+        panel = glass(panel, backdrop);
         panel.style.shadow = style.shadow;
         panel.geometry.layer = LAYER;
         let label =
@@ -241,6 +243,7 @@ pub struct Tooltip {
     delay: Duration,
     side: Direction,
     style: TooltipStyle,
+    backdrop: Option<Backdrop>,
 }
 
 impl Tooltip {
@@ -250,6 +253,7 @@ impl Tooltip {
             delay: Duration::from_millis(500),
             side: Direction::Up,
             style: TooltipStyle::default(),
+            backdrop: None,
         }
     }
 
@@ -265,6 +269,8 @@ impl Tooltip {
         self
     }
 
+    backdrop_builder!("the tooltip", backdrop);
+
     pub fn style(mut self, style: TooltipStyle) -> Self {
         self.style = style;
         self
@@ -279,6 +285,7 @@ impl Tooltip {
             state: Rc::new(RefCell::new(State {
                 text: self.text,
                 style: self.style,
+                backdrop: self.backdrop,
                 delay: self.delay,
                 side: self.side,
                 waiting: None,

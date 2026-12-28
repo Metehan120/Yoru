@@ -4,7 +4,12 @@ use crate::{
         image_pipeline::{ATLAS_FORMAT, ImageItem, ImagePipeline},
     },
     gpu_config::ImageMemory,
-    utils::{Bounds, Color, Corners, Vec2},
+    raw_elements::frame::Frame,
+    renderer::{
+        paint::{backdrop_rect, frame_rect, shadow_rect},
+        scene::Context,
+    },
+    utils::{Backdrop, Bounds, Color, Corners, Size, Vec2},
 };
 
 fn close(a: [f32; 2], b: [f32; 2]) -> bool {
@@ -900,4 +905,187 @@ fn every_icon_is_drawn_and_a_square_sits_in_the_middle() {
     let square = Icon::ALL.iter().position(|&i| i == Icon::Square).unwrap();
     let [left, top, right, bottom] = ink(&frames[square]).unwrap();
     assert!(left.abs_diff(39 - right) <= 1 && top.abs_diff(39 - bottom) <= 1);
+}
+
+/// Draws layers as the window would and returns its pixels, or `None` without a GPU.
+fn shown(gpu: &mut Gpu, layers: &[Layer], transforms: &[Transform]) -> Vec<[u8; 4]> {
+    let (device, queue) = gpu.device();
+    let size = wgpu::Extent3d {
+        width: gpu.config.width,
+        height: gpu.config.height,
+        depth_or_array_layers: 1,
+    };
+    let target = device.create_texture(&wgpu::TextureDescriptor {
+        label: None,
+        size,
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: gpu.config.format,
+        // like a window's, it cannot be read by a shader
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+        view_formats: &[],
+    });
+    let row = size.width * 4;
+    assert_eq!(row % 256, 0, "copies need rows of 256 bytes");
+    let out = device.create_buffer(&wgpu::BufferDescriptor {
+        label: None,
+        size: u64::from(row * size.height),
+        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+        mapped_at_creation: false,
+    });
+    let view = target.create_view(&Default::default());
+    let mut encoder = gpu.encode(&view, layers, transforms, &[], true);
+    encoder.copy_texture_to_buffer(
+        target.as_image_copy(),
+        wgpu::TexelCopyBufferInfo {
+            buffer: &out,
+            layout: wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(row),
+                rows_per_image: None,
+            },
+        },
+        size,
+    );
+    queue.submit([encoder.finish()]);
+    out.slice(..).map_async(wgpu::MapMode::Read, |r| r.unwrap());
+    device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+    let bytes = out.slice(..).get_mapped_range().unwrap();
+    bytemuck::cast_slice(&bytes).to_vec()
+}
+
+#[test]
+fn a_backdrop_shows_the_layers_below_it() {
+    let Ok(mut gpu) = Gpu::offscreen(64, 64, 1.0) else {
+        return;
+    };
+    let context = Context {
+        clip: Bounds::EVERYTHING,
+        layer: 0,
+        transform: 0,
+    };
+    let (red, blue) = (Color::rgb(255, 0, 0), Color::rgb(0, 0, 255));
+    let place = |mut frame: Frame, x: f32, y: f32, w: f32, h: f32| {
+        frame.geometry.pos = Vec2::new(x, y);
+        frame.geometry.size = Vec2::new(w, h);
+        frame
+    };
+    let plain = |color| Frame::new(Size::Fill, Size::Fill, color);
+    // the left half is red and the right one blue, with glass of 32 by 32 in the middle
+    let mut draw = |glass: Frame, transforms: &[Transform], transform: u32| {
+        let glass = place(glass, 16.0, 16.0, 32.0, 32.0);
+        let mut layers = [Layer::default(), Layer::default()];
+        for (x, color) in [(0.0, red), (32.0, blue)] {
+            let half = place(plain(color), x, 0.0, 32.0, 64.0);
+            layers[0].rects.push(frame_rect(&half, context));
+        }
+        let above = &mut layers[1];
+        above.rects.extend(shadow_rect(&glass, context));
+        if let Some(backdrop) = &glass.backdrop {
+            let turned = Context {
+                transform,
+                ..context
+            };
+            above.backdrops.push(above.rects.len());
+            above.rects.push(backdrop_rect(&glass, backdrop, turned));
+        }
+        above.rects.push(frame_rect(&glass, context));
+        let pixels = shown(&mut gpu, &layers, transforms);
+        let used = gpu.backdrops.as_ref().is_some_and(|b| b.canvas().is_some());
+        assert_eq!(used, glass.backdrop.is_some(), "textures only while used");
+        move |x: usize, y: usize| pixels[y * 64 + x]
+    };
+    let still = [Transform::IDENTITY];
+    let clear = Color::TRANSPARENT;
+    let (r, b) = ([255, 0, 0, 255], [0, 0, 255, 255]);
+
+    // clear glass changes nothing, and covers its own shadow
+    let shadow = |frame: Frame| frame.shadow((0.0, 0.0), 6.0, Color::BLACK);
+    let glass = shadow(plain(clear)).backdrop(Backdrop::CLEAR);
+    let at = draw(glass, &still, 0);
+    assert_eq!(
+        [at(18, 32), at(31, 32), at(32, 32), at(46, 32)],
+        [r, r, b, b]
+    );
+    assert!(
+        at(14, 32)[0] < 240,
+        "the shadow is still outside: {:?}",
+        at(14, 32)
+    );
+    let without = draw(shadow(plain(clear)), &still, 0);
+    assert!(without(20, 32)[0] < 60, "and would be inside without it");
+
+    // blur mixes the two near the middle, and leaves what is outside alone
+    let at = draw(plain(clear).backdrop(Backdrop::blur(8.0)), &still, 0);
+    let mixed = at(31, 32);
+    assert!(mixed[0] > 100 && mixed[2] > 100, "{mixed:?}");
+    assert!(
+        at(17, 32)[0] > 250 && at(17, 32)[2] < 60,
+        "{:?}",
+        at(17, 32)
+    );
+    assert_eq!([at(31, 8), at(32, 8)], [r, b]);
+
+    // the color of the frame goes over it
+    let green = Color::rgba(0, 255, 0, 128);
+    let at = draw(plain(green).backdrop(Backdrop::CLEAR), &still, 0);
+    assert!(
+        at(20, 32)[0] > 150 && at(20, 32)[1] > 150,
+        "{:?}",
+        at(20, 32)
+    );
+
+    // around its middle, a zoom leaves the line between them where it is, only softer
+    let at = draw(plain(clear).backdrop(Backdrop::CLEAR.zoom(2.0)), &still, 0);
+    assert_eq!([at(30, 32), at(33, 32)], [r, b]);
+
+    // a round one shows only inside the circle, bent or not, and also when it is turned
+    let turned = [
+        Transform::IDENTITY,
+        Transform::IDENTITY.rotated(Vec2::splat(32.0), 90.0),
+    ];
+    for transform in [0, 1] {
+        let glass = plain(clear).circle().backdrop(Backdrop::CLEAR.bend(1.0));
+        let at = draw(glass, &turned, transform);
+        assert_eq!([at(17, 17), at(46, 17)], [r, b], "{transform}");
+        assert_eq!([at(20, 32), at(43, 32)], [r, b], "{transform}");
+    }
+}
+
+#[test]
+fn the_edge_of_a_backdrop_shows_what_is_further_in() {
+    let Ok(mut gpu) = Gpu::offscreen(64, 64, 1.0) else {
+        return;
+    };
+    let context = Context {
+        clip: Bounds::EVERYTHING,
+        layer: 0,
+        transform: 0,
+    };
+    let place = |color, x: f32, w: f32| {
+        let mut frame = Frame::new(Size::Fill, Size::Fill, color);
+        frame.geometry.pos = Vec2::new(x, 0.0);
+        frame.geometry.size = Vec2::new(w, 64.0);
+        frame
+    };
+    // a white stripe 10 to 20 pixels in from the left edge of the glass
+    let mut layers = [Layer::default(), Layer::default()];
+    layers[0]
+        .rects
+        .push(frame_rect(&place(Color::BLACK, 0.0, 64.0), context));
+    layers[0]
+        .rects
+        .push(frame_rect(&place(Color::WHITE, 10.0, 10.0), context));
+    let glass = place(Color::TRANSPARENT, 0.0, 64.0);
+    for (bend, edge) in [(0.0, 0), (1.0, 0), (0.55, 255)] {
+        let backdrop = Backdrop::CLEAR.bend(bend);
+        layers[1].rects = vec![backdrop_rect(&glass, &backdrop, context)];
+        layers[1].backdrops = vec![0];
+        let pixels = shown(&mut gpu, &layers, &[Transform::IDENTITY]);
+        // half way down, where only the left edge is near
+        let row = &pixels[32 * 64..33 * 64];
+        assert_eq!(row[0][0], edge, "{bend}: {row:?}");
+        assert_eq!(row[31][0], 0, "flat in the middle");
+    }
 }

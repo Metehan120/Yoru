@@ -202,6 +202,8 @@ impl Toggle {
 
     placement_builders!();
 
+    backdrop_builder!("the track", placement.backdrop);
+
     pub fn style(mut self, style: ToggleStyle) -> Self {
         self.style = style;
         self

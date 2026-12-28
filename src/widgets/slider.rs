@@ -6,7 +6,7 @@ use crate::{
     input::{ElementState, Key, KeyEvent, NamedKey},
     raw_elements::{NodeId, frame::Frame},
     utils::{Color, Cursor, Shape, Size, Vec2},
-    widgets::common::{Callback, Placement, part},
+    widgets::common::{Callback, Placement, glass, part},
 };
 
 /// How far an arrow key moves it.
@@ -213,6 +213,8 @@ impl Slider {
 
     placement_builders!();
 
+    backdrop_builder!("the track", placement.backdrop);
+
     pub fn style(mut self, style: SliderStyle) -> Self {
         self.style = style;
         self
@@ -244,7 +246,9 @@ impl Slider {
         )
     }
 
-    pub fn build(self, ui: &mut Ui) -> SliderHandle {
+    pub fn build(mut self, ui: &mut Ui) -> SliderHandle {
+        // it is for the track, not for the room around it
+        let backdrop = self.placement.backdrop.take();
         let root = ui.frame(self.frame());
         let keys = self.placement.takes_keys();
         let Slider {
@@ -257,7 +261,7 @@ impl Slider {
 
         let (mut track, mut fill, mut thumb) = (root, root, root);
         ui.child_of(root, |ui| {
-            track = ui.frame(part(style.track));
+            track = ui.frame(glass(part(style.track), backdrop));
             fill = ui.frame(part(style.fill));
             thumb = ui.frame(part(style.knob));
         });

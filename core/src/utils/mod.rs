@@ -1,5 +1,6 @@
 //! Colors, geometry, shapes, easing and text types used across the API.
 
+mod backdrop;
 mod color;
 mod ease;
 mod fit;
@@ -9,6 +10,7 @@ mod icon;
 mod shape;
 mod text;
 
+pub use backdrop::*;
 pub use color::*;
 pub use ease::*;
 pub use fit::*;

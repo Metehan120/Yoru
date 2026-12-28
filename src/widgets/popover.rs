@@ -1,7 +1,7 @@
 use crate::{
     NodeId, Ui,
     layout::{Align, Justify},
-    utils::{Color, Size, Vec2},
+    utils::{Backdrop, Color, Size, Vec2},
     widgets::{Modal, ModalHandle, ModalStyle, dropdown::place, menu::fit},
 };
 
@@ -103,6 +103,12 @@ impl Popover {
             modal: Modal::new(width, height).layer(LAYER),
             style: PopoverStyle::default(),
         }
+    }
+
+    /// Makes the box glass, see `Modal::backdrop`.
+    pub fn backdrop(mut self, backdrop: Backdrop) -> Self {
+        self.modal = self.modal.backdrop(backdrop);
+        self
     }
 
     pub fn style(mut self, style: PopoverStyle) -> Self {

@@ -4,7 +4,8 @@ use crate::{
     input::{KeyEvent, MouseEvent},
     raw_elements::{KeyHandler, MouseHandler},
     raw_elements::{NodeId, Pointer, frame::Frame},
-    utils::{Color, Cursor, Size, Vec2},
+    utils::{Backdrop, Color, Cursor, Size, Vec2},
+    widgets::common::glass,
 };
 
 /// Colors of a `HoverArea` and of the marker that follows the mouse over it.
@@ -61,6 +62,7 @@ pub struct HoverArea {
     stay_focused_on_escape: bool,
     on_key: Option<KeyHandler>,
     style: HoverAreaStyle,
+    backdrop: Option<Backdrop>,
     on_enter: Option<Box<dyn FnMut(&mut Ui)>>,
     on_leave: Option<Box<dyn FnMut(&mut Ui)>>,
     on_move: Option<Box<dyn FnMut(&mut Ui, &Pointer)>>,
@@ -79,6 +81,7 @@ impl HoverArea {
             stay_focused_on_escape: false,
             on_key: None,
             style: HoverAreaStyle::default(),
+            backdrop: None,
             on_enter: None,
             on_leave: None,
             on_move: None,
@@ -146,6 +149,8 @@ impl HoverArea {
         self
     }
 
+    backdrop_builder!("the area", backdrop);
+
     pub fn style(mut self, style: HoverAreaStyle) -> Self {
         self.style = style;
         self
@@ -197,6 +202,7 @@ impl HoverArea {
             at,
             visible,
             style,
+            backdrop,
             mut on_enter,
             mut on_leave,
             mut on_move,
@@ -207,14 +213,13 @@ impl HoverArea {
             on_key,
         } = self;
 
-        let area = ui.frame(
-            Frame::new(width, height, style.background)
-                .radius(style.radius)
-                .border(style.border_width, style.border_color)
-                .clip(true)
-                .visible(visible)
-                .at(at),
-        );
+        let frame = Frame::new(width, height, style.background)
+            .radius(style.radius)
+            .border(style.border_width, style.border_color)
+            .clip(true)
+            .visible(visible)
+            .at(at);
+        let area = ui.frame(glass(frame, backdrop));
         if let Some(cursor) = cursor {
             ui.change_cursor(area, cursor);
         }

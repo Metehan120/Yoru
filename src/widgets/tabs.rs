@@ -5,7 +5,7 @@ use crate::{
     Ui,
     raw_elements::{NodeId, frame::Frame, text},
     utils::{Color, Cursor, Font, Size, TextAlign, Vec2},
-    widgets::common::{Callback, LINE_HEIGHT, Placement, line_height, part},
+    widgets::common::{Callback, LINE_HEIGHT, Placement, glass, line_height, part},
 };
 
 /// Colors and sizes of the headers of `Tabs`.
@@ -225,6 +225,8 @@ impl<'a> Tabs<'a> {
 
     placement_builders!();
 
+    backdrop_builder!("the headers", placement.backdrop);
+
     pub fn style(mut self, style: TabsStyle) -> Self {
         self.style = style;
         self
@@ -248,6 +250,7 @@ impl<'a> Tabs<'a> {
     fn frame(&self) -> Frame {
         Placement {
             cursor: None,
+            backdrop: None,
             ..self.placement.clone()
         }
         .frame(
@@ -276,7 +279,7 @@ impl<'a> Tabs<'a> {
         let mut pages = Vec::with_capacity(count);
         ui.child_of(root, |ui| {
             for (label, content) in tabs {
-                let head = ui.frame(part(style.idle));
+                let head = ui.frame(glass(part(style.idle), placement.backdrop));
                 ui.child_of(head, |ui| {
                     labels.push(ui.text(text::RawText::new(
                         label,

@@ -106,6 +106,7 @@ Hit targets go into a grid of 64 pixel squares, so an event only looks at what i
 `gpu/` · [book](book/src/internals/gpu.md), [text](book/src/internals/text.md)
 
 - **Rects** are instanced quads. Corners, borders, shadows and shapes are signed distance fields in the shader.
+- **Backdrops** read a copy of what the lower layers drew, so each layer with one starts a new render pass. Without any, there is one pass and no copy.
 - **Text** is shaped by cosmic-text and drawn from a glyph atlas. Shaped texts are kept between frames.
 - **Images** share atlas pages. With the `thread-pool` feature, one worker thread makes the pages and writes the pixels, in the order asked for. The UI thread reserves the space.
 - **Canvas** lends its closure an encoder and a texture. **In-place textures** are bound as they are, with no copy.

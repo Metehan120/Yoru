@@ -180,21 +180,18 @@ fn vs(@builtin(vertex_index) i: u32, r: Rect) -> Out {
     );
 }
 
-@fragment
-fn fs(in: Out) -> @location(0) vec4f {
-    let half = in.size * 0.5;
+// the distance to the edge of a shape at `local`, from its top left corner: negative inside
+fn edge_distance(local: vec2f, size: vec2f, settings: vec4f, shape: f32) -> f32 {
+    let half = size * 0.5;
     // the radius of the corner in this quadrant, as much of it as fits
-    let side = select(in.radius.xw, in.radius.yz, in.local.x > half.x);
-    let radius = min(select(side.x, side.y, in.local.y > half.y), min(half.x, half.y));
-    let q = abs(in.local - half) - half + radius;
+    let side = select(settings.xw, settings.yz, local.x > half.x);
+    let radius = min(select(side.x, side.y, local.y > half.y), min(half.x, half.y));
+    let q = abs(local - half) - half + radius;
     var d = length(max(q, vec2f(0.0))) + min(max(q.x, q.y), 0.0) - radius;
 
-    // a shadow of shape `k` is sent as `-1 - k`
-    let shadow = in.shape < 0.0;
-    let shape = select(in.shape, -1.0 - in.shape, shadow);
     if shape > 0.0 && shape < 4.5 {
-        let w = in.size.x;
-        let h = in.size.y;
+        let w = size.x;
+        let h = size.y;
         var a = vec2f(w * 0.5, 0.0); // up
         var b = vec2f(0.0, h);
         var c = vec2f(w, h);
@@ -206,20 +203,29 @@ fn fs(in: Out) -> @location(0) vec4f {
         } else if k == 4 { // left
             a = vec2f(0.0, h * 0.5); b = vec2f(w, h); c = vec2f(w, 0.0);
         }
-        d = sd_triangle(in.local, a, b, c);
+        d = sd_triangle(local, a, b, c);
     }
     // the others carry their settings in `radius`
-    let p_mid = in.local - half;
+    let p_mid = local - half;
     let round_r = min(half.x, half.y);
     if shape == 5.0 {
         d = sd_ellipse(p_mid, half);
     } else if shape == 6.0 {
-        d = sd_polygon(p_mid, round_r, in.radius.x);
+        d = sd_polygon(p_mid, round_r, settings.x);
     } else if shape == 7.0 {
-        d = sd_star(p_mid, round_r, in.radius.x, in.radius.y);
+        d = sd_star(p_mid, round_r, settings.x, settings.y);
     } else if shape == 8.0 {
-        d = sd_arc(p_mid, round_r, in.radius.x, in.radius.y, in.radius.z);
+        d = sd_arc(p_mid, round_r, settings.x, settings.y, settings.z);
     }
+    return d;
+}
+
+@fragment
+fn fs(in: Out) -> @location(0) vec4f {
+    // a shadow of shape `k` is sent as `-1 - k`
+    let shadow = in.shape < 0.0;
+    let shape = select(in.shape, -1.0 - in.shape, shadow);
+    let d = edge_distance(in.local, in.size, in.radius, shape);
 
     let p = in.clip.xy / screen.z;
     let inside = f32(all(p >= in.outer.xy) && all(p < in.outer.zw));
@@ -255,4 +261,67 @@ fn fs(in: Out) -> @location(0) vec4f {
     }
     let c = mix(base, in.border_color, t);
     return vec4f(c.rgb, c.a * clamp(0.5 - d * screen.z, 0.0, 1.0) * inside);
+}
+
+// What is behind the window's current layer, and smaller versions of it.
+@group(3) @binding(0) var behind: texture_2d<f32>;
+@group(3) @binding(1) var behind_sampler: sampler;
+
+// A gaussian of 5 by 5, over a level where each of them is already an average of what is between
+// them. `spread` is its deviation in pixels.
+fn blurred(at: vec2f, spread: f32) -> vec3f {
+    let texel = 1.0 / vec2f(textureDimensions(behind));
+    if spread < 0.25 {
+        return textureSampleLevel(behind, behind_sampler, at * texel, 0.0).rgb;
+    }
+    let level = log2(max(spread, 1.0));
+    var sum = vec3f(0.0);
+    var total = 0.0;
+    for (var y = -2; y <= 2; y++) {
+        for (var x = -2; x <= 2; x++) {
+            let step = vec2f(f32(x), f32(y));
+            let weight = exp(-dot(step, step) * 0.5);
+            sum += weight * textureSampleLevel(
+                behind, behind_sampler, (at + step * spread) * texel, level).rgb;
+            total += weight;
+        }
+    }
+    return sum / total;
+}
+
+// A backdrop is sent as the shape, with the blur in `border`, and the bend and zoom in `stops`.
+@fragment
+fn fs_backdrop(in: Out) -> @location(0) vec4f {
+    // how the shape's own directions lie in the window, for one that is rotated
+    let across = dpdx(in.local);
+    let down = dpdy(in.local);
+
+    let half = in.size * 0.5;
+    let bend = f32(in.stops >> 16u) / 65535.0;
+    let zoom = max(f32(in.stops & 65535u) / 1024.0, 0.01);
+    let d = edge_distance(in.local, in.size, in.radius, in.shape);
+
+    var moved = (half - in.local) * (1.0 - 1.0 / zoom);
+    if bend > 0.0 {
+        let e = vec2f(0.5, 0.0);
+        let slope = vec2f(
+            edge_distance(in.local + e.xy, in.size, in.radius, in.shape)
+                - edge_distance(in.local - e.xy, in.size, in.radius, in.shape),
+            edge_distance(in.local + e.yx, in.size, in.radius, in.shape)
+                - edge_distance(in.local - e.yx, in.size, in.radius, in.shape));
+        // the glass is flat in the middle and curves down to its edge like a quarter of a circle,
+        // which shows what is further in the closer it gets
+        let thick = min(half.x, half.y);
+        let curved = max(min(thick * 0.85, 42.0), 0.001);
+        let k = 1.0 - clamp(-d / curved, 0.0, 1.0);
+        let most = min(min(curved * 1.5, thick * 0.86), 44.0);
+        moved -= slope / max(length(slope), 0.0001)
+            * bend * most * (1.0 - sqrt(max(1.0 - k * k, 0.0)));
+    }
+    let shift = vec2f(dot(moved, across), dot(moved, down)) * screen.z * screen.z;
+    let seen = blurred(in.clip.xy + shift, in.border * 0.5 * screen.z);
+
+    let p = in.clip.xy / screen.z;
+    let inside = f32(all(p >= in.outer.xy) && all(p < in.outer.zw));
+    return vec4f(seen, clamp(0.5 - d * screen.z, 0.0, 1.0) * inside);
 }

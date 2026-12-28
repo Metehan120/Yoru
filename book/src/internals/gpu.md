@@ -1,6 +1,6 @@
 # The GPU renderer
 
-`gpu/`. One render pass per frame, with three pipelines: rects, images and text. For each layer in order, each pipeline draws its instances, and state that is already bound is not bound again.
+`gpu/`. One render pass per frame (more with [backdrops](#backdrops)), with three pipelines: rects, images and text. For each layer in order, each pipeline draws its instances, and state that is already bound is not bound again.
 
 All positions come in as logical pixels and become physical ones here.
 
@@ -13,6 +13,12 @@ All positions come in as logical pixels and become physical ones here.
 `gpu/frame_pipeline.rs`, `wgsl/frame.wgsl`. Every box and shape is one instanced quad. Corner radii (each its own), borders, shadows, gradients and shapes (ellipse, triangle, polygon, star, ring, pie slice) are signed distance fields in the fragment shader, so edges are antialiased at any scale and a shape is one instance, not a mesh.
 
 A shadow is a second instance of the same shape with a soft edge. Gradients with more than two colors read their stops from a storage buffer.
+
+## Backdrops
+
+`gpu/backdrop.rs`, `wgsl/backdrop.wgsl`. A `Backdrop` is one more rect instance, drawn by its own pipeline between the frame's shadow and its color. It has to read what is already drawn, which a window's texture often does not allow, so a frame with a backdrop in it is drawn into a texture of ours. Before each layer that has one, the render pass ends, that texture is copied, and the copy is shrunk by halves as far as the widest blur needs. The layer then goes on in a new pass that reads the copy. At the end the result is drawn to the window.
+
+The pipelines are made for the first backdrop, and the textures are freed in the first frame without one.
 
 ## Rotation and clipping
 

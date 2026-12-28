@@ -226,6 +226,8 @@ impl Button {
         self
     }
 
+    backdrop_builder!("the button", placement.backdrop);
+
     pub fn style(mut self, style: ButtonStyle) -> Self {
         self.style = style;
         self

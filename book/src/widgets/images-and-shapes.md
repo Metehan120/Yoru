@@ -79,3 +79,38 @@ Rect::new(Size::Px(200.0), Size::Px(80.0), Color::hex(0xFFB454))
     .shadow(Vec2::new(0.0, 8.0), 24.0, Color::rgba(0, 0, 0, 120))
     .build(ui);
 ```
+
+## Backdrops
+
+A `Backdrop` shows what is behind an element through it, like glass. Panels, images, canvases, shapes and scroll areas take one:
+
+```rust,ignore
+Panel::new(Size::Px(320.0), Size::Px(64.0), Color::rgba(20, 20, 30, 90))
+    .radius(32)
+    .layer(5)
+    .backdrop(Backdrop::blur(16.0).bend(1.0))
+    .build(ui, |ui| { /* what is on the glass */ });
+```
+
+- `blur` smears it by that many pixels.
+- `bend` pulls in what is behind the edge, like thick glass, from 0 to 1.
+- `zoom` magnifies it around the middle. Start from `Backdrop::CLEAR` for no blur.
+
+The element's own color goes over it, so make that see-through.
+
+It sees everything in **lower layers**. Give it a `.layer(..)` above what it should show, since a sibling in the same layer is not seen.
+
+Widgets with a surface take one too: `Button`, `TextInput`, `PasswordInput`, `Toggle`, `Slider`, `ProgressBar`, `Dropdown`, `Menu`, `Tabs`, `Tooltip`, `Toast`, `HoverArea`, `Collapsible`, `Modal`, `Popover` and `VirtualList`. The colors come from the style:
+
+```rust,ignore
+Menu::new(160.0)
+    .item("Cut")
+    .item("Copy")
+    .style(MenuStyle { background: Color::rgba(20, 20, 30, 120), ..MenuStyle::default() })
+    .backdrop(Backdrop::blur(20.0))
+    .build();
+```
+
+What opens over the window, such as a menu or a modal, is above the rest already. Others are one layer above the frame they are in, so to put a glass button over an image next to it, put the button in a `Panel` with a `.layer(..)`.
+
+Each layer that has a backdrop costs a copy of the window, plus smaller copies if it blurs. Many in one layer share that copy, and a window without any pays nothing.

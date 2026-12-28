@@ -3,6 +3,7 @@
 //! text. All positions given to this module are logical pixels, and become physical ones here.
 
 use std::{cell::RefCell, error::Error, rc::Rc};
+mod backdrop;
 mod frame_pipeline;
 mod image_pipeline;
 #[cfg(feature = "thread-pool")]
@@ -12,6 +13,7 @@ mod text_pipeline;
 mod transform;
 
 use crate::renderer::timed;
+use backdrop::Backdrops;
 use transform::TransformBuffer;
 pub use {
     frame_pipeline::{GradientStop, RectInstance},
@@ -34,6 +36,8 @@ use crate::utils::{Font, Look, TextAlign, TextLayout};
 #[derive(Default)]
 pub struct Layer {
     pub rects: Vec<RectInstance>,
+    /// Which of `rects` are backdrops, in order. They see the layers below this one.
+    pub backdrops: Vec<usize>,
     pub images: Vec<ImageItem>,
     pub texts: Vec<TextItem>,
 }
@@ -42,6 +46,7 @@ impl Layer {
     /// Empties the lists but keeps their room for the next frame.
     pub fn clear(&mut self) {
         self.rects.clear();
+        self.backdrops.clear();
         self.images.clear();
         self.texts.clear();
     }
@@ -130,6 +135,8 @@ pub struct Gpu {
     /// Physical pixels per logical one.
     scale: f32,
     rects: RectPipeline,
+    /// Made for the first backdrop.
+    backdrops: Option<Backdrops>,
     text: TextPipeline,
     images: ImagePipeline,
     transforms: TransformBuffer,
@@ -228,6 +235,7 @@ impl Gpu {
             screen,
             scale,
             rects,
+            backdrops: None,
             text,
             images,
             freed: Freed::default(),
@@ -448,7 +456,8 @@ impl Gpu {
         true
     }
 
-    /// Records a frame: layer by layer, in one render pass.
+    /// Records a frame: layer by layer, in one render pass, and one more for each layer that has a
+    /// backdrop.
     fn encode(
         &mut self,
         view: &wgpu::TextureView,
@@ -464,35 +473,85 @@ impl Gpu {
 
         timed!(Encode);
         let mut encoder = self.device.create_command_encoder(&Default::default());
-        {
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color {
-                            r: 0.02,
-                            g: 0.02,
-                            b: 0.02,
-                            a: 1.0,
-                        }),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                ..Default::default()
-            });
-            let mut bound = Bound::Nothing;
-            for i in 0..layers.len() {
-                self.rects
-                    .draw(&mut pass, i, &mut bound, &self.transforms.rects);
-                self.images
-                    .draw(&mut pass, i, &mut bound, &self.transforms.images);
-                self.text
-                    .draw(&mut pass, i, &mut bound, &self.transforms.glyphs);
+        if layers.iter().all(|layer| layer.backdrops.is_empty()) {
+            if let Some(backdrops) = &mut self.backdrops {
+                backdrops.release();
+            }
+            self.draw_layers(&mut encoder, view, layers, 0..layers.len());
+            return encoder;
+        }
+
+        let (device, format) = (&self.device, self.config.format);
+        self.backdrops
+            .get_or_insert_with(|| Backdrops::new(device, format, &self.rects))
+            .prepare(device, format, (self.config.width, self.config.height));
+        let Some(backdrops) = &self.backdrops else {
+            return encoder;
+        };
+        let canvas = backdrops.canvas().unwrap_or(view);
+        let mut from = 0;
+        for (at, layer) in layers.iter().enumerate() {
+            if !layer.backdrops.is_empty() {
+                self.draw_layers(&mut encoder, canvas, layers, from..at);
+                backdrops.look(&mut encoder, layer, self.scale);
+                from = at;
             }
         }
+        self.draw_layers(&mut encoder, canvas, layers, from..layers.len());
+        backdrops.show(&mut encoder, view);
         encoder
+    }
+
+    /// One render pass over some of the layers. The first one clears what was there.
+    fn draw_layers(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        view: &wgpu::TextureView,
+        layers: &[Layer],
+        range: std::ops::Range<usize>,
+    ) {
+        let load = if range.start == 0 {
+            wgpu::LoadOp::Clear(wgpu::Color {
+                r: 0.02,
+                g: 0.02,
+                b: 0.02,
+                a: 1.0,
+            })
+        } else {
+            wgpu::LoadOp::Load
+        };
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load,
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            ..Default::default()
+        });
+        let glass = self
+            .backdrops
+            .as_ref()
+            .and_then(|b| Some((&b.pipeline, b.seen()?)));
+        let mut bound = Bound::Nothing;
+        for i in range {
+            let backdrops = &layers[i].backdrops;
+            self.rects.draw(
+                &mut pass,
+                i,
+                &mut bound,
+                &self.transforms.rects,
+                backdrops,
+                glass,
+            );
+            self.images
+                .draw(&mut pass, i, &mut bound, &self.transforms.images);
+            self.text
+                .draw(&mut pass, i, &mut bound, &self.transforms.glyphs);
+        }
     }
 
     fn upload(&mut self, layers: &[Layer], transforms: &[Transform], stops: &[GradientStop]) {
