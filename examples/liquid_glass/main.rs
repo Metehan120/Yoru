@@ -18,7 +18,7 @@ use std::{
 };
 
 use yoru::{
-    App, NodeId, Ui, WgpuConfig,
+    App, NodeId, Ui,
     input::{ElementState, Key, MouseButton, MouseEvent, MouseKind, NamedKey},
     raw_elements::frame::Frame,
     utils::{Backdrop, Color, Ease, Icon, Size, TextAlign, Vec2},
