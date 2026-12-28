@@ -21,6 +21,7 @@ Between `new` and `build` you can chain options. Common ones:
 
 - `.at(Vec2::new(x, y))`: where it sits in its parent. Inside a row, column or grid, the layout places it and you do not need this.
 - `.style(..)`: colors and sizes, such as `ButtonStyle { radius: 12, ..ButtonStyle::default() }`.
+- `.backdrop(..)`: makes it [glass](widgets/images-and-shapes.md#backdrops), on widgets with a surface.
 - `.on_click(..)`, `.on_change(..)`, `.on_hover(..)` and so on: what happens.
 
 The default styles use an amber accent. `yoru::widgets::ACCENT`, `ACCENT_HOVER` and `ON_ACCENT` (the dark text that goes on it) are public, so your own styles can match or you can swap them in one place.

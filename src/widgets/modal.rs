@@ -1,4 +1,4 @@
-use crate::widgets::common::{Callback, at_root};
+use crate::widgets::common::{Callback, at_root, glass};
 use std::{cell::Cell, rc::Rc};
 
 use crate::{
@@ -7,7 +7,7 @@ use crate::{
     layout::{Align, Axis, Justify, StackLayout},
     raw_elements::{frame::Frame},
     EventId,
-    utils::{Color, Size, Vec2},
+    utils::{Backdrop, Color, Size, Vec2},
 };
 
 /// Below the dropdowns and menus, which a modal's own content can open.
@@ -157,6 +157,7 @@ pub struct Modal {
     width: Size,
     height: Size,
     style: ModalStyle,
+    backdrop: Option<Backdrop>,
     layer: u16,
     open: bool,
     close_on_backdrop: bool,
@@ -171,6 +172,7 @@ impl Modal {
             width,
             height,
             style: ModalStyle::default(),
+            backdrop: None,
             layer: LAYER,
             open: false,
             close_on_backdrop: true,
@@ -178,6 +180,8 @@ impl Modal {
             on_close: None,
         }
     }
+
+    backdrop_builder!("the card, and not the shade behind it,", backdrop);
 
     pub fn style(mut self, style: ModalStyle) -> Self {
         self.style = style;
@@ -245,13 +249,12 @@ impl Modal {
         ui.child_of(root, |ui| {
             ui.stack(middle, |ui| {
                 // takes the input itself, so a click on it never reaches the shade
-                card = ui.frame(
-                    Frame::new(self.width, self.height, style.card)
-                        .radius(style.radius)
-                        .border(style.border_width, style.border_color)
-                        .shadow(Vec2::new(0.0, 12.0), 28.0, style.shadow)
-                        .block_input(true),
-                );
+                let frame = Frame::new(self.width, self.height, style.card)
+                    .radius(style.radius)
+                    .border(style.border_width, style.border_color)
+                    .shadow(Vec2::new(0.0, 12.0), 28.0, style.shadow)
+                    .block_input(true);
+                card = ui.frame(glass(frame, self.backdrop));
                 ui.child_of(card, content);
             });
         });

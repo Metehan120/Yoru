@@ -11,7 +11,8 @@ use crate::{
     mutable::FrameMut,
     raw_elements::{KeyHandler, MouseHandler},
     raw_elements::{NodeId, frame::Frame},
-    utils::{Color, Size, Vec2},
+    utils::{Backdrop, Color, Size, Vec2},
+    widgets::common::glass,
 };
 
 const FALLBACK: f32 = 40.0;
@@ -409,6 +410,7 @@ pub struct VirtualList {
     stay_focused_on_escape: bool,
     on_key: Option<KeyHandler>,
     style: VirtualListStyle,
+    backdrop: Option<Backdrop>,
     fit: Option<Fit>,
     row: Option<RowBuilder>,
     fill: bool,
@@ -428,6 +430,7 @@ impl VirtualList {
             on_key: None,
             fill: false,
             style: VirtualListStyle::default(),
+            backdrop: None,
             fit: None,
             row: None,
         }
@@ -507,6 +510,8 @@ impl VirtualList {
         self
     }
 
+    backdrop_builder!("the list", backdrop);
+
     pub fn style(mut self, style: VirtualListStyle) -> Self {
         self.style = style;
         self
@@ -543,6 +548,7 @@ impl VirtualList {
             at,
             visible,
             style,
+            backdrop,
             fit,
             row,
             on_mouse,
@@ -557,14 +563,13 @@ impl VirtualList {
         } else {
             (Size::Px(width), Size::Px(height))
         };
-        let list = ui.frame(
-            Frame::new(wide, tall, style.background)
-                .radius(style.radius)
-                .scrollable(true)
-                .scroll_bar(style.scroll_bar)
-                .visible(visible)
-                .at(at),
-        );
+        let frame = Frame::new(wide, tall, style.background)
+            .radius(style.radius)
+            .scrollable(true)
+            .scroll_bar(style.scroll_bar)
+            .visible(visible)
+            .at(at);
+        let list = ui.frame(glass(frame, backdrop));
         if let Some(f) = on_mouse
             && let Some(mut frame) = ui.frame_mut(list)
         {

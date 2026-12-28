@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use winit::event::{KeyEvent, MouseButton};
+use winit::event::{KeyEvent, MouseButton, TouchPhase};
 
 use crate::{
     mutable::{GeometryMut, StyleMut},
@@ -19,8 +19,11 @@ pub type DragHandler<S> = Box<dyn FnMut(&mut Ui, (StyleMut<'_, S>, GeometryMut<'
 pub type TextHandler = Box<dyn FnMut(&mut Ui, &TextEvent)>;
 /// Gets the wheel amount (positive scrolls down). Returns false to pass the wheel on to what is behind.
 pub type WheelHandler = Box<dyn FnMut(&mut Ui, f32) -> bool>;
+/// Gets the id of its node. Returns false to pass the pinch on to what is behind.
+pub type PinchHandler = Box<dyn FnMut(&mut Ui, NodeId, &Pinch) -> bool>;
 pub type KeyHandler = Box<dyn FnMut(&mut Ui, NodeId, &KeyEvent)>;
 pub type MouseHandler = Box<dyn FnMut(&mut Ui, NodeId, &MouseEvent)>;
+pub type TouchpadHandler = Box<dyn FnMut(&mut Ui, NodeId, &TouchpadEvent)>;
 pub type LinkHandler = Box<dyn FnMut(&mut Ui, &str)>;
 
 /// What the mouse did.
@@ -98,6 +101,67 @@ impl Pointer {
     }
 }
 
+/// Two fingers moving apart or together on a touchpad. Only macOS and Wayland report it.
+#[derive(Clone, Copy, Debug)]
+pub struct Pinch {
+    /// What to multiply the zoom by: above 1 zooms in, below 1 zooms out.
+    pub scale: f32,
+    /// In window coordinates.
+    pub cursor: Vec2,
+    /// Relative to the node's top left corner, the point to zoom around.
+    pub local: Vec2,
+    pub size: Vec2,
+}
+
+/// What the fingers on a touchpad did, each since the last event.
+#[derive(Clone, Copy, PartialEq, Debug)]
+#[non_exhaustive]
+pub enum TouchpadKind {
+    /// Two fingers scrolling, in pixels, positive is right and down. The gliding after they are
+    /// lifted is not included.
+    Scroll { dx: f32, dy: f32 },
+    /// What to multiply the zoom by.
+    Pinch { scale: f32 },
+    /// In degrees, positive is clockwise, like `rotation`.
+    Rotate { degrees: f32 },
+    /// How far the middle of a pinch moved, in pixels. Only on Wayland.
+    Pan { dx: f32, dy: f32 },
+    /// Fingers resting without moving, which has no `Moved`. Only on Wayland.
+    Hold,
+    /// A double tap with two fingers, which comes once, as `Ended`. Only on macOS.
+    DoubleTap,
+}
+
+/// Raw touchpad input for `set_on_touchpad`, from macOS and Wayland, the systems that report it.
+/// It is delivered alongside scrolling, `on_wheel` and `on_pinch` and takes nothing away from
+/// them. The node a gesture started on gets all of it. On Wayland a pinch also sends `Rotate` and
+/// `Pan`, as one gesture can do all three.
+///
+/// ```
+/// # use yoru::{widgets::Panel, utils::{Color, Size}, input::TouchpadKind};
+/// # fn demo(ui: &mut yoru::Ui) {
+/// Panel::new(Size::Px(300.0), Size::Px(200.0), Color::hex(0x181A20))
+///     .on_touchpad(|ui, id, event| {
+///         if let TouchpadKind::Rotate { degrees } = event.kind
+///             && let Some(mut frame) = ui.frame_mut(id)
+///         {
+///             frame.geometry.rotation += degrees;
+///         }
+///     })
+///     .build(ui, |_| {});
+/// # }
+/// ```
+#[derive(Clone, Copy, Debug)]
+pub struct TouchpadEvent {
+    pub kind: TouchpadKind,
+    pub phase: TouchPhase,
+    /// In window coordinates.
+    pub cursor: Vec2,
+    /// Relative to the node's top left corner.
+    pub local: Vec2,
+    pub size: Vec2,
+}
+
 /// Which part of a drag this is.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum DragPhase {
@@ -125,6 +189,8 @@ pub enum Interest {
     Select,
     Mouse,
     Wheel,
+    Pinch,
+    Touchpad,
 }
 
 /// Handlers that do not see the element's style, so they are the same for every element.
@@ -133,6 +199,8 @@ pub struct InputHandlers {
     pub key: Option<KeyHandler>,
     pub text: Option<TextHandler>,
     pub wheel: Option<WheelHandler>,
+    pub pinch: Option<PinchHandler>,
+    pub touchpad: Option<TouchpadHandler>,
     pub mouse: Option<MouseHandler>,
     /// For texts, a click on a span made with `Span::link`.
     pub link: Option<LinkHandler>,
@@ -191,6 +259,8 @@ impl<S> Handlers<S> {
             Interest::Focus => self.input.key.is_some(),
             Interest::Mouse => self.input.mouse.is_some(),
             Interest::Wheel => self.input.wheel.is_some(),
+            Interest::Pinch => self.input.pinch.is_some(),
+            Interest::Touchpad => self.input.touchpad.is_some(),
             Interest::Select => false,
         }
     }
@@ -198,7 +268,7 @@ impl<S> Handlers<S> {
     /// Whether any handler needs the node to be found under the cursor.
     pub fn takes_input(&self) -> bool {
         use Interest::*;
-        [Click, Drag, Hover, Focus, Mouse, Wheel]
+        [Click, Drag, Hover, Focus, Mouse, Wheel, Pinch, Touchpad]
             .into_iter()
             .any(|interest| self.listens(interest))
     }
@@ -425,6 +495,45 @@ macro_rules! handler_setters {
             F: FnMut(&mut $crate::Ui, $crate::NodeId, &$crate::input::MouseEvent) + 'static,
         {
             self.handlers_mut().input.mouse = Some(Box::new(f));
+        }
+
+        /// A pinch on a touchpad, see `Pinch`. Returning false passes it on to what is behind.
+        ///
+        /// ```
+        /// # use yoru::{raw_elements::frame::Frame, utils::{Color, Size}};
+        /// # fn demo(ui: &mut yoru::Ui) {
+        /// let mut map = Frame::new(Size::Px(100.0), Size::Px(100.0), Color::hex(0x181A20));
+        /// let mut zoom = 1.0;
+        /// map.set_on_pinch(move |_, _, pinch| {
+        ///     zoom *= pinch.scale;
+        ///     println!("{zoom}");
+        ///     true
+        /// });
+        /// ui.frame(map);
+        /// # }
+        /// ```
+        pub fn set_on_pinch<F>(&mut self, f: F)
+        where
+            F: FnMut(&mut $crate::Ui, $crate::NodeId, &$crate::input::Pinch) -> bool + 'static,
+        {
+            self.handlers_mut().input.pinch = Some(Box::new(f));
+        }
+
+        /// Raw scrolls, pinches, rotations and other touchpad gestures, see `TouchpadEvent`.
+        ///
+        /// ```
+        /// # use yoru::{raw_elements::frame::Frame, utils::{Color, Size}};
+        /// # fn demo(ui: &mut yoru::Ui) {
+        /// let mut card = Frame::new(Size::Px(100.0), Size::Px(100.0), Color::hex(0x181A20));
+        /// card.set_on_touchpad(|_, _, event| println!("{:?} {:?}", event.phase, event.kind));
+        /// ui.frame(card);
+        /// # }
+        /// ```
+        pub fn set_on_touchpad<F>(&mut self, f: F)
+        where
+            F: FnMut(&mut $crate::Ui, $crate::NodeId, &$crate::input::TouchpadEvent) + 'static,
+        {
+            self.handlers_mut().input.touchpad = Some(Box::new(f));
         }
 
         /// Keeps the focus when Escape is pressed.

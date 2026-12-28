@@ -12,7 +12,7 @@ use crate::{
         scene::{Context, Scene, Target},
         timed,
     },
-    utils::{Area, Bounds, Color, Corners, Direction, Fit, Shape, Vec2},
+    utils::{Area, Backdrop, Bounds, Color, Corners, Direction, Fit, Shape, Vec2},
 };
 
 impl Scene {
@@ -79,6 +79,10 @@ fn paint_frame(
 
     if !on_screen {
         return;
+    }
+    if let Some(backdrop) = &frame.backdrop {
+        out.backdrops.push(out.rects.len());
+        out.rects.push(backdrop_rect(frame, backdrop, ctx));
     }
     push_rect(&mut out.rects, stops, frame, ctx);
 
@@ -295,6 +299,18 @@ pub fn push_rect(
         stops.extend(between.map(|&(at, color)| GradientStop::new(at, color)));
     }
     out.push(rect);
+}
+
+/// The frame's shape with the settings of its backdrop, as `fs_backdrop` reads them.
+pub fn backdrop_rect(frame: &Frame, backdrop: &Backdrop, ctx: Context) -> RectInstance {
+    let bend = (backdrop.bend.clamp(0.0, 1.0) * 65535.0) as u32;
+    let zoom = (backdrop.zoom.clamp(0.01, 63.0) * 1024.0) as u32;
+    RectInstance {
+        border: backdrop.blur.max(0.0),
+        grad_dir: Vec2::ZERO,
+        stops: bend << 16 | zoom,
+        ..frame_rect(frame, ctx)
+    }
 }
 
 /// The shader knows a shadow by a `shape` below zero, and reads the blur from `border`.

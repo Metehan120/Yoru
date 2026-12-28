@@ -106,6 +106,7 @@ Hit targets go into a grid of 64 pixel squares, so an event only looks at what i
 `gpu/` · [book](book/src/internals/gpu.md), [text](book/src/internals/text.md)
 
 - **Rects** are instanced quads. Corners, borders, shadows and shapes are signed distance fields in the shader.
+- **Backdrops** read a copy of what the lower layers drew, so each layer with one starts a new render pass. Without any, there is one pass and no copy.
 - **Text** is shaped by cosmic-text and drawn from a glyph atlas. Shaped texts are kept between frames.
 - **Images** share atlas pages. With the `thread-pool` feature, one worker thread makes the pages and writes the pixels, in the order asked for. The UI thread reserves the space.
 - **Canvas** lends its closure an encoder and a texture. **In-place textures** are bound as they are, with no copy.
@@ -116,13 +117,13 @@ Each pipeline keeps the instances of all layers in one buffer, and a layer is a 
 
 `renderer/input/` · [book](book/src/internals/input.md)
 
-An event goes to one node and does not bubble. A target hides what is behind it unless it has `block_under(false)`. The wheel is the exception: it goes down the targets, highest layer first, until something uses it or a node with `block_input` stops it. Keys go to the focused node, and a hidden one loses the focus instead. Window-wide handlers run whatever is focused.
+An event goes to one node and does not bubble. A target hides what is behind it unless it has `block_under(false)`. The wheel and pinches are the exception: they go down the targets, highest layer first, until something uses them or a node with `block_input` stops them. A scroll made with fingers glides on after they are lifted. Keys go to the focused node, and a hidden one loses the focus instead. Window-wide handlers run whatever is focused.
 
 ### Time and threads
 
 `renderer/tasks.rs`, `renderer/animation.rs`, `renderer/hooks.rs`, `app.rs` · [book](book/src/internals/frame.md)
 
-Your handlers all run on the UI thread. The loop is told when the next task is due and sleeps until then. It only asks for frame after frame while an animation runs.
+Your handlers all run on the UI thread. The loop is told when the next task is due and sleeps until then. It only asks for frame after frame while an animation runs or a scroll glides on.
 
 A message from `ui.on_message` is a task with no due time. `Mailbox::send` queues the message, sends the task's id to the event loop and wakes it, and the loop makes that task due.
 

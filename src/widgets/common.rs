@@ -7,7 +7,7 @@ use crate::{
     input::{ElementState, Key, KeyEvent, NamedKey},
     raw_elements::frame::Frame,
     raw_elements::{KeyHandler, MouseHandler},
-    utils::{Color, Cursor, Font, Size, TextAlign, Vec2},
+    utils::{Backdrop, Color, Cursor, Font, Size, TextAlign, Vec2},
 };
 
 type Slot<A> = Option<Box<dyn FnMut(&mut Ui, &A)>>;
@@ -52,6 +52,7 @@ pub(crate) struct Placement {
     pub focus_on_click: bool,
     pub stay_focused_on_escape: bool,
     pub on_key: Option<Rc<RefCell<KeyHandler>>>,
+    pub backdrop: Option<Backdrop>,
 }
 
 impl Placement {
@@ -64,6 +65,7 @@ impl Placement {
             focus_on_click: false,
             stay_focused_on_escape: false,
             on_key: None,
+            backdrop: None,
         }
     }
 
@@ -75,7 +77,7 @@ impl Placement {
 
     /// A widget's outer frame.
     pub fn frame(&self, width: Size, height: Size, color: Color) -> Frame {
-        let mut frame = Frame::new(width, height, color)
+        let mut frame = glass(Frame::new(width, height, color), self.backdrop)
             .at(self.at)
             .visible(self.visible);
         frame.cursor = self.cursor;
@@ -94,6 +96,22 @@ impl Placement {
 /// A `Ui` that adds roots, for what must not be clipped or moved by a parent, such as a popup.
 pub(crate) fn at_root<'a>(ui: &'a mut Ui) -> Ui<'a> {
     ui.at_root()
+}
+
+/// The frame with a backdrop, if there is one.
+pub(crate) fn glass(mut frame: Frame, backdrop: Option<Backdrop>) -> Frame {
+    frame.backdrop = backdrop.map(Box::new);
+    frame
+}
+
+/// What the rows of a list are filled with: its color, or nothing over glass, where the color
+/// would be there twice.
+pub(crate) fn row_color(list: Color, backdrop: Option<Backdrop>) -> Color {
+    if backdrop.is_some() {
+        Color::TRANSPARENT
+    } else {
+        list
+    }
 }
 
 /// An empty frame that a widget sizes and colors when it applies its style.
@@ -320,6 +338,20 @@ macro_rules! placement_builders {
 
         pub fn change_cursor(mut self, cursor: $crate::utils::Cursor) -> Self {
             self.placement.cursor = Some(cursor);
+            self
+        }
+    };
+}
+
+/// The builder of widgets that can be glass. It is given what it applies to, and the field it sets.
+macro_rules! backdrop_builder {
+    ($what:literal, $($field:ident).+) => {
+        #[doc = concat!("Makes ", $what, " glass: what is behind shows through, blurred or bent.")]
+        ///
+        /// Its color in the style goes over that, so make it see-through. It sees only lower
+        /// layers, see [`Backdrop`]($crate::utils::Backdrop).
+        pub fn backdrop(mut self, backdrop: $crate::utils::Backdrop) -> Self {
+            self.$($field).+ = Some(backdrop);
             self
         }
     };

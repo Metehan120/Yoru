@@ -4,7 +4,8 @@ use crate::{
     input::MouseEvent,
     raw_elements::MouseHandler,
     raw_elements::{NodeId, frame::Frame},
-    utils::{Color, Size, Vec2},
+    utils::{Backdrop, Color, Size, Vec2},
+    widgets::common::glass,
 };
 
 /// Colors and sizes of a `ProgressBar`. No `radius` makes the ends round.
@@ -64,6 +65,7 @@ pub struct ProgressBar {
     visible: bool,
     on_mouse: Option<MouseHandler>,
     style: ProgressBarStyle,
+    backdrop: Option<Backdrop>,
 }
 
 impl ProgressBar {
@@ -75,6 +77,7 @@ impl ProgressBar {
             visible: true,
             on_mouse: None,
             style: ProgressBarStyle::default(),
+            backdrop: None,
         }
     }
 
@@ -114,6 +117,8 @@ impl ProgressBar {
         self
     }
 
+    backdrop_builder!("the track", backdrop);
+
     pub fn style(mut self, style: ProgressBarStyle) -> Self {
         self.style = style;
         self
@@ -126,6 +131,7 @@ impl ProgressBar {
             at,
             visible,
             style,
+            backdrop,
             on_mouse,
         } = self;
 
@@ -134,11 +140,12 @@ impl ProgressBar {
             None => frame.circle(),
         };
 
-        let bar = ui.frame(rounded(
+        let track = rounded(
             Frame::new(Size::Px(width), Size::Px(style.height), style.track)
                 .visible(visible)
                 .at(at),
-        ));
+        );
+        let bar = ui.frame(glass(track, backdrop));
 
         if let Some(f) = on_mouse
             && let Some(mut frame) = ui.frame_mut(bar)

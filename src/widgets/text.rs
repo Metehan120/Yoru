@@ -2,9 +2,9 @@
 use crate::utils::Icon;
 use crate::{
     Ui,
-    input::{Drag, KeyEvent},
+    input::{Drag, KeyEvent, Pinch, TouchpadEvent},
     raw_elements::{KeyHandler, MouseEvent, MouseHandler, NodeId, Pointer, text},
-    raw_elements::{LinkHandler, WheelHandler},
+    raw_elements::{LinkHandler, PinchHandler, TouchpadHandler, WheelHandler},
     utils::{Color, Cursor, Font, Size, Span, TextAlign, Vec2, Weight, Wrap},
     widgets::common::line_height,
 };
@@ -49,6 +49,8 @@ pub struct Text {
     on_move: Option<Box<dyn FnMut(&mut Ui, &Pointer)>>,
     on_drag: Option<Box<dyn FnMut(&mut Ui, &Drag)>>,
     on_wheel: Option<WheelHandler>,
+    on_pinch: Option<PinchHandler>,
+    on_touchpad: Option<TouchpadHandler>,
 }
 
 impl Text {
@@ -79,6 +81,8 @@ impl Text {
             on_move: None,
             on_drag: None,
             on_wheel: None,
+            on_pinch: None,
+            on_touchpad: None,
         }
     }
 
@@ -401,6 +405,47 @@ impl Text {
         self
     }
 
+    /// A pinch on a touchpad, see `Pinch`. Returning false passes it on to what is behind.
+    ///
+    /// ```
+    /// # use yoru::{widgets::Text};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// Text::new("details")
+    ///     .on_pinch(|ui, id, pinch| {
+    ///         if let Some(mut text) = ui.text_mut(id) {
+    ///             text.style.font_size = (text.style.font_size * pinch.scale).clamp(8.0, 72.0);
+    ///         }
+    ///         true
+    ///     })
+    ///     .build(ui);
+    /// # }
+    /// ```
+    pub fn on_pinch<F>(mut self, f: F) -> Self
+    where
+        F: FnMut(&mut Ui, NodeId, &Pinch) -> bool + 'static,
+    {
+        self.on_pinch = Some(Box::new(f));
+        self
+    }
+
+    /// Raw scrolls, pinches, rotations and other touchpad gestures, see `TouchpadEvent`.
+    ///
+    /// ```
+    /// # use yoru::{widgets::Text};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// Text::new("details")
+    ///     .on_touchpad(|_, _, event| println!("{:?} {:?}", event.phase, event.kind))
+    ///     .build(ui);
+    /// # }
+    /// ```
+    pub fn on_touchpad<F>(mut self, f: F) -> Self
+    where
+        F: FnMut(&mut Ui, NodeId, &TouchpadEvent) + 'static,
+    {
+        self.on_touchpad = Some(Box::new(f));
+        self
+    }
+
     /// Replaces the text of a built `Text` and clears its selection.
     pub fn set_text(ui: &mut Ui, id: NodeId, text: &str) {
         if let Some(mut l) = ui.text_mut(id) {
@@ -512,6 +557,12 @@ impl Text {
         }
         if let Some(f) = self.on_wheel {
             element.set_on_wheel(f);
+        }
+        if let Some(f) = self.on_pinch {
+            element.set_on_pinch(f);
+        }
+        if let Some(f) = self.on_touchpad {
+            element.set_on_touchpad(f);
         }
         element.cursor = self.cursor;
         if let Some(f) = self.on_mouse {

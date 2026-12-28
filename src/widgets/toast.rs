@@ -4,8 +4,8 @@ use crate::{
     NodeId, Ui,
     layout::{Align, Justify, StackLayout},
     raw_elements::{frame::Frame, text},
-    utils::{Color, Cursor, Font, Size, Vec2},
-    widgets::common::{at_root, text_box},
+    utils::{Backdrop, Color, Cursor, Font, Size, Vec2},
+    widgets::common::{at_root, glass, text_box},
 };
 
 /// Above menus and modals, below tooltips.
@@ -52,6 +52,7 @@ pub struct ToastHandle {
     pub root: NodeId,
     duration: Duration,
     style: ToastStyle,
+    backdrop: Option<Backdrop>,
 }
 
 impl ToastHandle {
@@ -80,6 +81,7 @@ impl ToastHandle {
             .radius(style.radius)
             .border(style.border_width, style.border_color)
             .shadow(Vec2::new(0.0, 8.0), 18.0, Color::rgba(0, 0, 0, 140));
+        card = glass(card, self.backdrop);
         card.cursor = Some(Cursor::Click);
 
         let mut id = self.root;
@@ -136,6 +138,7 @@ pub struct Toast {
     align: Align,
     top: bool,
     style: ToastStyle,
+    backdrop: Option<Backdrop>,
 }
 
 impl Default for Toast {
@@ -152,6 +155,7 @@ impl Toast {
             align: Align::End,
             top: false,
             style: ToastStyle::default(),
+            backdrop: None,
         }
     }
 
@@ -172,6 +176,8 @@ impl Toast {
         self.top = top;
         self
     }
+
+    backdrop_builder!("the messages", backdrop);
 
     pub fn style(mut self, style: ToastStyle) -> Self {
         self.style = style;
@@ -195,6 +201,7 @@ impl Toast {
             root,
             duration: self.duration,
             style: self.style,
+            backdrop: self.backdrop,
         }
     }
 }

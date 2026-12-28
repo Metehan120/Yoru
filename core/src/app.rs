@@ -4,7 +4,7 @@
 use crate::{
     gpu::{Gpu, Shared},
     gpu_config::WgpuConfig,
-    raw_elements::{FileDrop, MouseKind, TextEvent},
+    raw_elements::{FileDrop, MouseKind, TextEvent, TouchpadKind},
     renderer::{render_tree::RenderTree, tasks::TaskId},
     ui::Ui,
     utils::{Font, Vec2},
@@ -27,7 +27,10 @@ use winit::{
     data_transfer::TypeHint,
     dpi::LogicalSize,
     error::EventLoopError,
-    event::{ButtonSource, ElementState, Ime, MouseButton, MouseScrollDelta, WindowEvent},
+    event::{
+        ButtonSource, ElementState, Ime, MouseButton, MouseScrollDelta, ScrollSource, TouchPhase,
+        WindowEvent,
+    },
     event_loop::{ActiveEventLoop, ControlFlow, DndAction, EventLoop, EventLoopProxy},
     keyboard::{Key, NamedKey},
     window::{Window, WindowAttributes},
@@ -588,7 +591,8 @@ impl<const DEBUG: bool> ApplicationHandler for App<DEBUG> {
         for screen in self
             .screens
             .iter()
-            .filter(|s| !s.tree.animations.is_empty() && !s.tree.window.occluded)
+            .filter(|s| !s.tree.animations.is_empty() || s.tree.input.touchpad.gliding())
+            .filter(|s| !s.tree.window.occluded)
         {
             screen.request_redraw();
         }
@@ -647,13 +651,18 @@ impl<const DEBUG: bool> ApplicationHandler for App<DEBUG> {
                 true
             }
             WindowEvent::RedrawRequested => {
+                let glided = screen.glide(Instant::now());
                 let drawn = screen.draw::<DEBUG>(overlay.then_some(*at));
+                if glided {
+                    screen.hover(*at);
+                }
                 screen.update_cursor(*at);
                 // a covered window is drawn again once it can be seen
                 (!drawn && !screen.window.occluded) || screen.nodes.is_dirty()
             }
             WindowEvent::Occluded(occluded) => {
                 screen.window.occluded = occluded;
+                screen.input.touchpad.stop();
                 !occluded
             }
             WindowEvent::ModifiersChanged(modifiers) => {
@@ -676,6 +685,9 @@ impl<const DEBUG: bool> ApplicationHandler for App<DEBUG> {
                 ..
             } if event.state == ElementState::Pressed => false,
             WindowEvent::KeyboardInput { event, .. } => {
+                if event.state == ElementState::Pressed {
+                    screen.input.touchpad.stop();
+                }
                 if DEBUG
                     && event.state == ElementState::Pressed
                     && event.logical_key == Key::Named(NamedKey::F12)
@@ -715,6 +727,9 @@ impl<const DEBUG: bool> ApplicationHandler for App<DEBUG> {
                 ..
             } => {
                 let pressed = state == ElementState::Pressed;
+                if pressed {
+                    screen.input.touchpad.stop();
+                }
                 let kind = if pressed {
                     MouseKind::Press(button)
                 } else {
@@ -768,7 +783,12 @@ impl<const DEBUG: bool> ApplicationHandler for App<DEBUG> {
                 dragged.clear();
                 screen.file_drop(FileDrop::Cancel)
             }
-            WindowEvent::MouseWheel { delta, .. } => {
+            WindowEvent::MouseWheel {
+                delta,
+                phase,
+                source,
+                ..
+            } => {
                 let (dx, dy) = match delta {
                     MouseScrollDelta::LineDelta(x, y) => (-x * LINE_SCROLL, -y * LINE_SCROLL),
                     MouseScrollDelta::PixelDelta(p) => {
@@ -777,12 +797,47 @@ impl<const DEBUG: bool> ApplicationHandler for App<DEBUG> {
                     }
                     _ => return,
                 };
-                let raw = screen.mouse(MouseKind::Wheel { dx, dy }, *at);
+                let mut raw = screen.mouse(MouseKind::Wheel { dx, dy }, *at);
+                if source == ScrollSource::Finger {
+                    raw |= screen.touchpad(TouchpadKind::Scroll { dx, dy }, phase, *at);
+                }
                 let scrolled = screen.scroll(*at, Vec2::new(dx, dy));
+                // macOS goes on scrolling by itself, and Windows does not tell fingers from a wheel
+                if source == ScrollSource::Finger && !cfg!(target_os = "macos") {
+                    screen.finger_scroll(phase, *at, Vec2::new(dx, dy), Instant::now());
+                } else {
+                    screen.input.touchpad.stop();
+                }
                 if scrolled {
                     screen.hover(*at);
                 }
                 scrolled || raw
+            }
+            // fingers laid on the touchpad stop what is gliding
+            WindowEvent::HoldGesture { phase, .. } => {
+                if phase == TouchPhase::Started {
+                    screen.input.touchpad.stop();
+                }
+                screen.touchpad(TouchpadKind::Hold, phase, *at)
+            }
+            WindowEvent::PinchGesture { delta, phase, .. } => match phase {
+                TouchPhase::Started => screen.start_pinch(*at),
+                TouchPhase::Moved => screen.move_pinch(delta as f32, *at),
+                TouchPhase::Ended | TouchPhase::Cancelled => {
+                    screen.touchpad(TouchpadKind::Pinch { scale: 1.0 }, phase, *at)
+                }
+            },
+            // winit counts counterclockwise, and says it can be NaN
+            WindowEvent::RotationGesture { delta, phase, .. } if delta.is_finite() => {
+                screen.touchpad(TouchpadKind::Rotate { degrees: -delta }, phase, *at)
+            }
+            WindowEvent::PanGesture { delta, phase, .. } => {
+                let delta = delta.to_logical::<f32>(screen.window.scale.into());
+                let (dx, dy) = (delta.x, delta.y);
+                screen.touchpad(TouchpadKind::Pan { dx, dy }, phase, *at)
+            }
+            WindowEvent::DoubleTapGesture { .. } => {
+                screen.touchpad(TouchpadKind::DoubleTap, TouchPhase::Ended, *at)
             }
             _ => false,
         };

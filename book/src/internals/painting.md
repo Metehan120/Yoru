@@ -21,7 +21,7 @@ In `Scene`, each level takes two entries: its content, then the scrollbar thumbs
 
 ## What an element produces
 
-- A **frame** pushes a rect, a shadow rect before it if it has a shadow, and an image if it has a texture.
+- A **frame** pushes a rect, a shadow rect before it if it has a shadow, a backdrop rect between the two if it has a backdrop, and an image if it has a texture.
 - A **text** pushes a text item, and rects for its selection.
 - Stacks and grids draw nothing.
 

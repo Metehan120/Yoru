@@ -5,8 +5,10 @@ use crate::{
     Ui,
     input::KeyEvent,
     raw_elements::{NodeId, frame::Frame, text},
-    utils::{Area, Color, Cursor, Direction, Font, Size, Vec2},
-    widgets::common::{Callback, LINE_HEIGHT, Placement, Popup, Row, confirms, line_height, step},
+    utils::{Area, Backdrop, Color, Cursor, Direction, Font, Size, Vec2},
+    widgets::common::{
+        Callback, LINE_HEIGHT, Placement, Popup, Row, confirms, glass, line_height, row_color, step,
+    },
 };
 
 /// Above everything an app is likely to stack.
@@ -61,6 +63,7 @@ struct State {
     placeholder: String,
     width: f32,
     style: DropdownStyle,
+    backdrop: Option<Backdrop>,
     open: Option<Popup>,
 }
 
@@ -271,6 +274,7 @@ impl DropdownHandle {
                 .shadow(Vec2::new(0.0, 8.0), 18.0, Color::rgba(0, 0, 0, 140))
                 .scrollable(state.options.len() > VISIBLE)
                 .block_input(true);
+            frame = glass(frame, state.backdrop);
             // Escape is for closing it
             frame.escape = false;
             let handle = self.clone();
@@ -283,7 +287,7 @@ impl DropdownHandle {
                     let (rest, active) = if selected {
                         (style.selected, style.selected)
                     } else {
-                        (style.list, style.hover)
+                        (row_color(style.list, state.backdrop), style.hover)
                     };
                     let mut item = Frame::new(Size::Px(width), Size::Px(row), rest)
                         .at(Vec2::new(0.0, i as f32 * row))
@@ -405,6 +409,8 @@ impl Dropdown {
         self
     }
 
+    backdrop_builder!("the button and the list", placement.backdrop);
+
     pub fn style(mut self, style: DropdownStyle) -> Self {
         self.style = style;
         self
@@ -454,6 +460,7 @@ impl Dropdown {
                 placeholder: self.placeholder,
                 width,
                 style,
+                backdrop: self.placement.backdrop,
                 open: None,
             })),
             on_change: Callback::default(),

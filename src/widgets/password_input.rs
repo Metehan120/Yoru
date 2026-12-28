@@ -43,6 +43,8 @@ impl PasswordInput {
         self
     }
 
+    backdrop_builder!("the field", placement.backdrop);
+
     pub fn style(mut self, style: TextInputStyle) -> Self {
         self.input = self.input.style(style);
         self

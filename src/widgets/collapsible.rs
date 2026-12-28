@@ -4,8 +4,8 @@ use crate::{
     NodeId, Ui,
     layout::{Padding, StackLayout},
     raw_elements::{frame::Frame, text},
-    utils::{Color, Cursor, Direction, Font, Shape, Size, Vec2},
-    widgets::common::{Callback, LINE_HEIGHT, line_height},
+    utils::{Backdrop, Color, Cursor, Direction, Font, Shape, Size, Vec2},
+    widgets::common::{Callback, LINE_HEIGHT, glass, line_height},
 };
 
 const PADDING: f32 = 12.0;
@@ -122,6 +122,7 @@ pub struct Collapsible {
     at: Vec2,
     visible: bool,
     style: CollapsibleStyle,
+    backdrop: Option<Backdrop>,
     on_change: Option<Box<dyn FnMut(&mut Ui, bool)>>,
 }
 
@@ -135,6 +136,7 @@ impl Collapsible {
             at: Vec2::ZERO,
             visible: true,
             style: CollapsibleStyle::default(),
+            backdrop: None,
             on_change: None,
         }
     }
@@ -154,6 +156,8 @@ impl Collapsible {
         self.visible = visible;
         self
     }
+
+    backdrop_builder!("the header", backdrop);
 
     pub fn style(mut self, style: CollapsibleStyle) -> Self {
         self.style = style;
@@ -192,7 +196,7 @@ impl Collapsible {
                 frame.cursor = Some(Cursor::Click);
                 frame.set_on_hover(move |_, (mut s, _)| s.color = style.hover);
                 frame.set_on_leave(move |_, (mut s, _)| s.color = style.header);
-                header = ui.frame(frame);
+                header = ui.frame(glass(frame, self.backdrop));
                 body = ui.stack(
                     StackLayout::vertical(Size::Fill, Size::Auto)
                         .gap(style.gap)

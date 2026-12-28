@@ -1,7 +1,9 @@
 use yoru_core::raw_elements::ElementKind;
 use crate::input::{ElementState, Key, KeyCode, KeyEvent, NamedKey, PhysicalKey};
 use crate::widgets::{
-    Collapsible, ColorPicker, Dropdown, Menu, Modal, Popover, RadioGroup, Slider, Spinner, Splitter, Text, TextInput, Toast, color_picker::Hsv, menu::fit,
+    Button, Collapsible, ColorPicker, Dropdown, HoverArea, Menu, MenuStyle, Modal, PasswordInput,
+    Popover, ProgressBar, RadioGroup, Slider, Spinner, Splitter, Tabs, Text, TextInput, Toast,
+    Toggle, Tooltip, VirtualList, color_picker::Hsv, menu::fit,
 };
 use std::{
     cell::{Cell, RefCell},
@@ -13,7 +15,7 @@ use yoru_core::testing::{Element, RenderTree, Target, Transform, tree_with_gpu};
 use crate::{
     NodeId,
     raw_elements::frame::Frame,
-    utils::{Bounds, Color, Size, Vec2},
+    utils::{Backdrop, Bounds, Color, Size, Vec2},
 };
 
 const BLACK: Color = Color::rgb(0, 0, 0);
@@ -864,4 +866,117 @@ fn a_popover_opens_next_to_its_button_and_closes_outside() {
         tree.prepare();
     }
     assert_eq!(closed.get(), 2);
+}
+
+/// The frames under `id`, itself included, that have a backdrop.
+fn glass_in(tree: &RenderTree, id: NodeId) -> Vec<NodeId> {
+    let node = tree.nodes.node(id);
+    let own = match &node.element {
+        Element::Frame(frame) => frame.backdrop.is_some(),
+        _ => false,
+    };
+    let below = children(tree, id);
+    let below = below.into_iter().flat_map(|child| glass_in(tree, child));
+    own.then_some(id).into_iter().chain(below).collect()
+}
+
+#[test]
+fn a_backdrop_is_on_the_surface_of_a_widget() {
+    let mut tree = RenderTree::new();
+    let glass = Backdrop::blur(8.0);
+    let ui = &mut tree.ui();
+    let on_root: [NodeId; 8] = [
+        Button::new("a", 80.0, 30.0)
+            .backdrop(glass)
+            .build(ui)
+            .into(),
+        TextInput::new(80.0).backdrop(glass).build(ui).into(),
+        PasswordInput::new(80.0).backdrop(glass).build(ui).into(),
+        Toggle::new().backdrop(glass).build(ui).into(),
+        Dropdown::new(["a"], 80.0).backdrop(glass).build(ui).into(),
+        ProgressBar::new(80.0).backdrop(glass).build(ui).bar,
+        HoverArea::new(Size::Fill, Size::Fill)
+            .backdrop(glass)
+            .build(ui, |_| {}),
+        VirtualList::new(80.0, 80.0).backdrop(glass).build(ui).list,
+    ];
+    // the parts of these that have a color, and not the room around them
+    let slider = Slider::new(80.0).backdrop(glass).build(ui).root;
+    let tabs = Tabs::new(80.0, 80.0)
+        .tab("a", |_| {})
+        .tab("b", |_| {})
+        .backdrop(glass)
+        .build(ui)
+        .root;
+    let section = Collapsible::new("a", Size::Fill)
+        .backdrop(glass)
+        .build(ui, |_| {});
+    let modal = Modal::new(Size::Auto, Size::Auto)
+        .backdrop(glass)
+        .build(ui, |_| {});
+    let popover = Popover::new(Size::Auto, Size::Auto)
+        .backdrop(glass)
+        .build(ui, |_| {});
+    let toast = Toast::new().backdrop(glass).build(ui);
+    let message = toast.show(ui, "a");
+
+    for id in on_root {
+        assert_eq!(glass_in(&tree, id), [id]);
+    }
+    assert_eq!(glass_in(&tree, slider), [children(&tree, slider)[0]]);
+    assert_eq!(glass_in(&tree, tabs).len(), 2);
+    assert!(!glass_in(&tree, tabs).contains(&tabs));
+    assert_eq!(glass_in(&tree, section.root), [section.header]);
+    assert_eq!(glass_in(&tree, modal.root), [modal.card]);
+    assert_eq!(glass_in(&tree, popover.card), [popover.card]);
+    assert_eq!(glass_in(&tree, toast.root), [message]);
+}
+
+#[test]
+fn an_open_list_of_glass_has_its_color_once() {
+    let mut tree = RenderTree::new();
+    let color = Color::rgba(20, 20, 30, 90);
+    for glass in [false, true] {
+        let style = MenuStyle {
+            background: color,
+            ..MenuStyle::default()
+        };
+        let mut menu = Menu::new(100.0).item("a").item("b").style(style);
+        if glass {
+            menu = menu.backdrop(Backdrop::blur(8.0));
+        }
+        let menu = menu.build();
+        menu.open_at(&mut tree.ui(), Vec2::ZERO);
+        let (_, list, rows) = open_menu(&tree);
+        assert_eq!(frame(&tree, list).backdrop.is_some(), glass);
+        assert_eq!(frame(&tree, list).style.color, color);
+        let rest = if glass { Color::TRANSPARENT } else { color };
+        for row in &rows {
+            assert_eq!(frame(&tree, *row).style.color, rest);
+        }
+        menu.close(&mut tree.ui());
+    }
+}
+
+#[test]
+fn the_list_of_a_glass_dropdown_and_a_tooltip_are_glass() {
+    let Some(mut tree) = tree_with_gpu(400, 300) else {
+        return;
+    };
+    let glass = Backdrop::blur(8.0);
+    let ui = &mut tree.ui();
+    let dropdown = Dropdown::new(["a", "b"], 80.0).backdrop(glass).build(ui);
+    let button = Button::new("a", 80.0, 30.0).at((0.0, 100.0)).build(ui);
+    let tip = Tooltip::new("a").backdrop(glass).attach(ui, button);
+    tree.prepare();
+    dropdown.open(&mut tree.ui());
+    let (_, list, _) = open_menu(&tree);
+    assert_eq!(glass_in(&tree, list), [list]);
+    dropdown.close(&mut tree.ui());
+
+    tip.enter(&mut tree.ui());
+    tree.run_tasks(Instant::now() + Duration::from_secs(1));
+    assert!(tip.is_shown());
+    let shown = *tree.nodes.roots.last().unwrap();
+    assert_eq!(glass_in(&tree, shown), [shown]);
 }

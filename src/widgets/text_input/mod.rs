@@ -237,6 +237,8 @@ impl TextInput {
         self
     }
 
+    backdrop_builder!("the field", placement.backdrop);
+
     pub fn style(mut self, style: TextInputStyle) -> Self {
         self.style = style;
         self

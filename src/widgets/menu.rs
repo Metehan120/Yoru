@@ -4,10 +4,12 @@ use crate::{
     NodeId, Ui,
     input::KeyEvent,
     raw_elements::{frame::Frame, text},
-    utils::{Color, Cursor, Font, Size, Vec2},
+    utils::{Backdrop, Color, Cursor, Font, Size, Vec2},
 };
 use crate::widgets::{
-    common::{Callback, LINE_HEIGHT, Popup, Row, at_root, confirms, line_height},
+    common::{
+        Callback, LINE_HEIGHT, Popup, Row, at_root, confirms, glass, line_height, row_color,
+    },
     dropdown::place,
 };
 
@@ -64,6 +66,7 @@ struct State {
     entries: Vec<Entry>,
     width: f32,
     style: MenuStyle,
+    backdrop: Option<Backdrop>,
     open: Option<Popup>,
 }
 
@@ -176,6 +179,7 @@ impl MenuHandle {
         let style = state.style;
         let size = state.size();
         let width = size.x() - 2.0 * INSET;
+        let rest = row_color(style.background, state.backdrop);
         let ui = &mut at_root(ui);
 
         let mut backdrop = Frame::new(Size::Fill, Size::Fill, Color::TRANSPARENT).block_input(true);
@@ -193,6 +197,7 @@ impl MenuHandle {
                 .border(style.border_width, style.border_color)
                 .shadow(Vec2::new(0.0, 8.0), 18.0, Color::rgba(0, 0, 0, 140))
                 .block_input(true);
+            frame = glass(frame, state.backdrop);
             // Escape is for closing it
             frame.escape = false;
             let handle = self.clone();
@@ -209,11 +214,11 @@ impl MenuHandle {
                             y += style.separator_height;
                         }
                         Entry::Item { label, enabled } => {
-                            let row = item(y, width, &style);
+                            let row = item(y, width, rest, &style);
                             let row = ui.frame(self.wire(row, *enabled, index));
                             rows.push(Row {
                                 id: row,
-                                rest: style.background,
+                                rest,
                                 active: style.hover,
                                 enabled: *enabled,
                             });
@@ -255,14 +260,10 @@ impl MenuHandle {
     }
 }
 
-fn item(y: f32, width: f32, style: &MenuStyle) -> Frame {
-    Frame::new(
-        Size::Px(width),
-        Size::Px(style.item_height),
-        style.background,
-    )
-    .at(Vec2::new(INSET, y))
-    .radius(style.radius.saturating_sub(2))
+fn item(y: f32, width: f32, color: Color, style: &MenuStyle) -> Frame {
+    Frame::new(Size::Px(width), Size::Px(style.item_height), color)
+        .at(Vec2::new(INSET, y))
+        .radius(style.radius.saturating_sub(2))
 }
 
 /// A line of text centered in an item.
@@ -323,6 +324,7 @@ pub struct Menu {
     entries: Vec<Entry>,
     width: f32,
     style: MenuStyle,
+    backdrop: Option<Backdrop>,
     on_select: Option<Box<dyn FnMut(&mut Ui, usize)>>,
 }
 
@@ -332,6 +334,7 @@ impl Menu {
             entries: Vec::new(),
             width,
             style: MenuStyle::default(),
+            backdrop: None,
             on_select: None,
         }
     }
@@ -357,6 +360,8 @@ impl Menu {
         self.entries.push(Entry::Separator);
         self
     }
+
+    backdrop_builder!("the menu", backdrop);
 
     pub fn style(mut self, style: MenuStyle) -> Self {
         self.style = style;
@@ -387,6 +392,7 @@ impl Menu {
                 entries: self.entries,
                 width: self.width,
                 style: self.style,
+                backdrop: self.backdrop,
                 open: None,
             })),
             on_select: Callback::default(),

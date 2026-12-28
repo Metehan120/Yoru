@@ -7,7 +7,7 @@ use crate::{
     mutable::{GeometryMut, StyleMut},
     raw_elements::{Drag, Geometry, TextEvent, events::Handlers},
     ui::Ui,
-    utils::{Area, Color, Corners, Cursor, Direction, Fit, Shape, Size, Vec2},
+    utils::{Area, Backdrop, Color, Corners, Cursor, Direction, Fit, Shape, Size, Vec2},
 };
 
 /// Where the pixels of an image come from.
@@ -200,6 +200,8 @@ pub struct Frame {
     pub style: Style,
     /// Boxed, so frames without an image stay small.
     pub texture: Option<Box<Texture>>,
+    /// Shows what is behind the frame, under its color. Boxed like `texture`.
+    pub backdrop: Option<Box<Backdrop>>,
     /// Colors between the two ends of the gradient, by position.
     pub stops: Option<Box<Vec<(f32, Color)>>>,
     pub handlers: Option<Box<Handlers<Style>>>,
@@ -221,6 +223,7 @@ impl Frame {
             cursor: None,
             geometry: Geometry::new(width, height),
             texture: None,
+            backdrop: None,
             stops: None,
             handlers: None,
             escape: true,
@@ -295,6 +298,12 @@ impl Frame {
             blur,
             color,
         });
+        self
+    }
+
+    /// Shows what is behind the frame through it, see `Backdrop`.
+    pub fn backdrop(mut self, backdrop: Backdrop) -> Self {
+        self.backdrop = Some(Box::new(backdrop));
         self
     }
 

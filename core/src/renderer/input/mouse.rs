@@ -109,7 +109,7 @@ impl RenderTree {
     }
 
     /// The cursor as seen by a node.
-    fn pointer(&self, id: NodeId, cursor: Vec2) -> Option<Pointer> {
+    pub(super) fn pointer(&self, id: NodeId, cursor: Vec2) -> Option<Pointer> {
         let geometry = self.nodes.get(id)?.element.geometry();
         Some(Pointer {
             cursor,
@@ -261,23 +261,39 @@ impl RenderTree {
     /// Topmost first: a node with `on_wheel` can pass `dy` on by returning false, and each axis
     /// goes to the first node that scrolls it, even at the end of its content.
     pub fn scroll(&mut self, cursor: Vec2, wheel: Vec2) -> bool {
-        // Shift turns a vertical wheel sideways, unless the system already did
-        let shifted = self.input.modifiers.shift_key() && wheel.x() == 0.0;
+        let targets = self.scroll_targets(cursor);
+        self.scroll_through(&targets, wheel, self.shifted(wheel))
+    }
+
+    /// Shift turns a vertical wheel sideways, unless the system already did.
+    pub(super) fn shifted(&self, wheel: Vec2) -> bool {
+        self.input.modifiers.shift_key() && wheel.x() == 0.0
+    }
+
+    /// What can take the wheel under the cursor, topmost first, and whether by a handler.
+    pub(super) fn scroll_targets(&self, cursor: Vec2) -> Vec<(NodeId, bool)> {
+        self.reachable(cursor)
+            .filter_map(|(target, element)| {
+                let handles = element.listens(Interest::Wheel);
+                (handles || element.geometry().scrolls()).then_some((target.id, handles))
+            })
+            .collect()
+    }
+
+    pub(super) fn scroll_through(
+        &mut self,
+        targets: &[(NodeId, bool)],
+        wheel: Vec2,
+        shifted: bool,
+    ) -> bool {
         let mut left = if shifted {
             Vec2::new(wheel.y(), 0.0)
         } else {
             wheel
         };
-        let candidates: Vec<(NodeId, bool)> = self
-            .reachable(cursor)
-            .filter_map(|(target, element)| {
-                let handles = element.listens(Interest::Wheel);
-                (handles || element.geometry().scrolls()).then_some((target.id, handles))
-            })
-            .collect();
 
         let mut changed = false;
-        for (id, handles) in candidates {
+        for &(id, handles) in targets {
             if left == Vec2::ZERO {
                 break;
             }

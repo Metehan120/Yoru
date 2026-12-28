@@ -5,12 +5,14 @@ use std::{
     time::{Duration, Instant},
 };
 
+use winit::event::TouchPhase;
+
 use crate::{
     Ui,
     gpu::{Gpu, Transform},
     mutable::{ElementMut, GeometryMut, StyleMut},
     raw_elements::{
-        Element, NodeId,
+        Element, NodeId, TouchpadKind,
         events::Interest,
         frame::Frame,
         layout::{Axis, GridLayout, StackLayout},
@@ -1481,4 +1483,173 @@ fn an_update_can_remove_itself() {
     assert_eq!(runs.get(), 1);
     // the handler is freed too
     assert_eq!(Rc::strong_count(&runs), 1);
+}
+
+/// A scrolling frame of 10 by 10 with 5000 of content, under `Vec2::splat(5.0)`.
+fn scroller(tree: &mut RenderTree) -> NodeId {
+    let id = tree
+        .ui()
+        .frame(Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK));
+    targets(tree, &[id]);
+    let geometry = tree.nodes.node_mut(id).element.geometry_mut();
+    geometry.scrollable = true;
+    geometry.content = Vec2::new(10.0, 5000.0);
+    id
+}
+
+/// Ten moves of `by`, 10 ms apart, and the fingers lifted `wait` after the last.
+fn flick(tree: &mut RenderTree, by: f32, start: Instant, wait: Duration) -> Instant {
+    let (at, wheel) = (Vec2::splat(5.0), Vec2::new(0.0, by));
+    let mut now = start;
+    for i in 0..10 {
+        now = start + Duration::from_millis(10 * i);
+        let phase = if i == 0 {
+            TouchPhase::Started
+        } else {
+            TouchPhase::Moved
+        };
+        tree.scroll(at, wheel);
+        tree.finger_scroll(phase, at, wheel, now);
+    }
+    now += wait;
+    tree.finger_scroll(TouchPhase::Ended, at, Vec2::ZERO, now);
+    now
+}
+
+/// Runs the glide to its end, a frame every `frame`, and returns where it stopped.
+fn settle(tree: &mut RenderTree, id: NodeId, mut now: Instant, frame: Duration) -> f32 {
+    for _ in 0..2000 {
+        now += frame;
+        tree.glide(now);
+        if !tree.input.touchpad.gliding() {
+            return tree.ui().scroll_of(id).unwrap().y();
+        }
+    }
+    panic!("the glide never ended");
+}
+
+#[test]
+fn a_finger_scroll_glides_the_same_way_at_any_frame_rate() {
+    let ends = [4, 16].map(|frame| {
+        let mut tree = RenderTree::new();
+        let id = scroller(&mut tree);
+        let now = flick(&mut tree, 10.0, Instant::now(), Duration::from_millis(8));
+        assert_eq!(tree.ui().scroll_of(id).unwrap().y(), 100.0);
+        settle(&mut tree, id, now, Duration::from_millis(frame))
+    });
+    // 1000 pixels a second for 0.325 seconds, less the slow end that is cut off
+    assert!(
+        ends.iter().all(|end| (410.0..=425.0).contains(end)),
+        "{ends:?}"
+    );
+    assert!((ends[0] - ends[1]).abs() < 1.0, "{ends:?}");
+}
+
+#[test]
+fn a_glide_needs_moving_fingers_and_ends_at_the_end() {
+    let mut tree = RenderTree::new();
+    let id = scroller(&mut tree);
+    let start = Instant::now();
+    flick(&mut tree, 10.0, start, Duration::from_millis(80));
+    assert!(!tree.input.touchpad.gliding(), "the fingers were still");
+
+    let now = flick(&mut tree, 10.0, start, Duration::from_millis(8));
+    // the other axis ends on its own
+    tree.finger_scroll(TouchPhase::Ended, Vec2::splat(5.0), Vec2::ZERO, now);
+    assert!(tree.input.touchpad.gliding());
+    // and fingers that scroll again take over
+    tree.finger_scroll(TouchPhase::Started, Vec2::splat(5.0), Vec2::ZERO, now);
+    assert!(!tree.input.touchpad.gliding());
+
+    // up to the top, where the first frame that moves nothing ends it
+    let now = flick(&mut tree, -25.0, start, Duration::from_millis(8));
+    let frame = Duration::from_millis(16);
+    assert!(!tree.glide(now + frame));
+    assert!(!tree.input.touchpad.gliding());
+    assert_eq!(tree.ui().scroll_of(id).unwrap().y(), 0.0);
+}
+
+#[test]
+fn a_glide_stays_with_what_was_scrolled() {
+    let mut tree = RenderTree::new();
+    let id = scroller(&mut tree);
+    let now = flick(&mut tree, 10.0, Instant::now(), Duration::from_millis(8));
+    // something else comes under the pointer
+    let other = scroller(&mut tree);
+    assert!(tree.glide(now + Duration::from_millis(16)));
+    assert!(tree.ui().scroll_of(id).unwrap().y() > 100.0);
+    assert_eq!(tree.ui().scroll_of(other).unwrap().y(), 0.0);
+
+    // and it ends with its node
+    tree.ui().remove_element(id);
+    assert!(!tree.glide(now + Duration::from_millis(32)));
+    assert!(!tree.input.touchpad.gliding());
+}
+
+#[test]
+fn a_pinch_goes_down_until_it_is_used() {
+    let mut tree = RenderTree::new();
+    let zoom = Rc::new(Cell::new(1.0));
+    let ids = [true, false].map(|used| {
+        let mut frame = Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK);
+        let zoom = zoom.clone();
+        frame.set_on_pinch(move |_, _, pinch| {
+            assert_eq!(pinch.local.get(), [5.0, 5.0]);
+            if used {
+                zoom.set(zoom.get() * pinch.scale);
+            }
+            used
+        });
+        tree.ui().frame(frame)
+    });
+    targets(&mut tree, &ids);
+    let at = Vec2::splat(5.0);
+
+    // the system adds up what the handler multiplies
+    tree.start_pinch(at);
+    for added in [0.5, 0.5, f32::NAN, 1.0] {
+        tree.move_pinch(added, at);
+    }
+    assert!((zoom.get() - 3.0).abs() < 1e-5, "{}", zoom.get());
+}
+
+#[test]
+fn a_touchpad_gesture_stays_with_the_node_it_started_on() {
+    let mut tree = RenderTree::new();
+    let seen = Rc::new(RefCell::new(Vec::new()));
+    let ids = [0, 1].map(|i| {
+        let mut frame = Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK);
+        let seen = seen.clone();
+        frame.set_on_touchpad(move |_, _, event| {
+            seen.borrow_mut().push((i, event.phase, event.kind));
+        });
+        tree.ui().frame(frame)
+    });
+    let at = Vec2::splat(5.0);
+    let rotate = TouchpadKind::Rotate { degrees: 5.0 };
+
+    targets(&mut tree, &ids[..1]);
+    assert!(tree.start_pinch(at));
+    // the other comes on top, and gets the next gesture only
+    targets(&mut tree, &ids);
+    assert!(tree.move_pinch(0.5, at));
+    assert!(tree.touchpad(rotate, TouchPhase::Ended, at));
+    assert!(tree.touchpad(TouchpadKind::Hold, TouchPhase::Started, at));
+    let pinch = |scale| TouchpadKind::Pinch { scale };
+    assert_eq!(
+        *seen.borrow(),
+        [
+            (0, TouchPhase::Started, pinch(1.0)),
+            (0, TouchPhase::Moved, pinch(1.5)),
+            (0, TouchPhase::Ended, rotate),
+            (1, TouchPhase::Started, TouchpadKind::Hold),
+        ]
+    );
+
+    // away from both nothing gets it, and neither does a removed node
+    assert!(!tree.touchpad(rotate, TouchPhase::Started, Vec2::splat(50.0)));
+    assert!(!tree.touchpad(rotate, TouchPhase::Moved, at));
+    assert!(tree.touchpad(rotate, TouchPhase::Started, at));
+    tree.ui().remove_element(ids[1]);
+    assert!(!tree.touchpad(rotate, TouchPhase::Moved, at));
 }
