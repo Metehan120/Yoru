@@ -4,7 +4,7 @@ Every item in a window is a node, and each node holds one of four elements:
 
 | Element | What it is |
 |---|---|
-| `Frame` | A box: color, shape, border, gradient, shadow, texture, handlers |
+| `Frame` | A box: color, shape, border, gradient, shadow, backdrop, texture, handlers |
 | `RawText` | Shaped text, selectable, with handlers |
 | `StackLayout` | Places its children in a row or column |
 | `GridLayout` | Places its children in a wrapping grid |

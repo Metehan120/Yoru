@@ -1089,3 +1089,42 @@ fn the_edge_of_a_backdrop_shows_what_is_further_in() {
         assert_eq!(row[31][0], 0, "flat in the middle");
     }
 }
+
+#[test]
+fn a_blur_stays_in_place_at_any_window_size() {
+    let context = Context {
+        clip: Bounds::EVERYTHING,
+        layer: 0,
+        transform: 0,
+    };
+    // sizes that are odd, or become so when they are halved
+    for height in [64, 95, 1023, 1080] {
+        let Ok(mut gpu) = Gpu::offscreen(64, height, 1.0) else {
+            return;
+        };
+        let place = |color, y: f32| {
+            let mut frame = Frame::new(Size::Fill, Size::Fill, color);
+            frame.geometry.pos = Vec2::new(0.0, y);
+            frame.geometry.size = Vec2::new(64.0, height as f32 - y);
+            frame
+        };
+        // white below an edge near the bottom, which is where it would be off the most
+        let edge = height as usize - 24;
+        for blur in [4.0, 20.0, 32.0] {
+            let mut layers = [Layer::default(), Layer::default()];
+            for (color, y) in [(Color::BLACK, 0.0), (Color::WHITE, edge as f32)] {
+                layers[0].rects.push(frame_rect(&place(color, y), context));
+            }
+            let glass = place(Color::TRANSPARENT, 0.0);
+            layers[1].rects = vec![backdrop_rect(&glass, &Backdrop::blur(blur), context)];
+            layers[1].backdrops = vec![0];
+            let pixels = shown(&mut gpu, &layers, &[Transform::IDENTITY]);
+            // half of the light is 188 in sRGB
+            let middle = (0..height as usize).find(|y| pixels[y * 64 + 32][0] >= 188);
+            assert!(
+                middle.is_some_and(|y| y.abs_diff(edge) <= 1),
+                "{height}, {blur}: {middle:?} is not {edge}"
+            );
+        }
+    }
+}

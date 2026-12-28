@@ -412,7 +412,7 @@ impl Gpu {
         Some(handle)
     }
 
-    /// Presents a frame: layer by layer, in one render pass. Unless `changed`, what was uploaded
+    /// Presents a frame, see `encode`. Unless `changed`, what was uploaded
     /// last time is drawn again. With vsync, `before_present` runs right before the frame is shown.
     /// Returns false if the frame was skipped and should be retried.
     pub fn draw(

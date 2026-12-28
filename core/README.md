@@ -17,7 +17,7 @@ A window is a tree of these, and so is every widget in `yoru`, which uses only w
 
 | Element | What it is |
 |---|---|
-| `Frame` | A box: color, shape, border, gradient, shadow, image and handlers |
+| `Frame` | A box: color, shape, border, gradient, shadow, backdrop, image and handlers |
 | `RawText` | Shaped text that can be selected, with handlers |
 | `StackLayout` | Places its children in a row or a column |
 | `GridLayout` | Places its children in a grid that wraps |

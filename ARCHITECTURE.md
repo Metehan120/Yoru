@@ -56,7 +56,7 @@ What happens when a click handler changes a label:
 4. **The write is noticed.** `ui.text_mut(label)` returns a wrapper, and the first write through it sets `dirty` and drops the cached sizes.
 5. **A redraw is asked for,** since the handler marked the tree.
 6. **The frame is prepared.** `RenderTree::prepare` runs draw hooks, animations and update handlers, then lays the tree out because it is dirty. Layout places each visible node and paints it into the `Scene` in the same walk. Layout hooks run after it.
-7. **The GPU gets the new scene** and draws it in one render pass.
+7. **The GPU gets the new scene** and draws it, in one render pass unless there are backdrops.
 8. **The loop sleeps** until the next event, due task or wake.
 
 A frame drawn with nothing changed skips the layout and the upload, and draws what is already on the GPU.

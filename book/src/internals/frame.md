@@ -17,7 +17,8 @@ When a window is asked to redraw, a gliding scroll moves on, and then `RenderTre
 2. animations        what the hooks started already moves
 3. update handlers   per-node on_update
 4. layout            only if the tree is dirty, then run layout hooks once
-5. GPU               upload only if the layout is new, then one render pass and present
+5. GPU               upload only if the layout is new, then one render pass and present,
+                     with one more pass for each layer that has a backdrop
                      (a `DebugApp` with the overlay on adds its layer here, uploaded every frame)
 ```
 
