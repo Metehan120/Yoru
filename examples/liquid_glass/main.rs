@@ -876,8 +876,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut app = App::new()
         .set_app_title("Liquid glass")
         .set_window_size(1000.0, 720.0)
-        .set_min_window_size(560.0, 420.0)
-        .with_wgpu_config(WgpuConfig::NO_BLOCKING);
+        .set_min_window_size(560.0, 420.0);
+
     app.setup(|ui| {
         build(ui);
     });
