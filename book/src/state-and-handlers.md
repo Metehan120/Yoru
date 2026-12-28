@@ -36,7 +36,7 @@ ui.child_of(list, |ui| {
 ui.clear_children(list);
 ```
 
-`child_of` adds under an existing element, `clear_children` empties it, and `remove_element` removes an element with everything under it, along with their tasks and animations.
+`child_of` adds under an existing element, `clear_children` empties it, and `remove_element` removes an element with everything under it, along with their tasks and animations. An id you kept may outlive its element: `ui.is_stale(id)` tells whether it is gone.
 
 ## Intelligent mutables
 

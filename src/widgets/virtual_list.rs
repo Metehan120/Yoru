@@ -570,16 +570,16 @@ impl VirtualList {
             .visible(visible)
             .at(at);
         let list = ui.frame(glass(frame, backdrop));
-        if let Some(f) = on_mouse
+        if on_mouse.is_some()
             && let Some(mut frame) = ui.frame_mut(list)
         {
-            frame.set_on_mouse(f);
+            frame.handlers.get_or_insert_default().input.mouse = on_mouse;
         }
         if let Some(mut frame) = ui.frame_mut(list) {
             frame.focus_on_click = focus_on_click;
             frame.escape = !stay_focused_on_escape;
-            if let Some(f) = on_key {
-                frame.set_on_key(f);
+            if on_key.is_some() {
+                frame.handlers.get_or_insert_default().input.key = on_key;
             }
         }
         let mut spacer = None;

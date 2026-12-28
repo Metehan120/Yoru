@@ -11,9 +11,10 @@ use std::{cell::RefCell, rc::Rc, time::Duration};
 use crate::widgets::ACCENT;
 use crate::{
     Ui, clipboard,
-    raw_elements::{KeyHandler, NodeId},
+    input::KeyEvent,
+    raw_elements::NodeId,
     utils::{Color, Cursor, Font, TextAlign},
-    widgets::common::{Callback, Placement},
+    widgets::common::{Callback, Placement, Shared},
 };
 use field::Field;
 
@@ -320,7 +321,7 @@ fn listen(
     handle: &TextInputHandle,
     clear_on_submit: bool,
     multiline: bool,
-    on_key: Option<Rc<RefCell<KeyHandler>>>,
+    on_key: Option<Shared<KeyEvent>>,
 ) {
     let root = handle.root;
     let Some(mut frame) = ui.frame_mut(root) else {

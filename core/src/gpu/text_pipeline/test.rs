@@ -2,8 +2,8 @@ use cosmic_text::FontSystem;
 
 use super::layout::layout_text;
 use crate::{
-    raw_elements::text::Style,
-    utils::{Color, Font, TextAlign, Weight},
+    raw_elements::text::{RawText, Style},
+    utils::{Color, Font, Size, TextAlign, Weight},
 };
 
 #[test]
@@ -485,6 +485,52 @@ fn positions_in_a_cut_text_stay_inside_of_it() {
                 assert!(line.xs.iter().all(|x| text.is_char_boundary(x.0)));
                 assert_eq!(&text[line.start..line.end], drawn.trim_end_matches('…'));
             }
+        }
+    }
+}
+
+#[test]
+fn the_size_of_a_text_is_that_of_its_layout() {
+    use super::TextPipeline;
+    let Ok(gpu) = crate::gpu::Gpu::offscreen(64, 64, 1.0) else {
+        return;
+    };
+    let (device, _) = gpu.device();
+    let screen = device.create_buffer(&wgpu::BufferDescriptor {
+        label: None,
+        size: 16,
+        usage: wgpu::BufferUsages::UNIFORM,
+        mapped_at_creation: false,
+    });
+    let format = wgpu::TextureFormat::Rgba8UnormSrgb;
+    let mut pipeline = TextPipeline::new(&device, format, &screen);
+    for text in [
+        "",
+        "one line",
+        "ends in spaces   ",
+        "two\nlines, the second longer",
+        "\n\n",
+        "שלום עולם",
+        "mixed שלום text",
+        "e\u{301}\u{301} 👨‍👩‍👧 fi",
+        "a line long enough that it wraps in a narrow box, more than once",
+    ] {
+        for (width, align) in [
+            (f32::MAX, TextAlign::Left),
+            (120.0, TextAlign::Left),
+            (120.0, TextAlign::Center),
+            (120.0, TextAlign::Right),
+            (120.0, TextAlign::Justify),
+        ] {
+            let item = crate::gpu::TextItem {
+                size: [width, f32::MAX],
+                align,
+                ..RawText::new(text.into(), Size::Auto, Size::Auto, 15.0, Color::WHITE).to_item()
+            };
+            let layout = pipeline.layout_of(&item);
+            let size = pipeline.size_of(&item);
+            let expected = [layout.width(), layout.height()];
+            assert_eq!(size, expected, "{text:?} {align:?} in {width}");
         }
     }
 }

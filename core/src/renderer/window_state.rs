@@ -5,7 +5,8 @@ use std::sync::Arc;
 use winit::{
     dpi::{LogicalPosition, LogicalSize},
     window::{
-        ImeCapabilities, ImeEnableRequest, ImeHint, ImePurpose, ImeRequest, ImeRequestData, Window,
+        ImeCapabilities, ImeEnableRequest, ImeHint, ImePurpose, ImeRequest, ImeRequestData, Theme,
+        Window,
     },
 };
 
@@ -17,6 +18,8 @@ use crate::{
 pub struct WindowState {
     /// Kept for the input method and the mouse cursor.
     pub handle: Option<Arc<dyn Window>>,
+    /// Whether the system is light or dark, where it tells.
+    pub theme: Option<Theme>,
     /// Fully covered by other windows. macOS gives no frame to draw then.
     pub occluded: bool,
     /// In physical pixels. Everything else is in logical ones, see `size`.
@@ -49,6 +52,7 @@ impl Default for WindowState {
     fn default() -> Self {
         Self {
             handle: None,
+            theme: None,
             occluded: false,
             physical: [0, 0],
             asked: WindowOptions::DEFAULT_SIZE,

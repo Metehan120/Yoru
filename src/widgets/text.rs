@@ -3,8 +3,7 @@ use crate::utils::Icon;
 use crate::{
     Ui,
     input::{Drag, KeyEvent, Pinch, TouchpadEvent},
-    raw_elements::{KeyHandler, MouseEvent, MouseHandler, NodeId, Pointer, text},
-    raw_elements::{LinkHandler, PinchHandler, TouchpadHandler, WheelHandler},
+    raw_elements::{MouseEvent, NodeId, Pointer, text},
     utils::{Color, Cursor, Font, Size, Span, TextAlign, Vec2, Weight, Wrap},
     widgets::common::line_height,
 };
@@ -25,64 +24,20 @@ use crate::{
 /// # }
 /// ```
 pub struct Text {
-    cursor: Option<Cursor>,
-    text: String,
-    style: text::Style,
-    width: Size,
+    /// What it adds, already holding everything set so far.
+    element: text::RawText,
+    /// Made to fit the lines unless set.
     height: Option<Size>,
-    align: TextAlign,
-    at: Vec2,
-    visible: bool,
-    selectable: bool,
-    exclude_from_global: bool,
-    block_under: bool,
-    selection_color: Option<Color>,
-    spans: Option<Vec<Span>>,
-    on_link: Option<LinkHandler>,
-    on_click: Option<Box<dyn FnMut(&mut Ui)>>,
-    on_mouse: Option<MouseHandler>,
-    focus_on_click: bool,
-    stay_focused_on_escape: bool,
-    on_key: Option<KeyHandler>,
-    on_hover: Option<Box<dyn FnMut(&mut Ui)>>,
-    on_leave: Option<Box<dyn FnMut(&mut Ui)>>,
-    on_move: Option<Box<dyn FnMut(&mut Ui, &Pointer)>>,
-    on_drag: Option<Box<dyn FnMut(&mut Ui, &Drag)>>,
-    on_wheel: Option<WheelHandler>,
-    on_pinch: Option<PinchHandler>,
-    on_touchpad: Option<TouchpadHandler>,
 }
 
 impl Text {
     /// Fills the width and is one line high unless set.
     pub fn new(text: &str) -> Self {
+        let (width, height) = (Size::Fill, Size::Px(0.0));
         Self {
-            text: text.to_string(),
-            style: text::Style::new(15.0, Color::WHITE),
-            width: Size::Fill,
+            element: text::RawText::new(text.to_string(), width, height, 15.0, Color::WHITE)
+                .selectable(true),
             height: None,
-            align: TextAlign::Left,
-            at: Vec2::ZERO,
-            cursor: None,
-            visible: true,
-            selectable: true,
-            exclude_from_global: false,
-            block_under: true,
-            selection_color: None,
-            spans: None,
-            on_link: None,
-            on_click: None,
-            on_mouse: None,
-            focus_on_click: false,
-            stay_focused_on_escape: false,
-            on_key: None,
-            on_hover: None,
-            on_leave: None,
-            on_move: None,
-            on_drag: None,
-            on_wheel: None,
-            on_pinch: None,
-            on_touchpad: None,
         }
     }
 
@@ -100,10 +55,9 @@ impl Text {
     /// # }
     /// ```
     pub fn rich(spans: impl IntoIterator<Item = Span>) -> Self {
-        Self {
-            spans: Some(spans.into_iter().collect()),
-            ..Self::new("")
-        }
+        let mut text = Self::new("");
+        text.element.set_spans(spans);
+        text
     }
 
     /// An icon in a square of `size`, with everything else a `Text` can do:
@@ -125,7 +79,7 @@ impl Text {
     }
 
     pub fn weight(mut self, weight: Weight) -> Self {
-        self.style.weight = weight;
+        self.element.style.weight = weight;
         self
     }
 
@@ -134,49 +88,49 @@ impl Text {
     }
 
     pub fn italic(mut self) -> Self {
-        self.style.italic = true;
+        self.element.style.italic = true;
         self
     }
 
     pub fn underline(mut self) -> Self {
-        self.style.underline = true;
+        self.element.style.underline = true;
         self
     }
 
     pub fn strikethrough(mut self) -> Self {
-        self.style.strikethrough = true;
+        self.element.style.strikethrough = true;
         self
     }
 
     pub fn font_size(mut self, font_size: f32) -> Self {
-        self.style.font_size = font_size;
+        self.element.style.font_size = font_size;
         self
     }
 
     pub fn font(mut self, font: Font) -> Self {
-        self.style.font = font;
+        self.element.style.font = font;
         self
     }
 
     pub fn color(mut self, color: Color) -> Self {
-        self.style.color = color;
+        self.element.style.color = color;
         self
     }
 
     /// Extra room after every letter, in pixels. Negative tightens.
     pub fn letter_spacing(mut self, px: f32) -> Self {
-        self.style.letter_spacing = px;
+        self.element.style.letter_spacing = px;
         self
     }
 
     /// The distance between lines as a multiple of the font size, 1.25 unless set.
     pub fn line_height(mut self, line_height: f32) -> Self {
-        self.style.line_height = line_height;
+        self.element.style.line_height = line_height;
         self
     }
 
     pub fn wrap(mut self, wrap: Wrap) -> Self {
-        self.style.wrap = wrap;
+        self.element.style.wrap = wrap;
         self
     }
 
@@ -193,20 +147,20 @@ impl Text {
     /// # }
     /// ```
     pub fn max_lines(mut self, lines: u16) -> Self {
-        self.style.max_lines = lines;
+        self.element.style.max_lines = lines;
         self
     }
 
     /// Ends the text in "…" at the last line that fits its box, or, with `Wrap::None`, where a
     /// line runs out of width.
     pub fn ellipsis(mut self) -> Self {
-        self.style.ellipsis = true;
+        self.element.style.ellipsis = true;
         self
     }
 
     /// The whole style at once.
     pub fn style(mut self, style: text::Style) -> Self {
-        self.style = style;
+        self.element.style = style;
         self
     }
 
@@ -225,12 +179,12 @@ impl Text {
     /// # }
     /// ```
     pub fn on_link<F: FnMut(&mut Ui, &str) + 'static>(mut self, f: F) -> Self {
-        self.on_link = Some(Box::new(f));
+        self.element.set_on_link(f);
         self
     }
 
     pub fn width(mut self, width: Size) -> Self {
-        self.width = width;
+        self.element.geometry.width = width;
         self
     }
 
@@ -241,31 +195,27 @@ impl Text {
     }
 
     pub fn centered(mut self, center: bool) -> Self {
-        self.align = if center {
-            TextAlign::Center
-        } else {
-            TextAlign::Left
-        };
+        self.element = self.element.centered(center);
         self
     }
 
     pub fn align(mut self, align: TextAlign) -> Self {
-        self.align = align;
+        self.element.align = align;
         self
     }
 
     pub fn at(mut self, offset: impl Into<Vec2>) -> Self {
-        self.at = offset.into();
+        self.element.geometry.offset = offset.into();
         self
     }
 
     pub fn change_cursor(mut self, cursor: Cursor) -> Self {
-        self.cursor = Some(cursor);
+        self.element.cursor = Some(cursor);
         self
     }
 
     pub fn visible(mut self, visible: bool) -> Self {
-        self.visible = visible;
+        self.element.visible = visible;
         self
     }
 
@@ -280,13 +230,13 @@ impl Text {
     ///     .outline(2.0, Color::BLACK);
     /// ```
     pub fn outline(mut self, width: f32, color: Color) -> Self {
-        self.style.outline = width;
-        self.style.outline_color = color;
+        self.element.style.outline = width;
+        self.element.style.outline_color = color;
         self
     }
 
     pub fn selectable(mut self, selectable: bool) -> Self {
-        self.selectable = selectable;
+        self.element.selectable = selectable;
         self
     }
 
@@ -300,19 +250,19 @@ impl Text {
     /// let _label = Text::new("Not part of a document selection").exclude_from_global(true);
     /// ```
     pub fn exclude_from_global(mut self, exclude: bool) -> Self {
-        self.exclude_from_global = exclude;
+        self.element.exclude_from_global = exclude;
         self
     }
 
     /// Whether it keeps the clicks, hover and drags it does not take from what is behind it,
     /// its parent included. On by default.
     pub fn block_under(mut self, block: bool) -> Self {
-        self.block_under = block;
+        self.element.block_under = block;
         self
     }
 
     pub fn selection_color(mut self, color: Color) -> Self {
-        self.selection_color = Some(color);
+        self.element.selection_color = color;
         self
     }
 
@@ -327,8 +277,8 @@ impl Text {
     ///     .build(ui);
     /// # }
     /// ```
-    pub fn on_click<F: FnMut(&mut Ui) + 'static>(mut self, f: F) -> Self {
-        self.on_click = Some(Box::new(f));
+    pub fn on_click<F: FnMut(&mut Ui) + 'static>(mut self, mut f: F) -> Self {
+        self.element.set_on_click(move |ui, _| f(ui));
         self
     }
 
@@ -340,8 +290,8 @@ impl Text {
     ///     .build(ui);
     /// # }
     /// ```
-    pub fn on_hover<F: FnMut(&mut Ui) + 'static>(mut self, f: F) -> Self {
-        self.on_hover = Some(Box::new(f));
+    pub fn on_hover<F: FnMut(&mut Ui) + 'static>(mut self, mut f: F) -> Self {
+        self.element.set_on_hover(move |ui, _| f(ui));
         self
     }
 
@@ -353,8 +303,8 @@ impl Text {
     ///     .build(ui);
     /// # }
     /// ```
-    pub fn on_leave<F: FnMut(&mut Ui) + 'static>(mut self, f: F) -> Self {
-        self.on_leave = Some(Box::new(f));
+    pub fn on_leave<F: FnMut(&mut Ui) + 'static>(mut self, mut f: F) -> Self {
+        self.element.set_on_leave(move |ui, _| f(ui));
         self
     }
 
@@ -366,8 +316,9 @@ impl Text {
     ///     .build(ui);
     /// # }
     /// ```
-    pub fn on_move<F: FnMut(&mut Ui, &Pointer) + 'static>(mut self, f: F) -> Self {
-        self.on_move = Some(Box::new(f));
+    pub fn on_move<F: FnMut(&mut Ui, &Pointer) + 'static>(mut self, mut f: F) -> Self {
+        self.element
+            .set_on_move(move |ui, _, pointer| f(ui, pointer));
         self
     }
 
@@ -382,8 +333,8 @@ impl Text {
     ///     .build(ui);
     /// # }
     /// ```
-    pub fn on_drag<F: FnMut(&mut Ui, &Drag) + 'static>(mut self, f: F) -> Self {
-        self.on_drag = Some(Box::new(f));
+    pub fn on_drag<F: FnMut(&mut Ui, &Drag) + 'static>(mut self, mut f: F) -> Self {
+        self.element.set_on_drag(move |ui, _, drag| f(ui, drag));
         self
     }
 
@@ -401,7 +352,7 @@ impl Text {
     /// # }
     /// ```
     pub fn on_wheel<F: FnMut(&mut Ui, f32) -> bool + 'static>(mut self, f: F) -> Self {
-        self.on_wheel = Some(Box::new(f));
+        self.element.set_on_wheel(f);
         self
     }
 
@@ -424,7 +375,7 @@ impl Text {
     where
         F: FnMut(&mut Ui, NodeId, &Pinch) -> bool + 'static,
     {
-        self.on_pinch = Some(Box::new(f));
+        self.element.set_on_pinch(f);
         self
     }
 
@@ -442,7 +393,7 @@ impl Text {
     where
         F: FnMut(&mut Ui, NodeId, &TouchpadEvent) + 'static,
     {
-        self.on_touchpad = Some(Box::new(f));
+        self.element.set_on_touchpad(f);
         self
     }
 
@@ -474,12 +425,12 @@ impl Text {
 
     /// Whether a click gives it the focus, which key events go to.
     pub fn focus_on_click(mut self, focus: bool) -> Self {
-        self.focus_on_click = focus;
+        self.element.focus_on_click = focus;
         self
     }
 
     pub fn stay_focused_on_escape(mut self, stay: bool) -> Self {
-        self.stay_focused_on_escape = stay;
+        self.element.escape = !stay;
         self
     }
 
@@ -498,7 +449,7 @@ impl Text {
     where
         F: FnMut(&mut Ui, NodeId, &KeyEvent) + 'static,
     {
-        self.on_key = Some(Box::new(f));
+        self.element.set_on_key(f);
         self
     }
 
@@ -511,68 +462,19 @@ impl Text {
     /// # }
     /// ```
     pub fn on_mouse<F: FnMut(&mut Ui, NodeId, &MouseEvent) + 'static>(mut self, f: F) -> Self {
-        self.on_mouse = Some(Box::new(f));
+        self.element.set_on_mouse(f);
         self
     }
 
-    pub fn build(self, ui: &mut Ui) -> NodeId {
+    pub fn build(mut self, ui: &mut Ui) -> NodeId {
         // the first line with the room widgets give text, as before line heights could be set
-        let line = self.style.line_px();
-        let more = self.style.max_lines.saturating_sub(1) as f32;
-        let first = line_height(self.style.font_size).max(line);
-        let height = self
+        let style = &self.element.style;
+        let line = style.line_px();
+        let more = style.max_lines.saturating_sub(1) as f32;
+        let first = line_height(style.font_size).max(line);
+        self.element.geometry.height = self
             .height
             .unwrap_or(Size::Px((first + line * more).ceil()));
-        let mut element = text::RawText::new(self.text, self.width, height, 0.0, self.style.color)
-            .align(self.align)
-            .visible(self.visible)
-            .selectable(self.selectable)
-            .exclude_from_global(self.exclude_from_global)
-            .block_under(self.block_under)
-            .at(self.at);
-        element.style = self.style;
-        if let Some(f) = self.on_link {
-            element.set_on_link(f);
-        }
-        if let Some(spans) = self.spans {
-            element.set_spans(spans);
-        }
-        if let Some(color) = self.selection_color {
-            element.selection_color = color;
-        }
-        if let Some(mut f) = self.on_click {
-            element.set_on_click(move |ui, _| f(ui));
-        }
-        if let Some(mut f) = self.on_hover {
-            element.set_on_hover(move |ui, _| f(ui));
-        }
-        if let Some(mut f) = self.on_leave {
-            element.set_on_leave(move |ui, _| f(ui));
-        }
-        if let Some(mut f) = self.on_move {
-            element.set_on_move(move |ui, _, pointer| f(ui, pointer));
-        }
-        if let Some(mut f) = self.on_drag {
-            element.set_on_drag(move |ui, _, drag| f(ui, drag));
-        }
-        if let Some(f) = self.on_wheel {
-            element.set_on_wheel(f);
-        }
-        if let Some(f) = self.on_pinch {
-            element.set_on_pinch(f);
-        }
-        if let Some(f) = self.on_touchpad {
-            element.set_on_touchpad(f);
-        }
-        element.cursor = self.cursor;
-        if let Some(f) = self.on_mouse {
-            element.set_on_mouse(f);
-        }
-        element.focus_on_click = self.focus_on_click;
-        element.escape = !self.stay_focused_on_escape;
-        if let Some(f) = self.on_key {
-            element.set_on_key(f);
-        }
-        ui.text(element)
+        ui.text(self.element)
     }
 }

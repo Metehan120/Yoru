@@ -38,6 +38,8 @@ pub struct Nodes {
     pub dirty: bool,
     /// Bumping it drops every cached size at once.
     pub sizes: u64,
+    /// The node the next layout scrolls into view, see `Ui::scroll_to`.
+    pub reveal: Option<NodeId>,
 }
 
 impl Nodes {

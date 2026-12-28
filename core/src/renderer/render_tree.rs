@@ -86,6 +86,7 @@ impl RenderTree {
         let size = window.surface_size();
         self.window.physical = [size.width, size.height];
         self.window.display_scale = window.scale_factor() as f32;
+        self.window.theme = window.theme();
         self.window.handle = Some(window);
 
         // a scale asked for during setup, before there was a GPU to tell

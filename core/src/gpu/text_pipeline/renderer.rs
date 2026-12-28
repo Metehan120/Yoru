@@ -43,12 +43,12 @@ pub struct GlyphRenderer {
     /// The glyphs and lines of the text being built, which go over its outlines.
     above: Vec<Instance>,
     ends: Vec<usize>,
+    /// Where each item's quads are in `scratch`.
+    ranges: Vec<Range<usize>>,
     /// The items of the last build and where each one's quads are in `last`, to take over what
     /// has not changed.
     items: Vec<TextItem>,
-    ranges: Vec<Range<usize>>,
     last: Vec<Instance>,
-    last_items: Vec<TextItem>,
     last_ranges: Vec<Range<usize>>,
     last_ends: Vec<usize>,
     /// The window size and scale `last` was built for.
@@ -134,7 +134,6 @@ impl GlyphRenderer {
             items: Vec::new(),
             ranges: Vec::new(),
             last: Vec::new(),
-            last_items: Vec::new(),
             last_ranges: Vec::new(),
             last_ends: Vec::new(),
             last_view: ([0, 0], 0.0),
@@ -176,22 +175,27 @@ impl GlyphRenderer {
         if hits == self.ranges.len() && self.ends == self.last_ends {
             return;
         }
+        // the same texts in other layers, or fewer of them
+        if hits == self.ranges.len() {
+            let end = self.ranges.last().map_or(0, |range| range.end);
+            self.scratch.extend_from_slice(&self.last[..end]);
+        }
         self.instances
             .upload_flat(device, queue, &self.scratch, &self.ends);
         self.last_view = view;
         std::mem::swap(&mut self.scratch, &mut self.last);
-        std::mem::swap(&mut self.items, &mut self.last_items);
         std::mem::swap(&mut self.ranges, &mut self.last_ranges);
         std::mem::swap(&mut self.ends, &mut self.last_ends);
     }
 
     /// Drops what `prepare` would take over, once the shaping it came from is gone.
     pub fn forget(&mut self) {
-        self.last_items.clear();
+        self.items.clear();
     }
 
     /// Fills `scratch` and `ends`, with the quads of the items that are as they were last time
-    /// copied, not built. Returns how many were.
+    /// copied, not built. Returns how many were. If that is all of them, nothing is copied either:
+    /// `scratch` stays empty, as `last` has every quad.
     fn build<'a>(
         &mut self,
         device: &wgpu::Device,
@@ -207,22 +211,26 @@ impl GlyphRenderer {
     ) -> usize {
         self.scratch.clear();
         self.ends.clear();
-        self.items.clear();
         self.ranges.clear();
         let mut hits = 0;
         let px = |v: f32| (v * scale) as i32;
 
         for layer in layers {
             for item in &layer.texts {
-                let start = self.scratch.len();
+                let start = self.ranges.last().map_or(0, |range| range.end);
                 let n = self.ranges.len();
-                if reuse && self.last_items.get(n) == Some(item) {
-                    self.scratch
-                        .extend_from_slice(&self.last[self.last_ranges[n].clone()]);
-                    self.items.push(item.clone());
-                    self.ranges.push(start..self.scratch.len());
+                if reuse && self.items.get(n) == Some(item) {
+                    let quads = self.last_ranges[n].clone();
+                    self.ranges.push(start..start + quads.len());
+                    if hits < n {
+                        self.scratch.extend_from_slice(&self.last[quads]);
+                    }
                     hits += 1;
                     continue;
+                }
+                // the first one that changed, everything before it is taken over at once
+                if hits == n {
+                    self.scratch.extend_from_slice(&self.last[..start]);
                 }
                 let [x, y] = item.pos;
                 let [w, h] = item.size;
@@ -352,11 +360,16 @@ impl GlyphRenderer {
                 }
                 // the glyphs go over every outline of their text, not only their own
                 self.scratch.append(&mut self.above);
-                self.items.push(item.clone());
+                match self.items.get_mut(n) {
+                    Some(old) => *old = item.clone(),
+                    None => self.items.push(item.clone()),
+                }
                 self.ranges.push(start..self.scratch.len());
             }
-            self.ends.push(self.scratch.len());
+            self.ends
+                .push(self.ranges.last().map_or(0, |range| range.end));
         }
+        self.items.truncate(self.ranges.len());
         hits
     }
 

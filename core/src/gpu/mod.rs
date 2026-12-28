@@ -601,6 +601,11 @@ impl Gpu {
         self.text.layout_of(item)
     }
 
+    /// The width and height of `drawn_text_layout`.
+    pub fn drawn_text_size(&mut self, item: &TextItem) -> [f32; 2] {
+        self.text.size_of(item)
+    }
+
     /// The width of a text without wrapping.
     pub fn measure_text(&mut self, text: &str, font_size: f32, font: Font) -> f32 {
         self.text.measure(text, font_size, font)

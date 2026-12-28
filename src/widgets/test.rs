@@ -980,3 +980,96 @@ fn the_list_of_a_glass_dropdown_and_a_tooltip_are_glass() {
     let shown = *tree.nodes.roots.last().unwrap();
     assert_eq!(glass_in(&tree, shown), [shown]);
 }
+
+#[test]
+fn every_handler_of_a_widget_runs() {
+    use crate::input::{MouseKind, TouchPhase, TouchpadKind};
+
+    let mut tree = RenderTree::new();
+    let seen = Rc::new(RefCell::new(Vec::new()));
+    let log = |name: &'static str| {
+        let seen = seen.clone();
+        move || seen.borrow_mut().push(name)
+    };
+    let (key, mouse) = (log("key"), log("mouse"));
+    let (on_key, on_mouse) = (move || key.clone(), move || mouse.clone());
+    let ui = &mut tree.ui();
+    let area = Size::Px(80.0);
+
+    let (k, m) = (on_key(), on_mouse());
+    let button = Button::new("a", 80.0, 30.0)
+        .on_key(move |_, _, _| k())
+        .on_mouse(move |_, _, _| m())
+        .build(ui);
+    let (k, m) = (on_key(), on_mouse());
+    let hover = HoverArea::new(area, area)
+        .on_key(move |_, _, _| k())
+        .on_mouse(move |_, _, _| m())
+        .build(ui, |_| {});
+    let (k, m) = (on_key(), on_mouse());
+    let list = VirtualList::new(80.0, 80.0)
+        .on_key(move |_, _, _| k())
+        .on_mouse(move |_, _, _| m())
+        .build(ui);
+    let m = on_mouse();
+    let bar = ProgressBar::new(80.0)
+        .on_mouse(move |_, _, _| m())
+        .build(ui);
+    let (k, m) = (on_key(), on_mouse());
+    let (click, over, leave) = (log("click"), log("hover"), log("leave"));
+    let (moved, drag, wheel) = (log("move"), log("drag"), log("wheel"));
+    let (pinch, touchpad) = (log("pinch"), log("touchpad"));
+    let text = Text::new("a")
+        .selectable(false)
+        .on_key(move |_, _, _| k())
+        .on_mouse(move |_, _, _| m())
+        .on_click(move |_| click())
+        .on_hover(move |_| over())
+        .on_leave(move |_| leave())
+        .on_move(move |_, _| moved())
+        .on_drag(move |_, _| drag())
+        .on_wheel(move |_, _| {
+            wheel();
+            true
+        })
+        .on_pinch(move |_, _, _| {
+            pinch();
+            true
+        })
+        .on_touchpad(move |_, _, _| touchpad())
+        .build(ui);
+
+    let at = Vec2::splat(5.0);
+    let size = Vec2::splat(20.0);
+    for id in [button.into(), hover, list.list, text] {
+        tree.ui().focus(id);
+        keys(&mut tree, &[NamedKey::Enter]);
+        assert_eq!(seen.take(), ["key"]);
+    }
+    for id in [button.into(), hover, list.list, bar.bar, text] {
+        clear(&mut tree);
+        place(&mut tree, id, Vec2::ZERO, size, 0);
+        tree.mouse(MouseKind::Move, at);
+        assert_eq!(seen.take(), ["mouse"]);
+    }
+
+    // the text is still the one under the cursor
+    tree.hover(at);
+    assert_eq!(seen.take(), ["hover", "move"]);
+    tree.press(at);
+    tree.drag(at + Vec2::splat(8.0));
+    tree.release();
+    let dragged = seen.take();
+    assert!(dragged.contains(&"drag"), "{dragged:?}");
+    tree.click(at);
+    assert_eq!(seen.take(), ["click"]);
+    tree.scroll(at, Vec2::new(0.0, 5.0));
+    assert_eq!(seen.take(), ["wheel"]);
+    tree.start_pinch(at);
+    tree.move_pinch(0.5, at);
+    assert!(seen.take().contains(&"pinch"));
+    tree.touchpad(TouchpadKind::Hold, TouchPhase::Started, at);
+    assert_eq!(seen.take(), ["touchpad"]);
+    tree.hover(Vec2::splat(500.0));
+    assert_eq!(seen.take(), ["leave"]);
+}

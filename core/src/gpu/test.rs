@@ -739,6 +739,49 @@ fn a_text_taken_over_from_the_last_frame_looks_the_same() {
 }
 
 #[test]
+fn whatever_changed_a_frame_looks_as_if_built_anew() {
+    use super::TextItem;
+    use crate::{raw_elements::text::Style, utils::TextAlign};
+
+    let layer = |words: &[&str]| Layer {
+        texts: (words.iter().enumerate())
+            .map(|(i, &word)| TextItem {
+                text: std::sync::Arc::new(word.into()),
+                pos: [2.0 + 20.0 * i as f32, 4.0],
+                size: [20.0, 30.0],
+                style: Style::new(18.0, Color::rgb(255, 255, 255)),
+                spans: None,
+                clip: Bounds::EVERYTHING,
+                align: TextAlign::Left,
+                transform: 0,
+            })
+            .collect(),
+        ..Layer::default()
+    };
+    // unchanged, then the first, middle and last one changed, removed, added, none and all back
+    let steps: [&[&str]; 10] = [
+        &["a", "b", "c"],
+        &["a", "b", "c"],
+        &["ll", "b", "c"],
+        &["ll", "", "c"],
+        &["ll", "", "d"],
+        &["ll", ""],
+        &["ll", ""],
+        &["ll", "", "e"],
+        &[],
+        &["a", "b", "c"],
+    ];
+    let frames = steps.iter().map(|words| layer(words)).collect();
+    let Some(frames) = render_texts(frames, 64, 40) else {
+        return;
+    };
+    for (words, frame) in steps.iter().zip(frames) {
+        let anew = render_text(layer(words), 64, 40);
+        assert!(Some(frame) == anew, "{words:?}");
+    }
+}
+
+#[test]
 fn a_kept_page_stays_when_it_is_empty() {
     let Some((device, queue)) = headless() else {
         return;
