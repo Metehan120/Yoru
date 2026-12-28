@@ -7,7 +7,7 @@
 - an outline around every visible node: frames blue, text green, stacks orange, grids purple
 - the topmost node under the pointer, filled
 - the node hit testing picks there, ringed in magenta, which can be a different one
-- a label with that node, which node a click, hover, drag, raw mouse event and the wheel go to, and where the cursor comes from
+- a label with that node, which node a click, hover, drag, raw mouse event, the wheel, a pinch and a raw touchpad event go to, and where the cursor comes from
 
 Boxes come from the tree after each layout, so the layout records nothing. A rotated node is outlined by the upright box around it. The overlay follows the pointer, so each frame is uploaded again while it is on.
 

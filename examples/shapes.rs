@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use yoru::{
     App,
+    input::TouchpadKind,
     utils::{Color, Direction, Size, Vec2},
     widgets::{Circle, Image, Panel, Rect, Text, Triangle},
 };
@@ -81,6 +82,35 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         .at(Vec2::new(180.0, 130.0))
                         .build(ui);
                 });
+
+            Text::new("pinch to zoom, turn two fingers to rotate")
+                .color(MUTED)
+                .width(Size::Px(300.0))
+                .at(Vec2::new(40.0, 320.0))
+                .build(ui);
+            Image::new(gradient_image(256), 128, 128)
+                .radius(10)
+                .at(Vec2::new(40.0, 352.0))
+                .on_pinch(|ui, id, pinch| {
+                    if let Some(mut image) = ui.frame_mut(id) {
+                        let width = (pinch.size.x() * pinch.scale).clamp(32.0, 1024.0);
+                        image.geometry.width = Size::Px(width);
+                        image.geometry.height = Size::Px(width);
+                        // what is under the pointer stays there
+                        let scale = width / pinch.size.x();
+                        let offset = image.geometry.offset;
+                        image.geometry.offset = offset + pinch.local * (1.0 - scale);
+                    }
+                    true
+                })
+                .on_touchpad(|ui, id, event| {
+                    if let TouchpadKind::Rotate { degrees } = event.kind
+                        && let Some(mut image) = ui.frame_mut(id)
+                    {
+                        image.geometry.rotation += degrees;
+                    }
+                })
+                .build(ui);
         });
     });
 

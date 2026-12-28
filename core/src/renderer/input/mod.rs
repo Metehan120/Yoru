@@ -3,20 +3,22 @@
 //! Hit testing scans the targets recorded during the last layout instead of walking the tree. Of
 //! the targets under the cursor that want the event, the one on the highest layer wins, and there is
 //! no bubbling. A target that does not want it still hides what is behind it, see `block_under`.
-//! `mouse` handles the pointer, `keyboard` the focus and keys, `select` text selection, and
-//! `global` the window-wide handlers. Handlers are run by `fire`, which gives them copies of
+//! `mouse` handles the pointer, `keyboard` the focus and keys, `select` text selection,
+//! `touchpad` gliding and pinches, and `global` the window-wide handlers. Handlers are run by `fire`, which gives them copies of
 //! their node's style and geometry and marks the tree by what they wrote.
 
 mod global;
 mod keyboard;
 mod mouse;
 mod select;
+mod touchpad;
 
 use std::{cell::Cell, cmp::Reverse, time::Instant};
 
 use winit::{event::MouseButton, keyboard::ModifiersState};
 
 pub use global::{EventId, Globals};
+use touchpad::Touchpad;
 
 use crate::{
     mutable::{Change, GeometryMut, StyleMut, Tracked},
@@ -53,6 +55,7 @@ pub struct Input {
     /// The `on_mouse` node under the first of them, which keeps the events until all are up.
     pub captured: Option<NodeId>,
     pub modifiers: ModifiersState,
+    pub touchpad: Touchpad,
     /// The node whose styled handler is running.
     pub firing: Option<NodeId>,
     /// Set when that handler reached its own node through the `Ui`.
@@ -72,6 +75,7 @@ impl Default for Input {
             held: Vec::new(),
             captured: None,
             modifiers: ModifiersState::empty(),
+            touchpad: Touchpad::default(),
             firing: None,
             touched: false,
         }

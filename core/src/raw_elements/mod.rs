@@ -114,10 +114,13 @@ pub mod text;
 pub(crate) mod node_id;
 pub use node_id::NodeId;
 
-pub use events::{Drag, DragPhase, FileDrop, MouseEvent, MouseKind, Pointer, TextEvent};
 pub use events::{
-    DragHandler, Handler, KeyHandler, LinkHandler, MouseHandler, MoveHandler, TextHandler,
-    WheelHandler,
+    Drag, DragPhase, FileDrop, MouseEvent, MouseKind, Pinch, Pointer, TextEvent, TouchpadEvent,
+    TouchpadKind,
+};
+pub use events::{
+    DragHandler, Handler, KeyHandler, LinkHandler, MouseHandler, MoveHandler, PinchHandler,
+    TextHandler, TouchpadHandler, WheelHandler,
 };
 
 use enum_dispatch::enum_dispatch;

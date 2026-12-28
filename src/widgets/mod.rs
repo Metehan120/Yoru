@@ -218,6 +218,57 @@ macro_rules! frame_methods {
             self
         }
 
+        /// A pinch on a touchpad, see `Pinch`. Returning false passes it on to what is behind.
+        ///
+        /// Zooming around the pointer:
+        ///
+        /// ```
+        /// # use yoru::{widgets::Rect, utils::{Color, Size}};
+        /// # fn demo(ui: &mut yoru::Ui) {
+        /// Rect::new(Size::Px(100.0), Size::Px(100.0), Color::hex(0xFFB454))
+        ///     .on_pinch(|ui, id, pinch| {
+        ///         if let Some(mut frame) = ui.frame_mut(id) {
+        ///             let size = pinch.size * pinch.scale;
+        ///             frame.geometry.width = Size::Px(size.x());
+        ///             frame.geometry.height = Size::Px(size.y());
+        ///             let offset = frame.geometry.offset;
+        ///             frame.geometry.offset = offset + pinch.local * (1.0 - pinch.scale);
+        ///         }
+        ///         true
+        ///     })
+        ///     .build(ui);
+        /// # }
+        /// ```
+        pub fn on_pinch<F>(mut self, f: F) -> Self
+        where
+            F: FnMut(&mut $crate::Ui, $crate::NodeId, &$crate::input::Pinch) -> bool + 'static,
+        {
+            self.frame.set_on_pinch(f);
+            self
+        }
+
+        /// Raw scrolls, pinches, rotations and other touchpad gestures, see `TouchpadEvent`.
+        ///
+        /// ```
+        /// # use yoru::{widgets::Rect, utils::{Color, Size}, input::TouchpadKind};
+        /// # fn demo(ui: &mut yoru::Ui) {
+        /// Rect::new(Size::Px(100.0), Size::Px(100.0), Color::hex(0xFFB454))
+        ///     .on_touchpad(|_, _, event| {
+        ///         if let TouchpadKind::Rotate { degrees } = event.kind {
+        ///             println!("{:?}: turned by {degrees}", event.phase);
+        ///         }
+        ///     })
+        ///     .build(ui);
+        /// # }
+        /// ```
+        pub fn on_touchpad<F>(mut self, f: F) -> Self
+        where
+            F: FnMut(&mut $crate::Ui, $crate::NodeId, &$crate::input::TouchpadEvent) + 'static,
+        {
+            self.frame.set_on_touchpad(f);
+            self
+        }
+
         /// Raw presses, releases, moves and wheel, see `MouseEvent`.
         ///
         /// Every button, moves and the wheel:

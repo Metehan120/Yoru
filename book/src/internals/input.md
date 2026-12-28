@@ -14,7 +14,13 @@ A scrollbar thumb wins over what it covers. Otherwise a press starts a drag on a
 
 ## No bubbling
 
-An event goes to the one node that wants it. The wheel is the exception: it goes down the targets under the cursor, the highest layer first, until a handler or a scrolling node has used the movement.
+An event goes to the one node that wants it. The wheel and pinches are the exception: they go down the targets under the cursor, the highest layer first, until a handler or a scrolling node has used them.
+
+## The touchpad
+
+`touchpad.rs`. While fingers scroll, their last moves are kept with the time they came. When the fingers are lifted, the speed over the last 100 ms starts a glide, unless they were still by then. The glide keeps the nodes that were under the pointer, so what scrolls into its place does not take over. Each frame moves it by the time that passed, and the loop asks for frames until it ends. This is only for scrolls winit reports as made by fingers, and not on macOS, which sends its own.
+
+A pinch goes down the targets like the wheel, until an `on_pinch` returns true. Raw events go to the `on_touchpad` node the gesture started on.
 
 ## Focus and text
 

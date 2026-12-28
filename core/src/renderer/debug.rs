@@ -35,12 +35,14 @@ const LABEL_SIZE: f32 = 12.0;
 const LABEL_PAD: f32 = 6.0;
 
 /// The kinds of input that go to one node, which the reports name.
-const WINNERS: [(&str, Interest); 5] = [
+const WINNERS: [(&str, Interest); 7] = [
     ("click", Interest::Click),
     ("hover", Interest::Hover),
     ("drag", Interest::Drag),
     ("mouse", Interest::Mouse),
     ("wheel", Interest::Wheel),
+    ("pinch", Interest::Pinch),
+    ("touchpad", Interest::Touchpad),
 ];
 
 fn rect(
@@ -116,6 +118,8 @@ fn flags(element: &Element) -> String {
         (Interest::Focus, "keys"),
         (Interest::Mouse, "mouse"),
         (Interest::Wheel, "wheel"),
+        (Interest::Pinch, "pinch"),
+        (Interest::Touchpad, "touchpad"),
         (Interest::Select, "select"),
     ];
 

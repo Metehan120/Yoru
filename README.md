@@ -122,7 +122,7 @@ The design has a name, **F.R.A.M.E.**:
 - **Long lists:** `VirtualList` builds only the rows near the view, and rows can differ in height
 - **Drawing:** rounded corners, borders, gradients, shadows, shapes, rotation and images
 - **Your own GPU work:** show a wgpu texture, or draw into a `Canvas`
-- **Input:** click, hover, drag, wheel, key and focus handlers on elements, shortcuts for the whole window, and file drop
+- **Input:** click, hover, drag, wheel, pinch, touchpad, key and focus handlers on elements, touchpad scrolling that glides on, shortcuts for the whole window, and file drop
 - **Time:** timers, eased animations, and hooks that run on every frame drawn
 - **Threads:** send messages from any thread to a handler on the UI thread
 - **Windows:** several at once, sharing one GPU device, with HiDPI and zoom
