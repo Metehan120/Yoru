@@ -19,6 +19,25 @@ The handle reads and writes the content with `text()` and `set_text(ui, ..)`, an
 - `.secret(true)`, or `PasswordInput`: hides what is typed. A secret cannot be copied out.
 - `.style(TextInputStyle { .. })`: colors, sizes, caret and blink time.
 
+## NumberInput
+
+A field for a number, with buttons to step it. The up and down arrow keys do the same:
+
+```rust,ignore
+let zoom = NumberInput::new(120.0)
+    .range(0.5, 4.0)
+    .step(0.25)
+    .value(1.0)
+    .on_change(|_, zoom| println!("{zoom}"))
+    .build(ui);
+
+zoom.set_value(ui, 2.0);
+```
+
+What is typed counts as soon as it is a number in the range. Enter or leaving the field moves it into the range, or puts the last value back if it is no number. It has as many decimals as the step, unless `.decimals(n)` says otherwise, and a comma works as the point.
+
+`.style(..)` and `set_style` take a `TextInputStyle` to look like other fields, or a `NumberInputStyle`, which also has the colors and sizes of the buttons. A `button_width` of 0 leaves them out.
+
 ## Editing
 
 | Key | Does |

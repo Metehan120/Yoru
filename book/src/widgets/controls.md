@@ -6,6 +6,9 @@ Some controls can be used with the keyboard:
 |---|---|
 | An open `Dropdown` or `Menu` | Up, Down, Home and End move, Enter or Space picks, Escape closes |
 | `Dropdown` with the focus | Enter, Space, Up, Down, Home or End opens it |
+| `ComboBox` with the focus | Typing searches, Up and Down move, Enter picks, Escape leaves it as it was |
+| An open `DatePicker` | The arrow keys move by days and weeks, Page Up and Page Down by months, with Shift by years, Home and End to the ends of the week, Enter or Space picks, Delete clears, Escape closes |
+| `DatePicker` with the focus | Enter takes the typed date, Down opens the calendar |
 | `RadioGroup` with the focus | Up, Down, Home and End choose |
 | `Slider` with the focus | The arrow keys move it by 5%, Home and End go to the ends |
 
@@ -113,6 +116,56 @@ speed.set_options(ui, ["slow", "fast"]);
 ```
 
 The list opens above everything else and blocks input behind it, scrolled to the selected option. A click outside or Escape closes it. `set_style` changes the colors and sizes of the button and the list, and `set_placeholder` what it shows while nothing is selected.
+
+## ComboBox
+
+A `Dropdown` to type in, for when there are many options. It shows those that have what was typed in them:
+
+```rust,ignore
+let city = ComboBox::new(cities, 240.0)
+    .placeholder("City")
+    .on_change(|_, index| println!("{index}"))
+    .build(ui);
+```
+
+The index is the one among all options, not among those that show. Only the rows in view are built, so there can be thousands. `.style(..)` takes a `DropdownStyle` to look like a `Dropdown`, or a `ComboBoxStyle` to set everything: the field with its caret and focus border, the arrow, and the list with its row height, shadow and how many rows show.
+
+## DatePicker
+
+A field to type a date in, with a button that opens a calendar:
+
+```rust,ignore
+let today = Date::today_utc();
+let due = DatePicker::new(200.0)
+    .placeholder("Due")
+    .range(today, today.add_months(12))
+    .on_change(|_, date| match date {
+        Some(date) => println!("{date}"),
+        None => println!("cleared"),
+    })
+    .build(ui);
+
+due.set_value(ui, Date::new(2026, 12, 29));
+```
+
+- People can type `2026-12-29`, `29.12.2026`, `29 dec`, `12/29`, or only `29` for a day of the month it is at. Where the day and the month could be either, the order of the `format` counts. What is no date, or out of the range, puts the last one back.
+- In the calendar the wheel turns the months, and a click on the title shows all months, then the years. The buttons at the bottom pick today and clear the date. `.clearable(false)` is for a date that has to be there.
+- `Date` is a year, a month and a day. It can be compared, printed as `2026-12-29`, and moved with `add_days` and `add_months`.
+- The standard library does not know the user's time zone, so the day it marks as today is the one in UTC. If your app knows better, pass it to `.today(date)`.
+- `.style(..)` takes a `DropdownStyle` too, or a `DatePickerStyle`, where the calendar has its own colors, fonts and size of a day.
+- `.format(|date| ..)` writes the date another way, `.names(months, weekdays)` and `.button_texts(today, clear)` translate the calendar, and `.sunday_first(true)` starts the weeks on Sunday.
+
+Every part of these styles can be changed on its own, and later with `set_style`, as when the app switches themes:
+
+```rust,ignore
+let theme = DropdownStyle { background: PAPER, text: INK, ..DropdownStyle::default() };
+city.set_style(ui, theme);
+due.set_style(ui, DatePickerStyle {
+    cell: Vec2::splat(44.0),
+    cell_radius: 22,
+    ..theme.into()
+});
+```
 
 ## Menu
 

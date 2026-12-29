@@ -116,6 +116,21 @@ pub(crate) fn row_color(list: Color, backdrop: Option<Backdrop>) -> Color {
     }
 }
 
+/// The color with another alpha.
+pub(crate) fn with_alpha(color: Color, alpha: u8) -> Color {
+    let [r, g, b, _] = color.get_color().map(|part| (part * 255.0).round() as u8);
+    Color::rgba(r, g, b, alpha)
+}
+
+/// Gives a part of a widget its place and color.
+pub(crate) fn set_part(ui: &mut Ui, id: NodeId, at: Vec2, size: Vec2, color: Color) {
+    if let Some(mut frame) = ui.frame_mut(id) {
+        frame.geometry.offset = at;
+        frame.geometry.set_px(size.x(), size.y());
+        frame.style.color = color;
+    }
+}
+
 /// An empty frame that a widget sizes and colors when it applies its style.
 pub(crate) fn part(color: Color) -> Frame {
     Frame::new(Size::Px(0.0), Size::Px(0.0), color)

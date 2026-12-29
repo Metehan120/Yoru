@@ -5,8 +5,9 @@ use yoru::{
     raw_elements::{frame::Frame, text},
     utils::{Color, Direction, Size},
     widgets::{
-        Button, ButtonStyle, Checkbox, CheckboxStyle, Collapsible, ColorPicker, Dropdown, Popover,
-        ProgressBar, Slider, Spinner, Text, TextInput, TextInputStyle, Toast, Toggle, Tooltip,
+        Button, ButtonStyle, Checkbox, CheckboxStyle, Collapsible, ColorPicker, ComboBox,
+        DatePicker, Dropdown, NumberInput, Popover, ProgressBar, Slider, Spinner, Text, TextInput,
+        TextInputStyle, Toast, Toggle, Tooltip,
     },
 };
 
@@ -198,6 +199,31 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     Text::new("Working on it").build(ui);
                     Spinner::new(28.0).build(ui);
                 });
+
+            NumberInput::new(120.0)
+                .at((40.0, 500.0))
+                .range(0.0, 10.0)
+                .step(0.25)
+                .on_change(move |ui, value| {
+                    Text::set_text(ui, status, &format!("number {value}"));
+                })
+                .build(ui);
+
+            ComboBox::new((1..=5_000).map(|i| format!("Option {i}")), 220.0)
+                .at((180.0, 500.0))
+                .placeholder("5,000 options")
+                .on_change(move |ui, index| {
+                    Text::set_text(ui, status, &format!("option {}", index + 1));
+                })
+                .build(ui);
+
+            DatePicker::new(200.0)
+                .at((420.0, 500.0))
+                .on_change(move |ui, date| {
+                    let date = date.map_or("cleared".to_string(), |date| date.to_string());
+                    Text::set_text(ui, status, &format!("date {date}"));
+                })
+                .build(ui);
 
             Toggle::new()
                 .at((40.0, 280.0))

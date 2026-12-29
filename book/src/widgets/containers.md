@@ -138,6 +138,35 @@ list.refresh(ui);
 - A row's own state is gone once it scrolls away, so keep state in your data.
 - `.fit(|window| size)` resizes the list with the window.
 - `.fill()` makes it take the room its parent has, such as a pane of a `Splitter`, and follow it.
+- `list.scroll_to_row(ui, 5_000)` shows a row, also one that is not built yet. It moves no further than it has to, and a row far away goes to the top.
+
+## Table
+
+Rows and columns under a header that stays in place. It is a `VirtualList` inside, so only the rows on screen are built:
+
+```rust,ignore
+let table = Table::new(Size::Px(600.0), Size::Px(400.0))
+    .column("Name", 300.0)
+    .column("Size", 120.0)
+    .count(count)
+    .cell(move |ui, row, column| {
+        let file = &cells.borrow()[row];
+        let text = if column == 0 { file.name.clone() } else { file.size.to_string() };
+        Text::new(&text).build(ui);
+    })
+    .on_sort(move |_, sort| sort_files(&mut files.borrow_mut(), sort.column, sort.ascending))
+    .on_select(|_, row| println!("row {row}"))
+    .build(ui);
+
+table.scroll_to_row(ui, 5_000);
+```
+
+- A cell can hold any widget, not only a text. It is cut off where its column ends.
+- Drag the edge of a header to resize its column. When the columns are wider than the table, it scrolls sideways.
+- With `.on_sort`, clicking a header sorts by it, and clicking again turns the order around. Yoru only shows the arrow: sort your data in the callback, and the rows are built again after it. The selection is cleared, as another row is there now.
+- With `.on_select`, a click selects a row, and then the arrow keys, Home and End move the selection. The texts in the cells cannot be selected then.
+- Like the list, it does not watch your data: call `set_count` and `refresh`.
+- All rows have the height `row_height` of the style. `set_style` changes it later, with the colors and the rest, and `.backdrop(..)` makes the table glass.
 
 ## HoverArea
 
