@@ -106,6 +106,12 @@ impl ScrollArea {
         self
     }
 
+    /// Cuts off children at its round corners too, see `Frame::round_clip`.
+    pub fn round_clip(mut self, round: bool) -> Self {
+        self.frame = self.frame.round_clip(round);
+        self
+    }
+
     pub fn scroll_bar(mut self, scroll_bar: bool) -> Self {
         self.frame = self.frame.scroll_bar(scroll_bar);
         self

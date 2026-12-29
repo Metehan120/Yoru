@@ -21,7 +21,7 @@ use crate::{
     raw_elements::text::Style,
     utils::{Font, Look, Spans, TextAlign, TextLayout, Weight, Wrap},
 };
-use layout::{layout_text, lines_of, metrics, reshape, set_text, shape};
+use layout::{empty_line_x, layout_text, lines_of, metrics, reshape, set_text, shape};
 use renderer::GlyphRenderer;
 
 /// A text to draw: what to shape, and where and how to show it.
@@ -294,6 +294,22 @@ impl TextPipeline {
     /// `layout` of a text that is drawn, with the shaping kept for drawing it, so a selection
     /// does not shape it again on every frame.
     pub fn layout_of(&mut self, item: &TextItem) -> TextLayout {
+        lines_of(self.shaped(item), &item.text, item.size[0], item.align)
+    }
+
+    /// The width and height of `layout_of`, without working out where every letter is.
+    pub fn size_of(&mut self, item: &TextItem) -> [f32; 2] {
+        let empty = empty_line_x(item.size[0], item.align);
+        self.shaped(item)
+            .layout_runs()
+            .fold([0.0, 0.0], |[width, _], run| {
+                let edges = run.glyphs.iter().map(|g| g.x + g.w);
+                let edge = edges.reduce(f32::max).unwrap_or(empty);
+                [edge.max(width), run.line_top + run.line_height]
+            })
+    }
+
+    fn shaped(&mut self, item: &TextItem) -> &Buffer {
         let (fonts, default, frame) = (&mut self.fonts, self.default, self.frame);
         let shaped = self.cache.entry(Key::of(item)).or_insert_with(|| Shaped {
             _text: item.text.clone(),
@@ -301,7 +317,7 @@ impl TextPipeline {
             buffer: shape(fonts, item, default),
             frame,
         });
-        lines_of(&shaped.buffer, &item.text, item.size[0], item.align)
+        &shaped.buffer
     }
 
     /// The width of the widest line of a text without wrapping.

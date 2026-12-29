@@ -1,6 +1,7 @@
 # Summary
 
 [Introduction](introduction.md)
+[Updates](updates.md)
 
 # Using Yoru
 

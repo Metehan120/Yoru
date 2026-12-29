@@ -1,6 +1,6 @@
 use std::{cell::RefCell, rc::Rc};
 
-use crate::widgets::{ACCENT, ON_ACCENT};
+use crate::widgets::{ACCENT, ON_ACCENT, TextInputStyle};
 use crate::{
     Ui,
     input::KeyEvent,
@@ -8,11 +8,12 @@ use crate::{
     utils::{Area, Backdrop, Color, Cursor, Direction, Font, Size, Vec2},
     widgets::common::{
         Callback, LINE_HEIGHT, Placement, Popup, Row, confirms, glass, line_height, row_color, step,
+        with_alpha,
     },
 };
 
 /// Above everything an app is likely to stack.
-const LAYER: u16 = 256;
+pub(crate) const LAYER: u16 = 256;
 /// How many options show before the list scrolls.
 const VISIBLE: usize = 8;
 const PADDING: f32 = 12.0;
@@ -53,6 +54,28 @@ impl Default for DropdownStyle {
             font_size: 15.0,
             font: Font::Default,
             height: 36.0,
+        }
+    }
+}
+
+/// A field that looks like the button of a `Dropdown`.
+impl From<DropdownStyle> for TextInputStyle {
+    fn from(style: DropdownStyle) -> Self {
+        Self {
+            background: style.background,
+            text: style.text,
+            placeholder: style.placeholder,
+            caret: style.text,
+            selection: with_alpha(style.selected, 90),
+            focus: style.selected,
+            border_color: style.border_color,
+            border_width: style.border_width,
+            radius: style.radius,
+            height: style.height,
+            padding: PADDING,
+            font_size: style.font_size,
+            font: style.font,
+            ..Self::default()
         }
     }
 }
@@ -273,6 +296,7 @@ impl DropdownHandle {
                 .border(style.border_width, style.border_color)
                 .shadow(Vec2::new(0.0, 8.0), 18.0, Color::rgba(0, 0, 0, 140))
                 .scrollable(state.options.len() > VISIBLE)
+                .round_clip(true)
                 .block_input(true);
             frame = glass(frame, state.backdrop);
             // Escape is for closing it

@@ -1,10 +1,12 @@
 //! What a layout produces: draw layers, rotations and hit targets. `paint` fills it, the GPU draws
 //! its layers, and `input` looks up its targets.
 
+use std::iter::successors;
+
 use crate::{
     gpu::{GradientStop, Layer, Transform},
     raw_elements::NodeId,
-    utils::{Area, Bounds, Color, Vec2},
+    utils::{Area, Bounds, Color, Corners, Vec2},
 };
 
 /// Where a node is drawn: nothing outside `clip`, in `layer`, rotated by `transform`.
@@ -178,14 +180,61 @@ impl Scene {
     pub fn rotate(&mut self, ctx: &mut Context, area: Area, degrees: f32) {
         let middle = area.center();
         let mut own = self.transforms[ctx.transform as usize].rotated(middle, degrees);
-        if ctx.transform == 0 {
+        if self.transforms[ctx.transform as usize].rot == Transform::IDENTITY.rot {
             own.clip = ctx.clip;
+            own.whole = own.whole.intersect(ctx.clip);
         }
         ctx.clip = Transform::IDENTITY
             .rotated(middle, degrees)
             .local_bounds(ctx.clip);
         ctx.transform = self.transforms.len() as u32;
         self.transforms.push(own);
+    }
+
+    /// The index of `transform` with a cut at the round corners of `area`, on top of those it has.
+    /// Kept out of the walk through the tree, as few nodes do this.
+    #[cold]
+    #[inline(never)]
+    pub fn round(&mut self, transform: u32, area: Area, radius: Corners) -> u32 {
+        let own = self.transforms[transform as usize];
+        let half = area.size * 0.5;
+        let Corners {
+            top_left,
+            top_right,
+            bottom_right,
+            bottom_left,
+        } = radius;
+        let radii = [top_left, top_right, bottom_right, bottom_left];
+        let [a, b, c, d] = radii.map(|r| r.min(half.min_element()));
+
+        // what is left without the strips at the short sides, which hold the corners, and without
+        // the pixel at the long ones, which can be covered in part
+        let strip = a.max(b).max(c).max(d).max(1.0);
+        let strips = if half.x() > half.y() {
+            Vec2::new(strip, 1.0)
+        } else {
+            Vec2::new(1.0, strip)
+        };
+        let inner = (half - strips).max(Vec2::splat(1e-3));
+        // of that, as much as an upright box can hold if it is rotated, and all if not
+        let ([w, h], [cos, sin]) = (inner.get(), own.rot.map(f32::abs));
+        let fits = (w / (cos * w + sin * h)).min(h / (sin * w + cos * h));
+        let (middle, inner) = (own.apply(area.center()), inner * fits);
+
+        self.transforms.push(Transform {
+            whole: Bounds::new(middle - inner, middle + inner).intersect(own.whole),
+            round: [middle.x(), middle.y(), half.x(), half.y()],
+            radius: Corners::new(a, b, c, d),
+            round_rot: own.rot,
+            // an own one has a size, unlike what is not in any
+            around: if own.round == Transform::IDENTITY.round {
+                0
+            } else {
+                transform
+            },
+            ..own
+        });
+        self.transforms.len() as u32 - 1
     }
 
     /// Where in `layers` a layer's content or thumbs go, made if it is not there yet.
@@ -241,13 +290,22 @@ impl Scene {
         }
     }
 
+    /// Whether the clips of `transform`, round ones included, leave a point of the window.
+    #[inline]
+    fn seen(&self, transform: &Transform, point: Vec2) -> bool {
+        transform.whole.contains(point)
+            || transform.clip.contains(point)
+                && successors(Some(transform), |clip| {
+                    (clip.around != 0).then(|| &self.transforms[clip.around as usize])
+                })
+                .all(|clip| clip.in_round(point))
+    }
+
     /// Whether `cursor` is on the target, from what the target holds alone.
     #[inline]
     pub fn hit(&self, target: &Target, cursor: Vec2) -> bool {
         let transform = &self.transforms[target.transform as usize];
         let local = transform.invert(cursor);
-        transform.clip.contains(cursor)
-            && target.clip.contains(local)
-            && target.area.contains(local)
+        self.seen(transform, cursor) && target.clip.contains(local) && target.area.contains(local)
     }
 }

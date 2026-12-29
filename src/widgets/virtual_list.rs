@@ -78,6 +78,8 @@ struct State {
     spacer: NodeId,
     width: f32,
     height: f32,
+    /// The least width of the rows, which a `Table` scrolls sideways.
+    wide: f32,
     style: VirtualListStyle,
     count: usize,
     measured: Vec<Option<f32>>,
@@ -103,8 +105,13 @@ impl State {
             frame.geometry.width = Size::Px(size.x());
             frame.geometry.height = Size::Px(size.y());
         }
+        self.widen(ui);
+    }
+
+    /// Makes the rows as wide as the list, or wider.
+    fn widen(&self, ui: &mut Ui) {
         if let Some(mut frame) = ui.frame_mut(self.spacer) {
-            frame.geometry.width = Size::Px(size.x());
+            frame.geometry.width = Size::Px(self.width.max(self.wide));
         }
     }
 
@@ -230,6 +237,23 @@ impl State {
         }
     }
 
+    /// Scrolls to a row that is not built yet, which builds it. The rows around it are only measured
+    /// then, and that can move it.
+    fn jump(&mut self, ui: &mut Ui, handle: &VirtualHandle, row: usize) {
+        for _ in 0..SETTLE_PASSES {
+            let Some(at) = ui.scroll_of(self.viewport) else {
+                return;
+            };
+            let last = (self.total_height() - self.height).max(0.0);
+            let y = self.offset(row).min(last);
+            if self.rows.contains_key(&row) && (at.y() - y).abs() < 0.5 {
+                return;
+            }
+            ui.set_scroll(self.viewport, Vec2::new(at.x(), y));
+            self.sync(ui, handle);
+        }
+    }
+
     fn sync(&mut self, ui: &mut Ui, handle: &VirtualHandle) {
         let Some(at) = ui.scroll_of(self.viewport) else {
             return;
@@ -300,9 +324,7 @@ impl VirtualHandle {
             }
             if size.x() != state.width || size.y() != state.height {
                 (state.width, state.height) = (size.x(), size.y());
-                if let Some(mut frame) = ui.frame_mut(state.spacer) {
-                    frame.geometry.width = Size::Px(size.x());
-                }
+                state.widen(ui);
             }
             state.range = None;
         }
@@ -357,6 +379,59 @@ impl VirtualHandle {
     /// Builds the visible rows again, after their data changed.
     pub fn refresh(&self, ui: &mut Ui) {
         self.reset(ui, None);
+    }
+
+    /// Scrolls just far enough to show a row, and what the list is in too, like `Ui::scroll_to`. One
+    /// far away goes to the top of the list. Without such a row nothing happens.
+    ///
+    /// ```
+    /// # use yoru::widgets::{Button, Text, VirtualList};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let log = VirtualList::new(320.0, 240.0)
+    ///     .count(10_000)
+    ///     .row(|ui, i, _| {
+    ///         Text::new(&format!("line {i}")).build(ui);
+    ///     })
+    ///     .build(ui);
+    ///
+    /// Button::new("Latest", 80.0, 32.0)
+    ///     .on_click(move |ui| log.scroll_to_row(ui, 9_999))
+    ///     .build(ui);
+    /// # }
+    /// ```
+    pub fn scroll_to_row(&self, ui: &mut Ui, row: usize) {
+        let Ok(mut state) = self.state.try_borrow_mut() else {
+            // a row is being built
+            let handle = self.clone();
+            ui.timeout(Duration::ZERO, move |ui| handle.scroll_to_row(ui, row));
+            return;
+        };
+        if row >= state.count {
+            return;
+        }
+        if !state.rows.contains_key(&row) {
+            state.jump(ui, self, row);
+        }
+        if let Some(row) = state.rows.get(&row) {
+            ui.scroll_to(row.id);
+        }
+    }
+
+    /// The rows there are now, each a frame around what was built for it. None while one is built.
+    pub(crate) fn built(&self) -> Vec<(usize, NodeId)> {
+        self.state.try_borrow().map_or(Vec::new(), |state| {
+            state.rows.iter().map(|(&i, row)| (i, row.id)).collect()
+        })
+    }
+
+    pub(crate) fn set_wide(&self, ui: &mut Ui, wide: f32) {
+        let Ok(mut state) = self.state.try_borrow_mut() else {
+            let handle = self.clone();
+            ui.timeout(Duration::ZERO, move |ui| handle.set_wide(ui, wide));
+            return;
+        };
+        state.wide = wide;
+        state.widen(ui);
     }
 
     /// Without a count it stays as it is. Asked for while a row is being built, it waits until the
@@ -414,6 +489,7 @@ pub struct VirtualList {
     fit: Option<Fit>,
     row: Option<RowBuilder>,
     fill: bool,
+    round_clip: bool,
 }
 
 impl VirtualList {
@@ -429,6 +505,7 @@ impl VirtualList {
             stay_focused_on_escape: false,
             on_key: None,
             fill: false,
+            round_clip: false,
             style: VirtualListStyle::default(),
             backdrop: None,
             fit: None,
@@ -445,6 +522,12 @@ impl VirtualList {
     /// changes, as in a pane of a `Splitter`.
     pub fn fill(mut self) -> Self {
         self.fill = true;
+        self
+    }
+
+    /// Cuts the rows at the round corners of its style's `radius`, see `Frame::round_clip`.
+    pub fn round_clip(mut self, round: bool) -> Self {
+        self.round_clip = round;
         self
     }
 
@@ -556,6 +639,7 @@ impl VirtualList {
             stay_focused_on_escape,
             on_key,
             fill,
+            round_clip,
         } = self;
 
         let (wide, tall) = if fill {
@@ -567,19 +651,20 @@ impl VirtualList {
             .radius(style.radius)
             .scrollable(true)
             .scroll_bar(style.scroll_bar)
+            .round_clip(round_clip)
             .visible(visible)
             .at(at);
         let list = ui.frame(glass(frame, backdrop));
-        if let Some(f) = on_mouse
+        if on_mouse.is_some()
             && let Some(mut frame) = ui.frame_mut(list)
         {
-            frame.set_on_mouse(f);
+            frame.handlers.get_or_insert_default().input.mouse = on_mouse;
         }
         if let Some(mut frame) = ui.frame_mut(list) {
             frame.focus_on_click = focus_on_click;
             frame.escape = !stay_focused_on_escape;
-            if let Some(f) = on_key {
-                frame.set_on_key(f);
+            if on_key.is_some() {
+                frame.handlers.get_or_insert_default().input.key = on_key;
             }
         }
         let mut spacer = None;
@@ -596,6 +681,7 @@ impl VirtualList {
             spacer: spacer.expect("child_of runs its closure"),
             width,
             height,
+            wide: 0.0,
             style,
             count: 0,
             measured: Vec::new(),

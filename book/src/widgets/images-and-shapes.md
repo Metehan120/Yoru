@@ -100,7 +100,7 @@ The element's own color goes over it, so make that see-through.
 
 It sees everything in **lower layers**. Give it a `.layer(..)` above what it should show, since a sibling in the same layer is not seen.
 
-Widgets with a surface take one too: `Button`, `TextInput`, `PasswordInput`, `Toggle`, `Slider`, `ProgressBar`, `Dropdown`, `Menu`, `Tabs`, `Tooltip`, `Toast`, `HoverArea`, `Collapsible`, `Modal`, `Popover` and `VirtualList`. The colors come from the style:
+Widgets with a surface take one too: `Button`, `TextInput`, `PasswordInput`, `NumberInput`, `Toggle`, `Slider`, `ProgressBar`, `Dropdown`, `ComboBox`, `DatePicker`, `Menu`, `Tabs`, `Tooltip`, `Toast`, `HoverArea`, `Collapsible`, `Modal`, `Popover`, `VirtualList` and `Table`. The colors come from the style:
 
 ```rust,ignore
 Menu::new(160.0)

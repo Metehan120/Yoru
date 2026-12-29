@@ -50,7 +50,7 @@
 
 use crate::{
     mutable::Change,
-    utils::{Area, Cursor, Size, Vec2},
+    utils::{Area, Corners, Cursor, Size, Vec2},
 };
 
 /// The builders of everything that owns a `Geometry` and can be hidden.
@@ -154,6 +154,10 @@ pub struct Geometry {
     pub scroll: Vec2,
     /// The size of what it holds, set by layout.
     pub content: Vec2,
+    /// The corners a round clip cuts, which its scrollbars stay out of. Set by layout.
+    pub(crate) round: Corners,
+    /// The border a round clip leaves free, likewise.
+    pub(crate) border: f32,
 }
 
 impl Geometry {
@@ -172,6 +176,8 @@ impl Geometry {
             scroll_bar: true,
             scroll: Vec2::ZERO,
             content: Vec2::ZERO,
+            round: Corners::ZERO,
+            border: 0.0,
         }
     }
 

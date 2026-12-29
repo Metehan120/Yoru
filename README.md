@@ -67,6 +67,7 @@ The [website](https://metehan120.github.io/Yoru/) is the place to start for docu
 
 - **[The book](https://metehan120.github.io/Yoru/book/introduction.html)** teaches Yoru from a first window to widgets, layout, input, animation and drawing with the GPU.
 - **[The API reference](https://docs.rs/yoru)** has an example on most items. `cargo doc --open` builds the same offline.
+- **[What is new](updates.md)** in each version, and what to change when you upgrade.
 - **[ARCHITECTURE.md](ARCHITECTURE.md)** explains how it works inside, for people who want to change it.
 
 ## Showcase
@@ -138,16 +139,16 @@ The design has a name, **F.R.A.M.E.**:
 
 ## Features
 
-- **Widgets:** buttons, checkboxes, toggles, radio groups, dropdowns, sliders, color pickers, progress bars, spinners, tabs, tooltips, toasts, menus, popovers, modals, collapsibles, splitters and scroll areas
+- **Widgets:** buttons, checkboxes, toggles, radio groups, dropdowns, searchable combo boxes, date pickers, number fields, sliders, color pickers, progress bars, spinners, tabs, tooltips, toasts, menus, popovers, modals, collapsibles, splitters, tables and scroll areas
 - **Text input:** single and multi-line, passwords, selection, clipboard, undo and redo, and input methods for CJK
 - **Text:** wrapping, rich spans, links, right-to-left and mixed scripts, emoji, custom fonts, and selection across several texts
-- **Long lists:** `VirtualList` builds only the rows near the view, and rows can differ in height
-- **Drawing:** rounded corners, borders, gradients, shadows, shapes, rotation, images, and backdrops that blur and bend what is behind
+- **Long lists:** `VirtualList` builds only the rows near the view, and rows can differ in height. `Table` adds columns to sort and resize
+- **Drawing:** rounded corners, clips that follow them, borders, gradients, shadows, shapes, rotation, images, and backdrops that blur and bend what is behind
 - **Your own GPU work:** show a wgpu texture, or draw into a `Canvas`
 - **Input:** click, hover, drag, wheel, pinch, touchpad, key and focus handlers on elements, touchpad scrolling that glides on, shortcuts for the whole window, and file drop
 - **Time:** timers, eased animations, and hooks that run on every frame drawn
 - **Threads:** send messages from any thread to a handler on the UI thread
-- **Windows:** several at once, sharing one GPU device, with HiDPI and zoom
+- **Windows:** several at once, sharing one GPU device, with HiDPI, zoom, and the light or dark theme of the system
 - **Debugging:** `DebugApp` has an overlay (F12) with element bounds and what the pointer would hit
 
 | Cargo feature | Default | What it adds |
@@ -184,6 +185,8 @@ Clone the repository and run one with `cargo run --release --example <name>`:
 |---|---|
 | `widgets` | Most of the widgets on one screen |
 | `todo` | A todo app. Pass `36k` or `250k` for a very long list |
+| `table` | 100,000 rows to sort, select and resize the columns of |
+| `round_clip` | What a rounded clip cuts: texts, images, rotated and nested boxes |
 | `editor` | A small code editor with highlighting, undo, and open and save |
 | `windows` | Several windows that send each other messages |
 | `duel` | **Lantern Duel**, a card battle against the computer: a fanned hand, dragging, springs and sparks, all from Yoru's public API |

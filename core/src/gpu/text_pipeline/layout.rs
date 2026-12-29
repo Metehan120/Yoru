@@ -58,14 +58,7 @@ pub fn lines_of(buffer: &Buffer, text: &str, width: f32, align: TextAlign) -> Te
             }
             if xs.is_empty() {
                 // no glyphs to take a position from, so an empty line is aligned by hand
-                xs.push((
-                    base,
-                    match align {
-                        TextAlign::Left | TextAlign::Justify => 0.0,
-                        TextAlign::Center => width / 2.0,
-                        TextAlign::Right => width,
-                    },
-                ));
+                xs.push((base, empty_line_x(width, align)));
             }
             TextLine {
                 top: run.line_top,
@@ -79,6 +72,15 @@ pub fn lines_of(buffer: &Buffer, text: &str, width: f32, align: TextAlign) -> Te
         })
         .collect();
     TextLayout { lines }
+}
+
+/// Where the cursor is in a line without letters.
+pub fn empty_line_x(width: f32, align: TextAlign) -> f32 {
+    match align {
+        TextAlign::Left | TextAlign::Justify => 0.0,
+        TextAlign::Center => width / 2.0,
+        TextAlign::Right => width,
+    }
 }
 
 /// Where each paragraph of the shaped text begins. cosmic-text also breaks at a lone `\r` and,

@@ -147,10 +147,10 @@ impl ProgressBar {
         );
         let bar = ui.frame(glass(track, backdrop));
 
-        if let Some(f) = on_mouse
+        if on_mouse.is_some()
             && let Some(mut frame) = ui.frame_mut(bar)
         {
-            frame.set_on_mouse(f);
+            frame.handlers.get_or_insert_default().input.mouse = on_mouse;
         }
 
         let mut fill = None;

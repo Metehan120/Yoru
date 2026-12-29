@@ -1,7 +1,9 @@
 //! A layout pass: walks the tree, places every node and fills the scene.
 
+use std::iter::successors;
+
 use crate::{
-    gpu::Gpu,
+    gpu::{Gpu, Transform},
     raw_elements::{
         Element, ElementKind, NodeId,
         layout::{Align, Axis, Justify, Padding},
@@ -11,7 +13,7 @@ use crate::{
         paint::reaches,
         scene::{Context, Scene},
     },
-    utils::{Area, Bounds, Size, Vec2},
+    utils::{Area, Bounds, Corners, Size, Vec2},
 };
 
 /// A grid or a scroll position can only be settled by laying out again.
@@ -80,6 +82,10 @@ struct Pass<'a> {
     stale: bool,
     /// The highest layer reached by the subtree being walked.
     highest: u16,
+    /// The node to scroll into view and everything it is in, from the inside out. Empty without one.
+    path: &'a [NodeId],
+    /// Where that node is, once the walk got to it.
+    revealed: Option<Area>,
 }
 
 /// Lays the tree out into the scene. If it does not settle, the tree stays dirty so the next
@@ -87,6 +93,8 @@ struct Pass<'a> {
 pub fn layout(nodes: &mut Nodes, scene: &mut Scene, gpu: &mut Gpu, window: Vec2) {
     nodes.dirty = false;
     let mut unsettled = false;
+    let reveal = nodes.reveal.filter(|&id| nodes.contains(id));
+    let path: Vec<NodeId> = successors(reveal, |&id| nodes.node(id).parent).collect();
     for _ in 0..MAX_PASSES {
         scene.begin(window);
         let mut pass = Pass {
@@ -96,6 +104,8 @@ pub fn layout(nodes: &mut Nodes, scene: &mut Scene, gpu: &mut Gpu, window: Vec2)
             unsettled: false,
             stale: false,
             highest: 0,
+            path: &path,
+            revealed: None,
         };
         pass.roots(window);
         unsettled = pass.unsettled;
@@ -106,6 +116,57 @@ pub fn layout(nodes: &mut Nodes, scene: &mut Scene, gpu: &mut Gpu, window: Vec2)
 
     scene.finish();
     nodes.dirty = unsettled;
+    if !unsettled {
+        nodes.reveal = None;
+    }
+}
+
+/// The scroll that brings `id` into view in the nearest node around it that scrolls. Nothing is
+/// drawn or scrolled: only the way from there to `id` is walked, as everything else is culled.
+pub fn scroll_for(nodes: &mut Nodes, gpu: &mut Gpu, id: NodeId) -> Option<Vec2> {
+    nodes.get(id)?;
+    let mut path = vec![id];
+    let around = loop {
+        let parent = nodes.node(*path.last()?).parent?;
+        if nodes.node(parent).element.geometry().scrolls() {
+            break parent;
+        }
+        path.push(parent);
+    };
+    let view = *nodes.node(around).element.geometry();
+
+    let mut scene = Scene::default();
+    let mut revealed = None;
+    for _ in 0..MAX_PASSES {
+        scene.begin(Vec2::ZERO);
+        let mut pass = Pass {
+            nodes: &mut *nodes,
+            scene: &mut scene,
+            gpu: &mut *gpu,
+            unsettled: false,
+            stale: false,
+            highest: 0,
+            path: &path,
+            revealed: None,
+        };
+        // far from everything, so nothing reaches into it
+        let nowhere = Vec2::splat(-1e9);
+        let context = Context {
+            clip: Bounds::new(nowhere, nowhere),
+            layer: 0,
+            transform: 0,
+        };
+        pass.visit(around, view.area(), context);
+        let unsettled = pass.unsettled;
+        revealed = pass.revealed;
+        // shorter content can have moved it
+        nodes.node_mut(around).element.geometry_mut().scroll = view.scroll;
+        if !unsettled {
+            break;
+        }
+    }
+    let geometry = nodes.node(around).element.geometry();
+    Some(geometry.scroll_by(into_view(revealed?, view.area())).0)
 }
 
 /// Whether an element's size was measured at another width than the `size` it is given now, and
@@ -127,6 +188,22 @@ fn is_stale(element: &Element, size: Vec2) -> bool {
         }
         _ => false,
     }
+}
+
+/// How far to scroll so that `target` is inside `view`, as little as it takes. What is larger than
+/// the view is shown from its start.
+fn into_view(target: Area, view: Area) -> Vec2 {
+    let (start, end) = (target.pos - view.pos, target.end() - view.end());
+    let along = |start: f32, end: f32| {
+        let by = if start < 0.0 || end > start {
+            start
+        } else {
+            end.max(0.0)
+        };
+        // positions far down are rounded, and correcting that would never end
+        if by.abs() < 0.5 { 0.0 } else { by }
+    };
+    Vec2::new(along(start.x(), end.x()), along(start.y(), end.y()))
 }
 
 /// Where the first child of a stack starts, and the room added between two children.
@@ -164,6 +241,10 @@ impl Pass<'_> {
             return;
         }
 
+        if self.path.first() == Some(&id) {
+            self.revealed = Some(area);
+        }
+
         // 1. the node gets its place
         let is_frame = matches!(node.element, Element::Frame(_));
         let flow = Flow::of(&node.element, area.size);
@@ -198,6 +279,18 @@ impl Pass<'_> {
         inner.layer = inner.layer.saturating_add(is_frame as u16);
         if geometry.scrolls() || geometry.clip {
             inner.clip = context.clip.intersect(area.bounds());
+            if let Element::Frame(frame) = &self.nodes.node(id).element
+                && frame.round_clip
+            {
+                let (border, radius) = frame.round_inside();
+                let area = area.expand(-border);
+                inner.clip = context.clip.intersect(area.bounds());
+                inner.transform = self.scene.round(inner.transform, area, radius);
+                // the edges of a rotated one cross pixels, and need room to fade out in
+                if self.scene.transforms[inner.transform as usize].rot != Transform::IDENTITY.rot {
+                    inner.clip = context.clip.intersect(area.expand(1.0).bounds());
+                }
+            }
         }
         let parent = Parent {
             area,
@@ -229,12 +322,25 @@ impl Pass<'_> {
 
     /// Keeps the scroll of a node inside its new content, and paints its scrollbars.
     fn finish_scroll(&mut self, id: NodeId, content: Vec2, context: Context) {
-        let geometry = self.nodes.node_mut(id).element.geometry_mut();
+        let element = &mut self.nodes.node_mut(id).element;
+        let (border, round) = match element {
+            Element::Frame(frame) if frame.round_clip => frame.round_inside(),
+            _ => (0.0, Corners::ZERO),
+        };
+        let geometry = element.geometry_mut();
         geometry.content = content;
+        (geometry.border, geometry.round) = (border, round);
         // only here, as the content of the last layout says nothing about where this one ends, and
         // neither does a pass whose sizes are not final
-        let scroll = geometry.clamped_scroll(geometry.scroll);
+        let target = self.revealed.as_mut().filter(|_| self.path.contains(&id));
+        let view = geometry.area();
+        let by = (target.as_ref()).map_or(Vec2::ZERO, |target| into_view(**target, view));
+        let (scroll, _) = geometry.scroll_by(by);
         if scroll != geometry.scroll && !self.stale {
+            // what this is in looks for the target where it will be
+            if let Some(target) = target {
+                target.pos = target.pos + geometry.scroll - scroll;
+            }
             geometry.scroll = scroll;
             self.unsettled = true;
         }
@@ -247,12 +353,13 @@ impl Pass<'_> {
     }
 
     /// Culled children are skipped with their whole subtree, unless they got another width: the
-    /// texts inside wrap to it, and how high they are counts towards the content.
+    /// texts inside wrap to it, and how high they are counts towards the content. The way to a node
+    /// that is scrolled into view is walked too, to find out where it is.
     fn child(&mut self, id: NodeId, area: Area, context: Context) {
         let element = &self.nodes.node(id).element;
         let geometry = element.geometry();
         let rewraps = geometry.height == Size::Auto && geometry.size.x() != area.size.x();
-        if rewraps || reaches(element, context.clip, area) {
+        if rewraps || reaches(element, context.clip, area) || self.path.contains(&id) {
             self.visit(id, area, context);
         }
     }

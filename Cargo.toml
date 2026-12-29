@@ -4,7 +4,7 @@ exclude = ["apps/yoru-media-player", "apps/yoru-painter", "benchmarks/todo"]
 
 [package]
 name = "yoru"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2024"
 rust-version = "1.96"
 description = "A GPU-accelerated, retained-mode GUI framework"
@@ -17,7 +17,7 @@ exclude = ["/.github", "/benchmarks", "/book", "/website"]
 
 [dependencies]
 pulldown-cmark = { version = "0.13.6", default-features = false, optional = true }
-yoru-core = { version = "0.1.1", path = "core", default-features = false }
+yoru-core = { version = "0.1.2", path = "core", default-features = false }
 
 [features]
 default = ["clipboard-image", "icons", "markdown"]

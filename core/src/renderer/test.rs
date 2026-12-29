@@ -847,6 +847,7 @@ fn the_cell_grid_finds_what_a_scan_finds() {
             let mut turned = Transform::IDENTITY.rotated(area.center(), random(360.0));
             // as `Scene::rotate` makes it, so nothing outside the window is hit
             turned.clip = Bounds::new(Vec2::ZERO, window);
+            turned.whole = turned.clip;
             transform = scene.transforms.len() as u32;
             scene.transforms.push(turned);
         }
@@ -1371,6 +1372,167 @@ fn scrolling_to_the_end_counts_wrapped_texts_never_seen() {
 }
 
 #[test]
+fn a_node_is_scrolled_into_view_wherever_it_is() {
+    let Some(mut tree) = tree_with_gpu(400, 600) else {
+        return;
+    };
+    let square = |side: f32| Frame::new(Size::Px(side), Size::Px(side), BLACK);
+    let list = |height| StackLayout::vertical(Size::Px(100.0), Size::Px(height)).scrollable(true);
+    // twenty lists of ten rows, in a list of their own
+    let (mut lists, mut rows) = (Vec::new(), Vec::new());
+    let page = tree.ui().stack(list(200.0), |ui| {
+        for _ in 0..20 {
+            lists.push(ui.stack(list(60.0), |ui| {
+                rows.extend((0..10).map(|_| ui.frame(square(20.0))));
+            }));
+        }
+    });
+    let settle = |tree: &mut RenderTree| {
+        tree.prepare();
+        assert!(!tree.nodes.is_dirty(), "took more than one frame");
+        assert!(tree.nodes.reveal.is_none());
+    };
+    let scroll = |tree: &mut RenderTree, id| tree.ui().scroll_of(id).unwrap().get();
+
+    // never seen: both lists scroll, each no further than it has to
+    assert!(tree.ui().scroll_to(rows[107]));
+    settle(&mut tree);
+    assert_eq!(scroll(&mut tree, lists[10]), [0.0, 100.0]);
+    assert_eq!(scroll(&mut tree, page), [0.0, 10.0 * 60.0 + 60.0 - 200.0]);
+    assert_eq!(tree.ui().area(rows[107]).unwrap().end().y(), 200.0);
+    // what can be seen already stays where it is
+    tree.ui().scroll_to(rows[106]);
+    settle(&mut tree);
+    assert_eq!(scroll(&mut tree, lists[10]), [0.0, 100.0]);
+    // back up
+    tree.ui().scroll_to(rows[0]);
+    settle(&mut tree);
+    assert_eq!(scroll(&mut tree, page), [0.0, 0.0]);
+
+    // just added, and larger than the list: from its start
+    let mut large = NodeId::DEAD;
+    tree.ui()
+        .child_of(page, |ui| large = ui.frame(square(500.0)));
+    tree.ui().scroll_to(large);
+    settle(&mut tree);
+    assert_eq!(tree.ui().area(large).unwrap().pos.y(), 0.0);
+    // only down, as the list does not scroll sideways
+    assert_eq!(scroll(&mut tree, page), [0.0, 1200.0]);
+
+    // the wheel is free again afterwards
+    tree.ui().set_scroll(page, (0.0, 30.0));
+    settle(&mut tree);
+    assert_eq!(scroll(&mut tree, page), [0.0, 30.0]);
+
+    // hidden, or gone
+    tree.ui().frame_mut(large).unwrap().visible = false;
+    tree.ui().scroll_to(large);
+    settle(&mut tree);
+    assert_eq!(scroll(&mut tree, page), [0.0, 30.0]);
+    tree.ui().remove_element(large);
+    assert!(!tree.ui().scroll_to(large));
+}
+
+#[test]
+fn the_scroll_to_a_node_is_known_without_scrolling() {
+    let Some(mut tree) = tree_with_gpu(400, 600) else {
+        return;
+    };
+    assert_eq!(RenderTree::new().ui().scroll_offset_at(NodeId::DEAD), None);
+    let words = "one two three four five six seven eight nine ten ".repeat(4);
+    let mut rows = Vec::new();
+    let page = StackLayout::vertical(Size::Px(150.0), Size::Px(200.0)).scrollable(true);
+    let page = tree.ui().stack(page, |ui| {
+        for _ in 0..40 {
+            // wrapped, and in a row of its own
+            ui.stack(StackLayout::vertical(Size::Fill, Size::Auto), |ui| {
+                let text = RawText::new(words.clone(), Size::Fill, Size::Auto, 14.0, BLACK);
+                rows.push(ui.text(text));
+            });
+        }
+    });
+    tree.prepare();
+
+    // the answer is where `scroll_to` ends up, from anywhere, and asking moves nothing
+    for row in [30, 5, 39, 38, 0] {
+        let before = tree.ui().scroll_of(page).unwrap();
+        let shown = tree.ui().area(rows[0]).unwrap();
+        let to = tree.ui().scroll_offset_at(rows[row]).unwrap();
+        assert_eq!(tree.ui().scroll_offset_at(rows[row]), Some(to));
+        assert_eq!(tree.ui().scroll_of(page), Some(before));
+        assert!(!tree.nodes.is_dirty());
+        if row != 0 {
+            assert_eq!(tree.ui().area(rows[0]), Some(shown));
+        }
+
+        tree.ui().scroll_to(rows[row]);
+        while tree.nodes.is_dirty() {
+            tree.prepare();
+        }
+        assert_eq!(tree.ui().scroll_of(page), Some(to), "row {row}");
+        assert_eq!(tree.ui().scroll_offset_at(rows[row]), Some(to));
+    }
+
+    // one that was only just added
+    let mut added = NodeId::DEAD;
+    tree.ui().child_of(page, |ui| {
+        added = ui.frame(Frame::new(Size::Px(10.0), Size::Px(50.0), BLACK));
+    });
+    let to = tree.ui().scroll_offset_at(added);
+    tree.ui().scroll_to(added);
+    tree.prepare();
+    assert_eq!(tree.ui().scroll_of(page), to);
+
+    // nothing around it scrolls, or it is not there
+    assert_eq!(tree.ui().scroll_offset_at(page), None);
+    tree.ui().frame_mut(added).unwrap().visible = false;
+    assert_eq!(tree.ui().scroll_offset_at(added), None);
+}
+
+#[test]
+fn a_wrapped_text_is_scrolled_to_where_it_ends_up() {
+    let Some(mut tree) = tree_with_gpu(400, 600) else {
+        return;
+    };
+    let words = "one two three four five six seven eight nine ten ".repeat(4);
+    let mut rows = Vec::new();
+    let page = StackLayout::vertical(Size::Px(150.0), Size::Px(200.0)).scrollable(true);
+    tree.ui().stack(page, |ui| {
+        rows.extend((0..40).map(|_| {
+            let text = RawText::new(words.clone(), Size::Fill, Size::Auto, 14.0, BLACK);
+            ui.text(text)
+        }));
+    });
+    tree.ui().scroll_to(rows[30]);
+    for _ in 0..3 {
+        tree.prepare();
+    }
+    assert!(!tree.nodes.is_dirty());
+    let area = tree.ui().area(rows[30]).unwrap();
+    assert!(area.size.y() > 60.0, "not wrapped: {area:?}");
+    assert!((area.end().y() - 200.0).abs() < 0.5, "{area:?}");
+}
+
+#[test]
+fn the_system_theme_is_told_once_and_when_it_changes() {
+    use crate::Theme;
+
+    let mut tree = RenderTree::new();
+    let seen = Rc::new(RefCell::new(Vec::new()));
+    let log = seen.clone();
+    tree.ui()
+        .on_system_theme(move |_, theme| log.borrow_mut().push(theme));
+    // `None` where the system does not tell
+    let (dark, light) = (Some(Theme::Dark), Some(Theme::Light));
+    for theme in [None, dark, dark, light] {
+        tree.window.theme = theme;
+        assert_eq!(tree.ui().system_theme(), theme);
+        tree.run_hooks(|hooks| &hooks.draw);
+    }
+    assert_eq!(*seen.borrow(), [Theme::Dark, Theme::Light]);
+}
+
+#[test]
 fn the_wheel_goes_to_the_highest_layer_first() {
     let mut tree = RenderTree::new();
     // the higher one was added, and so painted, first
@@ -1464,6 +1626,26 @@ fn every_kind_of_node_has_updates() {
     }
     tree.run_updates();
     assert!(*ran.borrow() == nodes);
+}
+
+#[test]
+fn an_id_is_stale_once_its_node_is_gone() {
+    let mut tree = RenderTree::new();
+    let (root, frames) = column(&mut tree, &[Size::Px(10.0); 2]);
+    frame_of(&mut tree, frames[1]).visible = false;
+    let mut ui = tree.ui();
+    assert!(!ui.is_stale(root) && !ui.is_stale(frames[0]) && !ui.is_stale(frames[1]));
+    assert!(ui.is_stale(NodeId::DEAD));
+
+    ui.remove_element(frames[0]);
+    assert!(ui.is_stale(frames[0]) && !ui.is_stale(frames[1]));
+    // a new node in the same slot does not bring the id back
+    let next = ui.frame(clickable());
+    assert_eq!(next.index, frames[0].index);
+    assert!(ui.is_stale(frames[0]) && !ui.is_stale(next));
+    // what was under a removed node goes too
+    ui.remove_element(root);
+    assert!(ui.is_stale(root) && ui.is_stale(frames[1]));
 }
 
 #[test]
@@ -1652,4 +1834,53 @@ fn a_touchpad_gesture_stays_with_the_node_it_started_on() {
     assert!(tree.touchpad(rotate, TouchPhase::Started, at));
     tree.ui().remove_element(ids[1]);
     assert!(!tree.touchpad(rotate, TouchPhase::Moved, at));
+}
+
+#[test]
+fn a_corner_that_is_cut_off_gets_no_input() {
+    let side = Size::Px(100.0);
+    let panel = || Frame::new(side, side, Color::BLACK).round_clip(true);
+    // a square one in a round one, and the other way around
+    for (outer, inner) in [(40, 0), (0, 40)] {
+        let Some(mut tree) = tree_with_gpu(200, 200) else {
+            return;
+        };
+        let outer = tree.ui().frame(panel().radius(outer));
+        let mut button = None;
+        tree.ui().child_of(outer, |ui| {
+            let inner = ui.frame(panel().radius(inner));
+            ui.child_of(inner, |ui| {
+                let mut frame = Frame::new(side, side, Color::WHITE);
+                frame.set_on_click(|_, _| {});
+                button = Some(ui.frame(frame));
+            });
+        });
+        tree.prepare();
+        let at = |x, y| tree.top(Vec2::new(x, y), Interest::Click);
+        assert_eq!([at(3.0, 3.0), at(97.0, 97.0)], [None, None]);
+        assert_eq!([at(50.0, 3.0), at(14.0, 14.0)], [button, button]);
+    }
+}
+
+#[test]
+fn a_round_clip_keeps_its_border_free() {
+    let Some(mut tree) = tree_with_gpu(200, 200) else {
+        return;
+    };
+    let side = Size::Px(100.0);
+    let panel = Frame::new(side, side, Color::BLACK).radius(20);
+    let panel = tree
+        .ui()
+        .frame(panel.border(8.0, Color::WHITE).round_clip(true));
+    let mut button = None;
+    tree.ui().child_of(panel, |ui| {
+        let mut frame = Frame::new(side, side, Color::WHITE);
+        frame.set_on_click(|_, _| {});
+        button = Some(ui.frame(frame));
+    });
+    tree.prepare();
+    let at = |x, y| tree.top(Vec2::new(x, y), Interest::Click);
+    // on the border, and in the corner of what is inside of it
+    assert_eq!([at(50.0, 4.0), at(96.0, 50.0), at(10.0, 10.0)], [None; 3]);
+    assert_eq!([at(50.0, 10.0), at(90.0, 50.0)], [button; 2]);
 }

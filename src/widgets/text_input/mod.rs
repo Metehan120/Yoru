@@ -11,9 +11,10 @@ use std::{cell::RefCell, rc::Rc, time::Duration};
 use crate::widgets::ACCENT;
 use crate::{
     Ui, clipboard,
-    raw_elements::{KeyHandler, NodeId},
+    input::KeyEvent,
+    raw_elements::NodeId,
     utils::{Color, Cursor, Font, TextAlign},
-    widgets::common::{Callback, Placement},
+    widgets::common::{Callback, Placement, Shared},
 };
 use field::Field;
 
@@ -72,11 +73,39 @@ pub struct TextInputHandle {
     field: Rc<RefCell<Field>>,
     on_change: Callback<str>,
     on_submit: Callback<str>,
+    /// For what is built on this. Keys come before the field takes them, and `on_focus` is told
+    /// whether it has the focus now.
+    pub(super) on_key: Callback<KeyEvent>,
+    pub(super) on_focus: Callback<bool>,
 }
 
 handle_methods!(TextInputHandle);
 
 impl TextInputHandle {
+    /// The same field without its callbacks, for them to hold. With them they would hold
+    /// themselves, and never be freed.
+    pub(super) fn without_callbacks(&self) -> Self {
+        Self {
+            root: self.root,
+            field: self.field.clone(),
+            on_change: Callback::default(),
+            on_submit: Callback::default(),
+            on_key: Callback::default(),
+            on_focus: Callback::default(),
+        }
+    }
+
+    pub(super) fn width(&self) -> f32 {
+        self.field.borrow().width
+    }
+
+    /// Keeps room free at the right.
+    pub(super) fn set_trailing(&self, ui: &mut Ui, trailing: f32) {
+        let mut field = self.field.borrow_mut();
+        field.trailing = trailing;
+        field.restyle(ui);
+    }
+
     pub fn focus(&self, ui: &mut Ui) -> bool {
         ui.focus(self.root)
     }
@@ -302,6 +331,8 @@ impl TextInput {
             field: Rc::new(RefCell::new(field)),
             on_change: self.on_change,
             on_submit: self.on_submit,
+            on_key: Callback::default(),
+            on_focus: Callback::default(),
         };
 
         handle.field.borrow_mut().refresh(ui);
@@ -320,7 +351,7 @@ fn listen(
     handle: &TextInputHandle,
     clear_on_submit: bool,
     multiline: bool,
-    on_key: Option<Rc<RefCell<KeyHandler>>>,
+    on_key: Option<Shared<KeyEvent>>,
 ) {
     let root = handle.root;
     let Some(mut frame) = ui.frame_mut(root) else {
@@ -333,6 +364,7 @@ fn listen(
         if let Some(f) = &on_key {
             (f.borrow_mut())(ui, id, event);
         }
+        input.on_key.call(ui, event);
         let mut field = input.field.borrow_mut();
         let key = field.key(ui, event);
         let submitted = (key.submit && clear_on_submit).then(|| field.clear());
@@ -375,7 +407,7 @@ fn listen(
         frame.set_on_wheel(move |ui, dy| field.borrow_mut().wheel(ui, dy));
     }
 
-    let field = handle.field.clone();
+    let (field, on_focus) = (handle.field.clone(), handle.on_focus.clone());
     frame.set_on_focus(move |ui, (mut style, _)| {
         let blinking = field.clone();
         let mut field = field.borrow_mut();
@@ -383,10 +415,15 @@ fn listen(
         field.blinking = Some(ui.every(root, period, move |ui, _| {
             blinking.borrow_mut().blink(ui);
         }));
+        drop(field);
+        on_focus.call(ui, &true);
     });
 
-    let field = handle.field.clone();
-    frame.set_on_blur(move |ui, (mut style, _)| field.borrow_mut().blur(ui, &mut style));
+    let (field, on_focus) = (handle.field.clone(), handle.on_focus.clone());
+    frame.set_on_blur(move |ui, (mut style, _)| {
+        field.borrow_mut().blur(ui, &mut style);
+        on_focus.call(ui, &false);
+    });
 
     let field = handle.field.clone();
     ui.on_update(root, move |ui, _| field.borrow_mut().blink(ui));

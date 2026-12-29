@@ -2,7 +2,7 @@
 
 use crate::{
     raw_elements::{Geometry, layout::Axis},
-    utils::Area,
+    utils::{Area, Corners},
 };
 
 const WIDTH: f32 = 6.0;
@@ -15,23 +15,37 @@ impl Geometry {
         on && self.scroll_bar && axis.main(self.content) > axis.main(self.size) + 0.5
     }
 
-    /// The length a thumb moves in. It stops short of the other bar's corner.
-    fn track(&self, axis: Axis) -> f32 {
-        let other = match axis {
-            Axis::Horizontal => Axis::Vertical,
-            Axis::Vertical => Axis::Horizontal,
+    /// How far from the start of the side a thumb moves, and the length it moves in. It stays out
+    /// of a round clip's corners and border, and stops short of the other bar's corner.
+    fn track(&self, axis: Axis) -> (f32, f32) {
+        let Corners {
+            top_right,
+            bottom_right,
+            bottom_left,
+            ..
+        } = self.round;
+        let (other, first) = match axis {
+            Axis::Horizontal => (Axis::Vertical, bottom_left),
+            Axis::Vertical => (Axis::Horizontal, top_right),
+        };
+        // where the round end of a thumb is a pixel away from the curve
+        let inset = |radius: f32| {
+            let radius = radius.min(self.size.min_element() / 2.0 - self.border);
+            self.border + (radius - WIDTH / 2.0 - (2.0 * radius - 9.0).max(0.0).sqrt()).max(MARGIN)
         };
         let corner = if self.has_bar(other) {
             WIDTH + MARGIN
         } else {
             0.0
         };
-        axis.main(self.size) - 2.0 * MARGIN - corner
+        let start = inset(first);
+        let end = inset(bottom_right).max(self.border + MARGIN + corner);
+        (start, axis.main(self.size) - start - end)
     }
 
     /// The scrollbar thumb for scrolling along `axis`, if there is one.
     pub fn thumb(&self, axis: Axis) -> Option<Area> {
-        let track = self.track(axis);
+        let (start, track) = self.track(axis);
         if !self.has_bar(axis) || track <= 0.0 {
             return None;
         }
@@ -43,17 +57,18 @@ impl Geometry {
             Axis::Vertical => self.size.x(),
         };
         let offset = axis.join(
-            MARGIN + progress * (track - length),
-            across - WIDTH - MARGIN,
+            start + progress * (track - length),
+            across - self.border - WIDTH - MARGIN,
         );
         Some(Area::new(self.pos + offset, axis.join(length, WIDTH)))
     }
 
-    /// The scroll position along `axis` that puts the start of its thumb at `start`.
-    pub fn scroll_for_thumb(&self, axis: Axis, start: f32) -> Option<f32> {
+    /// The scroll position along `axis` that puts the start of its thumb at `at`.
+    pub fn scroll_for_thumb(&self, axis: Axis, at: f32) -> Option<f32> {
         let length = axis.main(self.thumb(axis)?.size);
-        let travel = (self.track(axis) - length).max(1.0);
-        let progress = ((start - axis.main(self.pos) - MARGIN) / travel).clamp(0.0, 1.0);
+        let (start, track) = self.track(axis);
+        let travel = (track - length).max(1.0);
+        let progress = ((at - axis.main(self.pos) - start) / travel).clamp(0.0, 1.0);
         Some(progress * axis.main(self.max_scroll()))
     }
 }

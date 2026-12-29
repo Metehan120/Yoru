@@ -665,6 +665,10 @@ impl<const DEBUG: bool> ApplicationHandler for App<DEBUG> {
                 screen.input.touchpad.stop();
                 !occluded
             }
+            WindowEvent::ThemeChanged(theme) => {
+                screen.window.theme = Some(theme);
+                true
+            }
             WindowEvent::ModifiersChanged(modifiers) => {
                 screen.input.modifiers = modifiers.state();
                 false

@@ -31,9 +31,9 @@ The default styles use an amber accent. `yoru::widgets::ACCENT`, `ACCENT_HOVER` 
 | Chapter | Widgets |
 |---|---|
 | [Text](widgets/text.md) | `Text`, `Markdown` |
-| [Text input](widgets/text-input.md) | `TextInput`, `PasswordInput` |
-| [Controls](widgets/controls.md) | `Button`, `Checkbox`, `Toggle`, `RadioGroup`, `Slider`, `ColorPicker`, `Dropdown`, `Menu`, `Tabs`, `ProgressBar`, `Spinner`, `Tooltip`, `Toast` |
-| [Containers and lists](widgets/containers.md) | `Panel`, `ScrollArea`, `HoverArea`, `Splitter`, `Collapsible`, `Modal`, `Popover`, `VirtualList` |
+| [Text input](widgets/text-input.md) | `TextInput`, `PasswordInput`, `NumberInput` |
+| [Controls](widgets/controls.md) | `Button`, `Checkbox`, `Toggle`, `RadioGroup`, `Slider`, `ColorPicker`, `Dropdown`, `ComboBox`, `DatePicker`, `Menu`, `Tabs`, `ProgressBar`, `Spinner`, `Tooltip`, `Toast` |
+| [Containers and lists](widgets/containers.md) | `Panel`, `ScrollArea`, `HoverArea`, `Splitter`, `Collapsible`, `Modal`, `Popover`, `VirtualList`, `Table` |
 | [Images and shapes](widgets/images-and-shapes.md) | `Image`, `Canvas`, `Rect`, `Circle`, `Ellipse`, `Triangle`, `Polygon`, `Star`, `Ring` |
 
 All of them are built from the [four elements](custom-widgets.md) of `yoru-core` and use only its public API, so your own widgets can do the same things.

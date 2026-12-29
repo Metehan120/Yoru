@@ -4,9 +4,8 @@ use std::{cell::RefCell, rc::Rc};
 
 use crate::{
     EventId, NodeId, Ui,
-    input::{ElementState, Key, KeyEvent, NamedKey},
+    input::{ElementState, Key, KeyEvent, MouseEvent, NamedKey},
     raw_elements::frame::Frame,
-    raw_elements::{KeyHandler, MouseHandler},
     utils::{Backdrop, Color, Cursor, Font, Size, TextAlign, Vec2},
 };
 
@@ -42,16 +41,19 @@ impl<A: ?Sized + 'static> Callback<A> {
     }
 }
 
+/// A handler of events of type `E` that every copy of a `Placement` shares.
+pub(crate) type Shared<E> = Rc<RefCell<dyn FnMut(&mut Ui, NodeId, &E)>>;
+
 /// Where a widget goes and how the mouse looks over it.
 #[derive(Clone)]
 pub(crate) struct Placement {
     pub at: Vec2,
     pub visible: bool,
     pub cursor: Option<Cursor>,
-    pub on_mouse: Option<Rc<RefCell<MouseHandler>>>,
+    pub on_mouse: Option<Shared<MouseEvent>>,
     pub focus_on_click: bool,
     pub stay_focused_on_escape: bool,
-    pub on_key: Option<Rc<RefCell<KeyHandler>>>,
+    pub on_key: Option<Shared<KeyEvent>>,
     pub backdrop: Option<Backdrop>,
 }
 
@@ -111,6 +113,21 @@ pub(crate) fn row_color(list: Color, backdrop: Option<Backdrop>) -> Color {
         Color::TRANSPARENT
     } else {
         list
+    }
+}
+
+/// The color with another alpha.
+pub(crate) fn with_alpha(color: Color, alpha: u8) -> Color {
+    let [r, g, b, _] = color.get_color().map(|part| (part * 255.0).round() as u8);
+    Color::rgba(r, g, b, alpha)
+}
+
+/// Gives a part of a widget its place and color.
+pub(crate) fn set_part(ui: &mut Ui, id: NodeId, at: Vec2, size: Vec2, color: Color) {
+    if let Some(mut frame) = ui.frame_mut(id) {
+        frame.geometry.offset = at;
+        frame.geometry.set_px(size.x(), size.y());
+        frame.style.color = color;
     }
 }
 
@@ -293,7 +310,6 @@ macro_rules! placement_builders {
         where
             F: FnMut(&mut $crate::Ui, $crate::NodeId, &$crate::input::MouseEvent) + 'static,
         {
-            let f: $crate::raw_elements::MouseHandler = Box::new(f);
             self.placement.on_mouse = Some(std::rc::Rc::new(std::cell::RefCell::new(f)));
             self
         }
@@ -331,7 +347,6 @@ macro_rules! placement_builders {
         where
             F: FnMut(&mut $crate::Ui, $crate::NodeId, &$crate::input::KeyEvent) + 'static,
         {
-            let f: $crate::raw_elements::KeyHandler = Box::new(f);
             self.placement.on_key = Some(std::rc::Rc::new(std::cell::RefCell::new(f)));
             self
         }

@@ -1,6 +1,7 @@
 //! `Ui`, the only way to read or change a window's tree. Handlers get one, and so does `App::setup`.
 
 use crate::{
+    Theme,
     app::Mailbox,
     raw_elements::ElementKind,
     states::{SharedState, State, StateId},
@@ -26,7 +27,7 @@ use crate::{
         layout::{GridLayout, StackLayout},
         text::RawText,
     },
-    renderer::render_tree::RenderTree,
+    renderer::{draw::scroll_for, render_tree::RenderTree},
     utils::{Area, Cursor, Ease, Font, TextAlign, TextLayout, Vec2},
     window::{Request, WindowId, WindowOptions},
 };
@@ -710,6 +711,22 @@ impl Ui<'_> {
         self.tree.remove_element(id)
     }
 
+    /// Whether the node `id` names is gone: removed, itself or with a parent. A hidden node is not
+    /// stale, see `is_shown`. An id stays stale for good, even once its slot is used again.
+    ///
+    /// ```
+    /// # use yoru::{widgets::Text};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let mut notes = vec![Text::new("a").build(ui), Text::new("b").build(ui)];
+    /// ui.remove_element(notes[0]);
+    ///
+    /// notes.retain(|&id| !ui.is_stale(id));
+    /// # }
+    /// ```
+    pub fn is_stale(&self, id: NodeId) -> bool {
+        !self.tree.nodes.contains(id)
+    }
+
     /// Runs `f` before every drawn frame for as long as the node `id` exists. It can have several,
     /// which run in the order they were added. None if there is no such node.
     ///
@@ -1226,6 +1243,43 @@ impl Ui<'_> {
         })
     }
 
+    /// Whether the system is set to light or dark. `None` before the window exists, and where winit
+    /// cannot tell, which is on Linux.
+    pub fn system_theme(&self) -> Option<Theme> {
+        self.tree.window.theme
+    }
+
+    /// Calls `f` with the theme of the system before the first frame and after each change. Where
+    /// `system_theme` is `None` it is never called, so build with the colors that should be there
+    /// without it. It is a draw hook, removed with `remove_on_draw`.
+    ///
+    /// ```
+    /// # use yoru::{Theme, widgets::Rect, utils::{Color, Size}};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let page = Rect::new(Size::Fill, Size::Fill, Color::hex(0x181A20)).build(ui);
+    /// ui.on_system_theme(move |ui, theme| {
+    ///     if let Some(mut frame) = ui.frame_mut(page) {
+    ///         frame.style.color = match theme {
+    ///             Theme::Dark => Color::hex(0x181A20),
+    ///             Theme::Light => Color::hex(0xF4F4F6),
+    ///         };
+    ///     }
+    /// });
+    /// # }
+    /// ```
+    pub fn on_system_theme<F: FnMut(&mut Ui, Theme) + 'static>(&mut self, mut f: F) -> HookId {
+        let mut last = None;
+        self.add_on_draw(move |ui| {
+            let theme = ui.system_theme();
+            if theme != last
+                && let Some(theme) = theme
+            {
+                last = Some(theme);
+                f(ui, theme);
+            }
+        })
+    }
+
     /// How far a node's content is scrolled.
     pub fn scroll_of(&self, id: NodeId) -> Option<Vec2> {
         Some(self.tree.nodes.get(id)?.element.geometry().scroll)
@@ -1262,6 +1316,56 @@ impl Ui<'_> {
         };
         node.element.geometry_mut().scroll = scroll.into().max(Vec2::ZERO);
         self.tree.nodes.repaint(id);
+    }
+
+    /// Scrolls everything a node is in just far enough to show it. The next layout does it, so it
+    /// also works for a node that was only just added. What is larger than the view is shown from
+    /// its start, and a hidden node is not scrolled to. Of several calls before a frame the last
+    /// one counts. False if there is no such node.
+    ///
+    /// ```
+    /// # use yoru::{widgets::{ScrollArea, Text}, utils::Size};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let chat = ScrollArea::new(Size::Px(320.0), Size::Px(200.0)).build(ui, |_| {});
+    ///
+    /// chat.add(ui, |ui| {
+    ///     let message = Text::new("hello").build(ui);
+    ///     ui.scroll_to(message);
+    /// });
+    /// # }
+    /// ```
+    pub fn scroll_to(&mut self, id: NodeId) -> bool {
+        if self.is_stale(id) {
+            return false;
+        }
+        self.tree.nodes.reveal = Some(id);
+        self.tree.nodes.repaint(id);
+        true
+    }
+
+    /// Where `scroll_to` would scroll the nearest scrolling node around `id`, without doing it: what
+    /// to give `set_scroll`. It is the current scroll if `id` is in view already. `None` if nothing
+    /// around it scrolls, for a hidden or removed node, and before the window exists.
+    ///
+    /// Scrolling there smoothly:
+    ///
+    /// ```
+    /// # use yoru::{NodeId, utils::Ease};
+    /// # use std::time::Duration;
+    /// # fn demo(ui: &mut yoru::Ui, page: NodeId, row: NodeId) {
+    /// if let (Some(from), Some(to)) = (ui.scroll_of(page), ui.scroll_offset_at(row)) {
+    ///     ui.animate(page, Duration::from_millis(200), Ease::Out, move |ui, page, t| {
+    ///         ui.set_scroll(page, from.lerp(to, t));
+    ///     });
+    /// }
+    /// # }
+    /// ```
+    pub fn scroll_offset_at(&mut self, id: NodeId) -> Option<Vec2> {
+        if !self.is_shown(id) {
+            return None;
+        }
+        let tree = &mut *self.tree;
+        scroll_for(&mut tree.nodes, tree.gpu.as_mut()?, id)
     }
 
     /// Gives back memory kept for removed nodes and returns how many bytes. A live node keeps the room

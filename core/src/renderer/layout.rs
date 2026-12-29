@@ -35,8 +35,8 @@ fn text_size(text: &RawText, gpu: Measure) -> Vec2 {
     if width == f32::MAX {
         item.align = TextAlign::Left;
     }
-    let layout = gpu.drawn_text_layout(&item);
-    Vec2::new(layout.width().ceil(), layout.height().ceil())
+    let [width, height] = gpu.drawn_text_size(&item);
+    Vec2::new(width.ceil(), height.ceil())
 }
 
 /// How the room along a stack is handed out.

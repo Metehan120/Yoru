@@ -192,6 +192,8 @@ mod window;
 pub use raw_elements::node_id::NodeId;
 pub use ui::*;
 pub use window::{WindowId, WindowOptions};
+/// Whether the system is light or dark, see `Ui::system_theme`.
+pub use winit::window::Theme;
 pub mod utils;
 /// Rows, columns and grids, added with `Ui::stack` and `Ui::grid`.
 pub mod layout {

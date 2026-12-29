@@ -37,12 +37,12 @@
 //!
 //! # The widgets
 //!
-//! Text and input: `Text`, `Markdown` (formatted text from Markdown, with the default `markdown` feature), `TextInput`, `PasswordInput`. Buttons and choices: `Button`, `Checkbox`,
-//! `Toggle`, `RadioGroup`, `Dropdown`, `Slider`, `ColorPicker`, `Tabs`. Display: `Image`, `Canvas`, `Rect` and the other shapes,
+//! Text and input: `Text`, `Markdown` (formatted text from Markdown, with the default `markdown` feature), `TextInput`, `PasswordInput`, `NumberInput`. Buttons and choices: `Button`, `Checkbox`,
+//! `Toggle`, `RadioGroup`, `Dropdown`, `ComboBox` to search in the options, `DatePicker`, `Slider`, `ColorPicker`, `Tabs`. Display: `Image`, `Canvas`, `Rect` and the other shapes,
 //! `ProgressBar`, `Spinner`, `Tooltip`, and `Toast` for short messages. Containers: `Panel`, `ScrollArea`,
 //! `HoverArea`, `Collapsible` for content under a header that hides it, `Splitter` for two panes with a
 //! draggable divider, and `VirtualList`, for long lists, which only builds the rows that are on
-//! screen. Over the rest: `Modal` for a card that takes all the input, `Popover` for any content under a button, and `Menu` for a list that
+//! screen, and `Table`, the same with columns to sort and resize. Over the rest: `Modal` for a card that takes all the input, `Popover` for any content under a button, and `Menu` for a list that
 //! opens at the pointer or under a node.
 
 use crate::utils::Color;
@@ -390,6 +390,8 @@ mod canvas;
 mod checkbox;
 mod collapsible;
 mod color_picker;
+mod combo_box;
+mod date_picker;
 mod dropdown;
 mod hover_area;
 mod image;
@@ -397,6 +399,7 @@ mod image;
 mod markdown;
 mod menu;
 mod modal;
+mod number_input;
 mod panel;
 mod password_input;
 mod popover;
@@ -407,6 +410,7 @@ mod shapes;
 mod slider;
 mod spinner;
 mod splitter;
+mod table;
 mod tabs;
 mod text;
 mod text_input;
@@ -426,11 +430,14 @@ pub use {
     checkbox::*,
     color_picker::{ColorPicker, ColorPickerHandle, ColorPickerStyle},
     collapsible::{Collapsible, CollapsibleHandle, CollapsibleStyle},
+    combo_box::{ComboBox, ComboBoxHandle, ComboBoxStyle},
+    date_picker::{Date, DatePicker, DatePickerHandle, DatePickerStyle},
     dropdown::{Dropdown, DropdownHandle, DropdownStyle},
     hover_area::*,
     image::*,
     menu::{Menu, MenuHandle, MenuStyle},
     modal::{Modal, ModalHandle, ModalStyle},
+    number_input::{NumberInput, NumberInputHandle, NumberInputStyle},
     panel::*,
     password_input::*,
     popover::{Popover, PopoverHandle, PopoverStyle},
@@ -441,6 +448,7 @@ pub use {
     slider::*,
     spinner::{Spinner, SpinnerStyle},
     splitter::{Splitter, SplitterHandle, SplitterStyle},
+    table::{Table, TableHandle, TableSort, TableStyle},
     tabs::*,
     text::*,
     text_input::*,

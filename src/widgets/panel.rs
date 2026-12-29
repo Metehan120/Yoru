@@ -57,6 +57,12 @@ impl Panel {
         self
     }
 
+    /// Cuts off children at its round corners too, see `Frame::round_clip`.
+    pub fn round_clip(mut self, round: bool) -> Self {
+        self.frame = self.frame.round_clip(round);
+        self
+    }
+
     pub fn scrollable(mut self, scrollable: bool) -> Self {
         self.frame = self.frame.scrollable(scrollable);
         self

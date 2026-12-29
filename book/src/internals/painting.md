@@ -5,7 +5,7 @@
 ```rust,noplayground
 struct Scene {
     layers: Vec<Layer>,         // Layer { rects, images, texts }
-    transforms: Vec<Transform>, // rotations, referenced by index
+    transforms: Vec<Transform>, // rotations and rounded clips, referenced by index
     stops: Vec<GradientStop>,   // for gradients with more than two colors
     targets: Vec<Target>,       // hit targets, in paint order
     cells: Vec<Vec<u32>>,       // a grid over the window, for finding targets near a point

@@ -5,9 +5,44 @@ struct Transform {
     rot: vec2f,
     shift: vec2f,
     clip: vec4f,
+    whole: vec4f,
+    round: vec4f,
+    radius: vec4f,
+    round_rot: vec2f,
+    around: u32,
 }
 
 @group(1) @binding(0) var<storage, read> transforms: array<Transform>;
+
+// how much of the pixel at `p` is inside the clips of a transform. Most are in its `whole` and need
+// nothing else
+fn inside_clips(transform: u32, whole: vec4f, p: vec2f) -> f32 {
+    if all(p >= whole.xy) && all(p < whole.zw) {
+        return 1.0;
+    }
+    let outer = transforms[transform].clip;
+    if any(p < outer.xy) || any(p >= outer.zw) {
+        return 0.0;
+    }
+    // this rounded clip and the ones around it
+    var cover = 1.0;
+    var next = transform;
+    loop {
+        let t = transforms[next];
+        let q = p - t.round.xy;
+        let at = vec2f(dot(t.round_rot, q), t.round_rot.x * q.y - t.round_rot.y * q.x);
+        let side = select(t.radius.xw, t.radius.yz, at.x > 0.0);
+        let radius = select(side.x, side.y, at.y > 0.0);
+        let c = abs(at) - t.round.zw + radius;
+        let d = length(max(c, vec2f(0.0))) + min(max(c.x, c.y), 0.0) - radius;
+        cover = min(cover, clamp(0.5 - d * screen.z, 0.0, 1.0));
+        next = t.around;
+        if next == 0u {
+            break;
+        }
+    }
+    return cover;
+}
 
 // the colors between the ends of gradients, already linear
 struct Stop {
@@ -43,8 +78,9 @@ struct Out {
     @location(6) @interpolate(flat) color2: vec4f,
     @location(7) grad_t: f32,
     @location(8) @interpolate(flat) shape: f32,
-    @location(9) @interpolate(flat) outer: vec4f,
-    @location(10) @interpolate(flat) stops: u32,
+    @location(9) @interpolate(flat) whole: vec4f,
+    // and the transform
+    @location(10) @interpolate(flat) stops: vec2u,
 }
 
 fn srgb_to_linear(c: vec3f) -> vec3f {
@@ -140,9 +176,10 @@ fn vs(@builtin(vertex_index) i: u32, r: Rect) -> Out {
     // a fully clipped rect collapses to zero area and rasterizes nothing
     // a rotated edge crosses pixels, so its quad gets a pixel of room to fade out in;
     // a shadow (shape below zero) also needs room for its blur, which is in `border`
+    let t = transforms[r.transform];
     let pixel = 1.0 / screen.z;
     let fringe = select(
-        select(0.0, pixel, r.transform != 0u),
+        select(0.0, pixel, t.rot.y != 0.0 || t.rot.x < 0.0),
         r.border + pixel,
         r.shape < 0.0,
     );
@@ -150,7 +187,6 @@ fn vs(@builtin(vertex_index) i: u32, r: Rect) -> Out {
     let hi = max(min(r.pos + r.size + fringe, r.bounds.zw), lo);
     let world = mix(lo, hi, corners[i]);
 
-    let t = transforms[r.transform];
     let placed = vec2f(
         t.rot.x * world.x - t.rot.y * world.y,
         t.rot.y * world.x + t.rot.x * world.y,
@@ -175,8 +211,8 @@ fn vs(@builtin(vertex_index) i: u32, r: Rect) -> Out {
         vec4f(srgb_to_linear(r.color2.rgb), r.color2.a),
         grad_t,
         r.shape,
-        t.clip,
-        r.stops,
+        t.whole,
+        vec2u(r.stops, r.transform),
     );
 }
 
@@ -228,7 +264,7 @@ fn fs(in: Out) -> @location(0) vec4f {
     let d = edge_distance(in.local, in.size, in.radius, shape);
 
     let p = in.clip.xy / screen.z;
-    let inside = f32(all(p >= in.outer.xy) && all(p < in.outer.zw));
+    let inside = inside_clips(in.stops.y, in.whole, p);
 
     if shadow {
         // never narrower than a pixel, so a sharp shadow is still antialiased
@@ -244,11 +280,11 @@ fn fs(in: Out) -> @location(0) vec4f {
 
     var base = mix(in.color, in.color2, in.grad_t);
     // where the first stop is above the lowest 8 bits, which count them
-    if in.stops != 0u {
-        let first = in.stops >> 8u;
+    if in.stops.x != 0u {
+        let first = in.stops.x >> 8u;
         var lo = Stop(in.color, 0.0);
         var hi = Stop(in.color2, 1.0);
-        for (var i = 0u; i < (in.stops & 255u); i++) {
+        for (var i = 0u; i < (in.stops.x & 255u); i++) {
             let stop = gradient_stops[first + i];
             if in.grad_t < stop.at {
                 hi = stop;
@@ -297,8 +333,8 @@ fn fs_backdrop(in: Out) -> @location(0) vec4f {
     let down = dpdy(in.local);
 
     let half = in.size * 0.5;
-    let bend = f32(in.stops >> 16u) / 65535.0;
-    let zoom = max(f32(in.stops & 65535u) / 1024.0, 0.01);
+    let bend = f32(in.stops.x >> 16u) / 65535.0;
+    let zoom = max(f32(in.stops.x & 65535u) / 1024.0, 0.01);
     let d = edge_distance(in.local, in.size, in.radius, in.shape);
 
     var moved = (half - in.local) * (1.0 - 1.0 / zoom);
@@ -322,6 +358,6 @@ fn fs_backdrop(in: Out) -> @location(0) vec4f {
     let seen = blurred(in.clip.xy + shift, in.border * 0.5 * screen.z);
 
     let p = in.clip.xy / screen.z;
-    let inside = f32(all(p >= in.outer.xy) && all(p < in.outer.zw));
+    let inside = inside_clips(in.stops.y, in.whole, p);
     return vec4f(seen, clamp(0.5 - d * screen.z, 0.0, 1.0) * inside);
 }

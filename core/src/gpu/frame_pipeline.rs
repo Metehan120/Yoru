@@ -208,7 +208,7 @@ fn layouts(device: &wgpu::Device) -> [wgpu::BindGroupLayout; 3] {
     let list = Kind::Storage { read_only: true };
     [
         ("screen", Stages::VERTEX_FRAGMENT, Kind::Uniform),
-        ("transforms", Stages::VERTEX, list),
+        ("transforms", Stages::VERTEX_FRAGMENT, list),
         ("gradient stops", Stages::FRAGMENT, list),
     ]
     .map(|(label, visibility, ty)| {

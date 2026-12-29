@@ -48,6 +48,8 @@ pub(super) struct Field {
     pub editor: Editor,
     pub style: TextInputStyle,
     pub width: f32,
+    /// Kept free at the right.
+    pub trailing: f32,
     /// Keep the caret in view at the next refresh.
     pub follow: bool,
     pub blinking: Option<TaskId>,
@@ -93,6 +95,7 @@ impl Field {
             editor,
             style,
             width,
+            trailing: 0.0,
             follow: false,
             blinking: None,
             ids: Ids {
@@ -119,7 +122,7 @@ impl Field {
 
     /// The width text is shown in.
     fn view(&self) -> f32 {
-        self.width - 2.0 * self.style.padding
+        self.width - 2.0 * self.style.padding - self.trailing
     }
 
     /// The room above and below multi-line text.
