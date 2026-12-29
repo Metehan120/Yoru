@@ -52,3 +52,35 @@ Only one thing can break: `raw_elements::frame::Frame` has a new public field, `
 - `Date::today_utc` is the day in UTC, as Rust's standard library does not know the user's time zone. If your app does, pass it to `DatePicker::today`.
 - All rows of a `Table` have the same height.
 - A round clip follows rounded rectangles and circles. Other shapes, such as stars, are cut at their box.
+
+## 0.1.1
+
+Glass, and touchpads.
+
+### Backdrops
+
+Any frame can show what is behind it: blurred, bent at the edges like thick glass, or magnified.
+
+```rust,ignore
+Panel::new(Size::Px(320.0), Size::Px(64.0), Color::rgba(20, 20, 30, 90))
+    .radius(32)
+    .layer(5)
+    .backdrop(Backdrop::blur(16.0).bend(1.0))
+    .build(ui, |ui| { /* what is on the glass */ });
+```
+
+- It works on real elements: texts, images and other glass.
+- Most widgets with a surface take one too, such as buttons, text inputs, dropdowns, menus, modals, popovers, tooltips and toasts. Their default styles are opaque, so set a see-through background.
+- It sees the layers below its own, so give it a `.layer(..)` above what it should show.
+- An app that uses none does not pay for it.
+
+The `liquid_glass` example is built on it, with no shader of its own.
+
+### Touchpads
+
+- Scrolling glides on after the fingers are lifted, now on Wayland too. X11 cannot tell a touchpad from a wheel, so there it still stops.
+- `on_pinch` is for zooming, and `on_touchpad` for the raw gestures, such as rotating. Both work on macOS and Wayland.
+
+### Upgrading from 0.1.0
+
+`raw_elements::frame::Frame` has a new public field, `backdrop`. Only code that writes a `Frame { .. }` with every field by hand has to add it.
