@@ -414,6 +414,7 @@ pub struct VirtualList {
     fit: Option<Fit>,
     row: Option<RowBuilder>,
     fill: bool,
+    round_clip: bool,
 }
 
 impl VirtualList {
@@ -429,6 +430,7 @@ impl VirtualList {
             stay_focused_on_escape: false,
             on_key: None,
             fill: false,
+            round_clip: false,
             style: VirtualListStyle::default(),
             backdrop: None,
             fit: None,
@@ -445,6 +447,12 @@ impl VirtualList {
     /// changes, as in a pane of a `Splitter`.
     pub fn fill(mut self) -> Self {
         self.fill = true;
+        self
+    }
+
+    /// Cuts the rows at the round corners of its style's `radius`, see `Frame::round_clip`.
+    pub fn round_clip(mut self, round: bool) -> Self {
+        self.round_clip = round;
         self
     }
 
@@ -556,6 +564,7 @@ impl VirtualList {
             stay_focused_on_escape,
             on_key,
             fill,
+            round_clip,
         } = self;
 
         let (wide, tall) = if fill {
@@ -567,6 +576,7 @@ impl VirtualList {
             .radius(style.radius)
             .scrollable(true)
             .scroll_bar(style.scroll_bar)
+            .round_clip(round_clip)
             .visible(visible)
             .at(at);
         let list = ui.frame(glass(frame, backdrop));

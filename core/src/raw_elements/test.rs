@@ -61,6 +61,40 @@ fn thumbs_leave_the_corner_free() {
 }
 
 #[test]
+fn thumbs_stay_out_of_round_corners() {
+    let mut g = Geometry::new(Size::Px(200.0), Size::Px(160.0));
+    (g.size, g.content) = (Vec2::new(200.0, 160.0), Vec2::new(200.0, 900.0));
+    g.scrollable = true;
+    // the last is more than fits, so half the height
+    let looks = [(8.0, 8.0), (26.0, 26.0), (999.0, 80.0)];
+    for (border, (radius, real)) in [0.0, 5.0].into_iter().flat_map(|b| looks.map(|l| (b, l))) {
+        g.border = border;
+        g.round = Corners::all(radius - border);
+        for (scroll, middle_y) in [(0.0, real), (740.0, 160.0 - real)] {
+            g.scroll = Vec2::new(0.0, scroll);
+            let thumb = g.thumb(Axis::Vertical).unwrap();
+            // the middle of its round end, 3 pixels in, against the corner's circle
+            let end = if scroll == 0.0 {
+                thumb.pos.y() + 3.0
+            } else {
+                thumb.end().y() - 3.0
+            };
+            let out = if scroll == 0.0 {
+                middle_y - end
+            } else {
+                end - middle_y
+            };
+            // further in than the middle of the circle nothing is cut
+            let across = (thumb.center().x() - (200.0 - real)).max(0.0);
+            let away = across.hypot(out.max(0.0));
+            assert!(away + 3.0 <= real - border, "{radius} at {scroll}: {away}");
+            let back = g.scroll_for_thumb(Axis::Vertical, thumb.pos.y()).unwrap();
+            assert!((back - scroll).abs() < 1e-2);
+        }
+    }
+}
+
+#[test]
 fn only_scrolling_axes_take_the_wheel() {
     let mut g = Geometry::new(Size::Px(100.0), Size::Px(100.0));
     (g.size, g.content) = (Vec2::splat(100.0), Vec2::new(150.0, 400.0));

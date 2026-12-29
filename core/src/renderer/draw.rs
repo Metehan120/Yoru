@@ -3,7 +3,7 @@
 use std::iter::successors;
 
 use crate::{
-    gpu::Gpu,
+    gpu::{Gpu, Transform},
     raw_elements::{
         Element, ElementKind, NodeId,
         layout::{Align, Axis, Justify, Padding},
@@ -13,7 +13,7 @@ use crate::{
         paint::reaches,
         scene::{Context, Scene},
     },
-    utils::{Area, Bounds, Size, Vec2},
+    utils::{Area, Bounds, Corners, Size, Vec2},
 };
 
 /// A grid or a scroll position can only be settled by laying out again.
@@ -279,6 +279,18 @@ impl Pass<'_> {
         inner.layer = inner.layer.saturating_add(is_frame as u16);
         if geometry.scrolls() || geometry.clip {
             inner.clip = context.clip.intersect(area.bounds());
+            if let Element::Frame(frame) = &self.nodes.node(id).element
+                && frame.round_clip
+            {
+                let (border, radius) = frame.round_inside();
+                let area = area.expand(-border);
+                inner.clip = context.clip.intersect(area.bounds());
+                inner.transform = self.scene.round(inner.transform, area, radius);
+                // the edges of a rotated one cross pixels, and need room to fade out in
+                if self.scene.transforms[inner.transform as usize].rot != Transform::IDENTITY.rot {
+                    inner.clip = context.clip.intersect(area.expand(1.0).bounds());
+                }
+            }
         }
         let parent = Parent {
             area,
@@ -310,8 +322,14 @@ impl Pass<'_> {
 
     /// Keeps the scroll of a node inside its new content, and paints its scrollbars.
     fn finish_scroll(&mut self, id: NodeId, content: Vec2, context: Context) {
-        let geometry = self.nodes.node_mut(id).element.geometry_mut();
+        let element = &mut self.nodes.node_mut(id).element;
+        let (border, round) = match element {
+            Element::Frame(frame) if frame.round_clip => frame.round_inside(),
+            _ => (0.0, Corners::ZERO),
+        };
+        let geometry = element.geometry_mut();
         geometry.content = content;
+        (geometry.border, geometry.round) = (border, round);
         // only here, as the content of the last layout says nothing about where this one ends, and
         // neither does a pass whose sizes are not final
         let target = self.revealed.as_mut().filter(|_| self.path.contains(&id));

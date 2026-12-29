@@ -17,6 +17,7 @@ Clone the repository and run an example with `cargo run --release --example <nam
 | `panes` | A splitter, a radio group, a right-click menu and a modal |
 | `markdown` | The `Markdown` widget in a scroll area. Pass a file to show your own |
 | `shapes` | Circles, triangles, images and other shapes |
+| `round_clip` | What `.round_clip(true)` cuts: lists, images, text, tilted and nested panels, with a toggle to compare |
 | `text_input`, `slider`, `tabs`, `hover` | One widget each |
 | `anime_small` | A smaller take on `anime` |
 

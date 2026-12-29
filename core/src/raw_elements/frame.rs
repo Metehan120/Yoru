@@ -214,6 +214,8 @@ pub struct Frame {
     pub block_under: bool,
     /// Whether a click gives it the focus. Without this only `Ui::focus` does.
     pub focus_on_click: bool,
+    /// See `round_clip`.
+    pub round_clip: bool,
 }
 
 impl Frame {
@@ -230,6 +232,7 @@ impl Frame {
             blocks_input: false,
             block_under: true,
             focus_on_click: false,
+            round_clip: false,
             style: Style {
                 color,
                 gradient: None,
@@ -304,6 +307,14 @@ impl Frame {
     /// Shows what is behind the frame through it, see `Backdrop`.
     pub fn backdrop(mut self, backdrop: Backdrop) -> Self {
         self.backdrop = Some(Box::new(backdrop));
+        self
+    }
+
+    /// Cuts off children outside of it, also at its round corners, and keeps its border free. Turns
+    /// `clip` on. What is cut off gets no input either.
+    pub fn round_clip(mut self, round: bool) -> Self {
+        self.round_clip = round;
+        self.geometry.clip |= round;
         self
     }
 
@@ -420,6 +431,21 @@ impl Frame {
     /// ```
     pub fn set_on_text<F: FnMut(&mut Ui, &TextEvent) + 'static>(&mut self, f: F) {
         self.handlers_mut().input.text = Some(Box::new(f));
+    }
+
+    /// The border a round clip leaves free, and the corners inside of it.
+    pub(crate) fn round_inside(&self) -> (f32, Corners) {
+        let most = self.geometry.size.min_element() / 2.0;
+        let border = self.style.border.min(most).max(0.0);
+        let Corners {
+            top_left,
+            top_right,
+            bottom_right,
+            bottom_left,
+        } = self.effective_radius();
+        let [a, b, c, d] = [top_left, top_right, bottom_right, bottom_left]
+            .map(|radius| (radius.min(most) - border).max(0.0));
+        (border, Corners::new(a, b, c, d))
     }
 
     pub fn effective_radius(&self) -> Corners {

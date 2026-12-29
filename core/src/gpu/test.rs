@@ -7,6 +7,7 @@ use crate::{
     raw_elements::frame::Frame,
     renderer::{
         paint::{backdrop_rect, frame_rect, shadow_rect},
+        render_tree::RenderTree,
         scene::Context,
     },
     utils::{Backdrop, Bounds, Color, Corners, Size, Vec2},
@@ -1168,6 +1169,106 @@ fn a_blur_stays_in_place_at_any_window_size() {
                 middle.is_some_and(|y| y.abs_diff(edge) <= 1),
                 "{height}, {blur}: {middle:?} is not {edge}"
             );
+        }
+    }
+}
+
+#[test]
+fn a_round_clip_cuts_what_is_inside_and_shows_what_is_behind() {
+    use crate::raw_elements::{frame::Texture, text::RawText};
+
+    let draw = |build: &dyn Fn(&mut crate::Ui)| {
+        let mut tree = RenderTree::new();
+        tree.gpu = Some(Gpu::offscreen(64, 64, 1.0).ok()?);
+        tree.window.physical = [64, 64];
+        let mut ui = tree.ui();
+        let blue = Color::rgb(0, 0, 255);
+        let back = ui.frame(Frame::new(Size::Fill, Size::Fill, blue));
+        ui.child_of(back, |ui| build(ui));
+        tree.prepare();
+        let scene = &tree.scene;
+        Some(shown(tree.gpu.as_mut()?, &scene.layers, &scene.transforms))
+    };
+    let panel = |color, turn| {
+        let side = Size::Px(48.0);
+        let panel = Frame::new(side, side, color).corners(20, 0, 6, 12);
+        panel.at((8.0, 8.0)).rotation(turn)
+    };
+    let big = |color| {
+        let side = Size::Px(128.0);
+        Frame::new(side, side, color).at((-40.0, -40.0))
+    };
+    let fill: [(&str, &dyn Fn(&mut crate::Ui)); 6] = [
+        ("rect", &|ui| {
+            ui.frame(big(Color::WHITE).radius(9).border(5.0, Color::WHITE));
+        }),
+        ("rotated", &|ui| {
+            ui.frame(big(Color::WHITE).rotation(45.0));
+        }),
+        ("image", &|ui| {
+            let mut frame = big(Color::TRANSPARENT);
+            frame.texture = Texture::new(vec![255; 4].into(), 1, 1).map(Box::new);
+            ui.frame(frame);
+        }),
+        ("text", &|ui| {
+            let (w, h) = (Size::Px(200.0), Size::Px(100.0));
+            let mut text = RawText::new(String::new(), w, h, 70.0, Color::WHITE);
+            let blank = crate::utils::Span::new(" ".repeat(20));
+            text.set_spans([blank.background(Color::WHITE)]);
+            text.style.wrap = crate::utils::Wrap::None;
+            // its own edges are not smooth, so they are outside
+            ui.text(text.at((-10.0, -10.0)));
+        }),
+        ("letters", &|ui| {
+            let (w, h) = (Size::Px(60.0), Size::Px(60.0));
+            let words = "MMMMMMMM ".repeat(9);
+            ui.text(RawText::new(words, w, h, 14.0, Color::WHITE));
+        }),
+        ("nested", &|ui| {
+            let own = Frame::new(Size::Fill, Size::Fill, Color::TRANSPARENT);
+            let own = ui.frame(own.corners(4, 0, 4, 4).round_clip(true));
+            ui.child_of(own, |ui| {
+                ui.frame(big(Color::WHITE));
+            });
+        }),
+    ];
+    for turn in [0.0, 90.0, 30.0] {
+        let Some(plain) = draw(&|ui| {
+            ui.frame(panel(Color::WHITE, turn));
+        }) else {
+            return;
+        };
+        for (name, fill) in fill {
+            let clipped = |round: bool| {
+                draw(&|ui| {
+                    let own = panel(Color::TRANSPARENT, turn).clip(true);
+                    let own = ui.frame(own.round_clip(round));
+                    ui.child_of(own, |ui| fill(ui));
+                })
+                .unwrap()
+            };
+            if turn == 0.0 && name == "rect" {
+                assert_eq!(clipped(false)[8 * 64 + 8], [255; 4], "square unless asked");
+            }
+            let square = clipped(false);
+            for (at, (a, b)) in clipped(true).iter().zip(&plain).enumerate() {
+                // letters are not white all over, so inside they are as without the round clip, and
+                // the straight sides of a square clip are not smooth
+                let b = match (name, b[0]) {
+                    ("letters", 255) => &square[at],
+                    ("letters", 1..) => continue,
+                    _ => b,
+                };
+                // both the inner and the outer one fade the pixels of an edge they share
+                let limit = match (name, turn) {
+                    ("nested", 30.0) => 40,
+                    (_, 30.0) => 8,
+                    _ => 3,
+                };
+                let near = a.iter().zip(b).all(|(a, b)| a.abs_diff(*b) <= limit);
+                let (x, y) = (at % 64, at / 64);
+                assert!(near, "{name}, {turn}: {x}, {y}: {a:?} {b:?}");
+            }
         }
     }
 }

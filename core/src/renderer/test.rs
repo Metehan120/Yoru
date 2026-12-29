@@ -847,6 +847,7 @@ fn the_cell_grid_finds_what_a_scan_finds() {
             let mut turned = Transform::IDENTITY.rotated(area.center(), random(360.0));
             // as `Scene::rotate` makes it, so nothing outside the window is hit
             turned.clip = Bounds::new(Vec2::ZERO, window);
+            turned.whole = turned.clip;
             transform = scene.transforms.len() as u32;
             scene.transforms.push(turned);
         }
@@ -1833,4 +1834,53 @@ fn a_touchpad_gesture_stays_with_the_node_it_started_on() {
     assert!(tree.touchpad(rotate, TouchPhase::Started, at));
     tree.ui().remove_element(ids[1]);
     assert!(!tree.touchpad(rotate, TouchPhase::Moved, at));
+}
+
+#[test]
+fn a_corner_that_is_cut_off_gets_no_input() {
+    let side = Size::Px(100.0);
+    let panel = || Frame::new(side, side, Color::BLACK).round_clip(true);
+    // a square one in a round one, and the other way around
+    for (outer, inner) in [(40, 0), (0, 40)] {
+        let Some(mut tree) = tree_with_gpu(200, 200) else {
+            return;
+        };
+        let outer = tree.ui().frame(panel().radius(outer));
+        let mut button = None;
+        tree.ui().child_of(outer, |ui| {
+            let inner = ui.frame(panel().radius(inner));
+            ui.child_of(inner, |ui| {
+                let mut frame = Frame::new(side, side, Color::WHITE);
+                frame.set_on_click(|_, _| {});
+                button = Some(ui.frame(frame));
+            });
+        });
+        tree.prepare();
+        let at = |x, y| tree.top(Vec2::new(x, y), Interest::Click);
+        assert_eq!([at(3.0, 3.0), at(97.0, 97.0)], [None, None]);
+        assert_eq!([at(50.0, 3.0), at(14.0, 14.0)], [button, button]);
+    }
+}
+
+#[test]
+fn a_round_clip_keeps_its_border_free() {
+    let Some(mut tree) = tree_with_gpu(200, 200) else {
+        return;
+    };
+    let side = Size::Px(100.0);
+    let panel = Frame::new(side, side, Color::BLACK).radius(20);
+    let panel = tree
+        .ui()
+        .frame(panel.border(8.0, Color::WHITE).round_clip(true));
+    let mut button = None;
+    tree.ui().child_of(panel, |ui| {
+        let mut frame = Frame::new(side, side, Color::WHITE);
+        frame.set_on_click(|_, _| {});
+        button = Some(ui.frame(frame));
+    });
+    tree.prepare();
+    let at = |x, y| tree.top(Vec2::new(x, y), Interest::Click);
+    // on the border, and in the corner of what is inside of it
+    assert_eq!([at(50.0, 4.0), at(96.0, 50.0), at(10.0, 10.0)], [None; 3]);
+    assert_eq!([at(50.0, 10.0), at(90.0, 50.0)], [button; 2]);
 }

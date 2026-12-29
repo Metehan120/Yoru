@@ -1,6 +1,6 @@
 //! Rotations, composed on the CPU, so a draw item only carries an index.
 
-use crate::utils::{Bounds, Vec2};
+use crate::utils::{Bounds, Corners, Vec2};
 
 /// Where a rotated node and everything under it end up on screen. Nodes keep their unrotated
 /// positions, and this maps those to the window. Index 0 of a frame's list is the identity.
@@ -13,6 +13,17 @@ pub struct Transform {
     pub shift: [f32; 2],
     /// The clip from outside the rotation, which is still upright on screen.
     pub clip: Bounds,
+    /// A part of the screen that neither `clip` nor the rounded clip cuts, so pixels in it need no
+    /// other test. The same as `clip` without a rounded one.
+    pub whole: Bounds,
+    /// The rounded clip: its middle on screen, and half its size.
+    pub round: [f32; 4],
+    pub radius: Corners,
+    /// Cosine and sine of its own angle, as what is inside can be rotated further.
+    pub round_rot: [f32; 2],
+    /// The transform with the next rounded clip around this one, 0 for none.
+    pub around: u32,
+    pub padding: u32,
 }
 
 impl Transform {
@@ -20,6 +31,12 @@ impl Transform {
         rot: [1.0, 0.0],
         shift: [0.0, 0.0],
         clip: Bounds::EVERYTHING,
+        whole: Bounds::EVERYTHING,
+        round: [0.0, 0.0, 1e9, 1e9],
+        radius: Corners::ZERO,
+        round_rot: [1.0, 0.0],
+        around: 0,
+        padding: 0,
     };
 
     /// This transform with a rotation around `center` applied first, clockwise on screen.
@@ -33,8 +50,23 @@ impl Transform {
         Self {
             rot: [c * cos - s * sin, s * cos + c * sin],
             shift: self.apply(center - own.apply(center)).get(),
-            clip: self.clip,
+            ..*self
         }
+    }
+
+    /// Whether a point of the window is inside the rounded clip, like the shaders tell it.
+    pub fn in_round(&self, point: Vec2) -> bool {
+        let ([x, y, w, h], [cos, sin]) = (self.round, self.round_rot);
+        let [dx, dy] = (point - Vec2::new(x, y)).get();
+        let (dx, dy) = (cos * dx + sin * dy, cos * dy - sin * dx);
+        let radius = match (dx > 0.0, dy > 0.0) {
+            (false, false) => self.radius.top_left,
+            (true, false) => self.radius.top_right,
+            (true, true) => self.radius.bottom_right,
+            (false, true) => self.radius.bottom_left,
+        };
+        let (cx, cy) = (dx.abs() - w + radius, dy.abs() - h + radius);
+        cx.max(0.0).hypot(cy.max(0.0)) + cx.max(cy).min(0.0) <= radius
     }
 
     /// From the unrotated space to the window.
