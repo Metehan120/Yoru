@@ -1,0 +1,54 @@
+# Updates
+
+## 0.1.2
+
+This one is about widgets: four new ones, rounded clipping, and scrolling to anything you want.
+
+### New widgets
+
+- **`Table`**: rows and columns under a header that stays in place. Click a header to sort, drag its edge to resize the column, and select rows with the mouse or the keyboard. Only the rows on screen are built, so 100,000 of them are fine.
+- **`NumberInput`**: a number field with a range, a step and decimals. The buttons and the up and down keys step it, and a comma works as the point.
+- **`ComboBox`**: a dropdown to type in, which shows only the options that fit. It can hold thousands.
+- **`DatePicker`**: a field to type a date in, with a calendar.
+  - It reads dates as people write them: `2026-12-29`, `29.12.2026`, `29 dec`, `12/29`, or only `29`.
+  - In the calendar the wheel turns the months, and a click on the title goes to all months, then the years.
+  - The date format, the names of months and days, and the first day of the week can be changed.
+
+All four can be restyled down to the details, also later with `set_style`. `ComboBox` and `DatePicker` also take the `DropdownStyle` you may already have, and `NumberInput` a `TextInputStyle`.
+
+### Rounded clips
+
+A frame with `.round_clip(true)` cuts what is inside it to its rounded corners, also when it is rotated, scrolled or inside another one. Texts and images are cut too.
+
+`Panel`, `ScrollArea`, `HoverArea` and `VirtualList` have the option. An open `Dropdown` and the new `Table` and `ComboBox` list do it by themselves.
+
+It is part of the shaders that draw everything anyway, so there is no extra render pass or texture.
+
+### Scrolling
+
+- `ui.scroll_to(id)` scrolls just far enough to show an element, also one that was only just added.
+- `ui.scroll_offset_at(id)` tells where that would be without going there, so you can animate it.
+- `scroll_to_row(ui, row)` does it for a `VirtualList` or a `Table`, also for rows that are not built yet.
+
+### Also new
+
+- `ui.system_theme()` and `ui.on_system_theme(..)` tell whether the system is light or dark. Linux does not report it, so there it is `None`.
+- `ui.is_stale(id)` tells whether an element is gone.
+- Two examples: `table` and `round_clip`.
+
+### Faster
+
+- Texts that did not change are no longer copied every time something else does.
+- Measuring a text no longer works out where each of its letters is.
+
+### Upgrading from 0.1.1
+
+Set the version to `0.1.2`. Code that uses the widgets and `Ui` needs no changes.
+
+Only one thing can break: `raw_elements::frame::Frame` has a new public field, `round_clip`. If you write a `Frame { .. }` with every field by hand, add it, or use `Frame::new`.
+
+### Good to know
+
+- `Date::today_utc` is the day in UTC, as Rust's standard library does not know the user's time zone. If your app does, pass it to `DatePicker::today`.
+- All rows of a `Table` have the same height.
+- A round clip follows rounded rectangles and circles. Other shapes, such as stars, are cut at their box.

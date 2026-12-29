@@ -26,7 +26,7 @@ Span backgrounds, underlines and strikethroughs are quads of one color in the sa
 
 ### Taking quads over
 
-The quads of every text are kept from the last build. A text that is equal to the one at the same place in the list (same text, style, box, clip and transform, at the same window size and scale) copies its quads instead of building them, which skips the glyph loop and the atlas lookups. If every text is taken over, the instance buffer is not uploaded either. Loading a font or changing the default font drops what was kept. A glyph evicted while a taken-over quad points at it makes the frame be built again without taking anything over.
+The quads of every text are kept from the last build. A text that is equal to the one at the same place in the list (same text, style, box, clip and transform, at the same window size and scale) copies its quads instead of building them, which skips the glyph loop and the atlas lookups. The run of equal texts at the start of the list is copied in one go, and only once something after it differs. If every text is taken over, nothing is copied, and the instance buffer is not uploaded either. Loading a font or changing the default font drops what was kept. A glyph evicted while a taken-over quad points at it makes the frame be built again without taking anything over.
 
 ## Carets and selection
 
