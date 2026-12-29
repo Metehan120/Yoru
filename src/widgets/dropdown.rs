@@ -273,6 +273,7 @@ impl DropdownHandle {
                 .border(style.border_width, style.border_color)
                 .shadow(Vec2::new(0.0, 8.0), 18.0, Color::rgba(0, 0, 0, 140))
                 .scrollable(state.options.len() > VISIBLE)
+                .round_clip(true)
                 .block_input(true);
             frame = glass(frame, state.backdrop);
             // Escape is for closing it

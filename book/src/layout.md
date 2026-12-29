@@ -58,7 +58,7 @@ Use `.columns(n)` instead for a fixed number of columns. A row is as high as its
 
 ## Scrolling and clipping
 
-A panel with `.scrollable(true)` scrolls vertically, and `.scrollable_x(true)` horizontally. A scrolling element clips its children and shows draggable scrollbars, which `.scroll_bar(false)` hides. Shift and the wheel scrolls sideways. `.clip(true)` clips without scrolling. Both cut square, also with a `.radius(n)`, unless `.round_clip(true)` makes the content end at the round corners, and inside of the border.
+A panel with `.scrollable(true)` scrolls vertically, and `.scrollable_x(true)` horizontally. A scrolling element clips its children and shows draggable scrollbars, which `.scroll_bar(false)` hides. Shift and the wheel scrolls sideways. `.clip(true)` clips without scrolling. Both cut square, also with a `.radius(n)`, unless `.round_clip(true)` makes the content end at the round corners, and inside of the border. `Panel`, `ScrollArea`, `VirtualList` and `HoverArea` have it too, and the list of a `Dropdown` always does it.
 
 [`ScrollArea`](widgets/containers.md) wraps this up for a scrolling column or row, and [`VirtualList`](widgets/containers.md) for very long ones.
 

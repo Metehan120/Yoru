@@ -548,6 +548,7 @@ fn a_long_dropdown_scrolls_to_the_option_the_keys_reach() {
     let dropdown = Dropdown::new(options, 100.0).selected(0).build(&mut tree.ui());
     dropdown.open(&mut tree.ui());
     let list = open_menu(&tree).1;
+    assert!(tree.ui().frame_mut(list).unwrap().round_clip);
     let scroll = |tree: &mut RenderTree| tree.ui().scroll_of(list).unwrap().y() / 36.0;
     // eight show, so the eighth needs no scrolling
     keys(&mut tree, &[NamedKey::ArrowDown; 7]);
@@ -558,6 +559,18 @@ fn a_long_dropdown_scrolls_to_the_option_the_keys_reach() {
     assert_eq!(scroll(&mut tree), 22.0);
     keys(&mut tree, &[NamedKey::Home]);
     assert_eq!(scroll(&mut tree), 0.0);
+}
+
+#[test]
+fn a_hover_area_clips_round_only_if_asked() {
+    let mut tree = RenderTree::new();
+    let area = || HoverArea::new(Size::Fill, Size::Fill);
+    for (area, round) in [(area(), false), (area().round_clip(true), true)] {
+        let id = area.build(&mut tree.ui(), |_| {});
+        let mut ui = tree.ui();
+        let frame = ui.frame_mut(id).unwrap();
+        assert_eq!((frame.geometry.clip, frame.round_clip), (true, round));
+    }
 }
 
 #[test]

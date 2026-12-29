@@ -57,6 +57,7 @@ pub struct HoverArea {
     height: Size,
     at: Vec2,
     visible: bool,
+    round_clip: bool,
     on_mouse: Option<MouseHandler>,
     focus_on_click: bool,
     stay_focused_on_escape: bool,
@@ -76,6 +77,7 @@ impl HoverArea {
             at: Vec2::ZERO,
             cursor: None,
             visible: true,
+            round_clip: false,
             on_mouse: None,
             focus_on_click: false,
             stay_focused_on_escape: false,
@@ -100,6 +102,12 @@ impl HoverArea {
 
     pub fn visible(mut self, visible: bool) -> Self {
         self.visible = visible;
+        self
+    }
+
+    /// Cuts what is in it at the round corners of its style's `radius`, see `Frame::round_clip`.
+    pub fn round_clip(mut self, round: bool) -> Self {
+        self.round_clip = round;
         self
     }
 
@@ -201,6 +209,7 @@ impl HoverArea {
             height,
             at,
             visible,
+            round_clip,
             style,
             backdrop,
             mut on_enter,
@@ -217,6 +226,7 @@ impl HoverArea {
             .radius(style.radius)
             .border(style.border_width, style.border_color)
             .clip(true)
+            .round_clip(round_clip)
             .visible(visible)
             .at(at);
         let area = ui.frame(glass(frame, backdrop));
