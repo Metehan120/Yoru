@@ -1,6 +1,9 @@
 //! What the widgets are built from.
 
-use std::{cell::RefCell, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
 
 use crate::{
     EventId, NodeId, Ui,
@@ -134,6 +137,20 @@ pub(crate) fn set_part(ui: &mut Ui, id: NodeId, at: Vec2, size: Vec2, color: Col
 /// An empty frame that a widget sizes and colors when it applies its style.
 pub(crate) fn part(color: Color) -> Frame {
     Frame::new(Size::Px(0.0), Size::Px(0.0), color)
+}
+
+/// Runs `f` after every layout for as long as `node` exists. For what depends on where the layout
+/// put something, as `on_update` runs before it.
+pub(crate) fn after_layout(ui: &mut Ui, node: NodeId, mut f: impl FnMut(&mut Ui) + 'static) {
+    let own = Rc::new(Cell::new(None));
+    let id = own.clone();
+    own.set(Some(ui.add_on_layout(move |ui| {
+        if !ui.is_stale(node) {
+            f(ui);
+        } else if let Some(id) = id.get() {
+            ui.remove_on_layout(id);
+        }
+    })));
 }
 
 /// The line height of widget text, as a multiple of the font size. A label has to be given it too,

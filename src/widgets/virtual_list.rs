@@ -1,9 +1,4 @@
-use std::{
-    cell::{Cell, RefCell},
-    collections::BTreeMap,
-    rc::Rc,
-    time::Duration,
-};
+use std::{cell::RefCell, collections::BTreeMap, rc::Rc, time::Duration};
 
 use crate::{
     Ui,
@@ -12,7 +7,7 @@ use crate::{
     raw_elements::{KeyHandler, MouseHandler},
     raw_elements::{NodeId, frame::Frame},
     utils::{Backdrop, Color, Size, Vec2},
-    widgets::common::glass,
+    widgets::common::{after_layout, glass},
 };
 
 const FALLBACK: f32 = 40.0;
@@ -702,15 +697,7 @@ impl VirtualList {
         ui.on_update(list, move |ui, _| hook.sync(ui));
         // the size is only known after a layout, and `on_update` runs before it
         let laid_out = handle.clone();
-        let own = Rc::new(Cell::new(None));
-        let id = own.clone();
-        own.set(Some(ui.add_on_layout(move |ui| {
-            if ui.area(laid_out.list).is_some() {
-                laid_out.follow(ui);
-            } else if let Some(id) = id.get() {
-                ui.remove_on_layout(id);
-            }
-        })));
+        after_layout(ui, list, move |ui| laid_out.follow(ui));
         handle
     }
 }

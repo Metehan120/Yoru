@@ -41,6 +41,12 @@ It is part of the shaders that draw everything anyway, so there is no extra rend
 - Texts that did not change are no longer copied every time something else does.
 - Measuring a text no longer works out where each of its letters is.
 
+### Fixed
+
+- A `Splitter` keeps the least room of both panes when the window gets smaller, and goes back to its size when there is room again.
+- A `Toggle` that is changed while it slides no longer ends up showing the old state.
+- A removed `ColorPicker` is freed.
+
 ### Upgrading from 0.1.1
 
 Set the version to `0.1.2`. Code that uses the widgets and `Ui` needs no changes.

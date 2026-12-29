@@ -337,13 +337,14 @@ impl ColorPicker {
             ui.child_of(parent, |ui| id = ui.frame(knob));
             id
         };
+        let input = input.expect("child_of runs its closure");
         let handle = ColorPickerHandle {
             root,
             square: area,
             square_knob: knob(ui, area),
             bar_knob: knob(ui, bar),
             preview,
-            input: input.expect("child_of runs its closure"),
+            input: input.without_callbacks(),
             width,
             style,
             value: Rc::new(Cell::new(value)),
@@ -375,16 +376,14 @@ impl ColorPicker {
             });
         }
         let inner = handle.clone();
-        handle.input.set_on_change(move |ui, text| {
+        input.set_on_change(move |ui, text| {
             if let Some(color) = parse(text) {
                 inner.change(ui, Hsv::from_color(color, inner.value.get()));
             }
         });
         // tidies what was typed, and drops what is not a color
         let inner = handle.clone();
-        handle
-            .input
-            .set_on_submit(move |ui, _| inner.write_code(ui));
+        input.set_on_submit(move |ui, _| inner.write_code(ui));
         handle
     }
 }

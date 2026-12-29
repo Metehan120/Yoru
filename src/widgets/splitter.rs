@@ -1,4 +1,4 @@
-use crate::widgets::common::Callback;
+use crate::widgets::common::{Callback, after_layout};
 use std::{cell::Cell, rc::Rc};
 
 use crate::widgets::ACCENT;
@@ -34,6 +34,8 @@ struct State {
     axis: Axis,
     /// The size of the first pane along the axis.
     size: Cell<f32>,
+    /// What it was set to, which it has again once there is room for it.
+    wanted: Cell<f32>,
     /// What it was when the drag began.
     grabbed: Cell<f32>,
     min_first: f32,
@@ -110,10 +112,16 @@ impl SplitterHandle {
 
     /// Returns whether the size changed.
     fn resize(&self, ui: &mut Ui, wanted: f32) -> bool {
+        let changed = self.fit(ui, wanted);
+        self.state.wanted.set(self.state.size.get());
+        changed
+    }
+
+    fn fit(&self, ui: &mut Ui, wanted: f32) -> bool {
         let state = &self.state;
         let total = ui
-            .stack_mut(self.root)
-            .map_or(0.0, |s| state.axis.main(s.geometry.size));
+            .area(self.root)
+            .map_or(0.0, |area| state.axis.main(area.size));
         let size = state.clamp(wanted, total);
         if size == state.size.get() {
             return false;
@@ -243,6 +251,7 @@ impl Splitter {
         let state = Rc::new(State {
             axis,
             size: Cell::new(self.first.max(self.min_first)),
+            wanted: Cell::new(self.first),
             grabbed: Cell::new(0.0),
             min_first: self.min_first,
             min_second: self.min_second,
@@ -290,6 +299,12 @@ impl Splitter {
         if let Some(mut f) = self.on_resize {
             handle.on_resize.set(move |ui, &size| f(ui, size));
         }
+
+        // it can get less room, or start with less than the first size
+        let inner = handle.clone();
+        after_layout(ui, root, move |ui| {
+            inner.fit(ui, inner.state.wanted.get());
+        });
 
         let inner = handle.clone();
         if let Some(mut frame) = ui.frame_mut(bar) {

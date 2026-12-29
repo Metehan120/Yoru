@@ -94,9 +94,6 @@ impl ToggleHandle {
 
     /// Moves from what is on screen to the current state over `duration`.
     fn slide(&self, ui: &mut Ui, duration: Duration) {
-        if let Some(task) = self.running.take() {
-            ui.cancel(task);
-        }
         let from_color = ui.frame_mut(self.root).map(|f| f.style.color);
         let from_at = ui.frame_mut(self.knob).map(|k| k.geometry.offset);
         self.apply(ui);
@@ -138,6 +135,10 @@ impl ToggleHandle {
     }
 
     fn apply(&self, ui: &mut Ui) {
+        // or it would go on to what it was before
+        if let Some(task) = self.running.take() {
+            ui.cancel(task);
+        }
         let style = self.style.get();
         let on = self.on.get();
         let inset = (style.height - style.knob_size) / 2.0;

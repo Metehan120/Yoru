@@ -1663,3 +1663,86 @@ fn a_style_can_change_after_building() {
     picker.set_style(&mut tree.ui(), DatePickerStyle::default());
     assert!(!picker.is_open());
 }
+
+/// Draws until nothing is left to do.
+fn settle(tree: &mut RenderTree) {
+    for _ in 0..4 {
+        tree.prepare();
+    }
+    assert!(!tree.nodes.is_dirty(), "it never settles");
+}
+
+#[test]
+fn a_removed_color_picker_is_freed() {
+    let alive = Rc::new(());
+    let mut tree = RenderTree::new();
+    let held = alive.clone();
+    let root = ColorPicker::new(200.0)
+        .on_change(move |_, _| drop(held.clone()))
+        .build(&mut tree.ui())
+        .root;
+    assert_eq!(Rc::strong_count(&alive), 2);
+    tree.ui().remove_element(root);
+    assert_eq!(Rc::strong_count(&alive), 1);
+}
+
+#[test]
+fn a_toggle_changed_while_it_slides_ends_as_it_was_set() {
+    let mut tree = RenderTree::new();
+    let toggle = Toggle::new()
+        .animated(Duration::from_secs(1))
+        .build(&mut tree.ui());
+    toggle.set_on(&mut tree.ui(), true);
+    toggle.set_animated(None);
+    toggle.set_on(&mut tree.ui(), false);
+    let color = frame(&tree, toggle.root).style.color;
+    let start = Instant::now();
+    tree.run_animations(start);
+    tree.run_animations(start + Duration::from_secs(2));
+    assert_eq!(frame(&tree, toggle.root).style.color, color);
+}
+
+#[test]
+fn a_combo_box_list_follows_its_field() {
+    let Some(mut tree) = tree_with_gpu(400, 600) else {
+        return;
+    };
+    let combo = ComboBox::new(["a", "b"], 100.0).build(&mut tree.ui());
+    tree.prepare();
+    combo.focus(&mut tree.ui());
+    combo.focused(&mut tree.ui(), true);
+    settle(&mut tree);
+    let list = *tree.nodes.roots.last().unwrap();
+    let before = tree.ui().position_of(list).unwrap();
+    combo.set_at(&mut tree.ui(), (30.0, 50.0));
+    settle(&mut tree);
+    assert!(combo.is_open());
+    assert_eq!(tree.ui().position_of(list).unwrap(), before + Vec2::new(30.0, 50.0));
+}
+
+#[test]
+fn a_splitter_keeps_the_least_room_when_it_shrinks() {
+    let Some(mut tree) = tree_with_gpu(800, 200) else {
+        return;
+    };
+    let around = Frame::new(Size::Px(500.0), Size::Px(100.0), BLACK);
+    let around = tree.ui().frame(around);
+    let mut split = None;
+    tree.ui().child_of(around, |ui| {
+        let it = Splitter::horizontal(Size::Fill, Size::Fill).first_size(300.0);
+        split = Some(it.build(ui, |_| {}, |_| {}));
+    });
+    let split = split.unwrap();
+    settle(&mut tree);
+    assert_eq!(split.size(), 300.0);
+
+    let resize = |tree: &mut RenderTree, width: f32| {
+        tree.ui().frame_mut(around).unwrap().geometry.width = Size::Px(width);
+        settle(tree);
+    };
+    resize(&mut tree, 250.0);
+    assert_eq!(tree.ui().area(split.second).unwrap().size.x(), 80.0);
+    // and it has its size again with the room for it
+    resize(&mut tree, 500.0);
+    assert_eq!(split.size(), 300.0);
+}

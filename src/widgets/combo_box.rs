@@ -11,7 +11,10 @@ use crate::{
     widgets::{
         DropdownStyle, TextInput, TextInputHandle, TextInputStyle, VirtualHandle, VirtualList,
         VirtualListStyle,
-        common::{Callback, LINE_HEIGHT, Placement, line_height, part, row_color, set_part, step},
+        common::{
+            Callback, LINE_HEIGHT, Placement, after_layout, line_height, part, row_color, set_part,
+            step,
+        },
         dropdown::{LAYER, place},
     },
 };
@@ -339,6 +342,19 @@ impl ComboBoxHandle {
         ui.on_update(list.list, move |ui, _| {
             if !ui.is_shown(handle.root) {
                 handle.close(ui);
+            }
+        });
+        // and when that moves, by scrolling or with the window
+        let (handle, id) = (self.clone(), list.list);
+        after_layout(ui, id, move |ui| {
+            let (Some(field), Some(list)) = (ui.area(handle.root), ui.area(id)) else {
+                return;
+            };
+            let to = place(field.pos, field.size.y(), list.size, ui.window_size());
+            if let Some(mut frame) = ui.frame_mut(id)
+                && frame.geometry.offset != to
+            {
+                frame.geometry.offset = to;
             }
         });
         list
