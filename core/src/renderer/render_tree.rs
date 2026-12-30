@@ -198,7 +198,7 @@ impl RenderTree {
         let version = global_version();
         let changed = std::mem::replace(&mut self.global_colors, version) != version;
         if changed {
-            self.nodes.relayout_mutator();
+            self.nodes.repaint_mutator();
         }
         changed
     }

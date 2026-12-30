@@ -1182,7 +1182,7 @@ impl Ui<'_> {
     /// ```
     pub fn set_color(&mut self, id: impl Into<u32>, color: impl Into<Option<Color>>) {
         self.tree.scene.colors.set(id.into(), color.into());
-        self.relayout();
+        self.tree.nodes.repaint_mutator();
     }
 
     /// Makes a color of this window while the app runs, to change with `set_color` and to
@@ -1199,14 +1199,14 @@ impl Ui<'_> {
     /// ```
     pub fn add_color(&mut self, color: Color) -> ColorId {
         let id = self.tree.scene.colors.add(color);
-        self.relayout();
+        self.tree.nodes.repaint_mutator();
         id
     }
 
     /// Whether there was a color to remove. What still has it draws what it was added with.
     pub fn remove_color(&mut self, color: ColorId) -> bool {
         let removed = self.tree.scene.colors.remove(color);
-        self.relayout();
+        self.tree.nodes.repaint_mutator();
         removed
     }
 

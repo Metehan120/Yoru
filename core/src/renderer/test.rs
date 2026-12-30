@@ -1982,3 +1982,22 @@ fn global_colors_are_under_those_of_a_window() {
     tree.ui().set_color(9_001u32, None);
     assert_eq!(tree.ui().color(kind), red);
 }
+
+#[test]
+fn a_color_change_paints_again_without_measuring_again() {
+    let mut tree = RenderTree::new();
+    let sizes = tree.nodes.sizes;
+    let painted_only = |tree: &mut RenderTree| {
+        let marked = (tree.nodes.is_dirty(), tree.nodes.sizes != sizes);
+        tree.nodes.dirty = false;
+        marked == (true, false)
+    };
+
+    tree.nodes.dirty = false;
+    tree.ui().set_color(1u32, BLACK);
+    assert!(painted_only(&mut tree));
+    let added = tree.ui().add_color(BLACK);
+    assert!(painted_only(&mut tree));
+    tree.ui().remove_color(added);
+    assert!(painted_only(&mut tree));
+}
