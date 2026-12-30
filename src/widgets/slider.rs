@@ -1,6 +1,6 @@
 use std::{cell::Cell, rc::Rc};
 
-use crate::widgets::ACCENT;
+use crate::widgets::theme::{Widget, WidgetColor};
 use crate::{
     Ui,
     input::{ElementState, Key, KeyEvent, NamedKey},
@@ -29,15 +29,15 @@ pub struct SliderStyle {
 impl Default for SliderStyle {
     fn default() -> Self {
         Self {
-            track: Color::hex(0x23262F),
-            fill: ACCENT,
-            knob: Color::WHITE,
+            track: WidgetColor::Track.of(Widget::Slider, Color::hex(0x23262F)),
+            fill: Widget::Slider.accent(),
+            knob: WidgetColor::Knob.of(Widget::Slider, Color::WHITE),
             track_height: 6.0,
             track_radius: 3,
             knob_size: 20.0,
             knob_radius: None,
             knob_border_width: 0.0,
-            knob_border_color: Color::WHITE,
+            knob_border_color: WidgetColor::Knob.of(Widget::Slider, Color::WHITE),
         }
     }
 }

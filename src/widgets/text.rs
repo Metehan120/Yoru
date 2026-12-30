@@ -1,5 +1,6 @@
 #[cfg(feature = "icons")]
 use crate::utils::Icon;
+use crate::widgets::theme::Widget;
 use crate::{
     Ui,
     input::{Drag, KeyEvent, Pinch, TouchpadEvent},
@@ -34,9 +35,12 @@ impl Text {
     /// Fills the width and is one line high unless set.
     pub fn new(text: &str) -> Self {
         let (width, height) = (Size::Fill, Size::Px(0.0));
+        let color = Widget::Text.text();
+        let mut element = text::RawText::new(text.to_string(), width, height, 15.0, color);
+        element.selectable = true;
+        element.selection_color = Widget::Text.accent().alpha(90);
         Self {
-            element: text::RawText::new(text.to_string(), width, height, 15.0, Color::WHITE)
-                .selectable(true),
+            element,
             height: None,
         }
     }

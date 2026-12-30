@@ -1,6 +1,7 @@
 use std::{cell::Cell, rc::Rc, time::Duration};
 
-use crate::widgets::{ACCENT, Ring};
+use crate::widgets::Ring;
+use crate::widgets::theme::Widget;
 use crate::{
     NodeId, Ui,
     utils::{Color, Ease, Vec2},
@@ -21,7 +22,7 @@ pub struct SpinnerStyle {
 impl Default for SpinnerStyle {
     fn default() -> Self {
         Self {
-            color: ACCENT,
+            color: Widget::Spinner.accent(),
             thickness: 3.0,
             turn: Duration::from_millis(900),
         }

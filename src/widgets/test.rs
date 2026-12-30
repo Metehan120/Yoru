@@ -1,22 +1,24 @@
-use yoru_core::raw_elements::ElementKind;
 use crate::input::{ElementState, Key, KeyCode, KeyEvent, NamedKey, PhysicalKey, TextEvent};
 use crate::widgets::{
-    Button, Collapsible, ColorPicker, ComboBox, ComboBoxStyle, Date, DatePicker, DatePickerStyle, Dropdown, DropdownStyle, HoverArea, Menu, MenuStyle, Modal, NumberInput, NumberInputStyle, PasswordInput,
-    Popover, ProgressBar, RadioGroup, Slider, Spinner, Splitter, Table, TableSort, TableStyle, Tabs, Text, TextInput, TextInputStyle, Toast,
-    Toggle, Tooltip, VirtualList, color_picker::Hsv, menu::fit,
+    Button, Collapsible, ColorPicker, ComboBox, ComboBoxStyle, Date, DatePicker, DatePickerStyle,
+    Dropdown, DropdownStyle, HoverArea, Menu, MenuStyle, Modal, NumberInput, NumberInputStyle,
+    PasswordInput, Popover, ProgressBar, RadioGroup, Slider, Spinner, Splitter, Table, TableSort,
+    TableStyle, Tabs, Text, TextInput, TextInputStyle, Toast, Toggle, Tooltip, VirtualList,
+    color_picker::Hsv, menu::fit,
 };
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
     time::{Duration, Instant},
 };
+use yoru_core::raw_elements::ElementKind;
 
-use yoru_core::testing::{Element, RenderTree, Target, Transform, tree_with_gpu};
 use crate::{
     NodeId,
     raw_elements::frame::Frame,
     utils::{Backdrop, Bounds, Color, Size, Vec2},
 };
+use yoru_core::testing::{Element, RenderTree, Target, Transform, tree_with_gpu};
 
 const BLACK: Color = Color::rgb(0, 0, 0);
 const WINDOW: Vec2 = Vec2::new(800.0, 600.0);
@@ -358,7 +360,13 @@ fn a_menu_opens_under_its_node() {
 }
 
 /// A splitter of `Size` along its axis, with its divider where the first pane ends.
-fn split(vertical: bool) -> (RenderTree, crate::widgets::SplitterHandle, Rc<RefCell<Vec<f32>>>) {
+fn split(
+    vertical: bool,
+) -> (
+    RenderTree,
+    crate::widgets::SplitterHandle,
+    Rc<RefCell<Vec<f32>>>,
+) {
     let mut tree = RenderTree::new();
     let sizes = Rc::new(RefCell::new(Vec::new()));
     let seen = sizes.clone();
@@ -545,7 +553,9 @@ fn a_focused_dropdown_opens_with_a_key_that_does_not_also_pick() {
 fn a_long_dropdown_scrolls_to_the_option_the_keys_reach() {
     let mut tree = RenderTree::new();
     let options = (0..30).map(|i| i.to_string());
-    let dropdown = Dropdown::new(options, 100.0).selected(0).build(&mut tree.ui());
+    let dropdown = Dropdown::new(options, 100.0)
+        .selected(0)
+        .build(&mut tree.ui());
     dropdown.open(&mut tree.ui());
     let list = open_menu(&tree).1;
     assert!(tree.ui().frame_mut(list).unwrap().round_clip);
@@ -667,7 +677,13 @@ fn a_collapsible_shows_its_content_on_a_click() {
     assert!(!section.is_open() && !tree.ui().is_shown(content));
 
     clear(&mut tree);
-    place(&mut tree, section.header, Vec2::ZERO, Vec2::new(200.0, 36.0), 0);
+    place(
+        &mut tree,
+        section.header,
+        Vec2::ZERO,
+        Vec2::new(200.0, 36.0),
+        0,
+    );
     tree.click(Vec2::splat(10.0));
     assert!(section.is_open() && tree.ui().is_shown(content));
     assert_eq!(calls.get(), 1);
@@ -698,7 +714,8 @@ fn a_spinner_turns_only_while_it_is_shown() {
     let mut tree = RenderTree::new();
     let parent = tree.ui().frame(Frame::new(Size::Fill, Size::Fill, BLACK));
     let mut spinner = parent;
-    tree.ui().child_of(parent, |ui| spinner = Spinner::new(20.0).build(ui));
+    tree.ui()
+        .child_of(parent, |ui| spinner = Spinner::new(20.0).build(ui));
     assert!(tree.animations.is_empty());
     tree.run_updates();
     tree.run_updates();
@@ -792,7 +809,13 @@ fn colors_survive_the_way_through_hue_and_back() {
 }
 
 /// A picker 200 wide, laid out at the corner of the window, with the colors it reports.
-fn picker(value: Color) -> (RenderTree, crate::widgets::ColorPickerHandle, Rc<RefCell<Vec<Color>>>) {
+fn picker(
+    value: Color,
+) -> (
+    RenderTree,
+    crate::widgets::ColorPickerHandle,
+    Rc<RefCell<Vec<Color>>>,
+) {
     let mut tree = RenderTree::new();
     let seen = Rc::new(RefCell::new(Vec::new()));
     let report = seen.clone();
@@ -825,7 +848,10 @@ fn a_color_picker_keeps_its_hue_through_black() {
     // the app setting it is not a change
     let calls = seen.borrow().len();
     picker.set_value(&mut tree.ui(), Color::hex(0x123456));
-    assert_eq!((picker.value(), seen.borrow().len()), (Color::hex(0x123456), calls));
+    assert_eq!(
+        (picker.value(), seen.borrow().len()),
+        (Color::hex(0x123456), calls)
+    );
 }
 
 #[test]
@@ -1308,7 +1334,10 @@ fn a_combo_box_shows_what_fits_and_picks_from_it() {
     assert_eq!(height(&mut tree), 36.0);
     keys(&mut tree, &[NamedKey::Enter]);
     assert_eq!(*picked.borrow(), [3210]);
-    assert_eq!((text(&tree), combo.is_open()), ("Option 3210".into(), false));
+    assert_eq!(
+        (text(&tree), combo.is_open()),
+        ("Option 3210".into(), false)
+    );
     assert_eq!((tree.nodes.roots.len(), tree.ui().focused()), (1, None));
 
     // the keys start from the selected one, and nothing fits without a list
@@ -1363,13 +1392,22 @@ fn dates_follow_the_calendar() {
     assert_eq!(date(2024, 2, 28).add_days(1), date(2024, 2, 29));
     assert_eq!(date(2026, 1, 31).add_months(1), date(2026, 2, 28));
     assert_eq!(date(2026, 1, 31).add_months(-2), date(2025, 11, 30));
-    for (y, m, d) in [(2026, 2, 29), (1900, 2, 29), (2026, 13, 1), (2026, 4, 31), (2026, 1, 0)] {
+    for (y, m, d) in [
+        (2026, 2, 29),
+        (1900, 2, 29),
+        (2026, 13, 1),
+        (2026, 4, 31),
+        (2026, 1, 0),
+    ] {
         assert_eq!(Date::new(y, m, d), None);
     }
     // the ends hold
     let (first, last) = (date(0, 1, 1), date(9999, 12, 31));
     assert_eq!((first.add_days(-1), last.add_days(i64::MAX)), (first, last));
-    assert_eq!((first.add_months(-1), last.add_months(i32::MAX)), (first, last));
+    assert_eq!(
+        (first.add_months(-1), last.add_months(i32::MAX)),
+        (first, last)
+    );
 }
 
 #[test]
@@ -1400,21 +1438,30 @@ fn a_date_picker_picks_with_the_mouse_and_the_keys() {
     };
     open(&mut tree);
     tree.click(cell(24));
-    assert_eq!((picker.value(), picker.is_open()), (Some(date(12, 24)), false));
+    assert_eq!(
+        (picker.value(), picker.is_open()),
+        (Some(date(12, 24)), false)
+    );
     assert_eq!(tree.nodes.roots.len(), 1, "the calendar is gone");
     open(&mut tree);
     tree.click(cell(0));
     assert_eq!(picker.value(), Some(date(11, 30)));
 
     open(&mut tree);
-    keys(&mut tree, &[ArrowLeft, ArrowDown, PageDown, PageDown, Enter]);
+    keys(
+        &mut tree,
+        &[ArrowLeft, ArrowDown, PageDown, PageDown, Enter],
+    );
     let february = Date::new(2027, 2, 6).unwrap();
     assert_eq!(picker.value(), Some(february));
     // past the range nothing is picked, and it stays open
     open(&mut tree);
     keys(&mut tree, &[ArrowDown, Enter]);
     assert!(picker.is_open());
-    assert_eq!(*picked.borrow(), [date(12, 24), date(11, 30), february].map(Some));
+    assert_eq!(
+        *picked.borrow(),
+        [date(12, 24), date(11, 30), february].map(Some)
+    );
     // a click outside
     tree.click(Vec2::new(390.0, 590.0));
     assert!(!picker.is_open() && tree.nodes.roots.len() == 1);
@@ -1440,7 +1487,11 @@ fn a_date_picker_takes_dates_as_people_type_them() {
             picker.commit(&mut tree.ui());
             let wanted = wanted.map(|(y, m, d)| Date::new(y, m, d).unwrap());
             assert_eq!(picker.value(), wanted, "{text}");
-            assert_eq!(changes.get() - before, i32::from(wanted.is_some()), "{text}");
+            assert_eq!(
+                changes.get() - before,
+                i32::from(wanted.is_some()),
+                "{text}"
+            );
         }
         picker
     };
@@ -1488,13 +1539,20 @@ fn a_date_picker_takes_dates_as_people_type_them() {
     );
     check(
         DatePicker::new(200.0).format(|d| format!("{}/{}/{}", d.month(), d.day(), d.year())),
-        &[("4/5/2027", Some((2027, 4, 5))), ("4/5", Some((2026, 4, 5)))],
+        &[
+            ("4/5/2027", Some((2027, 4, 5))),
+            ("4/5", Some((2026, 4, 5))),
+        ],
     );
 
     // what is no date, or not in the range, puts the last one back
     let ui = &mut tree.ui();
     let last = Date::new(2027, 4, 5);
-    due.set_range(ui, Date::new(2027, 1, 1).unwrap(), Date::new(2027, 12, 31).unwrap());
+    due.set_range(
+        ui,
+        Date::new(2027, 1, 1).unwrap(),
+        Date::new(2027, 12, 31).unwrap(),
+    );
     for text in ["soon", "1.1.2030"] {
         due.input.set_text(ui, text);
         due.commit(ui);
@@ -1531,7 +1589,12 @@ fn a_calendar_goes_to_months_and_years() {
         tree.prepare();
     };
     // the grid starts at 80, and its tiles are 84 by 55
-    let tile = |i: usize| (12.0 + (i % 3) as f32 * 84.0 + 20.0, 84.0 + (i / 3) as f32 * 55.0 + 20.0);
+    let tile = |i: usize| {
+        (
+            12.0 + (i % 3) as f32 * 84.0 + 20.0,
+            84.0 + (i / 3) as f32 * 55.0 + 20.0,
+        )
+    };
 
     // the button in the field, then the title twice: the years from 2016
     click(&mut tree, 184.0, 18.0);
@@ -1562,7 +1625,10 @@ fn a_calendar_goes_to_months_and_years() {
     let bottom = 40.0 + 12.0 + 32.0 + 28.0 + 192.0 + 20.0;
     open(&mut tree);
     click(&mut tree, 50.0, bottom);
-    assert_eq!((picker.value(), picker.is_open()), (date(2026, 12, 9), false));
+    assert_eq!(
+        (picker.value(), picker.is_open()),
+        (date(2026, 12, 9), false)
+    );
     open(&mut tree);
     click(&mut tree, 230.0, bottom);
     assert_eq!((picker.value(), picker.is_open()), (None, false));
@@ -1577,7 +1643,14 @@ fn a_calendar_goes_to_months_and_years() {
     keys(&mut tree, &[Delete]);
     assert_eq!(
         *picked.borrow(),
-        [date(2024, 2, 29), date(2024, 6, 3), date(2026, 12, 9), None, date(2026, 12, 16), None]
+        [
+            date(2024, 2, 29),
+            date(2024, 6, 3),
+            date(2026, 12, 9),
+            None,
+            date(2026, 12, 16),
+            None
+        ]
     );
 }
 
@@ -1593,7 +1666,11 @@ fn a_style_can_change_after_building() {
         }
         assert!(!tree.nodes.is_dirty(), "it never settles");
     };
-    let (ink, paper, blue) = (Color::hex(0x202020), Color::hex(0xF0F0F0), Color::hex(0x3060C0));
+    let (ink, paper, blue) = (
+        Color::hex(0x202020),
+        Color::hex(0xF0F0F0),
+        Color::hex(0x3060C0),
+    );
     let light = DropdownStyle {
         background: paper,
         text: ink,
@@ -1607,7 +1684,9 @@ fn a_style_can_change_after_building() {
 
     let ui = &mut tree.ui();
     let number = NumberInput::new(100.0).build(ui);
-    let combo = ComboBox::new(["a", "b", "c", "d"], 100.0).at((150.0, 0.0)).build(ui);
+    let combo = ComboBox::new(["a", "b", "c", "d"], 100.0)
+        .at((150.0, 0.0))
+        .build(ui);
     let picker = DatePicker::new(100.0).at((300.0, 0.0)).build(ui);
     let table = Table::new(Size::Px(200.0), Size::Px(200.0))
         .at((450.0, 0.0))
@@ -1617,16 +1696,41 @@ fn a_style_can_change_after_building() {
     settle(&mut tree);
 
     let ui = &mut tree.ui();
-    number.set_style(ui, NumberInputStyle { button_width: 40.0, ..field.into() });
+    number.set_style(
+        ui,
+        NumberInputStyle {
+            button_width: 40.0,
+            ..field.into()
+        },
+    );
     number.set_width(ui, 140.0);
-    combo.set_style(ui, ComboBoxStyle { visible_rows: 2, row_height: 20.0, ..light.into() });
+    combo.set_style(
+        ui,
+        ComboBoxStyle {
+            visible_rows: 2,
+            row_height: 20.0,
+            ..light.into()
+        },
+    );
     combo.set_width(ui, 140.0);
     let cell = Vec2::new(20.0, 20.0);
-    picker.set_style(ui, DatePickerStyle { cell, padding: 5.0, ..light.into() });
+    picker.set_style(
+        ui,
+        DatePickerStyle {
+            cell,
+            padding: 5.0,
+            ..light.into()
+        },
+    );
     picker.set_width(ui, 140.0);
     table.set_style(
         ui,
-        TableStyle { background: paper, header_height: 50.0, row_height: 50.0, ..TableStyle::default() },
+        TableStyle {
+            background: paper,
+            header_height: 50.0,
+            row_height: 50.0,
+            ..TableStyle::default()
+        },
     );
     settle(&mut tree);
     for id in [number.root, combo.root, picker.root] {
@@ -1635,13 +1739,21 @@ fn a_style_can_change_after_building() {
     }
     assert_eq!(frame(&tree, table.root).style.color, paper);
     // 150 px for the rows, and 160 more are built
-    let rows = [0, 1, 0].iter().fold(table.root, |id, &at| tree.ui().children(id)[at]);
+    let rows = [0, 1, 0]
+        .iter()
+        .fold(table.root, |id, &at| tree.ui().children(id)[at]);
     assert!((6..=8).contains(&tree.ui().children(rows).len()));
 
     // the buttons are where the new widths have them
     tree.click(Vec2::new(100.0, 15.0));
     assert_eq!(number.value(), 1.0);
-    number.set_style(&mut tree.ui(), NumberInputStyle { button_width: 0.0, ..field.into() });
+    number.set_style(
+        &mut tree.ui(),
+        NumberInputStyle {
+            button_width: 0.0,
+            ..field.into()
+        },
+    );
     settle(&mut tree);
     tree.click(Vec2::new(120.0, 15.0));
     assert_eq!(number.value(), 1.0);
@@ -1659,7 +1771,10 @@ fn a_style_can_change_after_building() {
     assert!(picker.is_open());
     // 20 for each of the header, six weeks and the buttons, 18 for the weekdays, and 18 around
     let calendar = picker.calendar().unwrap();
-    assert_eq!(tree.ui().area(calendar).unwrap().size, Vec2::new(150.0, 196.0));
+    assert_eq!(
+        tree.ui().area(calendar).unwrap().size,
+        Vec2::new(150.0, 196.0)
+    );
     picker.set_style(&mut tree.ui(), DatePickerStyle::default());
     assert!(!picker.is_open());
 }
@@ -1717,7 +1832,10 @@ fn a_combo_box_list_follows_its_field() {
     combo.set_at(&mut tree.ui(), (30.0, 50.0));
     settle(&mut tree);
     assert!(combo.is_open());
-    assert_eq!(tree.ui().position_of(list).unwrap(), before + Vec2::new(30.0, 50.0));
+    assert_eq!(
+        tree.ui().position_of(list).unwrap(),
+        before + Vec2::new(30.0, 50.0)
+    );
 }
 
 #[test]
@@ -1745,4 +1863,110 @@ fn a_splitter_keeps_the_least_room_when_it_shrinks() {
     // and it has its size again with the room for it
     resize(&mut tree, 500.0);
     assert_eq!(split.size(), 300.0);
+}
+
+#[test]
+fn default_styles_follow_the_accent_of_the_window() {
+    use crate::widgets::{DropdownStyle, Toggle, Widget, WidgetColor};
+
+    let accent = Widget::Toggle.accent();
+    let mut tree = RenderTree::new();
+    let toggle = Toggle::new().build(&mut tree.ui());
+    let blue = Color::rgb(0, 0, 255);
+    tree.ui().set_color(WidgetColor::Accent, blue);
+
+    // halfway it is between what is drawn, and at the end it is the variable again
+    let off = tree.ui().frame_mut(toggle.root).unwrap().style.color;
+    toggle.set_on(&mut tree.ui(), true);
+    let color = |tree: &mut RenderTree| tree.ui().frame_mut(toggle.root).unwrap().style.color;
+    assert_eq!(color(&mut tree), accent);
+    let half = tree.ui().mix(off, accent, 0.5);
+    assert_eq!(half, off.lerp(blue, 0.5));
+    assert_eq!(tree.ui().mix(off, accent, 1.0), accent);
+    assert_eq!(tree.ui().color(accent), blue);
+
+    // a color made from it keeps following
+    let field: crate::widgets::TextInputStyle = DropdownStyle::default().into();
+    assert_eq!(tree.ui().color(field.selection), blue.alpha(90));
+}
+
+#[test]
+fn a_color_of_one_kind_of_widget_goes_over_the_one_of_all() {
+    use crate::widgets::{
+        ButtonStyle, ComboBoxStyle, DropdownStyle, NumberInputStyle, SliderStyle, TextInputStyle,
+        Widget, WidgetColor,
+    };
+
+    let mut tree = RenderTree::new();
+    let [blue, green, gray] = [0x4C8DFF, 0x40C878, 0xEEEEF2].map(Color::hex);
+    let mut ui = tree.ui();
+    let (button, slider) = (ButtonStyle::default(), SliderStyle::default());
+    assert_eq!(ui.color(button.background), Color::hex(0xFFB454));
+
+    ui.set_color(WidgetColor::Accent, blue);
+    ui.set_color(WidgetColor::Accent.on(Widget::Slider), green);
+    assert_eq!(
+        [ui.color(button.background), ui.color(slider.fill)],
+        [blue, green]
+    );
+    ui.set_color(WidgetColor::Accent.on(Widget::Slider), None);
+    assert_eq!(ui.color(slider.fill), blue);
+
+    // one that looks like another widget still has its own, its field included
+    ui.set_color(WidgetColor::Surface.on(Widget::ComboBox), gray);
+    let combo = ComboBoxStyle::default();
+    assert_eq!(ui.color(combo.field.background), gray);
+    for other in [
+        DropdownStyle::default().background,
+        TextInputStyle::default().background,
+    ] {
+        assert_eq!(ui.color(other), Color::hex(0x22242C));
+    }
+    // a color made of others does not stay behind
+    ui.set_color(WidgetColor::SurfaceHover, gray);
+    assert_eq!(ui.color(NumberInputStyle::default().button_hover), gray);
+    // and a style of your own is left as it is
+    let own = TextInputStyle {
+        background: Color::BLACK,
+        text: Color::WHITE,
+        ..TextInputStyle::default()
+    };
+    let hover = NumberInputStyle::from(own).button_hover;
+    assert_eq!(hover, Color::BLACK.lerp(Color::WHITE, 0.11));
+}
+
+#[test]
+fn every_color_of_every_widget_has_an_id_of_its_own() {
+    use crate::widgets::{Widget, WidgetColor};
+    use std::collections::HashSet;
+
+    // the first and the last of both
+    assert_eq!(
+        WidgetColor::Accent.on(Widget::Button) - WidgetColor::Accent as u32,
+        64
+    );
+    let mut ids = HashSet::new();
+    for color in [WidgetColor::Accent, WidgetColor::Highlight] {
+        assert!(ids.insert(color as u32));
+        for widget in [Widget::Button, Widget::Checkbox, Widget::Tooltip] {
+            assert!(ids.insert(color.on(widget)));
+        }
+    }
+    assert!((WidgetColor::Highlight as u32) < WidgetColor::Accent.on(Widget::Button));
+    assert!(ids.iter().all(|&id| id < 1 << 24));
+}
+
+#[test]
+fn the_light_theme_has_every_color_but_the_accent() {
+    use crate::utils::WindowColor;
+    use crate::widgets::{WidgetColor, WidgetTheme};
+
+    let theme = WidgetTheme::light();
+    let has = |id: u32| theme.colors.iter().any(|&(has, _)| has == id);
+    let (first, last) = (WidgetColor::Text as u32, WidgetColor::Highlight as u32);
+    assert!((first..=last).all(has));
+    // glass is blue and yoru is amber, which one theme color would make the same
+    let (accent, on) = (WidgetColor::Accent as u32, WidgetColor::OnAccent as u32);
+    assert!(!(accent..=on).any(has));
+    assert!(has(WindowColor::Background.into()) && has(WindowColor::ScrollBar.into()));
 }

@@ -139,7 +139,7 @@ pub enum Wrap {
 }
 
 /// The style of a span, from where the one before it ends up to byte `end`.
-#[derive(Debug, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Run {
     pub end: usize,
     pub color: Option<[u8; 4]>,
@@ -159,17 +159,28 @@ pub(crate) struct Run {
 pub(crate) struct Spans {
     pub text: Arc<String>,
     pub runs: Vec<Run>,
+    /// The color and the background of the runs where one is a variable, by index. What the run
+    /// has is what they were last looked up as.
+    variables: Vec<(usize, Option<Color>, Option<Color>)>,
+}
+
+fn bytes(color: Color) -> [u8; 4] {
+    color.get_color().map(|v| (v * 255.0).round() as u8)
 }
 
 impl Spans {
     /// Joins the spans into one string and the styles over it.
     pub fn new(spans: impl IntoIterator<Item = Span>) -> Self {
-        let mut text = String::new();
+        let (mut text, mut variables) = (String::new(), Vec::new());
         let runs = spans
             .into_iter()
-            .map(|span| {
+            .enumerate()
+            .map(|(i, span)| {
                 text.push_str(&span.text);
-                let bytes = |c: Color| c.get_color().map(|v| (v * 255.0).round() as u8);
+                let colors = [span.color, span.background];
+                if colors.iter().flatten().any(|color| color.id().is_some()) {
+                    variables.push((i, span.color, span.background));
+                }
                 Run {
                     end: text.len(),
                     color: span.color.map(bytes),
@@ -187,7 +198,28 @@ impl Spans {
         Self {
             text: Arc::new(text),
             runs,
+            variables,
         }
+    }
+
+    /// These with the colors the window has for the variables now, or `None` if they have them.
+    pub fn recolored(&self, colors: &super::Colors) -> Option<Self> {
+        let now = |color: Option<Color>| color.map(|color| bytes(colors.get(color)));
+        let same = |&(i, color, background): &(usize, _, _)| {
+            self.runs[i].color == now(color) && self.runs[i].background == now(background)
+        };
+        if self.variables.iter().all(same) {
+            return None;
+        }
+        let mut runs = self.runs.clone();
+        for &(i, color, background) in &self.variables {
+            (runs[i].color, runs[i].background) = (now(color), now(background));
+        }
+        Some(Self {
+            text: self.text.clone(),
+            runs,
+            variables: self.variables.clone(),
+        })
     }
 
     /// The span holding byte `at`.

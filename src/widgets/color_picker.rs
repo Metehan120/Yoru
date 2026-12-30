@@ -1,5 +1,6 @@
 use std::{cell::Cell, rc::Rc, sync::Arc};
 
+use crate::widgets::theme::{Widget, WidgetColor};
 use crate::{
     NodeId, Ui,
     raw_elements::frame::Frame,
@@ -41,8 +42,8 @@ impl Default for ColorPickerStyle {
             gap: 12.0,
             knob_size: 18.0,
             knob_border_width: 3.0,
-            knob_border_color: Color::WHITE,
-            input: TextInputStyle::default(),
+            knob_border_color: WidgetColor::Knob.of(Widget::ColorPicker, Color::WHITE),
+            input: TextInputStyle::of(Widget::ColorPicker),
         }
     }
 }
@@ -290,13 +291,9 @@ impl ColorPicker {
         let row = style.input.height;
 
         let root = ui.frame(
-            Frame::new(
-                Size::Px(width),
-                Size::Px(row_y + row),
-                Color::TRANSPARENT,
-            )
-            .at(self.at)
-            .visible(self.visible),
+            Frame::new(Size::Px(width), Size::Px(row_y + row), Color::TRANSPARENT)
+                .at(self.at)
+                .visible(self.visible),
         );
 
         let (mut area, mut bar, mut preview) = (root, root, root);

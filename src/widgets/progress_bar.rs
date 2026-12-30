@@ -1,4 +1,4 @@
-use crate::widgets::ACCENT;
+use crate::widgets::theme::{Widget, WidgetColor};
 use crate::{
     Ui,
     input::MouseEvent,
@@ -21,8 +21,8 @@ pub struct ProgressBarStyle {
 impl Default for ProgressBarStyle {
     fn default() -> Self {
         Self {
-            track: Color::hex(0x23262F),
-            fill: ACCENT,
+            track: WidgetColor::Track.of(Widget::ProgressBar, Color::hex(0x23262F)),
+            fill: Widget::ProgressBar.accent(),
             fill_gradient: None,
             height: 8.0,
             radius: None,

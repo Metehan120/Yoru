@@ -18,6 +18,7 @@ Clone the repository and run an example with `cargo run --release --example <nam
 | `markdown` | The `Markdown` widget in a scroll area. Pass a file to show your own |
 | `shapes` | Circles, triangles, images and other shapes |
 | `round_clip` | What `.round_clip(true)` cuts: lists, images, text, tilted and nested panels, with a toggle to compare |
+| `theme` | Yoru's white theme, with a switch back to the dark one |
 | `table` | A table of 100,000 rows to sort, resize, select and jump around in |
 | `text_input`, `slider`, `tabs`, `hover` | One widget each |
 | `anime_small` | A smaller take on `anime` |

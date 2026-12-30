@@ -313,8 +313,8 @@ fn gradient_stops_are_listed_in_order() {
         .gradient_stop(0.25, white)
         .gradient_stop(0.25, BLACK);
     let (mut rects, mut stops) = (Vec::new(), Vec::new());
-    push_rect(&mut rects, &mut stops, &frame, CONTEXT);
-    push_rect(&mut rects, &mut stops, &frame, CONTEXT);
+    push_rect(&mut rects, &mut stops, &Default::default(), &frame, CONTEXT);
+    push_rect(&mut rects, &mut stops, &Default::default(), &frame, CONTEXT);
 
     assert_eq!([rects[0].stops, rects[1].stops], [3, 3 << 8 | 3]);
     let places: Vec<_> = stops[..3].iter().map(|s| s.at).collect();
@@ -1883,4 +1883,102 @@ fn a_round_clip_keeps_its_border_free() {
     // on the border, and in the corner of what is inside of it
     assert_eq!([at(50.0, 4.0), at(96.0, 50.0), at(10.0, 10.0)], [None; 3]);
     assert_eq!([at(50.0, 10.0), at(90.0, 50.0)], [button; 2]);
+}
+
+#[test]
+fn every_color_of_an_element_follows_its_variable() {
+    let Some(mut tree) = tree_with_gpu(200, 200) else {
+        return;
+    };
+    let old = Color::rgb(10, 20, 30);
+    let new = Color::rgb(200, 100, 50);
+    let color = Color::var(7, old);
+    let mut ui = tree.ui();
+    ui.set_scroll_bar_color(color);
+    let mut frame = Frame::new(Size::Px(100.0), Size::Px(50.0), color)
+        .border(2.0, color)
+        .gradient(color, 90.0)
+        .gradient_stop(0.5, color)
+        .shadow((0.0, 4.0), 6.0, color)
+        .scrollable(true);
+    frame.texture =
+        crate::raw_elements::frame::Texture::new(vec![255; 4].into(), 1, 1).map(Box::new);
+    frame.texture.as_mut().unwrap().tint = color;
+    let frame = ui.frame(frame);
+    ui.child_of(frame, |ui| {
+        ui.frame(Frame::new(Size::Px(10.0), Size::Px(500.0), color));
+    });
+    let words = [
+        crate::utils::Span::new("plain "),
+        crate::utils::Span::new("both")
+            .color(color)
+            .background(color),
+    ];
+    let mut text = RawText::new(String::new(), Size::Px(100.0), Size::Px(30.0), 14.0, color)
+        .outline(1.0, color)
+        .rich(words);
+    text.selection = Some((0, 3));
+    text.selection_color = color;
+    ui.text(text);
+
+    let bytes = |color: Color| color.get_color().map(|part| (part * 255.0).round() as u8);
+    let mut spans = Vec::new();
+    // a color for it, the same one again, and none
+    for (set, shown) in [(None, old), (Some(new), new), (Some(new), new), (None, old)] {
+        tree.ui().set_color(7u32, set);
+        assert!(tree.prepare());
+        assert_eq!(tree.ui().color(color), shown);
+
+        let scene = &tree.scene;
+        let layers = &scene.layers;
+        let rects: Vec<_> = layers.iter().flat_map(|layer| &layer.rects).collect();
+        // the shadow, the frame, what is in it, the thumb and the selection
+        assert_eq!(rects.len(), 5);
+        for rect in rects {
+            assert_eq!([rect.color, rect.color2, rect.border_color], [shown; 3]);
+        }
+        assert_eq!(scene.stops, [crate::gpu::GradientStop::new(0.5, shown)]);
+        let image = layers
+            .iter()
+            .find_map(|layer| layer.images.first())
+            .unwrap();
+        assert_eq!(image.tint, shown);
+        let text = layers.iter().find_map(|layer| layer.texts.first()).unwrap();
+        assert_eq!([text.style.color, text.style.outline_color], [shown; 2]);
+        let own = text.spans.clone().unwrap();
+        assert_eq!((own.runs[0].color, own.runs[0].background), (None, None));
+        assert_eq!(own.runs[1].color, Some(bytes(shown)));
+        assert_eq!(own.runs[1].background, Some(bytes(shown)));
+        spans.push(own);
+    }
+    // spans are shaped again only when a color of theirs is another one
+    assert!(std::sync::Arc::ptr_eq(&spans[1], &spans[2]));
+    assert!(!std::sync::Arc::ptr_eq(&spans[0], &spans[1]));
+}
+
+// the only test that gives global colors, as they are the same for every test
+#[test]
+fn global_colors_are_under_those_of_a_window() {
+    use crate::utils::{Color, ColorLayer, set_global_colors};
+
+    let [red, green, blue] = [0xFF0000, 0x00FF00, 0x0000FF].map(Color::hex);
+    let all = Color::var(9_001, red);
+    let kind = Color::var(9_002, all);
+    let mut tree = RenderTree::new();
+    assert_eq!(tree.ui().color(kind), red);
+
+    set_global_colors(ColorLayer::Widgets, [(9_001, green)]);
+    assert!(tree.follow_global_colors());
+    assert!(!tree.follow_global_colors());
+    assert_eq!(tree.ui().color(kind), green);
+    tree.ui().set_color(9_001u32, blue);
+    assert_eq!(tree.ui().color(kind), blue);
+    // one kind goes over all of them, wherever it was given
+    set_global_colors(ColorLayer::Widgets, [(9_002, green)]);
+    assert_eq!(tree.ui().color(kind), green);
+
+    set_global_colors(ColorLayer::Widgets, []);
+    assert!(tree.follow_global_colors());
+    tree.ui().set_color(9_001u32, None);
+    assert_eq!(tree.ui().color(kind), red);
 }

@@ -1,7 +1,9 @@
 //! Turning elements into draw items: rects, images and texts, put into the layers of the `Scene`.
 
+use std::sync::Arc;
+
 use crate::{
-    gpu::{Gpu, GradientStop, ImageItem, Layer, RectInstance, TextItem, Transform},
+    gpu::{GLASS, Gpu, GradientStop, ImageItem, Layer, RectInstance, TextItem, Transform},
     raw_elements::{
         Element, ElementKind, Geometry, NodeId,
         frame::{Frame, Pixels, Texture},
@@ -12,7 +14,9 @@ use crate::{
         scene::{Context, Scene, Target},
         timed,
     },
-    utils::{Area, Backdrop, Bounds, Color, Corners, Direction, Fit, Shape, Vec2},
+    utils::{
+        Area, Backdrop, Bounds, Color, Colors, Corners, Direction, Fit, Shape, Vec2, WindowColor,
+    },
 };
 
 impl Scene {
@@ -25,11 +29,17 @@ impl Scene {
         match element {
             Element::Frame(frame) => {
                 timed!(PaintFrames);
-                paint_frame(out, &mut self.stops, frame, ctx, on_screen, layout, gpu)
+                let from = out.rects.len();
+                let stops = &mut self.stops;
+                paint_frame(out, stops, &self.colors, frame, ctx, on_screen, layout, gpu);
+                // its shadow, backdrop and own rect
+                for rect in &mut out.rects[from..] {
+                    look_up(rect, &self.colors);
+                }
             }
             Element::Text(text) if on_screen => {
                 timed!(PaintTexts);
-                paint_text(out, text, ctx, gpu)
+                paint_text(out, &self.colors, text, ctx, gpu)
             }
             _ => {}
         }
@@ -49,7 +59,11 @@ impl Scene {
     /// so its content cannot cover them. Higher layers, such as a popup's, still do.
     pub fn push_thumb(&mut self, id: NodeId, geometry: &Geometry, ctx: Context) {
         self.bars.push((id, ctx.layer));
-        let color = self.bar_color.unwrap_or(Color::rgba(255, 255, 255, 90));
+        let color = self.bar_color.unwrap_or(Color::var(
+            WindowColor::ScrollBar as u32,
+            Color::rgba(255, 255, 255, 90),
+        ));
+        let color = self.colors.get(color);
         for axis in [Axis::Vertical, Axis::Horizontal] {
             if let Some(thumb) = geometry.thumb(axis) {
                 let radius = Corners::all(thumb.size.min_element() / 2.0);
@@ -63,6 +77,7 @@ impl Scene {
 fn paint_frame(
     out: &mut Layer,
     stops: &mut Vec<GradientStop>,
+    colors: &Colors,
     frame: &mut Frame,
     ctx: Context,
     on_screen: bool,
@@ -84,7 +99,7 @@ fn paint_frame(
         out.backdrops.push(out.rects.len());
         out.rects.push(backdrop_rect(frame, backdrop, ctx));
     }
-    push_rect(&mut out.rects, stops, frame, ctx);
+    push_rect(&mut out.rects, stops, colors, frame, ctx);
 
     let radius = frame.effective_radius();
     let area = frame.geometry.area();
@@ -102,7 +117,7 @@ fn paint_frame(
         pos: (area.pos + shown.pos).get(),
         size: shown.size.get(),
         source: source.into(),
-        tint: texture.tint,
+        tint: colors.get(texture.tint),
         pixelated: texture.pixelated,
         radius,
         clip: ctx.clip,
@@ -144,12 +159,20 @@ fn load_texture(texture: &mut Texture, shown: Vec2, layout: u64, gpu: &mut Gpu) 
     }
 }
 
-fn paint_text(out: &mut Layer, text: &RawText, ctx: Context, gpu: &mut Gpu) {
-    let item = TextItem {
+fn paint_text(out: &mut Layer, colors: &Colors, text: &mut RawText, ctx: Context, gpu: &mut Gpu) {
+    // these are shaped with their colors, so only a change makes new ones
+    if let Some(spans) = &mut text.spans
+        && let Some(new) = spans.recolored(colors)
+    {
+        *spans = Arc::new(new);
+    }
+    let mut item = TextItem {
         clip: ctx.clip,
         transform: ctx.transform,
         ..text.to_item()
     };
+    item.style.color = colors.get(item.style.color);
+    item.style.outline_color = colors.get(item.style.outline_color);
     // the selection is rects of the same layer, which draw under its text
     if let Some((from, to)) = text.selected_range() {
         let area = text.geometry.area();
@@ -160,8 +183,8 @@ fn paint_text(out: &mut Layer, text: &RawText, ctx: Context, gpu: &mut Gpu) {
         };
         for rect in layout.rects(from, to) {
             let mark = rect.translate(area.pos);
-            out.rects
-                .push(solid(mark, text.selection_color, Corners::ZERO, clipped));
+            let color = colors.get(text.selection_color);
+            out.rects.push(solid(mark, color, Corners::ZERO, clipped));
         }
     }
     out.texts.push(item);
@@ -213,6 +236,13 @@ pub fn fit_image(fit: Fit, size: Vec2, source: Area) -> Fitted {
     Fitted {
         shown: whole,
         source: Area::new(source.pos + (source.size - seen) * 0.5, seen),
+    }
+}
+
+/// Gives a rect the colors that its variables stand for.
+fn look_up(rect: &mut RectInstance, colors: &Colors) {
+    for color in [&mut rect.color, &mut rect.color2, &mut rect.border_color] {
+        *color = colors.get(*color);
     }
 }
 
@@ -287,6 +317,7 @@ pub fn frame_rect(frame: &Frame, ctx: Context) -> RectInstance {
 pub fn push_rect(
     out: &mut Vec<RectInstance>,
     stops: &mut Vec<GradientStop>,
+    colors: &Colors,
     frame: &Frame,
     ctx: Context,
 ) {
@@ -296,20 +327,22 @@ pub fn push_rect(
         let count = between.len().min(255);
         rect.stops = (stops.len() as u32) << 8 | count as u32;
         let between = between[..count].iter();
-        stops.extend(between.map(|&(at, color)| GradientStop::new(at, color)));
+        stops.extend(between.map(|&(at, color)| GradientStop::new(at, colors.get(color))));
     }
     out.push(rect);
 }
 
-/// The frame's shape with the settings of its backdrop, as `fs_backdrop` reads them.
+/// The frame's shape with the settings of its backdrop, as `glass` in `frame.wgsl` reads them.
 pub fn backdrop_rect(frame: &Frame, backdrop: &Backdrop, ctx: Context) -> RectInstance {
     let bend = (backdrop.bend.clamp(0.0, 1.0) * 65535.0) as u32;
     let zoom = (backdrop.zoom.clamp(0.01, 63.0) * 1024.0) as u32;
+    let own = frame_rect(frame, ctx);
     RectInstance {
         border: backdrop.blur.max(0.0),
         grad_dir: Vec2::ZERO,
+        shape: GLASS + own.shape,
         stops: bend << 16 | zoom,
-        ..frame_rect(frame, ctx)
+        ..own
     }
 }
 

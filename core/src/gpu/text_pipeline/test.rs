@@ -134,12 +134,7 @@ fn bench_text() {
         return;
     };
     let (device, queue) = pollster::block_on(adapter.request_device(&Default::default())).unwrap();
-    let screen = device.create_buffer(&wgpu::BufferDescriptor {
-        label: None,
-        size: 16,
-        usage: wgpu::BufferUsages::UNIFORM,
-        mapped_at_creation: false,
-    });
+    let globals = crate::gpu::pipeline::Globals::new(&device);
     let item = |text: String, y: f32, size: [f32; 2], font: Font, bold: bool| TextItem {
         text: Arc::new(text),
         pos: [10.0, y],
@@ -165,7 +160,7 @@ fn bench_text() {
     };
 
     let t = Instant::now();
-    let mut text = TextPipeline::new(&device, wgpu::TextureFormat::Bgra8UnormSrgb, &screen);
+    let mut text = TextPipeline::new(&device, wgpu::TextureFormat::Bgra8UnormSrgb, &globals);
     eprintln!("new pipeline                     {:>10.3?}", t.elapsed());
     let first = frame(
         &mut text,
@@ -496,14 +491,9 @@ fn the_size_of_a_text_is_that_of_its_layout() {
         return;
     };
     let (device, _) = gpu.device();
-    let screen = device.create_buffer(&wgpu::BufferDescriptor {
-        label: None,
-        size: 16,
-        usage: wgpu::BufferUsages::UNIFORM,
-        mapped_at_creation: false,
-    });
+    let globals = crate::gpu::pipeline::Globals::new(&device);
     let format = wgpu::TextureFormat::Rgba8UnormSrgb;
-    let mut pipeline = TextPipeline::new(&device, format, &screen);
+    let mut pipeline = TextPipeline::new(&device, format, &globals);
     for text in [
         "",
         "one line",

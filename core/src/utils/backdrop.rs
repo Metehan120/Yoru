@@ -7,8 +7,9 @@
 /// Behind it is everything in **lower layers**. What is in the same layer, such as a sibling
 /// without a `layer` of its own, is not seen.
 ///
-/// The first one in a layer makes the window copy what it has drawn so far, so many in one layer
-/// cost about as much as one. Nothing is copied while there is none.
+/// Each layer with glass costs extra work for the area around it, so glass that is close together
+/// is cheapest in one layer. One that is sharp, or blurred less than 4 pixels, also copies what is
+/// there. None of it happens while there is no glass.
 ///
 /// ```
 /// # use yoru::{widgets::{Panel, Text}, utils::{Backdrop, Color, Size}};

@@ -1,6 +1,6 @@
 use std::{cell::Cell, rc::Rc};
 
-use crate::widgets::{ACCENT, ON_ACCENT};
+use crate::widgets::theme::{Widget, WidgetColor};
 use crate::{
     Ui,
     raw_elements::{NodeId, frame::Frame, text},
@@ -31,12 +31,12 @@ pub struct CheckboxStyle {
 impl Default for CheckboxStyle {
     fn default() -> Self {
         Self {
-            empty: Color::hex(0x22242C),
-            edge: Color::hex(0x3A3D49),
-            checked: ACCENT,
-            checked_edge: ACCENT,
-            mark: ON_ACCENT,
-            text: Color::WHITE,
+            empty: WidgetColor::Surface.of(Widget::Checkbox, Color::hex(0x22242C)),
+            edge: WidgetColor::Border.of(Widget::Checkbox, Color::hex(0x3A3D49)),
+            checked: Widget::Checkbox.accent(),
+            checked_edge: Widget::Checkbox.accent(),
+            mark: Widget::Checkbox.on_accent(),
+            text: Widget::Checkbox.text(),
             box_size: 20.0,
             radius: 5,
             edge_width: 2.0,
@@ -211,11 +211,8 @@ impl Checkbox {
 
     fn frame(&self) -> Frame {
         let row_h = self.style.box_size.max(line_height(self.style.font_size));
-        self.placement.frame(
-            Size::Px(self.width),
-            Size::Px(row_h),
-            Color::TRANSPARENT,
-        )
+        self.placement
+            .frame(Size::Px(self.width), Size::Px(row_h), Color::TRANSPARENT)
     }
 
     pub fn build(self, ui: &mut Ui) -> CheckboxHandle {

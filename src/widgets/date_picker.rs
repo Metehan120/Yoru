@@ -5,6 +5,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
+use crate::widgets::theme::Widget;
 use crate::{
     NodeId, Ui,
     input::{ElementState, Key, KeyEvent, NamedKey},
@@ -93,7 +94,7 @@ pub struct DatePickerStyle {
 
 impl Default for DatePickerStyle {
     fn default() -> Self {
-        DropdownStyle::default().into()
+        DropdownStyle::of(Widget::DatePicker).into()
     }
 }
 
@@ -218,6 +219,130 @@ impl Date {
         }
         let day = self.day.min(days_in(year, month));
         Self { year, month, day }
+    }
+
+    /// Reads a date as people type it, as `DatePicker` does: with any signs between, and the month as
+    /// a number or a name. Numbers are taken in the order `format` writes them in. A year or month
+    /// left out is that of `near`, and a year of two digits is the one of the hundred around `today`.
+    ///
+    /// ```
+    /// # use yoru::widgets::Date;
+    /// let months = ["January", "February", "March", "April", "May", "June", "July", "August",
+    ///     "September", "October", "November", "December"].map(String::from);
+    /// let today = Date::new(2026, 12, 30).unwrap();
+    /// let typed = Date::from_typed("2 feb", |date| date.to_string(), &months, today, today);
+    /// assert_eq!(typed, Date::new(2026, 2, 2));
+    /// ```
+    pub fn from_typed(
+        text: &str,
+        format: impl Fn(Date) -> String,
+        months: &[String; 12],
+        near: Date,
+        today: Date,
+    ) -> Option<Date> {
+        let (mut numbers, mut month, mut unknown) = (Vec::new(), None, false);
+        for word in words(text) {
+            if word.starts_with(|c: char| c.is_ascii_digit()) {
+                numbers.push(word);
+            } else if let Some(found) = month_of(&word, months) {
+                month = Some(found);
+            } else {
+                unknown = true;
+            }
+        }
+        // a misspelled month is not to be left out
+        if unknown && month.is_none() && numbers.len() < 3 {
+            return None;
+        }
+
+        let mut order = Self::order(&format, months).to_vec();
+        // all in one, as in 29122026
+        if let [number] = &numbers[..]
+            && number.len() == 8
+            && month.is_none()
+        {
+            let (number, mut at) = (number.clone(), 0);
+            numbers.clear();
+            for part in &order {
+                let len = if *part == Part::Year { 4 } else { 2 };
+                numbers.push(number[at..at + len].to_string());
+                at += len;
+            }
+        }
+        // a long number is the year wherever it is
+        let long = numbers.iter().position(|number| number.len() > 2);
+        let mut year = long.map(|i| numbers.remove(i));
+        if month.is_some() {
+            order = vec![Part::Day, Part::Year];
+        } else if long == Some(0) {
+            order = vec![Part::Month, Part::Day];
+        } else if long.is_some() && order[0] == Part::Year {
+            order = vec![Part::Day, Part::Month];
+        }
+        if year.is_some() || numbers.len() < order.len() {
+            order.retain(|&part| part != Part::Year);
+        }
+        // only a day, which takes no year without a month
+        if numbers.len() < order.len() && year.is_none() {
+            order.retain(|&part| part != Part::Month);
+        }
+        if numbers.len() != order.len() {
+            return None;
+        }
+
+        let mut day = 0;
+        for (part, number) in order.into_iter().zip(numbers) {
+            match part {
+                Part::Year => year = Some(number),
+                Part::Month => month = Some(number.parse().ok()?),
+                Part::Day => day = number.parse::<u32>().ok()?,
+            }
+        }
+        if long != Some(0)
+            && let Some(other) = month.filter(|&month| month > 12)
+        {
+            // the other way around than here, which only some days show
+            (month, day) = (Some(day), other);
+        }
+        let year = match year {
+            None => near.year,
+            Some(year) if year.len() > 2 => year.parse().ok()?,
+            // the one of the hundred years around today
+            Some(year) => {
+                let first = today.year - 50;
+                first + (year.parse::<i32>().ok()? - first).rem_euclid(100)
+            }
+        };
+        let month = month.unwrap_or(near.month.into());
+        Date::new(year, month.try_into().ok()?, day.try_into().ok()?)
+    }
+
+    /// The order dates are written in, found by writing one.
+    fn order(format: &dyn Fn(Date) -> String, months: &[String; 12]) -> [Part; 3] {
+        let sample = Date {
+            year: 2033,
+            month: 11,
+            day: 22,
+        };
+        let mut order = Vec::new();
+        for word in words(&format(sample)) {
+            let part = match word.as_str() {
+                "2033" | "33" => Part::Year,
+                "11" => Part::Month,
+                "22" => Part::Day,
+                word if month_of(word, months) == Some(11) => Part::Month,
+                _ => continue,
+            };
+            if !order.contains(&part) {
+                order.push(part);
+            }
+        }
+        if order.len() == 2 && !order.contains(&Part::Year) {
+            order.push(Part::Year);
+        }
+        order
+            .try_into()
+            .unwrap_or([Part::Year, Part::Month, Part::Day])
     }
 
     /// Days since the start of 1970. Years are counted from March, so the leap day is the last.
@@ -421,113 +546,10 @@ impl State {
         }
     }
 
-    /// The order dates are written in, found by writing one.
-    fn order(&self) -> [Part; 3] {
-        let sample = Date {
-            year: 2033,
-            month: 11,
-            day: 22,
-        };
-        let mut order = Vec::new();
-        for word in words(&(self.format)(sample)) {
-            let part = match word.as_str() {
-                "2033" | "33" => Part::Year,
-                "11" => Part::Month,
-                "22" => Part::Day,
-                word if month_of(word, &self.months) == Some(11) => Part::Month,
-                _ => continue,
-            };
-            if !order.contains(&part) {
-                order.push(part);
-            }
-        }
-        if order.len() == 2 && !order.contains(&Part::Year) {
-            order.push(Part::Year);
-        }
-        order
-            .try_into()
-            .unwrap_or([Part::Year, Part::Month, Part::Day])
-    }
-
-    /// A date as people type it: with any signs between, the month as a number or a name, and
-    /// without the year or the month if they are the ones that show.
+    /// What was typed, with what is left out taken from the date it has.
     fn parse(&self, text: &str) -> Option<Date> {
-        let (mut numbers, mut month, mut unknown) = (Vec::new(), None, false);
-        for word in words(text) {
-            if word.starts_with(|c: char| c.is_ascii_digit()) {
-                numbers.push(word);
-            } else if let Some(found) = month_of(&word, &self.months) {
-                month = Some(found);
-            } else {
-                unknown = true;
-            }
-        }
-        // a misspelled month is not to be left out
-        if unknown && month.is_none() && numbers.len() < 3 {
-            return None;
-        }
-
-        let mut order = self.order().to_vec();
-        // all in one, as in 29122026
-        if let [number] = &numbers[..]
-            && number.len() == 8
-            && month.is_none()
-        {
-            let (number, mut at) = (number.clone(), 0);
-            numbers.clear();
-            for part in &order {
-                let len = if *part == Part::Year { 4 } else { 2 };
-                numbers.push(number[at..at + len].to_string());
-                at += len;
-            }
-        }
-        // a long number is the year wherever it is
-        let long = numbers.iter().position(|number| number.len() > 2);
-        let mut year = long.map(|i| numbers.remove(i));
-        if month.is_some() {
-            order = vec![Part::Day, Part::Year];
-        } else if long == Some(0) {
-            order = vec![Part::Month, Part::Day];
-        } else if long.is_some() && order[0] == Part::Year {
-            order = vec![Part::Day, Part::Month];
-        }
-        if year.is_some() || numbers.len() < order.len() {
-            order.retain(|&part| part != Part::Year);
-        }
-        // only a day, which takes no year without a month
-        if numbers.len() < order.len() && year.is_none() {
-            order.retain(|&part| part != Part::Month);
-        }
-        if numbers.len() != order.len() {
-            return None;
-        }
-
-        let mut day = 0;
-        for (part, number) in order.into_iter().zip(numbers) {
-            match part {
-                Part::Year => year = Some(number),
-                Part::Month => month = Some(number.parse().ok()?),
-                Part::Day => day = number.parse::<u32>().ok()?,
-            }
-        }
-        if long != Some(0)
-            && let Some(other) = month.filter(|&month| month > 12)
-        {
-            // the other way around than here, which only some days show
-            (month, day) = (Some(day), other);
-        }
         let near = self.value.unwrap_or(self.today);
-        let year = match year {
-            None => near.year,
-            Some(year) if year.len() > 2 => year.parse().ok()?,
-            // the one of the hundred years around today
-            Some(year) => {
-                let first = self.today.year - 50;
-                first + (year.parse::<i32>().ok()? - first).rem_euclid(100)
-            }
-        };
-        let month = month.unwrap_or(near.month.into());
-        Date::new(year, month.try_into().ok()?, day.try_into().ok()?)
+        Date::from_typed(text, &self.format, &self.months, near, self.today)
     }
 
     fn color(&self, date: Date) -> Color {

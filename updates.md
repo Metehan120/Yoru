@@ -1,5 +1,47 @@
 # Updates
 
+## 0.2.0 (not released yet)
+
+Glass widgets, themes, and a faster way to draw.
+
+### `yoru-glass`
+
+A new crate with widgets on glass: see-through, blurred, bent and animated. Buttons, toggles, sliders, checkboxes, radio groups, tabs, dropdowns, combo boxes, menus, text and number inputs, a date picker, progress bars, popovers, modals, collapsibles, toasts, tooltips, panels and a magnifying loupe.
+
+`GlassPanel` and `GlassModal` hold other widgets, and `glass_table`, `glass_color_picker` and `glass_password_input` put those of `yoru` on glass.
+
+Glass has a theme of its own, `GlobalGlassTheme::set_theme`, apart from the one of `yoru`: `GlassTheme::light()`, `frosted()` and `clear()`, or your own colors, opacity, blur, shine, rim and shadow. `GlassColor` names its colors.
+
+### Themes
+
+- `Color::var(id, fallback)` is a color a window can change. `ui.set_color(id, color)` changes everything that has it, at any time.
+- The default styles are made of such colors. `WidgetColor::Accent` colors all widgets, and `WidgetColor::Accent.on(Widget::Slider)` one kind of them.
+- `GlobalWidgetTheme::set_theme` colors every window. `WidgetTheme::light()` is a white theme, and you can make your own.
+- `WindowColor::Background` and `WindowColor::ScrollBar` are the window behind everything and the scrollbar thumbs.
+- `ui.add_color(..)` and `ui.remove_color(..)` make and drop colors while the app runs.
+- `ui.color(..)` reads a variable, and `ui.mix(..)` animates between two.
+
+### Faster
+
+- What is behind a piece of glass is only looked at again when something there changed.
+- The GPU renderer was reworked, so a frame has less to record.
+
+### Also new
+
+- The `profile` feature also measures the time the GPU takes for a frame.
+- `TextInputHandle::set_on_focus` tells when a field gets or loses the focus.
+- `Date::from_typed` reads a date as people write it.
+- An example: `theme`.
+
+### Upgrading from 0.1.2
+
+Set the version to `0.2.0`. Code that uses the widgets and `Ui` needs no changes.
+
+Two things look or compare differently:
+
+- `ACCENT`, `ACCENT_HOVER` and `ON_ACCENT` are variables now. They draw as before, but are no longer equal to the plain color.
+- The background of selected text in a `Text` is the accent color.
+
 ## 0.1.2
 
 This one is about widgets: four new ones, rounded clipping, and scrolling to anything you want.

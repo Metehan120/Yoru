@@ -23,7 +23,7 @@ use crate::{
     },
     states::{SharedState, State, StateId, StateTree},
     ui::{TreeCell, Ui},
-    utils::{Font, Vec2},
+    utils::{Font, Vec2, WindowColor, global_version},
     window::{Request, WindowId},
 };
 
@@ -49,6 +49,8 @@ pub struct RenderTree {
     pub new_fonts: Vec<Vec<u8>>,
     pub new_default_font: Option<Font>,
     states: StateTree,
+    /// The version of the global colors this was last painted with.
+    global_colors: u32,
 }
 
 // Setting it up.
@@ -130,6 +132,8 @@ impl RenderTree {
             return false;
         };
         let scene = &mut self.scene;
+        let background = scene.colors.set_to(WindowColor::Background as u32);
+        gpu.set_clear(background);
         let base = scene.layers.len();
         let changed = scene.fresh || overlay.is_some();
         // the overlay is only there for this draw
@@ -189,6 +193,16 @@ impl RenderTree {
 
 // Elements.
 impl RenderTree {
+    /// Whether the global colors changed since this was last asked, which dirties the tree.
+    pub(crate) fn follow_global_colors(&mut self) -> bool {
+        let version = global_version();
+        let changed = std::mem::replace(&mut self.global_colors, version) != version;
+        if changed {
+            self.nodes.relayout_mutator();
+        }
+        changed
+    }
+
     /// Mutable access for the `Ui` accessors. Marking the tree is left to the caller.
     pub fn element_mut(&mut self, id: NodeId) -> Option<&mut Element> {
         if self.input.firing == Some(id) {

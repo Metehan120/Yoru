@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use crate::widgets::theme::{Widget, WidgetColor};
 use crate::{
     NodeId, Ui,
     layout::{Align, Justify, StackLayout},
@@ -32,9 +33,9 @@ pub struct ToastStyle {
 impl Default for ToastStyle {
     fn default() -> Self {
         Self {
-            background: Color::hex(0x22242C),
-            text: Color::WHITE,
-            border_color: Color::hex(0x3A3D48),
+            background: WidgetColor::Surface.of(Widget::Toast, Color::hex(0x22242C)),
+            text: Widget::Toast.text(),
+            border_color: WidgetColor::Border.of(Widget::Toast, Color::hex(0x3A3D48)),
             border_width: 1.0,
             radius: 8,
             font_size: 15.0,

@@ -1,5 +1,6 @@
 use std::{cell::Cell, rc::Rc};
 
+use crate::widgets::theme::{Widget, WidgetColor};
 use crate::{
     NodeId, Ui,
     layout::{Padding, StackLayout},
@@ -32,10 +33,10 @@ pub struct CollapsibleStyle {
 impl Default for CollapsibleStyle {
     fn default() -> Self {
         Self {
-            header: Color::hex(0x22242C),
-            hover: Color::hex(0x2E313B),
-            text: Color::WHITE,
-            chevron: Color::hex(0x9A9DAA),
+            header: WidgetColor::Surface.of(Widget::Collapsible, Color::hex(0x22242C)),
+            hover: WidgetColor::SurfaceHover.of(Widget::Collapsible, Color::hex(0x2E313B)),
+            text: Widget::Collapsible.text(),
+            chevron: WidgetColor::Faint.of(Widget::Collapsible, Color::hex(0x9A9DAA)),
             radius: 8,
             font_size: 15.0,
             font: Font::Default,

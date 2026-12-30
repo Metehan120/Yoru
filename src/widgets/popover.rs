@@ -1,3 +1,4 @@
+use crate::widgets::theme::{Widget, WidgetColor};
 use crate::{
     NodeId, Ui,
     layout::{Align, Justify},
@@ -22,8 +23,8 @@ pub struct PopoverStyle {
 impl Default for PopoverStyle {
     fn default() -> Self {
         Self {
-            background: Color::hex(0x1B1D24),
-            border_color: Color::hex(0x3A3D48),
+            background: WidgetColor::Card.of(Widget::Popover, Color::hex(0x1B1D24)),
+            border_color: WidgetColor::Border.of(Widget::Popover, Color::hex(0x3A3D48)),
             border_width: 1.0,
             radius: 10,
             shadow: Color::rgba(0, 0, 0, 140),

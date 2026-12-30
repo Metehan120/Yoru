@@ -1,10 +1,9 @@
 use std::{cell::Cell, rc::Rc, time::Duration};
 
-use crate::widgets::ACCENT;
+use crate::widgets::theme::{Widget, WidgetColor};
 use crate::{
-    Ui,
+    TaskId, Ui,
     raw_elements::{NodeId, frame::Frame},
-    TaskId,
     utils::{Color, Cursor, Ease, Shape, Size, Vec2},
     widgets::common::{Callback, Placement, part},
 };
@@ -25,9 +24,9 @@ pub struct ToggleStyle {
 impl Default for ToggleStyle {
     fn default() -> Self {
         Self {
-            off: Color::hex(0x3A3D49),
-            on: ACCENT,
-            knob: Color::WHITE,
+            off: WidgetColor::Track.of(Widget::Toggle, Color::hex(0x3A3D49)),
+            on: Widget::Toggle.accent(),
+            knob: WidgetColor::Knob.of(Widget::Toggle, Color::WHITE),
             width: 44.0,
             height: 24.0,
             knob_size: 18.0,
@@ -110,8 +109,9 @@ impl ToggleHandle {
             k.geometry.offset = from_at;
         }
         let task = ui.animate(knob, duration, Ease::Out, move |ui, _, t| {
+            let color = ui.mix(from_color, to_color, t);
             if let Some(mut f) = ui.frame_mut(root) {
-                f.style.color = from_color.lerp(to_color, t);
+                f.style.color = color;
             }
             if let Some(mut k) = ui.frame_mut(knob) {
                 k.geometry.offset = from_at.lerp(to_at, t);

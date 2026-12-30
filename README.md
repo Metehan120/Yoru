@@ -15,7 +15,7 @@ You build the window once, in plain Rust, and Yoru keeps it as a tree of element
 
 ## Status
 
-Yoru is at 0.1, and its API can still change.
+Yoru is at 0.2, and its API can still change.
 
 - **Platforms:** Linux (Wayland and X11, with a Vulkan driver), Windows 11 and macOS. macOS support is new: it compiles, but has not been run on a Mac yet, so reports are welcome.
 - **Accessibility:** there is no screen reader support yet.
@@ -27,7 +27,7 @@ You need Rust 1.96 or newer. Yoru is on [crates.io](https://crates.io/crates/yor
 
 ```toml
 [dependencies]
-yoru = "0.1"
+yoru = "0.2"
 ```
 
 A window with a label and a button:
@@ -157,7 +157,7 @@ The design has a name, **F.R.A.M.E.**:
 | `markdown` | yes | The `Markdown` widget |
 | `clipboard-image` | yes | Images on the clipboard |
 | `thread-pool` | no | Image uploads on a thread of their own |
-| `profile` | no | The CPU time of each part of a frame |
+| `profile` | no | The CPU time of each part of a frame, and the GPU time of all of it |
 
 If you want none of the widgets, depend on `yoru-core`, from the same repository. `yoru` re-exports its types, so the two work together.
 
@@ -190,10 +190,22 @@ Clone the repository and run one with `cargo run --release --example <name>`:
 | `editor` | A small code editor with highlighting, undo, and open and save |
 | `windows` | Several windows that send each other messages |
 | `duel` | **Lantern Duel**, a card battle against the computer: a fanned hand, dragging, springs and sparks, all from Yoru's public API |
+| `theme` | Yoru's white theme, with a switch back to the dark one |
 | `liquid_glass` | Apple's "Liquid Glass" look, bending what is behind it, with no shader of its own |
 | `bad_apple` | A video where every pixel is a `Frame`, as a stress test. Needs `ffmpeg` and a video: `-- bad_apple.mp4 [columns]` |
 
 The [book](https://metehan120.github.io/Yoru/book/examples.html) covers the others, and [`apps/yoru-media-player`](apps/yoru-media-player) is a video player demo that keeps frames on the GPU from decoder to screen.
+
+## Glass and themes
+
+[`yoru-glass`](glass) has the widgets again as glass: see-through, blurred and bent, with animations of their own.
+
+Colors are themed for the whole app, with a white theme to start from, or for one window, or one kind of widget:
+
+```rust,ignore
+GlobalWidgetTheme::set_theme(WidgetTheme::light());
+ui.set_color(WidgetColor::Accent.on(Widget::Slider), Color::hex(0x40C878));
+```
 
 ## AI use
 

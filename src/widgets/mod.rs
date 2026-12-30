@@ -45,16 +45,6 @@
 //! screen, and `Table`, the same with columns to sort and resize. Over the rest: `Modal` for a card that takes all the input, `Popover` for any content under a button, and `Menu` for a list that
 //! opens at the pointer or under a node.
 
-use crate::utils::Color;
-
-/// Yoru's amber, the default for what is selected, filled or focused.
-pub const ACCENT: Color = Color::hex(0xFFB454);
-/// [`ACCENT`] under the pointer.
-pub const ACCENT_HOVER: Color = Color::hex(0xFFC474);
-/// The default for text and marks on top of [`ACCENT`], where white is hard to read. A style
-/// that swaps in a dark background should set its text color too.
-pub const ON_ACCENT: Color = Color::hex(0x15130E);
-
 macro_rules! frame_methods {
     () => {
         /// The offset inside a parent frame. Parent layouts place their children themselves.
@@ -391,6 +381,8 @@ mod checkbox;
 mod collapsible;
 mod color_picker;
 mod combo_box;
+#[cfg(test)]
+mod core_test;
 mod date_picker;
 mod dropdown;
 mod hover_area;
@@ -412,24 +404,23 @@ mod spinner;
 mod splitter;
 mod table;
 mod tabs;
+#[cfg(test)]
+mod test;
 mod text;
 mod text_input;
+mod theme;
 mod toast;
 mod toggle;
 pub(crate) mod tooltip;
 mod virtual_list;
-#[cfg(test)]
-mod core_test;
-#[cfg(test)]
-mod test;
 #[cfg(feature = "markdown")]
 pub use markdown::{Markdown, MarkdownHandle, MarkdownStyle};
 pub use {
     button::*,
     canvas::*,
     checkbox::*,
-    color_picker::{ColorPicker, ColorPickerHandle, ColorPickerStyle},
     collapsible::{Collapsible, CollapsibleHandle, CollapsibleStyle},
+    color_picker::{ColorPicker, ColorPickerHandle, ColorPickerStyle},
     combo_box::{ComboBox, ComboBoxHandle, ComboBoxStyle},
     date_picker::{Date, DatePicker, DatePickerHandle, DatePickerStyle},
     dropdown::{Dropdown, DropdownHandle, DropdownStyle},
@@ -452,6 +443,9 @@ pub use {
     tabs::*,
     text::*,
     text_input::*,
+    theme::{
+        ACCENT, ACCENT_HOVER, GlobalWidgetTheme, ON_ACCENT, Widget, WidgetColor, WidgetTheme,
+    },
     toast::{Toast, ToastHandle, ToastStyle},
     toggle::*,
     tooltip::{Tooltip, TooltipHandle, TooltipStyle},

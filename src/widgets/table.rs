@@ -3,6 +3,7 @@ use std::{
     rc::Rc,
 };
 
+use crate::widgets::theme::{Widget, WidgetColor};
 use crate::{
     NodeId, Ui,
     input::DragPhase,
@@ -10,7 +11,7 @@ use crate::{
     raw_elements::frame::Frame,
     utils::{Backdrop, Color, Corners, Cursor, Direction, Font, Shape, Size, Vec2},
     widgets::{
-        ACCENT, Text, VirtualHandle, VirtualList, VirtualListStyle,
+        Text, VirtualHandle, VirtualList, VirtualListStyle,
         common::{Callback, LINE_HEIGHT, glass, line_height, step},
     },
 };
@@ -53,17 +54,17 @@ pub struct TableStyle {
 impl Default for TableStyle {
     fn default() -> Self {
         Self {
-            background: Color::hex(0x181A20),
-            header: Color::hex(0x22242D),
-            header_hover: Color::hex(0x2E313B),
-            header_text: Color::hex(0x9A9DAA),
-            arrow: Color::hex(0x9A9DAA),
-            stripe: Color::hex(0x1D1F26),
-            hover: Color::hex(0x282B35),
-            selected: Color::hex(0x43351F),
-            divider: Color::hex(0x3A3D48),
-            divider_hover: ACCENT,
-            border_color: Color::hex(0x3A3D48),
+            background: WidgetColor::Card.of(Widget::Table, Color::hex(0x181A20)),
+            header: WidgetColor::Surface.of(Widget::Table, Color::hex(0x22242D)),
+            header_hover: WidgetColor::SurfaceHover.of(Widget::Table, Color::hex(0x2E313B)),
+            header_text: WidgetColor::Faint.of(Widget::Table, Color::hex(0x9A9DAA)),
+            arrow: WidgetColor::Faint.of(Widget::Table, Color::hex(0x9A9DAA)),
+            stripe: WidgetColor::Stripe.of(Widget::Table, Color::hex(0x1D1F26)),
+            hover: WidgetColor::SurfaceHover.of(Widget::Table, Color::hex(0x282B35)),
+            selected: WidgetColor::Selected.of(Widget::Table, Color::hex(0x43351F)),
+            divider: WidgetColor::Border.of(Widget::Table, Color::hex(0x3A3D48)),
+            divider_hover: Widget::Table.accent(),
+            border_color: WidgetColor::Border.of(Widget::Table, Color::hex(0x3A3D48)),
             border_width: 1.0,
             radius: 8,
             font_size: 14.0,

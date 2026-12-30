@@ -10,13 +10,13 @@ cd hello-yoru
 ```toml
 # Cargo.toml
 [dependencies]
-yoru = "0.1"
+yoru = "0.2"
 ```
 
 `yoru` has the widgets and re-exports the core, so this one line is all you need. If you only want the core (elements, layout, input and the renderer, with no ready-made widgets), depend on `yoru-core` instead and build your own, see [custom widgets](custom-widgets.md):
 
 ```toml
-yoru-core = "0.1"
+yoru-core = "0.2"
 ```
 
 ## A first window

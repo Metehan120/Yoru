@@ -1,12 +1,12 @@
 use crate::widgets::common::{Callback, at_root, glass};
+use crate::widgets::theme::{Widget, WidgetColor};
 use std::{cell::Cell, rc::Rc};
 
 use crate::{
-    NodeId, Ui,
+    EventId, NodeId, Ui,
     input::{ElementState, Key, NamedKey},
     layout::{Align, Axis, Justify, StackLayout},
-    raw_elements::{frame::Frame},
-    EventId,
+    raw_elements::frame::Frame,
     utils::{Backdrop, Color, Size, Vec2},
 };
 
@@ -30,8 +30,8 @@ impl Default for ModalStyle {
     fn default() -> Self {
         Self {
             backdrop: Color::rgba(0, 0, 0, 150),
-            card: Color::hex(0x181A20),
-            border_color: Color::hex(0x2E313B),
+            card: WidgetColor::Card.of(Widget::Modal, Color::hex(0x181A20)),
+            border_color: WidgetColor::Border.of(Widget::Modal, Color::hex(0x2E313B)),
             border_width: 1.0,
             radius: 14,
             shadow: Color::rgba(0, 0, 0, 160),

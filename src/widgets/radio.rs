@@ -1,7 +1,7 @@
 use crate::widgets::common::{Callback, LINE_HEIGHT, Placement, line_height, part, step};
+use crate::widgets::theme::{Widget, WidgetColor};
 use std::{cell::Cell, rc::Rc};
 
-use crate::widgets::ACCENT;
 use crate::{
     NodeId, Ui,
     raw_elements::{frame::Frame, text},
@@ -32,11 +32,11 @@ pub struct RadioStyle {
 impl Default for RadioStyle {
     fn default() -> Self {
         Self {
-            empty: Color::hex(0x22242C),
-            edge: Color::hex(0x3A3D49),
-            selected_edge: ACCENT,
-            dot: ACCENT,
-            text: Color::WHITE,
+            empty: WidgetColor::Surface.of(Widget::Radio, Color::hex(0x22242C)),
+            edge: WidgetColor::Border.of(Widget::Radio, Color::hex(0x3A3D49)),
+            selected_edge: Widget::Radio.accent(),
+            dot: Widget::Radio.accent(),
+            text: Widget::Radio.text(),
             size: 20.0,
             dot_size: 10.0,
             edge_width: 2.0,

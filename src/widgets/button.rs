@@ -1,6 +1,6 @@
-use crate::widgets::{ACCENT, ACCENT_HOVER, ON_ACCENT};
 #[cfg(feature = "icons")]
 use crate::utils::{Icon, Span};
+use crate::widgets::theme::Widget;
 use crate::{
     Ui,
     raw_elements::{NodeId, frame::Frame, text},
@@ -26,10 +26,10 @@ pub struct ButtonStyle {
 impl Default for ButtonStyle {
     fn default() -> Self {
         Self {
-            background: ACCENT,
-            hover: ACCENT_HOVER,
-            text: ON_ACCENT,
-            border_color: ACCENT,
+            background: Widget::Button.accent(),
+            hover: Widget::Button.accent_hover(),
+            text: Widget::Button.on_accent(),
+            border_color: Widget::Button.accent(),
             border_width: 0.0,
             radius: 8,
             font_size: 15.0,

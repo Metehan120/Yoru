@@ -1,12 +1,12 @@
 use crate::widgets::common::{Callback, after_layout};
+use crate::widgets::theme::{Widget, WidgetColor};
 use std::{cell::Cell, rc::Rc};
 
-use crate::widgets::ACCENT;
 use crate::{
     NodeId, Ui,
     input::DragPhase,
     layout::{Axis, StackLayout},
-    raw_elements::{frame::Frame},
+    raw_elements::frame::Frame,
     utils::{Color, Cursor, Size, Vec2},
 };
 
@@ -23,8 +23,8 @@ pub struct SplitterStyle {
 impl Default for SplitterStyle {
     fn default() -> Self {
         Self {
-            divider: Color::hex(0x2E313B),
-            hover: ACCENT,
+            divider: WidgetColor::Border.of(Widget::Splitter, Color::hex(0x2E313B)),
+            hover: Widget::Splitter.accent(),
             thickness: 6.0,
         }
     }

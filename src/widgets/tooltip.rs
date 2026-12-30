@@ -1,14 +1,14 @@
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
+use crate::widgets::theme::{Widget, WidgetColor};
 use crate::{
-    Ui,
+    EventId, TaskId, Ui,
     input::MouseKind,
     raw_elements::{
         NodeId,
         frame::{Frame, Shadow},
         text,
     },
-    EventId, TaskId,
     utils::{Backdrop, Color, Direction, Font, Size, Vec2},
     widgets::common::{glass, text_box},
 };
@@ -36,9 +36,9 @@ pub struct TooltipStyle {
 impl Default for TooltipStyle {
     fn default() -> Self {
         Self {
-            background: Color::hex(0x2E313B),
-            text: Color::WHITE,
-            border_color: Color::hex(0x3A3D48),
+            background: WidgetColor::Card.of(Widget::Tooltip, Color::hex(0x2E313B)),
+            text: Widget::Tooltip.text(),
+            border_color: WidgetColor::Border.of(Widget::Tooltip, Color::hex(0x3A3D48)),
             border_width: 1.0,
             radius: 6,
             font_size: 13.0,
@@ -156,10 +156,15 @@ impl TooltipHandle {
         panel = glass(panel, backdrop);
         panel.style.shadow = style.shadow;
         panel.geometry.layer = LAYER;
-        let label =
-            text::RawText::new(content, Size::Px(text.x()), Size::Px(text.y()), size, style.text)
-                .font(style.font)
-                .at(style.padding);
+        let label = text::RawText::new(
+            content,
+            Size::Px(text.x()),
+            Size::Px(text.y()),
+            size,
+            style.text,
+        )
+        .font(style.font)
+        .at(style.padding);
 
         // a root of its own, so no parent clips it
         let ui = &mut ui.at_root();

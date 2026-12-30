@@ -5,6 +5,7 @@ use crate::{
     app::Mailbox,
     raw_elements::ElementKind,
     states::{SharedState, State, StateId},
+    utils::{Color, ColorId},
 };
 use std::{
     cell::{RefCell, UnsafeCell},
@@ -1166,6 +1167,64 @@ impl Ui<'_> {
         self.tree.window.display_scale
     }
 
+    /// What the variable `id` is drawn as in this window, see [`Color::var`](crate::utils::Color::var).
+    /// `None` goes back to its fallback, and another variable makes it follow that. Everything with it follows on the next frame.
+    ///
+    /// ```
+    /// # use yoru::{Theme, utils::Color, widgets::WidgetColor};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// // every widget that is amber by default is blue in the light theme
+    /// ui.on_system_theme(|ui, theme| {
+    ///     let blue = (theme == Theme::Light).then_some(Color::hex(0x2F6FED));
+    ///     ui.set_color(WidgetColor::Accent, blue);
+    /// });
+    /// # }
+    /// ```
+    pub fn set_color(&mut self, id: impl Into<u32>, color: impl Into<Option<Color>>) {
+        self.tree.scene.colors.set(id.into(), color.into());
+        self.relayout();
+    }
+
+    /// Makes a color of this window while the app runs, to change with `set_color` and to
+    /// `remove_color` when it is done with. For colors known up front, an enum and `Color::var` do.
+    ///
+    /// ```
+    /// # use yoru::utils::Color;
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let tag = ui.add_color(Color::hex(0xE5484D));
+    /// // `tag.color()` goes wherever a color does
+    /// ui.set_color(tag, Color::hex(0x40C878));
+    /// ui.remove_color(tag);
+    /// # }
+    /// ```
+    pub fn add_color(&mut self, color: Color) -> ColorId {
+        let id = self.tree.scene.colors.add(color);
+        self.relayout();
+        id
+    }
+
+    /// Whether there was a color to remove. What still has it draws what it was added with.
+    pub fn remove_color(&mut self, color: ColorId) -> bool {
+        let removed = self.tree.scene.colors.remove(color);
+        self.relayout();
+        removed
+    }
+
+    /// The color this window draws for `color`, which is another one only for a variable.
+    pub fn color(&self, color: Color) -> Color {
+        self.tree.scene.colors.get(color)
+    }
+
+    /// `Color::lerp` between what this window draws for the two. At 0 and 1 it is the color as it
+    /// was given, so an animation ends on the variable and not on what it was at the time.
+    pub fn mix(&self, from: Color, to: Color, t: f32) -> Color {
+        if t == 0.0 || t == 1.0 {
+            from.lerp(to, t)
+        } else {
+            self.color(from).lerp(self.color(to), t)
+        }
+    }
+
     /// The color of the window's scrollbar thumbs. The default is a translucent white, which a
     /// light background needs changed.
     ///
@@ -1174,7 +1233,7 @@ impl Ui<'_> {
     /// ui.set_scroll_bar_color(yoru::utils::Color::rgba(0, 0, 0, 90));
     /// # }
     /// ```
-    pub fn set_scroll_bar_color(&mut self, color: crate::utils::Color) {
+    pub fn set_scroll_bar_color(&mut self, color: Color) {
         self.tree.scene.bar_color = Some(color);
         self.relayout();
     }

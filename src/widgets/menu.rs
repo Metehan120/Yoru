@@ -1,16 +1,15 @@
 use std::{cell::RefCell, rc::Rc};
 
+use crate::widgets::theme::{Widget, WidgetColor};
+use crate::widgets::{
+    common::{Callback, LINE_HEIGHT, Popup, Row, at_root, confirms, glass, line_height, row_color},
+    dropdown::place,
+};
 use crate::{
     NodeId, Ui,
     input::KeyEvent,
     raw_elements::{frame::Frame, text},
     utils::{Backdrop, Color, Cursor, Font, Size, Vec2},
-};
-use crate::widgets::{
-    common::{
-        Callback, LINE_HEIGHT, Popup, Row, at_root, confirms, glass, line_height, row_color,
-    },
-    dropdown::place,
 };
 
 /// Above the dropdowns, which are at 256, and what a modal holds.
@@ -41,12 +40,12 @@ pub struct MenuStyle {
 impl Default for MenuStyle {
     fn default() -> Self {
         Self {
-            background: Color::hex(0x1B1D24),
-            hover: Color::hex(0x2E313B),
-            text: Color::WHITE,
-            disabled_text: Color::hex(0x6A6D7A),
-            separator: Color::hex(0x2E313B),
-            border_color: Color::hex(0x3A3D48),
+            background: WidgetColor::Card.of(Widget::Menu, Color::hex(0x1B1D24)),
+            hover: WidgetColor::SurfaceHover.of(Widget::Menu, Color::hex(0x2E313B)),
+            text: Widget::Menu.text(),
+            disabled_text: WidgetColor::Disabled.of(Widget::Menu, Color::hex(0x6A6D7A)),
+            separator: WidgetColor::Border.of(Widget::Menu, Color::hex(0x2E313B)),
+            border_color: WidgetColor::Border.of(Widget::Menu, Color::hex(0x3A3D48)),
             border_width: 1.0,
             radius: 8,
             font_size: 15.0,

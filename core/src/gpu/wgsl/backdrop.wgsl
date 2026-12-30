@@ -1,4 +1,4 @@
-// Shrinks a texture to half its size, and copies one as it is.
+// Shrinks a texture to half or a quarter of its size, and copies one as it is.
 
 @group(0) @binding(0) var from_texture: texture_2d<f32>;
 @group(0) @binding(1) var from_sampler: sampler;
@@ -22,6 +22,25 @@ fn fs_shrink(@builtin(position) at: vec4f) -> @location(0) vec4f {
         + textureSampleLevel(from_texture, from_sampler, middle + texel * vec2f(1.0, -1.0), 0.0)
         + textureSampleLevel(from_texture, from_sampler, middle + texel * vec2f(-1.0, 1.0), 0.0)
         + textureSampleLevel(from_texture, from_sampler, middle + texel * vec2f(1.0, 1.0), 0.0));
+}
+
+// Two of `fs_shrink` in one pass. Together they weigh ten texels each way as 1 1 2 2 2 2 2 2 1 1,
+// which five samples between pairs of them give.
+@fragment
+fn fs_quarter(@builtin(position) at: vec4f) -> @location(0) vec4f {
+    let texel = 1.0 / vec2f(textureDimensions(from_texture));
+    let quarter = max(floor(vec2f(textureDimensions(from_texture)) * 0.25), vec2f(1.0));
+    let middle = at.xy / quarter;
+    var weights = array<f32, 5>(1.0, 2.0, 2.0, 2.0, 1.0);
+    var sum = vec4f(0.0);
+    for (var y = 0; y < 5; y++) {
+        for (var x = 0; x < 5; x++) {
+            let step = vec2f(f32(x - 2), f32(y - 2)) * 2.0;
+            sum += weights[x] * weights[y] * textureSampleLevel(
+                from_texture, from_sampler, middle + texel * step, 0.0);
+        }
+    }
+    return sum / 64.0;
 }
 
 @fragment

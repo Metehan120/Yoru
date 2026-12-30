@@ -8,7 +8,7 @@ mod test;
 
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
-use crate::widgets::ACCENT;
+use crate::widgets::theme::{Widget, WidgetColor};
 use crate::{
     Ui, clipboard,
     input::KeyEvent,
@@ -43,14 +43,21 @@ pub struct TextInputStyle {
 
 impl Default for TextInputStyle {
     fn default() -> Self {
+        Self::of(Widget::TextInput)
+    }
+}
+
+impl TextInputStyle {
+    /// The default with the colors of another widget, which looks like this one.
+    pub(crate) fn of(widget: Widget) -> Self {
         Self {
-            background: Color::hex(0x22242C),
-            text: Color::WHITE,
-            placeholder: Color::hex(0x9A9DAA),
-            caret: Color::WHITE,
-            selection: Color::rgba(255, 180, 84, 90),
-            focus: ACCENT,
-            border_color: Color::hex(0x22242C),
+            background: WidgetColor::Surface.of(widget, Color::hex(0x22242C)),
+            text: widget.text(),
+            placeholder: WidgetColor::Faint.of(widget, Color::hex(0x9A9DAA)),
+            caret: widget.text(),
+            selection: widget.accent().alpha(90),
+            focus: widget.accent(),
+            border_color: WidgetColor::Surface.of(widget, Color::hex(0x22242C)),
             border_width: 0.0,
             focus_width: 2.0,
             radius: 8,
@@ -169,6 +176,24 @@ impl TextInputHandle {
     /// ```
     pub fn set_on_change<F: FnMut(&mut Ui, &str) + 'static>(&self, f: F) {
         self.on_change.set(f);
+    }
+
+    /// The field got the focus, with `true`, or lost it:
+    ///
+    /// ```
+    /// # use yoru::{widgets::TextInput};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let age = TextInput::new(80.0).build(ui);
+    /// let typed = age.clone();
+    /// age.set_on_focus(move |ui, focused| {
+    ///     if !focused && typed.text().parse::<u8>().is_err() {
+    ///         typed.set_text(ui, "");
+    ///     }
+    /// });
+    /// # }
+    /// ```
+    pub fn set_on_focus<F: FnMut(&mut Ui, bool) + 'static>(&self, mut f: F) {
+        self.on_focus.set(move |ui, &focused| f(ui, focused));
     }
 
     /// Enter was pressed:

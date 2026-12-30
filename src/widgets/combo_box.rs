@@ -1,5 +1,6 @@
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
+use crate::widgets::theme::Widget;
 use crate::{
     NodeId, Ui,
     input::{Key, KeyEvent, NamedKey},
@@ -60,7 +61,7 @@ pub struct ComboBoxStyle {
 
 impl Default for ComboBoxStyle {
     fn default() -> Self {
-        DropdownStyle::default().into()
+        DropdownStyle::of(Widget::ComboBox).into()
     }
 }
 

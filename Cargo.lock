@@ -3929,7 +3929,7 @@ dependencies = [
 
 [[package]]
 name = "yoru"
-version = "0.1.2"
+version = "0.2.0"
 dependencies = [
  "image",
  "pollster",
@@ -3942,7 +3942,7 @@ dependencies = [
 
 [[package]]
 name = "yoru-core"
-version = "0.1.2"
+version = "0.2.0"
 dependencies = [
  "arboard",
  "bytemuck",
@@ -3956,6 +3956,14 @@ dependencies = [
  "wgpu",
  "winit",
  "yoru",
+]
+
+[[package]]
+name = "yoru-glass"
+version = "0.2.0"
+dependencies = [
+ "yoru",
+ "yoru-core",
 ]
 
 [[package]]

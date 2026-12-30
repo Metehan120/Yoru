@@ -3,6 +3,7 @@ use std::{
     rc::Rc,
 };
 
+use crate::widgets::theme::{Widget, WidgetColor};
 use crate::{
     NodeId, Ui,
     layout::{Padding, StackLayout},
@@ -45,13 +46,13 @@ pub struct MarkdownStyle {
 impl Default for MarkdownStyle {
     fn default() -> Self {
         Self {
-            text: Color::hex(0xE6E6EA),
-            muted: Color::hex(0xA0A3B0),
-            link: Color::hex(0x7AA2F7),
-            code_text: Color::hex(0xFFB454),
-            code_background: Color::hex(0x181A20),
-            quote_background: Color::hex(0x1C1E26),
-            rule: Color::hex(0x3A3D49),
+            text: WidgetColor::Text.of(Widget::Markdown, Color::hex(0xE6E6EA)),
+            muted: WidgetColor::Faint.of(Widget::Markdown, Color::hex(0xA0A3B0)),
+            link: WidgetColor::Link.of(Widget::Markdown, Color::hex(0x7AA2F7)),
+            code_text: Widget::Markdown.accent(),
+            code_background: WidgetColor::Card.of(Widget::Markdown, Color::hex(0x181A20)),
+            quote_background: WidgetColor::Surface.of(Widget::Markdown, Color::hex(0x1C1E26)),
+            rule: WidgetColor::Border.of(Widget::Markdown, Color::hex(0x3A3D49)),
             font: Font::Default,
             code_font: Font::Monospace,
             font_size: 15.0,

@@ -1,6 +1,7 @@
 use std::{cell::RefCell, rc::Rc};
 
-use crate::widgets::{ACCENT, ON_ACCENT, TextInputStyle};
+use crate::widgets::TextInputStyle;
+use crate::widgets::theme::{Widget, WidgetColor};
 use crate::{
     Ui,
     input::KeyEvent,
@@ -8,7 +9,6 @@ use crate::{
     utils::{Area, Backdrop, Color, Cursor, Direction, Font, Size, Vec2},
     widgets::common::{
         Callback, LINE_HEIGHT, Placement, Popup, Row, confirms, glass, line_height, row_color, step,
-        with_alpha,
     },
 };
 
@@ -40,15 +40,22 @@ pub struct DropdownStyle {
 
 impl Default for DropdownStyle {
     fn default() -> Self {
+        Self::of(Widget::Dropdown)
+    }
+}
+
+impl DropdownStyle {
+    /// The default with the colors of another widget, which looks like this one.
+    pub(crate) fn of(widget: Widget) -> Self {
         Self {
-            background: Color::hex(0x22242C),
-            hover: Color::hex(0x2E313B),
-            list: Color::hex(0x1B1D24),
-            selected: ACCENT,
-            selected_text: ON_ACCENT,
-            text: Color::WHITE,
-            placeholder: Color::hex(0x9A9DAA),
-            border_color: Color::hex(0x3A3D48),
+            background: WidgetColor::Surface.of(widget, Color::hex(0x22242C)),
+            hover: WidgetColor::SurfaceHover.of(widget, Color::hex(0x2E313B)),
+            list: WidgetColor::Card.of(widget, Color::hex(0x1B1D24)),
+            selected: widget.accent(),
+            selected_text: widget.on_accent(),
+            text: widget.text(),
+            placeholder: WidgetColor::Faint.of(widget, Color::hex(0x9A9DAA)),
+            border_color: WidgetColor::Border.of(widget, Color::hex(0x3A3D48)),
             border_width: 1.0,
             radius: 8,
             font_size: 15.0,
@@ -66,7 +73,7 @@ impl From<DropdownStyle> for TextInputStyle {
             text: style.text,
             placeholder: style.placeholder,
             caret: style.text,
-            selection: with_alpha(style.selected, 90),
+            selection: style.selected.alpha(90),
             focus: style.selected,
             border_color: style.border_color,
             border_width: style.border_width,
@@ -275,7 +282,11 @@ impl DropdownHandle {
         let height = row * state.options.len().min(VISIBLE) as f32;
         let at = place(
             button.pos,
-            if button.size.y() > 0.0 { button.size.y() } else { row },
+            if button.size.y() > 0.0 {
+                button.size.y()
+            } else {
+                row
+            },
             Vec2::new(width, height),
             ui.window_size(),
         );
@@ -469,9 +480,8 @@ impl Dropdown {
         ui.child_of(root, |ui| {
             label = ui.text(line(String::new(), width - 3.0 * PADDING - CHEVRON, &style));
             let size = (Size::Px(CHEVRON), Size::Px(CHEVRON * 0.6));
-            chevron = ui.frame(
-                Frame::new(size.0, size.1, style.placeholder).triangle(Direction::Down),
-            );
+            chevron =
+                ui.frame(Frame::new(size.0, size.1, style.placeholder).triangle(Direction::Down));
         });
 
         let handle = DropdownHandle {

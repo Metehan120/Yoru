@@ -1,57 +1,3 @@
-// xy is the surface size in logical pixels, z the physical pixels per logical one
-@group(0) @binding(0) var<uniform> screen: vec4f;
-
-struct Transform {
-    rot: vec2f,
-    shift: vec2f,
-    clip: vec4f,
-    whole: vec4f,
-    round: vec4f,
-    radius: vec4f,
-    round_rot: vec2f,
-    around: u32,
-}
-
-@group(1) @binding(0) var<storage, read> transforms: array<Transform>;
-
-// how much of the pixel at `p` is inside the clips of a transform. Most are in its `whole` and need
-// nothing else
-fn inside_clips(transform: u32, whole: vec4f, p: vec2f) -> f32 {
-    if all(p >= whole.xy) && all(p < whole.zw) {
-        return 1.0;
-    }
-    let outer = transforms[transform].clip;
-    if any(p < outer.xy) || any(p >= outer.zw) {
-        return 0.0;
-    }
-    // this rounded clip and the ones around it
-    var cover = 1.0;
-    var next = transform;
-    loop {
-        let t = transforms[next];
-        let q = p - t.round.xy;
-        let at = vec2f(dot(t.round_rot, q), t.round_rot.x * q.y - t.round_rot.y * q.x);
-        let side = select(t.radius.xw, t.radius.yz, at.x > 0.0);
-        let radius = select(side.x, side.y, at.y > 0.0);
-        let c = abs(at) - t.round.zw + radius;
-        let d = length(max(c, vec2f(0.0))) + min(max(c.x, c.y), 0.0) - radius;
-        cover = min(cover, clamp(0.5 - d * screen.z, 0.0, 1.0));
-        next = t.around;
-        if next == 0u {
-            break;
-        }
-    }
-    return cover;
-}
-
-// the colors between the ends of gradients, already linear
-struct Stop {
-    color: vec4f,
-    at: f32,
-}
-
-@group(2) @binding(0) var<storage, read> gradient_stops: array<Stop>;
-
 struct Rect {
     @location(0) pos: vec2f,
     @location(1) size: vec2f,
@@ -81,14 +27,6 @@ struct Out {
     @location(9) @interpolate(flat) whole: vec4f,
     // and the transform
     @location(10) @interpolate(flat) stops: vec2u,
-}
-
-fn srgb_to_linear(c: vec3f) -> vec3f {
-    return select(
-        pow((c + 0.055) / 1.055, vec3f(2.4)),
-        c / 12.92,
-        c <= vec3f(0.04045),
-    );
 }
 
 // signed distance to a triangle: negative inside, in pixels
@@ -168,10 +106,6 @@ fn sd_arc(p: vec2f, r: f32, middle: f32, half: f32, thickness: f32) -> f32 {
 
 @vertex
 fn vs(@builtin(vertex_index) i: u32, r: Rect) -> Out {
-    var corners = array<vec2f, 6>(
-        vec2f(0.0, 0.0), vec2f(0.0, 1.0), vec2f(1.0, 0.0),
-        vec2f(1.0, 0.0), vec2f(0.0, 1.0), vec2f(1.0, 1.0));
-
     // shrink the quad to the clip rect instead of discarding fragments;
     // a fully clipped rect collapses to zero area and rasterizes nothing
     // a rotated edge crosses pixels, so its quad gets a pixel of room to fade out in;
@@ -185,7 +119,7 @@ fn vs(@builtin(vertex_index) i: u32, r: Rect) -> Out {
     );
     let lo = max(r.pos - fringe, r.bounds.xy);
     let hi = max(min(r.pos + r.size + fringe, r.bounds.zw), lo);
-    let world = mix(lo, hi, corners[i]);
+    let world = mix(lo, hi, corner(i));
 
     let placed = vec2f(
         t.rot.x * world.x - t.rot.y * world.y,
@@ -258,6 +192,10 @@ fn edge_distance(local: vec2f, size: vec2f, settings: vec4f, shape: f32) -> f32 
 
 @fragment
 fn fs(in: Out) -> @location(0) vec4f {
+    return filled(in);
+}
+
+fn filled(in: Out) -> vec4f {
     // a shadow of shape `k` is sent as `-1 - k`
     let shadow = in.shape < 0.0;
     let shape = select(in.shape, -1.0 - in.shape, shadow);
@@ -300,8 +238,8 @@ fn fs(in: Out) -> @location(0) vec4f {
 }
 
 // What is behind the window's current layer, and smaller versions of it.
-@group(3) @binding(0) var behind: texture_2d<f32>;
-@group(3) @binding(1) var behind_sampler: sampler;
+@group(1) @binding(0) var behind: texture_2d<f32>;
+@group(1) @binding(1) var behind_sampler: sampler;
 
 // A gaussian of 5 by 5, over a level where each of them is already an average of what is between
 // them. `spread` is its deviation in pixels.
@@ -325,26 +263,37 @@ fn blurred(at: vec2f, spread: f32) -> vec3f {
     return sum / total;
 }
 
-// A backdrop is sent as the shape, with the blur in `border`, and the bend and zoom in `stops`.
+// Added to the shape of a backdrop, see `GLASS` in `frame_pipeline.rs`.
+const GLASS: f32 = 16.0;
+
+// `fs` for a layer that has glass, so that all of it is one draw.
 @fragment
-fn fs_backdrop(in: Out) -> @location(0) vec4f {
-    // how the shape's own directions lie in the window, for one that is rotated
+fn fs_glass(in: Out) -> @location(0) vec4f {
+    // how the shape's own directions lie in the window, for one that is rotated. Taken for every
+    // rect, as a derivative cannot be behind a branch
     let across = dpdx(in.local);
     let down = dpdy(in.local);
+    if in.shape < GLASS {
+        return filled(in);
+    }
+    return glass(in, in.shape - GLASS, across, down);
+}
 
+// A backdrop is sent as the shape, with the blur in `border`, and the bend and zoom in `stops`.
+fn glass(in: Out, shape: f32, across: vec2f, down: vec2f) -> vec4f {
     let half = in.size * 0.5;
     let bend = f32(in.stops.x >> 16u) / 65535.0;
     let zoom = max(f32(in.stops.x & 65535u) / 1024.0, 0.01);
-    let d = edge_distance(in.local, in.size, in.radius, in.shape);
+    let d = edge_distance(in.local, in.size, in.radius, shape);
 
     var moved = (half - in.local) * (1.0 - 1.0 / zoom);
     if bend > 0.0 {
         let e = vec2f(0.5, 0.0);
         let slope = vec2f(
-            edge_distance(in.local + e.xy, in.size, in.radius, in.shape)
-                - edge_distance(in.local - e.xy, in.size, in.radius, in.shape),
-            edge_distance(in.local + e.yx, in.size, in.radius, in.shape)
-                - edge_distance(in.local - e.yx, in.size, in.radius, in.shape));
+            edge_distance(in.local + e.xy, in.size, in.radius, shape)
+                - edge_distance(in.local - e.xy, in.size, in.radius, shape),
+            edge_distance(in.local + e.yx, in.size, in.radius, shape)
+                - edge_distance(in.local - e.yx, in.size, in.radius, shape));
         // the glass is flat in the middle and curves down to its edge like a quarter of a circle,
         // which shows what is further in the closer it gets
         let thick = min(half.x, half.y);

@@ -1,5 +1,6 @@
 use std::{cell::Cell, rc::Rc};
 
+use crate::widgets::theme::{Widget, WidgetColor};
 use crate::{
     NodeId, Ui,
     input::{ElementState, Key, NamedKey},
@@ -42,18 +43,23 @@ pub struct NumberInputStyle {
 
 impl Default for NumberInputStyle {
     fn default() -> Self {
-        TextInputStyle::default().into()
+        TextInputStyle::of(Widget::NumberInput).into()
     }
 }
 
 impl From<TextInputStyle> for NumberInputStyle {
     fn from(field: TextInputStyle) -> Self {
+        let mut hover = field.background.lerp(field.text, 0.11);
+        // the default follows the window, which only a color of its own can
+        if field.background.id().is_some() {
+            hover = WidgetColor::SurfaceHover.of(Widget::NumberInput, hover);
+        }
         Self {
             field,
             arrow: field.placeholder,
             arrow_size: Vec2::new(8.0, 5.0),
             button: Color::TRANSPARENT,
-            button_hover: field.background.lerp(field.text, 0.11),
+            button_hover: hover,
             button_width: 24.0,
             button_radius: field.radius.saturating_sub(INSET as u32),
         }

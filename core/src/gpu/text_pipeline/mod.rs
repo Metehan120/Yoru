@@ -17,7 +17,7 @@ mod layout;
 mod renderer;
 
 use crate::{
-    gpu::{Bound, Layer},
+    gpu::{Bound, Layer, pipeline::Globals},
     raw_elements::text::Style,
     utils::{Font, Look, Spans, TextAlign, TextLayout, Weight, Wrap},
 };
@@ -116,11 +116,11 @@ pub struct TextPipeline {
 }
 
 impl TextPipeline {
-    pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat, screen: &wgpu::Buffer) -> Self {
+    pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat, globals: &Globals) -> Self {
         let mut text = Self {
             fonts: FontSystem::new(),
             swash: SwashCache::new(),
-            renderer: GlyphRenderer::new(device, format, screen),
+            renderer: GlyphRenderer::new(device, format, globals),
             cache: HashMap::default(),
             frame: 0,
             default: Font::Default,
@@ -237,20 +237,9 @@ impl TextPipeline {
         );
     }
 
-    /// How the renderer reads the transform list, see `TransformBuffer`.
-    pub fn transforms(&self) -> &wgpu::BindGroupLayout {
-        &self.renderer.transforms
-    }
-
     /// Draws one layer's text.
-    pub fn draw(
-        &self,
-        pass: &mut wgpu::RenderPass<'_>,
-        layer: usize,
-        bound: &mut Bound,
-        transforms: &wgpu::BindGroup,
-    ) {
-        self.renderer.draw(pass, layer, bound, transforms);
+    pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>, layer: usize, bound: &mut Bound) {
+        self.renderer.draw(pass, layer, bound);
     }
 
     /// Shapes a text as it is, without a box to wrap in.

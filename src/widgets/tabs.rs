@@ -1,6 +1,6 @@
 use std::{cell::Cell, rc::Rc};
 
-use crate::widgets::{ACCENT, ON_ACCENT};
+use crate::widgets::theme::{Widget, WidgetColor};
 use crate::{
     Ui,
     raw_elements::{NodeId, frame::Frame, text},
@@ -28,11 +28,11 @@ pub struct TabsStyle {
 impl Default for TabsStyle {
     fn default() -> Self {
         Self {
-            idle: Color::hex(0x22242C),
-            hover: Color::hex(0x2B2E38),
-            active: ACCENT,
-            text: Color::hex(0x9A9DAA),
-            active_text: ON_ACCENT,
+            idle: WidgetColor::Surface.of(Widget::Tabs, Color::hex(0x22242C)),
+            hover: WidgetColor::SurfaceHover.of(Widget::Tabs, Color::hex(0x2B2E38)),
+            active: Widget::Tabs.accent(),
+            text: WidgetColor::Faint.of(Widget::Tabs, Color::hex(0x9A9DAA)),
+            active_text: Widget::Tabs.on_accent(),
             header_height: 36.0,
             gap: 4.0,
             radius: 8,

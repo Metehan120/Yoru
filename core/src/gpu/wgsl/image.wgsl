@@ -1,50 +1,5 @@
-// xy is the surface size in logical pixels, z the physical pixels per logical one
-@group(0) @binding(0) var<uniform> screen: vec4f;
-@group(0) @binding(1) var atlas: texture_2d<f32>;
-@group(0) @binding(2) var samp: sampler;
-
-struct Transform {
-    rot: vec2f,
-    shift: vec2f,
-    clip: vec4f,
-    whole: vec4f,
-    round: vec4f,
-    radius: vec4f,
-    round_rot: vec2f,
-    around: u32,
-}
-
-@group(1) @binding(0) var<storage, read> transforms: array<Transform>;
-
-// how much of the pixel at `p` is inside the clips of a transform. Most are in its `whole` and need
-// nothing else
-fn inside_clips(transform: u32, whole: vec4f, p: vec2f) -> f32 {
-    if all(p >= whole.xy) && all(p < whole.zw) {
-        return 1.0;
-    }
-    let outer = transforms[transform].clip;
-    if any(p < outer.xy) || any(p >= outer.zw) {
-        return 0.0;
-    }
-    // this rounded clip and the ones around it
-    var cover = 1.0;
-    var next = transform;
-    loop {
-        let t = transforms[next];
-        let q = p - t.round.xy;
-        let at = vec2f(dot(t.round_rot, q), t.round_rot.x * q.y - t.round_rot.y * q.x);
-        let side = select(t.radius.xw, t.radius.yz, at.x > 0.0);
-        let radius = select(side.x, side.y, at.y > 0.0);
-        let c = abs(at) - t.round.zw + radius;
-        let d = length(max(c, vec2f(0.0))) + min(max(c.x, c.y), 0.0) - radius;
-        cover = min(cover, clamp(0.5 - d * screen.z, 0.0, 1.0));
-        next = t.around;
-        if next == 0u {
-            break;
-        }
-    }
-    return cover;
-}
+@group(1) @binding(0) var atlas: texture_2d<f32>;
+@group(1) @binding(1) var samp: sampler;
 
 struct Out {
     @builtin(position) clip: vec4f,
@@ -72,16 +27,12 @@ fn vs(
     @location(7) transform: u32,
     @location(8) pixelated: u32,
 ) -> Out {
-    var corners = array<vec2f, 6>(
-        vec2f(0.0, 0.0), vec2f(0.0, 1.0), vec2f(1.0, 0.0),
-        vec2f(1.0, 0.0), vec2f(0.0, 1.0), vec2f(1.0, 1.0));
-
     // shrink the quad to the clip rect instead of discarding fragments
     let tr = transforms[transform];
     let fringe = select(0.0, 1.0 / screen.z, tr.rot.y != 0.0 || tr.rot.x < 0.0);
     let lo = max(pos - fringe, bounds.xy);
     let hi = max(min(pos + size + fringe, bounds.zw), lo);
-    let world = mix(lo, hi, corners[i]);
+    let world = mix(lo, hi, corner(i));
     let local = world - pos;
 
     let placed = vec2f(
@@ -90,11 +41,6 @@ fn vs(
     ) + tr.shift;
 
     let ndc = placed / screen.xy * vec2f(2.0, -2.0) + vec2f(-1.0, 1.0);
-    let linear = select(
-        pow((tint.rgb + 0.055) / 1.055, vec3f(2.4)),
-        tint.rgb / 12.92,
-        tint.rgb <= vec3f(0.04045),
-    );
     return Out(
         vec4f(ndc, 0.0, 1.0),
         local,
@@ -102,7 +48,7 @@ fn vs(
         radius,
         vec4f(uv_pos, uv_size),
         tr.whole,
-        vec4f(linear, tint.a),
+        vec4f(srgb_to_linear(tint.rgb), tint.a),
         vec2u(pixelated, transform),
     );
 }
@@ -127,8 +73,7 @@ fn fs(in: Out) -> @location(0) vec4f {
     var color = textureSample(atlas, samp, uv);
     // a texture of its own that holds sRGB values in a plain format is decoded here
     if (in.pixelated.x & 2u) != 0u {
-        let c = color.rgb;
-        color = vec4f(select(pow((c + 0.055) / 1.055, vec3f(2.4)), c / 12.92, c <= vec3f(0.04045)), color.a);
+        color = vec4f(srgb_to_linear(color.rgb), color.a);
     }
     color = color * in.tint;
     let p = in.clip.xy / screen.z;

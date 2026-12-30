@@ -583,7 +583,8 @@ impl<const DEBUG: bool> ApplicationHandler for App<DEBUG> {
     fn about_to_wait(&mut self, el: &dyn ActiveEventLoop) {
         let now = Instant::now();
         for screen in &mut self.screens {
-            if screen.tree.run_tasks(now) && screen.tree.nodes.is_dirty() {
+            let ran = screen.tree.run_tasks(now);
+            if screen.tree.follow_global_colors() || ran && screen.tree.nodes.is_dirty() {
                 screen.request_redraw();
             }
         }
