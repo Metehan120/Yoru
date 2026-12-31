@@ -42,6 +42,15 @@ Widgets on glass: see-through, blurred, bent and animated.
 - `Ui::focus_next`, `Ui::focus_previous`, `Ui::set_tab_stop`, `Ui::set_keeps_tab`, `Ui::disable_tab_focus` and `Ui::set_focus_ring`.
 - Sliders, radio groups and dropdowns take keys without `focus_on_click`, which now only decides whether a click focuses them. Tab stops once at a radio group.
 
+### A tree for screen readers
+
+- A cargo feature, `accessibility`, off by default. It uses AccessKit, on Linux, Windows and macOS. Only Linux has been run.
+- `Ui::access`, `Ui::access_root` and `Ui::clear_access`, with `access::{Access, Role, Value}`. Without the feature they are not there, and on other systems than those they do nothing.
+- Only nodes you put in the tree are looked at, and only what changed is sent. Hidden and removed nodes are left out.
+- A screen reader can click and focus a node, and nothing under a modal.
+- What you say about a node does not follow the node: call `Ui::access` again when it changes. There are no text carets yet.
+- An example: `screen_reader`.
+
 ### Drag and drop
 
 - `Ui::on_drop` and `set_on_drop` make a frame or a text a drop target.

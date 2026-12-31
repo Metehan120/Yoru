@@ -17,6 +17,12 @@ pub struct Node {
     pub children: Vec<NodeId>,
     /// The size the node asks for, with the `Nodes::sizes` it was measured at.
     pub wanted: Cell<Option<(u64, Vec2)>>,
+    /// What a screen reader is told of it, see `Ui::access`.
+    #[cfg(all(
+        feature = "accessibility",
+        any(target_os = "linux", windows, target_os = "macos")
+    ))]
+    pub access: Option<Box<crate::access::Access>>,
 }
 
 impl Node {
@@ -27,6 +33,11 @@ impl Node {
             root,
             children: Vec::new(),
             wanted: Cell::new(None),
+            #[cfg(all(
+                feature = "accessibility",
+                any(target_os = "linux", windows, target_os = "macos")
+            ))]
+            access: None,
         }
     }
 }
@@ -35,6 +46,12 @@ impl Node {
 pub struct Nodes {
     pub arena: Arena,
     pub roots: Vec<NodeId>,
+    /// The top of the tree a screen reader is told, see `Ui::access_root`.
+    #[cfg(all(
+        feature = "accessibility",
+        any(target_os = "linux", windows, target_os = "macos")
+    ))]
+    pub access_roots: Vec<NodeId>,
     /// Set when the tree has to be laid out again.
     pub dirty: bool,
     /// Bumping it drops every cached size at once.

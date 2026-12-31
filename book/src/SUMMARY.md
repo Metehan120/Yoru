@@ -18,6 +18,7 @@
 - [Input](input.md)
 - [Time and animation](time-and-animation.md)
 - [Windows and app settings](windows.md)
+- [Screen readers](accessibility.md)
 - [Custom widgets](custom-widgets.md)
 - [Drawing with the GPU](gpu-drawing.md)
 - [Debugging](debugging.md)

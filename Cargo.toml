@@ -27,6 +27,8 @@ icons = ["yoru-core/icons"]
 profile = ["yoru-core/profile"]
 # image pages and uploads run off the UI thread
 thread-pool = ["yoru-core/thread-pool"]
+# screen readers, see `Ui::access`
+accessibility = ["yoru-core/accessibility"]
 # the `Markdown` widget
 markdown = ["dep:pulldown-cmark"]
 
@@ -42,3 +44,7 @@ rfd = "0.18.0"
 inherits = "release"
 lto = "fat"
 codegen-units = 1
+
+[[example]]
+name = "screen_reader"
+required-features = ["accessibility"]

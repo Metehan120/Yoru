@@ -70,7 +70,7 @@ Rect::new(Size::Px(200.0), Size::Px(200.0), Color::hex(0xFFB454))
 
 ## Focus
 
-Clicking focuses a text input, and anything marked `focus_on_click`. Everything else with a key handler is focused from code with `ui.focus(id)`. Escape unfocuses unless the element asks to stay focused. `ui.focused()` tells you who has it.
+Clicking focuses a text input, and anything marked `focus_on_click`. Everything else with a key handler is focused from code with `ui.focus(id)`. Escape unfocuses unless the element asks to stay focused. `ui.focused()` tells you who has it. A [screen reader](accessibility.md) is told of the focus when the node is in the tree you built for it.
 
 ## Window-wide input
 

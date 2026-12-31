@@ -87,6 +87,12 @@ impl RenderTree {
         }
         // set before the handlers run, since they may change it again
         let old = std::mem::replace(&mut self.input.focused, new);
+        // a screen reader is told after a frame, which the focus alone may not draw
+        #[cfg(all(
+            feature = "accessibility",
+            any(target_os = "linux", windows, target_os = "macos")
+        ))]
+        self.nodes.repaint_mutator();
         // a ring that shows stays with the focus
         if self.nodes.ring.is_some() {
             self.nodes.ring = new;

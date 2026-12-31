@@ -12,6 +12,8 @@ yoru = "0.2"
 yoru-glass = "0.2"
 ```
 
+Like those of `yoru`, they say nothing to a screen reader by themselves. With the `accessibility` feature of `yoru` you can describe them with `ui.access`, see [Screen readers](https://metehan120.github.io/Yoru/book/accessibility.html).
+
 Glass has a theme of its own, apart from the one of `yoru`:
 
 ```rust,ignore

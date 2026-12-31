@@ -1995,7 +1995,8 @@ fn a_color_change_paints_again_without_measuring_again() {
     };
 
     tree.nodes.dirty = false;
-    tree.ui().set_color(crate::utils::ColorId::builtin(1), BLACK);
+    tree.ui()
+        .set_color(crate::utils::ColorId::builtin(1), BLACK);
     assert!(painted_only(&mut tree));
     let added = tree.ui().add_color(BLACK);
     assert!(painted_only(&mut tree));
@@ -2184,4 +2185,68 @@ fn moves_wait_for_the_frame_that_is_on_its_way() {
     tree.ui().disable_move_coalescing(true);
     tree.pointer_moved(Vec2::splat(8.0));
     assert_eq!((moves.get(), raw.get()), (4, 4));
+}
+
+#[cfg(all(
+    feature = "accessibility",
+    any(target_os = "linux", windows, target_os = "macos")
+))]
+#[test]
+fn a_screen_reader_is_told_the_tree_you_built_and_then_what_changed() {
+    use crate::access::{Access, Role};
+    use accesskit::{Action, ActionRequest, TreeId};
+
+    let mut tree = RenderTree::new();
+    let clicks = std::rc::Rc::new(std::cell::Cell::new(0));
+    let counted = clicks.clone();
+    let frame = || Frame::new(Size::Px(10.0), Size::Px(10.0), Color::WHITE);
+    let mut ui = tree.ui();
+    let panel = ui.frame(frame());
+    let mut button = frame();
+    button.set_on_click(move |_, _| counted.set(counted.get() + 1));
+    let button = ui.frame(button);
+    let other = ui.frame(frame());
+    ui.access(button, Access::new(Role::Button).label("Save"));
+    ui.access(other, Access::new("color wheel").value("orange"));
+    // a loop and a node twice are told once
+    ui.access(
+        panel,
+        Access::new(Role::Group).children([button, other, button, panel]),
+    );
+    ui.access_root([panel]);
+
+    let mut told = Default::default();
+    let update = tree.access_update(&mut told);
+    assert_eq!(update.nodes.len(), 4);
+    assert!(update.tree.is_some());
+    let node = |label: &str| update.nodes.iter().find(|(_, n)| n.label() == Some(label));
+    let (save, _) = node("Save").expect("the button");
+    let custom = update
+        .nodes
+        .iter()
+        .find(|(_, n)| n.role_description() == Some("color wheel"));
+    assert_eq!(custom.expect("the custom one").1.value(), Some("orange"));
+
+    assert!(tree.access_update(&mut told).nodes.is_empty());
+
+    tree.ui()
+        .access(button, Access::new(Role::Button).label("Saved"));
+    let update = tree.access_update(&mut told);
+    assert_eq!(update.nodes.len(), 1);
+    assert!(update.tree.is_none());
+
+    // a removed node leaves its parent, which is all that is sent
+    tree.ui().remove_element(other);
+    let update = tree.access_update(&mut told);
+    assert_eq!(update.nodes.len(), 1);
+    assert_eq!(update.nodes[0].1.children().len(), 1);
+
+    let click = ActionRequest {
+        action: Action::Click,
+        target_tree: TreeId::ROOT,
+        target_node: *save,
+        data: None,
+    };
+    assert!(tree.access_action(&click));
+    assert_eq!(clicks.get(), 1);
 }

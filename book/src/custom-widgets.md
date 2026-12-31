@@ -58,6 +58,10 @@ Any frame can block input to what is behind it with `block_input`. That is how p
 
 A frame or text that takes input already keeps what it does not take (a click on a hover-only frame, say) from everything behind it, its parent included. Give a part that takes input `.block_under(false)` if its parent should still get those events, such as selectable text inside a clickable card.
 
+## Screen readers
+
+A widget says nothing to a [screen reader](accessibility.md) by itself. If you write one for others, return the ids they need to describe it, or let the builder take a label and call `ui.access` yourself.
+
 ## In your own crate
 
 The widgets are not special. `yoru::widgets` is a separate layer on top of `yoru-core`, written the same way as the example above, so you can:

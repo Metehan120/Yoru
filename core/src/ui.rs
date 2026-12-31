@@ -462,6 +462,77 @@ impl Ui<'_> {
         self.tree.set_focus(None)
     }
 
+    /// Puts a node in the tree a screen reader is told, or changes what is told of it. Nothing
+    /// is in that tree unless you put it there, with `access_root` at its top and
+    /// `Access::children` below. A click from the screen reader runs the node's `on_click`.
+    ///
+    /// Only with the `accessibility` feature.
+    ///
+    /// ```
+    /// # use yoru_core::{NodeId, Ui, access::{Access, Role}};
+    /// # fn demo(ui: &mut Ui, panel: NodeId, save: NodeId) {
+    /// ui.access(save, Access::new(Role::Button).label("Save"));
+    /// ui.access(panel, Access::new("toolbar").children([save]));
+    /// ui.access_root([panel]);
+    /// # }
+    /// ```
+    #[cfg(any(feature = "accessibility", doc))]
+    pub fn access(&mut self, id: impl Into<NodeId>, access: crate::access::Access) {
+        #[cfg(all(
+            feature = "accessibility",
+            any(target_os = "linux", windows, target_os = "macos")
+        ))]
+        if let Some(node) = self.tree.nodes.get_mut(id.into())
+            && node.access.as_deref() != Some(&access)
+        {
+            node.access = Some(Box::new(access));
+            self.tree.nodes.repaint_mutator();
+        }
+        #[cfg(not(all(
+            feature = "accessibility",
+            any(target_os = "linux", windows, target_os = "macos")
+        )))]
+        let _ = (id.into(), access);
+    }
+
+    /// Takes a node out of that tree again.
+    #[cfg(any(feature = "accessibility", doc))]
+    pub fn clear_access(&mut self, id: impl Into<NodeId>) {
+        #[cfg(all(
+            feature = "accessibility",
+            any(target_os = "linux", windows, target_os = "macos")
+        ))]
+        if let Some(node) = self.tree.nodes.get_mut(id.into())
+            && node.access.take().is_some()
+        {
+            self.tree.nodes.repaint_mutator();
+        }
+        #[cfg(not(all(
+            feature = "accessibility",
+            any(target_os = "linux", windows, target_os = "macos")
+        )))]
+        let _ = id.into();
+    }
+
+    /// The nodes at the top of that tree, in the order they are read.
+    #[cfg(any(feature = "accessibility", doc))]
+    pub fn access_root<I: Into<NodeId>>(&mut self, ids: impl IntoIterator<Item = I>) {
+        let ids: Vec<NodeId> = ids.into_iter().map(Into::into).collect();
+        #[cfg(all(
+            feature = "accessibility",
+            any(target_os = "linux", windows, target_os = "macos")
+        ))]
+        if self.tree.nodes.access_roots != ids {
+            self.tree.nodes.access_roots = ids;
+            self.tree.nodes.repaint_mutator();
+        }
+        #[cfg(not(all(
+            feature = "accessibility",
+            any(target_os = "linux", windows, target_os = "macos")
+        )))]
+        let _ = ids;
+    }
+
     /// The node with the focus.
     pub fn focused(&self) -> Option<NodeId> {
         self.tree

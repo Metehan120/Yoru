@@ -18,7 +18,7 @@ You build the window once, in plain Rust, and Yoru keeps it as a tree of element
 Yoru is at 0.2, and its API can still change.
 
 - **Platforms:** Linux (Wayland and X11, with a Vulkan driver), Windows 11 and macOS. macOS support is new: it compiles, but has not been run on a Mac yet, so reports are welcome.
-- **Accessibility:** there is no screen reader support yet.
+- **Accessibility:** widgets say nothing to screen readers by themselves. You can build the tree yourself with `Ui::access`, behind the `accessibility` feature, see [Screen readers](https://metehan120.github.io/Yoru/book/accessibility.html). Only Linux has been tried so far.
 - **Dependencies:** windowing is a beta of [winit](https://github.com/rust-windowing/winit) (0.31), used for its Wayland drag and drop. Drawing is [wgpu](https://github.com/gfx-rs/wgpu), and text is shaped by [cosmic-text](https://github.com/pop-os/cosmic-text).
 
 ## Getting started
@@ -157,6 +157,7 @@ The design has a name, **F.R.A.M.E.**:
 | `markdown` | yes | The `Markdown` widget |
 | `clipboard-image` | yes | Images on the clipboard |
 | `thread-pool` | no | Image uploads on a thread of their own |
+| `accessibility` | no | A screen reader tree you build yourself |
 | `profile` | no | The CPU time of each part of a frame, and the GPU time of all of it |
 
 If you want none of the widgets, depend on `yoru-core`, from the same repository. `yoru` re-exports its types, so the two work together.
@@ -190,6 +191,7 @@ Clone the repository and run one with `cargo run --release --example <name>`:
 | `editor` | A small code editor with highlighting, undo, and open and save |
 | `windows` | Several windows that send each other messages |
 | `duel` | **Lantern Duel**, a card battle against the computer: a fanned hand, dragging, springs and sparks, all from Yoru's public API |
+| `screen_reader` | A screen reader tree built by hand, with `--features accessibility` |
 | `theme` | Yoru's white theme, with a switch back to the dark one |
 | `liquid_glass` | Apple's "Liquid Glass" look, bending what is behind it, with no shader of its own |
 | `bad_apple` | A video where every pixel is a `Frame`, as a stress test. Needs `ffmpeg` and a video: `-- bad_apple.mp4 [columns]` |

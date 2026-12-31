@@ -1,6 +1,6 @@
 # Soundness and unsafe
 
-There are two kinds of aliasing here, and only one needs `unsafe`.
+There are two kinds of aliasing here, and only one needs `unsafe`. Apart from those, the `accessibility` feature has one block on macOS, which hands the view of a window to AccessKit (`screen_reader.rs`).
 
 **Handlers' style and geometry** are tracked copies on the stack. Nothing aliases, and no `unsafe` is involved.
 

@@ -62,6 +62,9 @@ fn allow_any_thread(builder: &mut winit::event_loop::EventLoopBuilder) {
 #[cfg(not(any(target_os = "linux", windows)))]
 fn allow_any_thread(_: &mut winit::event_loop::EventLoopBuilder) {}
 
+#[cfg(all(feature = "accessibility", any(target_os = "linux", windows, target_os = "macos")))]
+use crate::screen_reader;
+
 /// Pixels per line of a wheel that scrolls in lines.
 const LINE_SCROLL: f32 = 40.0;
 
@@ -150,6 +153,9 @@ impl<M> Mailbox<M> {
 }
 
 struct Screen {
+    /// Before `tree`, so it is dropped while the window it is hooked into is still there.
+    #[cfg(all(feature = "accessibility", any(target_os = "linux", windows, target_os = "macos")))]
+    reader: Option<screen_reader::Adapter>,
     tree: Box<RenderTree>,
     /// Whether the debug overlay is on, which only a `DebugApp` ever sets.
     overlay: bool,
@@ -167,12 +173,27 @@ impl Screen {
             options,
             cursor: Vec2::ZERO,
             dragged: Vec::new(),
+            #[cfg(all(feature = "accessibility", any(target_os = "linux", windows, target_os = "macos")))]
+            reader: None,
         }
     }
 
     fn request_redraw(&self) {
         if let Some(window) = &self.tree.window.handle {
             window.request_redraw();
+        }
+    }
+
+    #[cfg(all(feature = "accessibility", any(target_os = "linux", windows, target_os = "macos")))]
+    fn is(&self, id: winit::window::WindowId) -> bool {
+        self.tree.window.handle.as_ref().is_some_and(|w| w.id() == id)
+    }
+
+    /// Gives a screen reader what was just drawn, if one is listening.
+    #[cfg(all(feature = "accessibility", any(target_os = "linux", windows, target_os = "macos")))]
+    fn tell_reader(&mut self) {
+        if let Some(reader) = &mut self.reader {
+            reader.update(&self.tree);
         }
     }
 
@@ -183,6 +204,7 @@ impl Screen {
         wgpu: &WgpuConfig,
         shared: Option<&Shared>,
         app_id: &str,
+        #[cfg(all(feature = "accessibility", any(target_os = "linux", windows, target_os = "macos")))] hub: &screen_reader::Hub,
     ) -> Result<(), Box<dyn Error>> {
         if self.tree.window.handle.is_some() {
             return Ok(());
@@ -217,7 +239,18 @@ impl Screen {
                 ))
             };
         }
+        // the adapter of Windows has to be there before the window is first shown
+        #[cfg(all(windows, feature = "accessibility"))]
+        {
+            attributes = attributes.with_visible(false);
+        }
         let window: Arc<dyn Window> = Arc::from(el.create_window(attributes)?);
+        #[cfg(all(feature = "accessibility", any(target_os = "linux", windows, target_os = "macos")))]
+        {
+            self.reader = screen_reader::Adapter::new(&*window, hub, window.id());
+        }
+        #[cfg(all(windows, feature = "accessibility"))]
+        window.set_visible(true);
         window.request_redraw();
 
         self.tree.run(window, wgpu, shared)
@@ -251,6 +284,8 @@ pub struct App<const DEBUG: bool = false> {
     waker: Waker,
     wgpu: WgpuConfig,
     error: Option<Box<dyn Error>>,
+    #[cfg(all(feature = "accessibility", any(target_os = "linux", windows, target_os = "macos")))]
+    hub: screen_reader::Hub,
 }
 
 /// An `App` with the debug overlay, which F12 or `Ui::set_debug_overlay` turns on. Whether it is
@@ -322,6 +357,8 @@ impl App {
             waker: self.waker,
             wgpu: self.wgpu,
             error: self.error,
+            #[cfg(all(feature = "accessibility", any(target_os = "linux", windows, target_os = "macos")))]
+            hub: self.hub,
         }
     }
 }
@@ -351,6 +388,8 @@ impl<const DEBUG: bool> App<DEBUG> {
         main.tree.waker = waker.clone();
 
         Self {
+            #[cfg(all(feature = "accessibility", any(target_os = "linux", windows, target_os = "macos")))]
+            hub: screen_reader::Hub::new(proxy.clone()),
             screens: vec![main],
             app_id: None,
             fonts: Vec::new(),
@@ -490,7 +529,15 @@ impl<const DEBUG: bool> App<DEBUG> {
     fn open(&mut self, el: &dyn ActiveEventLoop, mut screen: Screen) -> Result<(), Box<dyn Error>> {
         let shared = self.screens.first().and_then(|main| main.tree.gpu.as_ref());
         let shared = shared.map(Gpu::shared);
-        screen.open(el, &self.wgpu, shared.as_ref(), &self.app_id())?;
+        let app_id = self.app_id();
+        screen.open(
+            el,
+            &self.wgpu,
+            shared.as_ref(),
+            &app_id,
+            #[cfg(all(feature = "accessibility", any(target_os = "linux", windows, target_os = "macos")))]
+            &self.hub,
+        )?;
         self.screens.push(screen);
         Ok(())
     }
@@ -567,7 +614,15 @@ impl<const DEBUG: bool> App<DEBUG> {
 impl<const DEBUG: bool> ApplicationHandler for App<DEBUG> {
     fn can_create_surfaces(&mut self, el: &dyn ActiveEventLoop) {
         let app_id = self.app_id();
-        if let Err(error) = self.screens[0].open(el, &self.wgpu, None, &app_id) {
+        let opened = self.screens[0].open(
+            el,
+            &self.wgpu,
+            None,
+            &app_id,
+            #[cfg(all(feature = "accessibility", any(target_os = "linux", windows, target_os = "macos")))]
+            &self.hub,
+        );
+        if let Err(error) = opened {
             self.fail(el, error);
         }
     }
@@ -576,6 +631,14 @@ impl<const DEBUG: bool> ApplicationHandler for App<DEBUG> {
         // the tasks run in `about_to_wait`, which comes next
         while let Ok(task) = self.ready.try_recv() {
             self.screens.iter_mut().any(|s| s.tree.tasks.wake(task));
+        }
+        #[cfg(all(feature = "accessibility", any(target_os = "linux", windows, target_os = "macos")))]
+        while let Ok((window, asked)) = self.hub.asked.try_recv() {
+            let screen = self.screens.iter_mut().find(|s| s.is(window));
+            if let Some((screen, request)) = screen.zip(asked) {
+                screen.tree.access_action(&request);
+            }
+            // every window is drawn below, and the tree is sent after that
         }
         self.request_redraw();
     }
@@ -623,6 +686,15 @@ impl<const DEBUG: bool> ApplicationHandler for App<DEBUG> {
         id: winit::window::WindowId,
         event: WindowEvent,
     ) {
+        #[cfg(all(feature = "accessibility", any(target_os = "linux", windows, target_os = "macos")))]
+        if let WindowEvent::Focused(focused) = event
+            && let Some(screen) = self.screens.iter_mut().find(|s| s.is(id))
+            && let Some(reader) = &mut screen.reader
+        {
+            reader.focused(focused);
+        }
+        #[cfg(all(feature = "accessibility", any(target_os = "linux", windows, target_os = "macos")))]
+        let drawing = matches!(event, WindowEvent::RedrawRequested);
         let found = self.screens.iter_mut().find_map(|s| {
             let window = s.tree.window.handle.clone().filter(|w| w.id() == id)?;
             Some((
@@ -855,6 +927,10 @@ impl<const DEBUG: bool> ApplicationHandler for App<DEBUG> {
         if redraw || caught_up {
             screen.input.frame_due = true;
             window.request_redraw();
+        }
+        #[cfg(all(feature = "accessibility", any(target_os = "linux", windows, target_os = "macos")))]
+        if drawing && let Some(screen) = self.screens.iter_mut().find(|s| s.is(id)) {
+            screen.tell_reader();
         }
     }
 }

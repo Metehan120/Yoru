@@ -4,7 +4,7 @@ Done: relative positioning and layout, text, images, clipping, also to rounded c
 
 Not yet:
 
-- [ ] Screen reader support. Not in the near future.
+- [ ] Screen reader support beyond a tree built by hand: text carets, and trying it on Windows and macOS.
 
 ## About AI
 

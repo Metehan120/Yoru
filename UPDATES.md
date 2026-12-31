@@ -30,6 +30,18 @@ Glass has a theme of its own, `GlobalGlassTheme::set_theme`, apart from the one 
 - Selecting text in an input no longer lags with fonts that are slow to shape.
 - Mouse moves are handled at most once per frame, however often the mouse reports. `ui.disable_move_coalescing(true)` gives every one.
 
+### A tree for screen readers
+
+Off unless you turn the `accessibility` feature on. Only Linux has been tried so far, Windows and macOS are only known to compile. Nothing is in the tree unless you put it there, by id:
+
+```rust,ignore
+ui.access(save, Access::new(Role::Button).label("Save"));
+ui.access(panel, Access::new("toolbar").children([save]));
+ui.access_root([panel]);
+```
+
+A role can be one of `Role` or any string. A click from the screen reader runs the node's `on_click`. The widgets say nothing by themselves.
+
 ### Also new
 
 - Tab and Shift+Tab move the focus as in a browser: through what takes keys or is clicked, in the order it was built, and inside a modal while one is open. Enter and Space click, and a ring shows where the focus is (`WindowColor::FocusRing`, or per node with `ui.set_focus_ring`; black on glass, white on dark glass, `GlassColor::FocusRing`). `ui.set_tab_stop`, `ui.set_keeps_tab`, `ui.disable_tab_focus`, `ui.focus_next` and `ui.focus_previous` change this.

@@ -71,6 +71,7 @@ The [Yoru website](https://metehan120.github.io/Yoru/) has the documentation. It
 | `clipboard-image` | yes | Images on the clipboard |
 | `thread-pool` | no | Image uploads on a thread of their own |
 | `profile` | no | The CPU time of each part of a frame |
+| `accessibility` | no | A [screen reader tree](https://metehan120.github.io/Yoru/book/accessibility.html) you build yourself with `Ui::access` |
 
 `testing` is for Yoru's own tests, and can change at any time.
 

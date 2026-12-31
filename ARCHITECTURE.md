@@ -29,6 +29,7 @@ Paths below are relative to `core/src/`, unless they start with `src/`.
 | `raw_elements/` | The four elements, `Geometry` and handler slots |
 | `renderer/` | The tree: nodes, layout, painting, input, tasks, animations and hooks |
 | `gpu/` | wgpu: pipelines, atlases and shaders |
+| `access.rs`, `screen_reader.rs` | What a screen reader is told, and the connection to it |
 | `states.rs` | Values kept in a window, for `ui.add_state` |
 | `src/widgets/` | The built-in widgets, about one file each |
 
@@ -121,6 +122,10 @@ Each pipeline keeps the instances of all layers in one buffer, and a layer is a 
 
 An event goes to one node and does not bubble. A target hides what is behind it unless it has `block_under(false)`. The wheel and pinches are the exception: they go down the targets, highest layer first, until something uses them or a node with `block_input` stops them. A scroll made with fingers glides on after they are lifted. Keys go to the focused node, and a hidden one loses the focus instead. Window-wide handlers run whatever is focused.
 
+### Screen readers
+
+Yoru cannot know what an app builds out of frames, so it does not guess: the app says what its nodes are with `Ui::access`, which is kept on the node and goes away with it. After a frame, `renderer/input/access.rs` goes through only those nodes and sends the ones that differ from what was sent before. Behind the `accessibility` feature.
+
 ### Time and threads
 
 `renderer/tasks.rs`, `renderer/animation.rs`, `renderer/hooks.rs`, `app.rs` · [book](book/src/internals/frame.md)
@@ -162,6 +167,8 @@ After changing `mutable.rs` or `TreeCell`, run the wrapper tests under Miri, wit
 MIRIFLAGS="-Zmiri-disable-isolation" cargo +nightly miri test -p yoru-core --lib an_element_stays_writable
 MIRIFLAGS="-Zmiri-disable-isolation -Zmiri-tree-borrows" cargo +nightly miri test -p yoru-core --lib an_element_stays_writable
 ```
+
+With the `accessibility` feature, macOS has one more block, which hands the view of a window to AccessKit (`screen_reader.rs`).
 
 `Ui::raw_window` is also `unsafe`, as a contract about what you may do with the window. More in the [book](book/src/internals/soundness.md).
 

@@ -161,6 +161,8 @@
 //! Linux (Wayland and X11, with a Vulkan driver), Windows 11 and macOS. macOS support is new, and has
 //! not been run on a Mac yet.
 
+#[cfg(any(feature = "accessibility", doc))]
+pub mod access;
 mod app;
 pub mod clipboard;
 mod dnd;
@@ -187,6 +189,8 @@ pub mod testing {
         Some(tree)
     }
 }
+#[cfg(all(feature = "accessibility", any(target_os = "linux", windows, target_os = "macos")))]
+mod screen_reader;
 mod ui;
 mod window;
 pub use raw_elements::node_id::NodeId;
