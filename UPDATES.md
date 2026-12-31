@@ -28,6 +28,7 @@ Glass has a theme of its own, `GlobalGlassTheme::set_theme`, apart from the one 
 - What is behind a piece of glass is only looked at again when something there changed.
 - The GPU renderer was reworked, so a frame has less to record.
 - Selecting text in an input no longer lags with fonts that are slow to shape.
+- Hover, `on_move` and `on_drag` run at most once per frame, however often the mouse reports. `on_mouse` still gets every move.
 
 ### Also new
 

@@ -38,6 +38,29 @@ impl RenderTree {
         self.window.apply_cursor();
     }
 
+    /// Drags and hovers to where the pointer moved, at once if no frame is on its way, and else
+    /// when it comes, so that a mouse which reports far more often than the screen draws runs
+    /// the handlers once a frame. True if that needs a redraw.
+    pub fn pointer_moved(&mut self, cursor: Vec2) -> bool {
+        self.input.held_move = Some(cursor);
+        // a covered window gets no frames to wait for
+        if self.input.frame_due && !self.window.occluded {
+            return false;
+        }
+        self.catch_up()
+    }
+
+    /// Takes the move that was held back, before a frame and before any other input, which has to
+    /// find the pointer where it is.
+    pub fn catch_up(&mut self) -> bool {
+        let Some(cursor) = self.input.held_move.take() else {
+            return false;
+        };
+        let changed = self.drag(cursor) || self.hover(cursor);
+        self.update_cursor(cursor);
+        changed
+    }
+
     /// The cursor of the topmost target under the mouse, or of its closest ancestor with one.
     fn cursor_at(&mut self, mouse: Vec2) -> Option<Cursor> {
         self.cursor_source(mouse).map(|(cursor, _)| cursor)

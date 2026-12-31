@@ -67,7 +67,7 @@ The [website](https://metehan120.github.io/Yoru/) is the place to start for docu
 
 - **[The book](https://metehan120.github.io/Yoru/book/introduction.html)** teaches Yoru from a first window to widgets, layout, input, animation and drawing with the GPU.
 - **[The API reference](https://docs.rs/yoru)** has an example on most items. `cargo doc --open` builds the same offline.
-- **[What is new](updates.md)** in each version, and what to change when you upgrade.
+- **[What is new](UPDATES.md)** in each version, and what to change when you upgrade.
 - **[ARCHITECTURE.md](ARCHITECTURE.md)** explains how it works inside, for people who want to change it.
 
 ## Showcase

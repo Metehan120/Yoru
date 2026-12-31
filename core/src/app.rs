@@ -637,6 +637,12 @@ impl<const DEBUG: bool> ApplicationHandler for App<DEBUG> {
             return;
         };
 
+        let moving = matches!(
+            event,
+            WindowEvent::PointerMoved { .. } | WindowEvent::RedrawRequested
+        );
+        let caught_up = !moving && screen.catch_up();
+
         let redraw = match event {
             WindowEvent::CloseRequested => {
                 let close = screen.close_requested();
@@ -652,6 +658,8 @@ impl<const DEBUG: bool> ApplicationHandler for App<DEBUG> {
                 true
             }
             WindowEvent::RedrawRequested => {
+                screen.input.frame_due = false;
+                screen.catch_up();
                 let glided = screen.glide(Instant::now());
                 let drawn = screen.draw::<DEBUG>(overlay.then_some(*at));
                 if glided {
@@ -715,8 +723,7 @@ impl<const DEBUG: bool> ApplicationHandler for App<DEBUG> {
                 let position = position.to_logical::<f32>(screen.window.scale.into());
                 *at = Vec2::new(position.x, position.y);
                 let raw = screen.mouse(MouseKind::Move, *at);
-                let changed = screen.drag(*at) || screen.hover(*at);
-                screen.update_cursor(*at);
+                let changed = screen.pointer_moved(*at);
                 // the overlay follows the pointer
                 changed || raw || (DEBUG && *overlay)
             }
@@ -846,7 +853,8 @@ impl<const DEBUG: bool> ApplicationHandler for App<DEBUG> {
             }
             _ => false,
         };
-        if redraw {
+        if redraw || caught_up {
+            screen.input.frame_due = true;
             window.request_redraw();
         }
     }

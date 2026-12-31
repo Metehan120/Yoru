@@ -50,6 +50,10 @@ pub struct Input {
     /// Whether Tab moves the focus, see `Ui::disable_tab_focus`.
     pub tab_focus: bool,
     pub dragging: Option<Dragging>,
+    /// Whether a frame was asked for and has not come yet.
+    pub frame_due: bool,
+    /// Where the pointer went meanwhile, not yet hovered or dragged to.
+    pub held_move: Option<Vec2>,
     /// What the drag carries to a drop target, see `Ui::set_drag_data`.
     pub carried: Option<Rc<dyn Any>>,
     /// The drop target it is over.
@@ -79,6 +83,8 @@ impl Default for Input {
             global_select: true,
             tab_focus: true,
             dragging: None,
+            frame_due: false,
+            held_move: None,
             carried: None,
             over: None,
             last_press: None,

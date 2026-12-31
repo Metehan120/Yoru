@@ -2149,3 +2149,30 @@ fn a_focus_ring_color_reaches_what_is_inside() {
     assert!(tree.ui().set_focus_ring(inner, None));
     assert_eq!(tree.nodes.ring_color(inner), Some(Color::WHITE));
 }
+
+#[test]
+fn moves_wait_for_the_frame_that_is_on_its_way() {
+    let mut tree = RenderTree::new();
+    let moves = Rc::new(Cell::new(0));
+    let count = moves.clone();
+    let mut card = Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK);
+    card.set_on_move(move |_, _, _| count.set(count.get() + 1));
+    let card = tree.ui().frame(card);
+    place(&mut tree, card, Vec2::ZERO, Vec2::splat(10.0), 0);
+
+    tree.pointer_moved(Vec2::splat(1.0));
+    assert_eq!(moves.get(), 1);
+
+    tree.input.frame_due = true;
+    for at in 2..6 {
+        assert!(!tree.pointer_moved(Vec2::splat(at as f32)));
+    }
+    assert_eq!(moves.get(), 1);
+    tree.catch_up();
+    tree.catch_up();
+    assert_eq!(moves.get(), 2);
+
+    tree.window.occluded = true;
+    tree.pointer_moved(Vec2::splat(7.0));
+    assert_eq!(moves.get(), 3);
+}

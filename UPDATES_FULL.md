@@ -1,0 +1,81 @@
+# Updates, in full
+
+Every change since 0.1.2. The short version is in [UPDATES.md](UPDATES.md).
+
+## 0.2.0 (not released yet)
+
+### `yoru-glass`, a new crate
+
+Widgets on glass: see-through, blurred, bent and animated.
+
+- Controls: `GlassButton`, `GlassToggle`, `GlassSlider`, `GlassCheckbox`, `GlassRadioGroup`, `GlassTabBar`.
+- Pickers and inputs: `GlassDropdown`, `GlassComboBox`, `GlassMenu`, `GlassTextInput`, `GlassNumberInput`, `GlassDatePicker`.
+- Surfaces and feedback: `GlassPanel`, `GlassModal`, `GlassPopover`, `GlassCollapsible`, `GlassToasts`, `glass_tooltip`, `GlassProgressBar`.
+- `GlassLoupe`, a magnifying glass that can be dragged around.
+- Widgets of `yoru` on glass: `glass_table`, `glass_color_picker`, `glass_password_input`, and `glass_spinner_style`.
+- Its own theme: `GlobalGlassTheme::set_theme` with `GlassTheme::light()`, `frosted()`, `clear()` or your own colors, opacity, blur, shine, rim and shadow. `GlassColor` names its colors. Colors change live, the rest applies to widgets built afterwards.
+- Its focus ring is white, black with `GlassTheme::light()`, and set by `GlassColor::FocusRing`.
+- Examples: `basic`, `more` and `studio`, which shows every widget, switches to the white theme and opens a glass menu on right click.
+
+### Colors and themes
+
+- `Color::var(id, fallback)` is a color a window can change. `Color::id` tells which variable it is.
+- `Color::alpha` and `Color::lighten` keep a variable a variable.
+- `Ui::set_color`, `Ui::color` and `Ui::mix` set, read and animate between colors.
+- `Ui::add_color` and `Ui::remove_color` make and drop colors while the app runs, named by a `ColorId`.
+- `set_global_colors` and `ColorLayer` give colors to every window, for crates with widgets of their own.
+- `WindowColor` has `Background`, `ScrollBar` and `FocusRing`.
+- `WidgetColor` names the colors of the widgets, `Widget` the kinds of widget, and `WidgetColor::on` colors one kind only.
+- `WidgetTheme`, with `WidgetTheme::light()`, and `GlobalWidgetTheme::set_theme`.
+- The default styles of all widgets, and of Markdown, are made of these variables.
+- A color change only paints again. Nothing is measured again.
+- `ACCENT`, `ACCENT_HOVER` and `ON_ACCENT` are variables.
+
+### Keyboard focus
+
+- Tab and Shift+Tab go through what takes keys or is clicked, in the order it was built, and scroll to it.
+- While something that blocks input covers the window, such as a modal, the focus stays in it.
+- Enter and Space click a focused node that has no key handler.
+- A focus ring shows where the keyboard is. A mouse click hides it.
+- `Ui::focus` also takes nodes with only a click handler.
+- `Ui::focus_next`, `Ui::focus_previous`, `Ui::set_tab_stop`, `Ui::set_keeps_tab`, `Ui::disable_tab_focus` and `Ui::set_focus_ring`.
+- Sliders, radio groups and dropdowns take keys without `focus_on_click`, which now only decides whether a click focuses them. Tab stops once at a radio group.
+
+### Drag and drop
+
+- `Ui::on_drop` and `set_on_drop` make a frame or a text a drop target.
+- `Ui::set_drag_data` gives a drag something to carry.
+- `DropEvent` and `DropPhase` (`Enter`, `Over`, `Leave`, `Drop`). `DropEvent::data` reads what is carried.
+
+### Other additions
+
+- `TextInputHandle::set_on_focus` tells when a field gets or loses the focus.
+- `Date::from_typed` reads a date as people write it.
+- The `profile` feature also measures the GPU: `gpu frame` and `gpu backdrops`.
+- An example: `theme`.
+
+### Rendering
+
+- What is behind a piece of glass is only looked at again when something below it changed.
+- A frame is one render pass, and one more for each layer of glass with something new behind it.
+- Glass reads the window itself where the system allows it, and a canvas of the renderer's own elsewhere.
+- Only the area and the sizes a blur can read are made, two sizes in one pass where possible.
+- The pipelines share the screen and transform bindings (`gpu/pipeline.rs`) and their common shader code (`wgsl/common.wgsl`).
+- Blurred and bent glass looks less pixelated, with as many samples as before.
+- Hover, `on_move` and `on_drag` run at most once per frame, however often the mouse reports. `on_mouse` still gets every move.
+
+### Fixed
+
+- Selecting text in an input no longer lags with fonts that are slow to shape: the last text layout is kept.
+- `GlassLoupe` no longer folds what is near its rim back over itself.
+
+### Upgrading from 0.1.2
+
+Set the version to `0.2.0`. Code that uses the widgets and `Ui` builds without changes. These behave differently:
+
+- `on_drag` and `on_move` get one event per frame while frames are being drawn, with the whole way moved in `delta`. Use `on_mouse` where every point counts, as in a drawing app.
+- Tab moves the focus. A key handler that wants Tab for itself needs `ui.set_keeps_tab(id, true)`, and `ui.disable_tab_focus(true)` turns it off for a window.
+- A focused node with only a click handler is clicked by Enter and Space.
+- Sliders, radio groups and dropdowns can be focused without `focus_on_click`.
+- `ACCENT`, `ACCENT_HOVER` and `ON_ACCENT` draw as before, but are no longer equal to the plain color.
+- The background of selected text in a `Text` is the accent color.
