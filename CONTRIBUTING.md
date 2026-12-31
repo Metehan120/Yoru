@@ -14,7 +14,7 @@ You need Rust 1.96 or newer and a GPU that [wgpu](https://wgpu.rs) supports. Yor
 ```sh
 git clone https://github.com/Metehan120/Yoru
 cd Yoru
-cargo run --release --example widgets
+cargo run --release --example studio
 ```
 
 ## Where things are

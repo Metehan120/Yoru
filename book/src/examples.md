@@ -6,7 +6,7 @@ Clone the repository and run an example with `cargo run --release --example <nam
 |---|---|
 | `anime` | A sidebar and a wrapping grid of cards with hover and click, inside a scroll area |
 | `todo` | A todo app from the widgets: text input, tabs, checkboxes and a virtual list. Pass `36k` or `250k` for a very large list, and `plain` to turn the virtual list off |
-| `widgets` | Most of the widgets on one screen |
+| `studio` | Every widget on one screen, with a switch to the white theme |
 | `icons` | Every built-in icon. Click one for its name |
 | `mutations` | Adding and removing nodes by id while the app runs, and what a removed id answers |
 | `windows` | Opens more windows, which send messages back to the first |
@@ -20,8 +20,6 @@ Clone the repository and run an example with `cargo run --release --example <nam
 | `round_clip` | What `.round_clip(true)` cuts: lists, images, text, tilted and nested panels, with a toggle to compare |
 | `theme` | Yoru's white theme, with a switch back to the dark one |
 | `table` | A table of 100,000 rows to sort, resize, select and jump around in |
-| `text_input`, `slider`, `tabs`, `hover` | One widget each |
-| `anime_small` | A smaller take on `anime` |
 
 ## Lantern Duel
 

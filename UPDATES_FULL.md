@@ -16,7 +16,7 @@ Widgets on glass: see-through, blurred, bent and animated.
 - Its own theme: `GlobalGlassTheme::set_theme` with `GlassTheme::light()` (the default), `dark()`, `frosted()`, `clear()` or your own colors, opacity, blur, shine, rim and shadow. `GlassColor` names its colors. Colors change live, the rest applies to widgets built afterwards.
 - Its focus ring is black, white with `GlassTheme::dark()`, and set by `GlassColor::FocusRing`.
 - Glass is light by default, and makes the widgets of `yoru` light too where no `GlobalWidgetTheme` was set.
-- Examples: `basic`, `more` and `studio`, which shows every widget, switches to the white theme and opens a glass menu on right click.
+- Examples: `basic`, `more` and `studio`, which shows every widget, switches to the dark theme and opens a glass menu on right click.
 
 ### Colors and themes
 
@@ -54,7 +54,7 @@ Widgets on glass: see-through, blurred, bent and animated.
 - `Date::from_typed` reads a date as people write it.
 - `Markdown` draws tables: a bold head, a line under each row, and the column alignment of the source. Columns are equally wide.
 - The `profile` feature also measures the GPU: `gpu frame` and `gpu backdrops`.
-- An example: `theme`.
+- Examples: `theme` and `studio`, which shows every widget. `studio` takes the place of `widgets`, and `slider`, `hover`, `tabs`, `text_input` and `anime_small` are gone.
 
 ### Rendering
 

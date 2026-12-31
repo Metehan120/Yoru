@@ -183,7 +183,7 @@ Clone the repository and run one with `cargo run --release --example <name>`:
 
 | Example | What it shows |
 |---|---|
-| `widgets` | Most of the widgets on one screen |
+| `studio` | Every widget on one screen, with a switch to the white theme |
 | `todo` | A todo app. Pass `36k` or `250k` for a very long list |
 | `table` | 100,000 rows to sort, select and resize the columns of |
 | `round_clip` | What a rounded clip cuts: texts, images, rotated and nested boxes |

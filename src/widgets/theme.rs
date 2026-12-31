@@ -200,6 +200,8 @@ impl WidgetTheme {
             .color(Highlight, Color::rgba(0, 0, 0, 18))
             // amber is too light to read as text on white
             .color(Accent.on(Widget::Markdown), Color::hex(0x9A5B00))
+            // a dark mark looks like a hole in the box on white
+            .color(OnAccent.on(Widget::Checkbox), Color::WHITE)
             // white on a light track is hard to find
             .color(Knob.on(Widget::Slider), Color::hex(0x4A4D57))
             .color(WindowColor::Background, Color::hex(0xF6F7F9))
