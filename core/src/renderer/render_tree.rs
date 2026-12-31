@@ -12,6 +12,7 @@ use crate::{
     renderer::{
         animation::Animations,
         arena::Arena,
+        colors::global_version,
         draw,
         hooks::Hooks,
         input::{Globals, Input},
@@ -23,7 +24,7 @@ use crate::{
     },
     states::{SharedState, State, StateId, StateTree},
     ui::{TreeCell, Ui},
-    utils::{Font, Vec2, WindowColor, global_version},
+    utils::{Font, Vec2, WindowColor},
     window::{Request, WindowId},
 };
 

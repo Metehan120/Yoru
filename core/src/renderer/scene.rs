@@ -6,7 +6,8 @@ use std::iter::successors;
 use crate::{
     gpu::{GradientStop, Layer, Transform},
     raw_elements::NodeId,
-    utils::{Area, Bounds, Color, Colors, Corners, Vec2},
+    renderer::colors::Colors,
+    utils::{Area, Bounds, Color, Corners, Vec2},
 };
 
 /// Where a node is drawn: nothing outside `clip`, in `layer`, rotated by `transform`.

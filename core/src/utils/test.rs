@@ -1,4 +1,5 @@
-use super::{Area, Bounds, Color, Colors, Vec2};
+use super::{Area, Bounds, Color, Vec2};
+use crate::renderer::colors::Colors;
 
 #[test]
 fn vec2_operators_are_component_wise() {

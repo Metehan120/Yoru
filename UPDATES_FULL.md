@@ -51,6 +51,7 @@ Widgets on glass: see-through, blurred, bent and animated.
 
 - `TextInputHandle::set_on_focus` tells when a field gets or loses the focus.
 - `Date::from_typed` reads a date as people write it.
+- `Markdown` draws tables: a bold head, a line under each row, and the column alignment of the source. Columns are equally wide.
 - The `profile` feature also measures the GPU: `gpu frame` and `gpu backdrops`.
 - An example: `theme`.
 

@@ -6,17 +6,20 @@ use std::{
 use crate::widgets::theme::{Widget, WidgetColor};
 use crate::{
     NodeId, Ui,
-    layout::{Padding, StackLayout},
+    layout::{GridLayout, Padding, StackLayout},
     raw_elements::frame::Frame,
-    utils::{Color, Font, Size, Span},
+    utils::{Color, Font, Size, Span, TextAlign},
     widgets::{
         common::{Callback, Placement},
         text::Text,
     },
 };
-use parse::{Block, Item, Run};
+use parse::{Block, Item, Row, Run};
+use pulldown_cmark::Alignment;
 
 mod parse;
+#[cfg(test)]
+mod test;
 
 /// Colors and sizes of a `Markdown`.
 #[derive(Clone, Copy)]
@@ -126,8 +129,9 @@ impl MarkdownHandle {
 }
 
 /// Formatted text from Markdown: headings, paragraphs, bold, italic, strikethrough, code, links,
-/// quotes, ordered, unordered and task lists, and rules. Tables, images and raw HTML are not
-/// drawn as such; an image shows its description and raw HTML shows as text.
+/// quotes, ordered, unordered and task lists, tables and rules. The columns of a table are equally
+/// wide. Images and raw HTML are not drawn as such; an image shows its description and raw HTML
+/// shows as text.
 ///
 /// ```
 /// # use yoru::{utils::Size, widgets::Markdown};
@@ -214,9 +218,16 @@ fn blocks_in(
     for block in blocks {
         match block {
             Block::Heading(level, runs) => {
-                lines(ui, runs, style, color, style.heading(*level), true, link);
+                let (size, align) = (style.heading(*level), TextAlign::Left);
+                lines(ui, runs, style, color, size, true, align, link);
             }
-            Block::Paragraph(runs) => lines(ui, runs, style, color, style.font_size, false, link),
+            Block::Paragraph(runs) => {
+                let (size, align) = (style.font_size, TextAlign::Left);
+                lines(ui, runs, style, color, size, false, align, link);
+            }
+            Block::Table { align, head, rows } => {
+                table(ui, align, head, rows, style, color, link);
+            }
             Block::Code(code) => boxed(ui, style, style.code_background, |ui| {
                 let text = Text::new(code)
                     .font(style.code_font)
@@ -237,6 +248,7 @@ fn blocks_in(
 }
 
 /// Text that wraps to the width it is given.
+#[allow(clippy::too_many_arguments)]
 fn lines(
     ui: &mut Ui,
     runs: &[Run],
@@ -244,6 +256,7 @@ fn lines(
     color: Color,
     size: f32,
     bold: bool,
+    align: TextAlign,
     link: &Callback<str>,
 ) {
     let spans = runs.iter().map(|run| span(run, style, bold));
@@ -253,6 +266,7 @@ fn lines(
         .font_size(size)
         .color(color)
         .height(Size::Auto)
+        .align(align)
         .on_link(move |ui, url| link.call(ui, url))
         .build(ui);
 }
@@ -278,6 +292,45 @@ fn span(run: &Run, style: &MarkdownStyle, bold: bool) -> Span {
         span = span.underline().color(style.link).link(url.as_str());
     }
     span
+}
+
+/// A head and rows of cells, with a line between each and the next.
+fn table(
+    ui: &mut Ui,
+    align: &[Alignment],
+    head: &Row,
+    rows: &[Row],
+    style: &MarkdownStyle,
+    color: Color,
+    link: &Callback<str>,
+) {
+    let row = |ui: &mut Ui, cells: &Row, head: bool| {
+        let grid = GridLayout::new(Size::Fill, Size::Auto).columns(align.len());
+        ui.grid(grid, |ui| {
+            for (runs, align) in cells.iter().zip(align) {
+                let align = match align {
+                    Alignment::Center => TextAlign::Center,
+                    Alignment::Right => TextAlign::Right,
+                    _ => TextAlign::Left,
+                };
+                stack(ui, 0.0, style.padding / 2.0, |ui| {
+                    lines(ui, runs, style, color, style.font_size, head, align, link);
+                });
+            }
+        });
+    };
+    let line = |ui: &mut Ui| {
+        ui.frame(Frame::new(Size::Fill, Size::Px(1.0), style.rule));
+    };
+    stack(ui, 0.0, 0.0, |ui| {
+        let top = ui.frame(Frame::new(Size::Fill, Size::Auto, style.quote_background));
+        ui.child_of(top, |ui| row(ui, head, true));
+        line(ui);
+        for cells in rows {
+            row(ui, cells, false);
+            line(ui);
+        }
+    });
 }
 
 /// A padded box with a color behind what `f` adds to it.

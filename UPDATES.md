@@ -37,6 +37,7 @@ Glass has a theme of its own, `GlobalGlassTheme::set_theme`, apart from the one 
 - The `profile` feature also measures the time the GPU takes for a frame.
 - `TextInputHandle::set_on_focus` tells when a field gets or loses the focus.
 - `Date::from_typed` reads a date as people write it.
+- `Markdown` draws tables.
 - An example: `theme`.
 
 ### Upgrading from 0.1.2

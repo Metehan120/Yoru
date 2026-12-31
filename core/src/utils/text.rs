@@ -203,7 +203,7 @@ impl Spans {
     }
 
     /// These with the colors the window has for the variables now, or `None` if they have them.
-    pub fn recolored(&self, colors: &super::Colors) -> Option<Self> {
+    pub fn recolored(&self, colors: &crate::renderer::colors::Colors) -> Option<Self> {
         let now = |color: Option<Color>| color.map(|color| bytes(colors.get(color)));
         let same = |&(i, color, background): &(usize, _, _)| {
             self.runs[i].color == now(color) && self.runs[i].background == now(background)

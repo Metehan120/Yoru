@@ -11,12 +11,11 @@ use crate::{
         text::RawText,
     },
     renderer::{
+        colors::Colors,
         scene::{Context, Scene, Target},
         timed,
     },
-    utils::{
-        Area, Backdrop, Bounds, Color, Colors, Corners, Direction, Fit, Shape, Vec2, WindowColor,
-    },
+    utils::{Area, Backdrop, Bounds, Color, Corners, Direction, Fit, Shape, Vec2, WindowColor},
 };
 
 /// How far outside of a node its focus ring reaches, and how wide it is.

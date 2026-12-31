@@ -1,7 +1,10 @@
 //! Markdown to a small tree of blocks, read with `pulldown-cmark`. The widget draws this tree,
 //! so what is drawn can be tested without a window.
 
-use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
+use pulldown_cmark::{Alignment, Event, Options, Parser, Tag, TagEnd};
+
+/// The runs of each cell of one row.
+pub(crate) type Row = Vec<Vec<Run>>;
 
 /// A piece of a line, in one style.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -33,10 +36,17 @@ pub(crate) enum Block {
         items: Vec<Item>,
     },
     Rule,
+    /// Every row has as many cells as `align`, which says where each column sits.
+    Table {
+        align: Vec<Alignment>,
+        head: Row,
+        rows: Vec<Row>,
+    },
 }
 
 pub(crate) fn parse(source: &str) -> Vec<Block> {
-    let options = Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
+    let options =
+        Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS | Options::ENABLE_TABLES;
     let mut b = Builder::default();
     b.blocks.push(Vec::new());
     for event in Parser::new_ext(source, options) {
@@ -62,6 +72,9 @@ struct Builder {
     italic: u32,
     strike: u32,
     links: Vec<String>,
+    /// The table being read, as its columns and rows so far, and the row being read.
+    table: Option<(Vec<Alignment>, Vec<Row>)>,
+    cells: Row,
 }
 
 impl Builder {
@@ -115,6 +128,10 @@ impl Builder {
                 self.blocks.push(Vec::new());
                 self.checked.push(None);
             }
+            Tag::Table(align) => {
+                self.flush();
+                self.table = Some((align, Vec::new()));
+            }
             Tag::Emphasis => self.italic += 1,
             Tag::Strong => self.bold += 1,
             Tag::Strikethrough => self.strike += 1,
@@ -154,6 +171,21 @@ impl Builder {
                 let checked = self.checked.pop().flatten();
                 if let Some((_, items)) = self.lists.last_mut() {
                     items.push(Item { checked, blocks });
+                }
+            }
+            TagEnd::TableCell => self.cells.push(std::mem::take(&mut self.runs)),
+            // the head has its cells with no row around them
+            TagEnd::TableHead | TagEnd::TableRow => {
+                if let Some((_, rows)) = &mut self.table {
+                    rows.push(std::mem::take(&mut self.cells));
+                }
+            }
+            TagEnd::Table => {
+                if let Some((align, mut rows)) = self.table.take()
+                    && !rows.is_empty()
+                {
+                    let head = rows.remove(0);
+                    self.push(Block::Table { align, head, rows });
                 }
             }
             TagEnd::Emphasis => self.italic = self.italic.saturating_sub(1),
