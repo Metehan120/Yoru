@@ -1892,7 +1892,7 @@ fn every_color_of_an_element_follows_its_variable() {
     };
     let old = Color::rgb(10, 20, 30);
     let new = Color::rgb(200, 100, 50);
-    let color = Color::var(7, old);
+    let color = Color::builtin(7, old);
     let mut ui = tree.ui();
     ui.set_scroll_bar_color(color);
     let mut frame = Frame::new(Size::Px(100.0), Size::Px(50.0), color)
@@ -1925,7 +1925,7 @@ fn every_color_of_an_element_follows_its_variable() {
     let mut spans = Vec::new();
     // a color for it, the same one again, and none
     for (set, shown) in [(None, old), (Some(new), new), (Some(new), new), (None, old)] {
-        tree.ui().set_color(7u32, set);
+        tree.ui().set_color(crate::utils::ColorId::builtin(7), set);
         assert!(tree.prepare());
         assert_eq!(tree.ui().color(color), shown);
 
@@ -1959,27 +1959,28 @@ fn every_color_of_an_element_follows_its_variable() {
 // the only test that gives global colors, as they are the same for every test
 #[test]
 fn global_colors_are_under_those_of_a_window() {
-    use crate::utils::{Color, ColorLayer, set_global_colors};
+    use crate::utils::{Color, ColorId, ColorLayer, set_global_colors};
 
     let [red, green, blue] = [0xFF0000, 0x00FF00, 0x0000FF].map(Color::hex);
-    let all = Color::var(9_001, red);
-    let kind = Color::var(9_002, all);
+    let (first, second) = (ColorId::builtin(101), ColorId::builtin(102));
+    let all = Color::builtin(101, red);
+    let kind = Color::builtin(102, all);
     let mut tree = RenderTree::new();
     assert_eq!(tree.ui().color(kind), red);
 
-    set_global_colors(ColorLayer::Widgets, [(9_001, green)]);
+    set_global_colors(ColorLayer::Widgets, [(first, green)]);
     assert!(tree.follow_global_colors());
     assert!(!tree.follow_global_colors());
     assert_eq!(tree.ui().color(kind), green);
-    tree.ui().set_color(9_001u32, blue);
+    tree.ui().set_color(first, blue);
     assert_eq!(tree.ui().color(kind), blue);
     // one kind goes over all of them, wherever it was given
-    set_global_colors(ColorLayer::Widgets, [(9_002, green)]);
+    set_global_colors(ColorLayer::Widgets, [(second, green)]);
     assert_eq!(tree.ui().color(kind), green);
 
     set_global_colors(ColorLayer::Widgets, []);
     assert!(tree.follow_global_colors());
-    tree.ui().set_color(9_001u32, None);
+    tree.ui().set_color(first, None);
     assert_eq!(tree.ui().color(kind), red);
 }
 
@@ -1994,7 +1995,7 @@ fn a_color_change_paints_again_without_measuring_again() {
     };
 
     tree.nodes.dirty = false;
-    tree.ui().set_color(1u32, BLACK);
+    tree.ui().set_color(crate::utils::ColorId::builtin(1), BLACK);
     assert!(painted_only(&mut tree));
     let added = tree.ui().add_color(BLACK);
     assert!(painted_only(&mut tree));

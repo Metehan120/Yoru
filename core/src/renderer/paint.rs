@@ -30,7 +30,7 @@ impl Scene {
             Element::Frame(frame) => frame.style.radius,
             _ => Corners::ZERO,
         };
-        let color = own.unwrap_or(Color::var(
+        let color = own.unwrap_or(Color::builtin(
             WindowColor::FocusRing as u32,
             Color::hex(0xFFB454),
         ));
@@ -89,7 +89,7 @@ impl Scene {
     /// so its content cannot cover them. Higher layers, such as a popup's, still do.
     pub fn push_thumb(&mut self, id: NodeId, geometry: &Geometry, ctx: Context) {
         self.bars.push((id, ctx.layer));
-        let color = self.bar_color.unwrap_or(Color::var(
+        let color = self.bar_color.unwrap_or(Color::builtin(
             WindowColor::ScrollBar as u32,
             Color::rgba(255, 255, 255, 90),
         ));

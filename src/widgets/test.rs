@@ -1943,34 +1943,41 @@ fn every_color_of_every_widget_has_an_id_of_its_own() {
     use crate::widgets::{Widget, WidgetColor};
     use std::collections::HashSet;
 
-    // the first and the last of both
-    assert_eq!(
-        WidgetColor::Accent.on(Widget::Button) - WidgetColor::Accent as u32,
-        64
-    );
+    let number = |id: crate::utils::ColorId| id.color().id().unwrap();
     let mut ids = HashSet::new();
     for color in [WidgetColor::Accent, WidgetColor::Highlight] {
-        assert!(ids.insert(color as u32));
+        assert!(ids.insert(number(color.into())));
         for widget in [Widget::Button, Widget::Checkbox, Widget::Tooltip] {
-            assert!(ids.insert(color.on(widget)));
+            assert!(ids.insert(number(color.on(widget))));
         }
     }
-    assert!((WidgetColor::Highlight as u32) < WidgetColor::Accent.on(Widget::Button));
-    assert!(ids.iter().all(|&id| id < 1 << 24));
 }
 
 #[test]
 fn the_light_theme_has_every_color_but_the_accent() {
-    use crate::utils::WindowColor;
-    use crate::widgets::{WidgetColor, WidgetTheme};
+    use crate::utils::{ColorId, WindowColor};
+    use crate::widgets::{WidgetColor::*, WidgetTheme};
 
     let theme = WidgetTheme::light();
-    let has = |id: u32| theme.colors.iter().any(|&(has, _)| has == id);
-    let (first, last) = (WidgetColor::Text as u32, WidgetColor::Highlight as u32);
-    assert!((first..=last).all(has));
+    let has = |id: ColorId| theme.colors.iter().any(|&(has, _)| has == id);
+    let all = [
+        Text,
+        Faint,
+        Disabled,
+        Link,
+        Surface,
+        SurfaceHover,
+        Card,
+        Stripe,
+        Selected,
+        Border,
+        Track,
+        Knob,
+        Highlight,
+    ];
+    assert!(all.into_iter().all(|color| has(color.into())));
     // glass is blue and yoru is amber, which one theme color would make the same
-    let (accent, on) = (WidgetColor::Accent as u32, WidgetColor::OnAccent as u32);
-    assert!(!(accent..=on).any(has));
+    assert!(![Accent, AccentHover, OnAccent].into_iter().any(|color| has(color.into())));
     assert!(has(WindowColor::Background.into()) && has(WindowColor::ScrollBar.into()));
 }
 

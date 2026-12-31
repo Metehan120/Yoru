@@ -1264,7 +1264,7 @@ impl Ui<'_> {
         self.tree.window.display_scale
     }
 
-    /// What the variable `id` is drawn as in this window, see [`Color::var`](crate::utils::Color::var).
+    /// What the color `id` is drawn as in this window, see [`ColorId`](crate::utils::ColorId).
     /// `None` goes back to its fallback, and another variable makes it follow that. Everything with it follows on the next frame.
     ///
     /// ```
@@ -1277,13 +1277,13 @@ impl Ui<'_> {
     /// });
     /// # }
     /// ```
-    pub fn set_color(&mut self, id: impl Into<u32>, color: impl Into<Option<Color>>) {
-        self.tree.scene.colors.set(id.into(), color.into());
+    pub fn set_color(&mut self, id: impl Into<ColorId>, color: impl Into<Option<Color>>) {
+        self.tree.scene.colors.set(id.into().number(), color.into());
         self.tree.nodes.repaint_mutator();
     }
 
     /// Makes a color of this window while the app runs, to change with `set_color` and to
-    /// `remove_color` when it is done with. For colors known up front, an enum and `Color::var` do.
+    /// `remove_color` when it is done with.
     ///
     /// ```
     /// # use yoru::utils::Color;

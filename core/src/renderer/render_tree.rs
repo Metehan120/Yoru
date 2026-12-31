@@ -12,6 +12,7 @@ use crate::{
     renderer::{
         animation::Animations,
         arena::Arena,
+        colors::Colors,
         colors::global_version,
         draw,
         hooks::Hooks,
@@ -65,6 +66,8 @@ impl RenderTree {
         tree.id = id;
         tree.nodes.arena = Arena::starting_at(id.generations());
         tree.states = StateTree::starting_at(id.generations());
+        // colors have fewer generations, 256 apart from one window to the next
+        tree.scene.colors = Colors::starting_at(id.generations() >> 16);
         tree
     }
 

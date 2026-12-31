@@ -1,103 +1,109 @@
-//! Where the colors given for variables are kept: arenas, one for each space of ids, and two more
-//! for the colors of all windows.
+//! Where the colors of the variables are kept: an arena of each window, and two more for the colors
+//! of all windows.
 
 use std::sync::{
     PoisonError, RwLock,
     atomic::{AtomicU32, Ordering},
 };
 
-use crate::utils::{Color, ColorId, SPACE, SPACES, toward_white};
-
-/// The space of the colors made at runtime.
-const RUNTIME: usize = 4;
-/// A runtime id has its slot below this bit, and the generation above.
-const GENERATION: u32 = 12;
+use crate::utils::{
+    BUILTIN_IDS, Color, ColorId, GENERATIONS, INDEX_BITS, toward_white,
+};
 
 #[derive(Default, Clone, Copy)]
 struct Slot {
+    generation: u32,
     color: Option<Color>,
-    generation: u8,
 }
 
-/// The colors given for the variables, in arenas: finding one is an array index.
+/// The colors of the variables, in an arena as the one of the nodes: finding one is an array index.
+/// The first slots are those of the built-in colors, which are only filled once they are set.
 #[derive(Default)]
 pub(crate) struct Colors {
-    spaces: [Vec<Slot>; SPACES],
-    /// Removed runtime slots.
+    slots: Vec<Slot>,
+    /// Slots of removed colors, used before the vec grows.
     free: Vec<u32>,
-}
-
-/// The space of an id, its slot in it, and its generation.
-fn place(id: u32) -> (usize, usize, u8) {
-    let (space, mut index) = ((id >> SPACE) as usize, id & ((1 << SPACE) - 1));
-    let mut generation = 0;
-    if space == RUNTIME {
-        generation = (index >> GENERATION) as u8;
-        index &= (1 << GENERATION) - 1;
-    }
-    (space, index as usize, generation)
+    /// The generation new slots start at.
+    floor: u32,
 }
 
 impl Colors {
     const fn new() -> Self {
         Self {
-            spaces: [const { Vec::new() }; SPACES],
+            slots: Vec::new(),
             free: Vec::new(),
+            floor: 0,
+        }
+    }
+
+    /// An arena whose added colors start at `generation`, so ids from another window do not match.
+    pub fn starting_at(generation: u32) -> Self {
+        Self {
+            floor: generation % GENERATIONS,
+            ..Self::new()
         }
     }
 
     pub fn add(&mut self, color: Color) -> ColorId {
-        let slots = &mut self.spaces[RUNTIME];
         let index = self.free.pop().unwrap_or_else(|| {
-            assert!(slots.len() < 1 << GENERATION, "too many colors");
-            slots.push(Slot::default());
-            slots.len() as u32 - 1
+            let index = self.slots.len().max(BUILTIN_IDS as usize);
+            assert!(index < 1 << INDEX_BITS, "too many colors");
+            self.slots.resize(index, Slot::default());
+            self.slots.push(Slot {
+                generation: self.floor,
+                color: None,
+            });
+            index as u32
         });
-        let slot = &mut slots[index as usize];
+        let slot = &mut self.slots[index as usize];
         slot.color = Some(color);
-        let id = (RUNTIME as u32) << SPACE | u32::from(slot.generation) << GENERATION | index;
         ColorId {
-            id,
+            index,
+            generation: slot.generation,
             fallback: color,
         }
     }
 
     /// Whether there was a color to remove.
     pub fn remove(&mut self, color: ColorId) -> bool {
-        let (_, index, generation) = place(color.id);
-        let slot = self.spaces[RUNTIME].get_mut(index);
-        let Some(slot) = slot.filter(|slot| slot.generation == generation && slot.color.is_some())
+        // the built-in ones are not of this arena to remove
+        if color.index < BUILTIN_IDS {
+            return false;
+        }
+        let slot = self.slots.get_mut(color.index as usize);
+        let Some(slot) =
+            slot.filter(|slot| slot.generation == color.generation && slot.color.is_some())
         else {
             return false;
         };
         slot.color = None;
-        slot.generation = slot.generation.wrapping_add(1);
-        self.free.push(index as u32);
+        // a slot that ran out of generations is retired, so an old id can never match again
+        if slot.generation + 1 < GENERATIONS {
+            slot.generation += 1;
+            self.free.push(color.index);
+        }
         true
     }
 
-    /// `None` goes back to the fallback. An id that nothing can have, or of a removed color, is
-    /// left.
+    /// `None` goes back to the fallback. The id of a removed color is left.
     pub fn set(&mut self, id: u32, color: Option<Color>) {
-        let (space, index, generation) = place(id);
-        let Some(slots) = self.spaces.get_mut(space) else {
-            return;
-        };
-        if index >= slots.len() {
-            // runtime slots are only made by `add`
-            if space == RUNTIME || color.is_none() {
+        let (index, generation) = place(id);
+        if index >= self.slots.len() {
+            // past the built-in ones, slots are only made by `add`
+            if index >= BUILTIN_IDS as usize || color.is_none() {
                 return;
             }
-            slots.resize(index + 1, Slot::default());
+            self.slots.resize(index + 1, Slot::default());
         }
-        if slots[index].generation == generation {
-            slots[index].color = color;
+        let slot = &mut self.slots[index];
+        if slot.generation == generation {
+            slot.color = color;
         }
     }
 
     fn own(&self, id: u32) -> Option<Color> {
-        let (space, index, generation) = place(id);
-        let slot = self.spaces.get(space)?.get(index)?;
+        let (index, generation) = place(id);
+        let slot = self.slots.get(index)?;
         slot.color.filter(|_| slot.generation == generation)
     }
 
@@ -129,7 +135,7 @@ impl Colors {
         let Some(id) = color.id() else {
             return color;
         };
-        let next = || (color.0[2] as u32).checked_sub(1);
+        let next = || color.0[2].to_bits().checked_sub(1);
         let found = (steps > 0)
             .then(|| self.find(id).or_else(|| self.find(next()?)))
             .flatten();
@@ -146,6 +152,11 @@ impl Colors {
 
 const MOST_STEPS: u32 = 8;
 
+/// The slot of an id and its generation.
+const fn place(id: u32) -> (usize, u32) {
+    ((id & ((1 << INDEX_BITS) - 1)) as usize, id >> INDEX_BITS)
+}
+
 /// What every window has for the variables it has no color of its own for.
 static GLOBAL: RwLock<[Colors; 2]> = RwLock::new([Colors::new(), Colors::new()]);
 /// Counts the calls of `set_global_colors`, so windows can tell, and 0 spares them the lock.
@@ -161,10 +172,10 @@ pub enum ColorLayer {
 
 /// Gives variables colors for all windows, in place of what this layer had before. `Ui::set_color`
 /// of a window goes over these. Call it on the UI thread, before the app runs or from a handler.
-pub fn set_global_colors(layer: ColorLayer, colors: impl IntoIterator<Item = (u32, Color)>) {
+pub fn set_global_colors(layer: ColorLayer, colors: impl IntoIterator<Item = (ColorId, Color)>) {
     let mut new = Colors::new();
     for (id, color) in colors {
-        new.set(id, Some(color));
+        new.set(id.number(), Some(color));
     }
     GLOBAL.write().unwrap_or_else(PoisonError::into_inner)[layer as usize] = new;
     GLOBAL_VERSION.fetch_add(1, Ordering::Release);

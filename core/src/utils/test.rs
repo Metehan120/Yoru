@@ -1,4 +1,4 @@
-use super::{Area, Bounds, Color, Vec2};
+use super::{Area, BUILTIN_IDS, Bounds, Color, ColorId, Vec2};
 use crate::renderer::colors::Colors;
 
 #[test]
@@ -90,8 +90,8 @@ fn named_colors_are_what_they_say() {
 #[test]
 fn a_variable_is_its_fallback_until_a_window_has_a_color_for_it() {
     let (red, blue) = (Color::rgba(200, 10, 3, 77), Color::rgb(0, 0, 255));
-    for id in [0, 1 << 20, 3 << 20] {
-        let variable = Color::var(id, red);
+    for id in [0, 500, 704] {
+        let variable = Color::builtin(id, red);
         assert_eq!((variable.id(), red.id()), (Some(id), None));
         assert_eq!(variable.get_color(), red.get_color());
 
@@ -114,7 +114,7 @@ fn a_variable_is_its_fallback_until_a_window_has_a_color_for_it() {
 
 #[test]
 fn a_blend_ends_on_the_variable_itself() {
-    let variable = Color::var(3, Color::WHITE);
+    let variable = Color::builtin(3, Color::WHITE);
     assert_eq!(Color::BLACK.lerp(variable, 1.0), variable);
     assert_eq!(variable.lerp(Color::BLACK, 0.0), variable);
     assert_eq!(
@@ -126,10 +126,9 @@ fn a_blend_ends_on_the_variable_itself() {
 #[test]
 fn a_variable_can_fall_back_to_another_one() {
     let [red, green, blue] = [0xFF0000, 0x00FF00, 0x0000FF].map(Color::hex);
-    let last = (1 << 20) - 1;
-    for (own, all) in [(1, 2), (last, last - 1), (0, 1 << 20)] {
-        let shared = Color::var(all, red);
-        let one = Color::var(own, shared);
+    for (own, all) in [(1, 2), (704, 703), (0, 500)] {
+        let shared = Color::builtin(all, red);
+        let one = Color::builtin(own, shared);
         let mut colors = Colors::default();
         assert_eq!(colors.get(one), red);
 
@@ -148,7 +147,7 @@ fn a_variable_can_fall_back_to_another_one() {
 #[test]
 fn a_variable_set_to_another_one_follows_it() {
     let (red, blue) = (Color::hex(0xFF0000), Color::hex(0x0000FF));
-    let (first, brand) = (Color::var(1, Color::BLACK), Color::var(2, red));
+    let (first, brand) = (Color::builtin(1, Color::BLACK), Color::builtin(2, red));
     let mut colors = Colors::default();
     colors.set(1, Some(brand));
     assert_eq!(colors.get(first), red);
@@ -162,7 +161,7 @@ fn a_variable_set_to_another_one_follows_it() {
 
 #[test]
 fn a_lightened_variable_is_still_a_variable() {
-    let variable = Color::var(3, Color::hex(0x204060)).alpha(100);
+    let variable = Color::builtin(3, Color::hex(0x204060)).alpha(100);
     let lit = variable.lighten(0.5);
     assert_eq!(lit.id(), Some(3));
 
@@ -195,12 +194,26 @@ fn a_removed_color_is_not_found_in_its_reused_slot() {
     let mut colors = Colors::default();
 
     let first = colors.add(red);
-    colors.set(first.into(), Some(green));
+    colors.set(first.number(), Some(green));
     assert_eq!(colors.get(first.color()), green);
     assert!(colors.remove(first) && !colors.remove(first));
 
     let second = colors.add(blue);
-    colors.set(first.into(), Some(green));
+    colors.set(first.number(), Some(green));
     assert_eq!(colors.get(second.color()), blue);
     assert_eq!(colors.get(first.color()), red);
+}
+
+#[test]
+fn added_colors_come_after_the_built_in_ones() {
+    let mut colors = Colors::starting_at(5);
+    let added = colors.add(Color::BLACK);
+    assert_eq!((added.index, added.generation), (BUILTIN_IDS, 5));
+
+    // a built-in one is not removed, and another window's is not found
+    colors.set(0, Some(Color::WHITE));
+    assert!(!colors.remove(ColorId::builtin(0)));
+    let other = Colors::starting_at(9).add(Color::WHITE);
+    assert!(!colors.remove(other));
+    assert_eq!(colors.get(other.color()), Color::WHITE);
 }

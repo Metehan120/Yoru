@@ -28,27 +28,21 @@ The default styles use an amber accent. `yoru::widgets::ACCENT`, `ACCENT_HOVER` 
 
 ## Themes
 
-Yoru does not come with a theme or a list of colors your app has to fill in. A `Color` can be a **variable** instead: an id of yours, with the color to use until the window is given one.
+Yoru does not come with a theme or a list of colors your app has to fill in. You add a color of your own to a window, and get a `ColorId` for it:
 
 ```rust
-enum Paint {
-    Canvas,
-    Danger,
-}
-const CANVAS: Color = Color::var(Paint::Canvas as u32, Color::hex(0x181A20));
-const DANGER: Color = Color::var(Paint::Danger as u32, Color::hex(0xE5484D));
+let canvas = ui.add_color(Color::hex(0x181A20));
+ui.frame(Frame::new(Size::Fill, Size::Fill, canvas.color()));
 
-fn light(ui: &mut Ui) {
-    ui.set_color(Paint::Canvas as u32, Color::hex(0xF4F4F6));
-    ui.set_color(Paint::Danger as u32, Color::hex(0xC62A2F));
-}
+// later, such as in a handler
+ui.set_color(canvas, Color::hex(0xF4F4F6));
 ```
 
-`CANVAS` goes wherever a color does: a style, a frame, a gradient, a span. `set_color` can be called at setup or at any time after, and everything that has the variable follows on the next frame. `None` goes back to the color it came with. Each window has its own.
+`canvas.color()` goes wherever a color does: a style, a frame, a gradient, a span. `set_color` can be called at any time, and everything that has the color follows on the next frame. `None` goes back to the color it was added with. Each window has its own colors, and `remove_color` drops one.
 
 ### The widgets' own
 
-The default styles are made of such variables, with the ids in `WidgetColor`. A color is set for all widgets, or for one kind of them:
+The default styles are made of built-in colors, named by `WidgetColor`. A color is set for all widgets, or for one kind of them:
 
 ```rust
 // everything that is amber is blue
@@ -101,9 +95,9 @@ For 2 and 3, `ui.set_color` of a window goes over the global theme.
 
 Shadows and the dark behind a `Modal` are plain colors, set with the style.
 
-A variable can also stand for another: `ui.set_color(WidgetColor::Accent, BRAND)` keeps the widgets on your own `BRAND`. The `theme` example switches between dark and light.
+A color can also stand for another: `ui.set_color(WidgetColor::Accent, brand.color())` keeps the widgets on your own `brand`. The `theme` example switches between dark and light.
 
-What a variable stands for is only known to the window. To animate between two, use `ui.mix(from, to, t)` and not `Color::lerp`, and to read one, `ui.color(color)`. `CANVAS.alpha(90)` is the same variable, more see-through. A library should start its ids high, as `WidgetColor` does at `1 << 20`.
+What such a color stands for is only known to the window. To animate between two, use `ui.mix(from, to, t)` and not `Color::lerp`, and to read one, `ui.color(color)`. `canvas.color().alpha(90)` is the same color, more see-through.
 
 ## The widgets
 

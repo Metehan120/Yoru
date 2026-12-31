@@ -2,7 +2,10 @@
 //! themed apart.
 
 use yoru::widgets::Widget;
-use yoru_core::{NodeId, Ui, utils::Color};
+use yoru_core::{
+    NodeId, Ui,
+    utils::{BUILTIN_IDS, Color, ColorId, GLASS_IDS},
+};
 
 /// What the colors of glass are for. Set one in a `GlassTheme`, or for one window with
 /// `Ui::set_color`, for all glass or for one kind of widget with [`on`](Self::on).
@@ -10,7 +13,7 @@ use yoru_core::{NodeId, Ui, utils::Color};
 #[repr(u32)]
 pub enum GlassColor {
     /// The glass itself. It stays see-through whatever the color.
-    Tint = 2 << 20,
+    Tint,
     /// The edge of the glass.
     Rim,
     Text,
@@ -31,20 +34,32 @@ pub enum GlassColor {
 
 impl GlassColor {
     /// The id of this color for one kind of widget only.
-    pub const fn on(self, widget: Widget) -> u32 {
-        self as u32 + widget as u32 * 64
+    pub const fn on(self, widget: Widget) -> ColorId {
+        ColorId::builtin(self.id_on(widget))
+    }
+
+    const fn id(self) -> u32 {
+        GLASS_IDS + self as u32
+    }
+
+    const fn id_on(self, widget: Widget) -> u32 {
+        self.id() + widget as u32 * COLORS
     }
 
     const fn of(self, widget: Widget, default: Color) -> Color {
-        Color::var(self.on(widget), Color::var(self as u32, default))
+        Color::builtin(self.id_on(widget), Color::builtin(self.id(), default))
     }
 }
 
-impl From<GlassColor> for u32 {
+impl From<GlassColor> for ColorId {
     fn from(color: GlassColor) -> Self {
-        color as Self
+        Self::builtin(color.id())
     }
 }
+
+/// The ids each kind of widget has, one for each color.
+const COLORS: u32 = GlassColor::FocusRing as u32 + 1;
+const _: () = assert!(GLASS_IDS + COLORS * (Widget::Tooltip as u32 + 1) <= BUILTIN_IDS);
 
 const DARK: Color = Color::rgb(20, 20, 30);
 const BLUE: Color = Color::rgb(76, 141, 255);
@@ -52,8 +67,8 @@ const GREEN: Color = Color::rgb(64, 200, 120);
 const RIM: Color = Color::rgba(255, 255, 255, 70);
 
 /// Of no kind of widget.
-pub(crate) const PANEL: Color = Color::var(GlassColor::Tint as u32, DARK).alpha(70);
-pub(crate) const PANEL_RIM: Color = Color::var(GlassColor::Rim as u32, RIM);
+pub(crate) const PANEL: Color = Color::builtin(GlassColor::Tint.id(), DARK).alpha(70);
+pub(crate) const PANEL_RIM: Color = Color::builtin(GlassColor::Rim.id(), RIM);
 
 pub(crate) const fn tint(kind: Widget, alpha: u8) -> Color {
     GlassColor::Tint.of(kind, DARK).alpha(alpha)
@@ -101,6 +116,6 @@ pub(crate) const fn toggle(kind: Widget) -> Color {
 
 /// Gives what is built in `root` the focus ring of glass, white unless the theme says otherwise.
 pub(crate) fn ringed(ui: &mut Ui, root: NodeId) {
-    let ring = Color::var(GlassColor::FocusRing as u32, Color::WHITE);
+    let ring = Color::builtin(GlassColor::FocusRing.id(), Color::WHITE);
     ui.set_focus_ring(root, ring);
 }

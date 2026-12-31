@@ -2,7 +2,9 @@
 
 use std::sync::Once;
 
-use crate::utils::{Color, ColorLayer, WindowColor, set_global_colors};
+use crate::utils::{
+    Color, ColorId, ColorLayer, GLASS_IDS, WIDGET_IDS, WindowColor, set_global_colors,
+};
 
 /// What the colors of the default styles are for. Set one with `Ui::set_color` and every widget
 /// follows, or for one kind of widget with [`on`](Self::on), which goes over that:
@@ -22,7 +24,7 @@ use crate::utils::{Color, ColorLayer, WindowColor, set_global_colors};
 #[repr(u32)]
 pub enum WidgetColor {
     /// What is selected, filled or focused, see [`ACCENT`].
-    Accent = 1 << 20,
+    Accent,
     /// The accent under the pointer.
     AccentHover,
     /// Text and marks on the accent.
@@ -86,26 +88,36 @@ pub enum Widget {
     Tooltip,
 }
 
-/// The ids each kind of widget has, more than there are colors.
-const EACH: u32 = 64;
+/// The ids each kind of widget has, one for each color.
+const COLORS: u32 = WidgetColor::Highlight as u32 + 1;
+// they have to fit before those of glass, with one more kind for all of them
+const _: () = assert!(WIDGET_IDS + COLORS * (Widget::Tooltip as u32 + 1) <= GLASS_IDS);
 
 impl WidgetColor {
     /// The id of this color for one kind of widget only. While it is not set, the one for all of
     /// them is used.
-    pub const fn on(self, widget: Widget) -> u32 {
-        self as u32 + widget as u32 * EACH
+    pub const fn on(self, widget: Widget) -> ColorId {
+        ColorId::builtin(self.id_on(widget))
+    }
+
+    const fn id(self) -> u32 {
+        WIDGET_IDS + self as u32
+    }
+
+    const fn id_on(self, widget: Widget) -> u32 {
+        self.id() + widget as u32 * COLORS
     }
 
     /// This color as a default style of `widget` has it, which is `default` until one is set. For
     /// widgets of your own that should follow the theme.
     pub const fn of(self, widget: Widget, default: Color) -> Color {
-        Color::var(self.on(widget), Color::var(self as u32, default))
+        Color::builtin(self.id_on(widget), Color::builtin(self.id(), default))
     }
 }
 
-impl From<WidgetColor> for u32 {
+impl From<WidgetColor> for ColorId {
     fn from(color: WidgetColor) -> Self {
-        color as Self
+        Self::builtin(color.id())
     }
 }
 
@@ -114,12 +126,12 @@ const LIGHT_AMBER: Color = Color::hex(0xFFC474);
 const INK: Color = Color::hex(0x15130E);
 
 /// Yoru's amber, the default for what is selected, filled or focused.
-pub const ACCENT: Color = Color::var(WidgetColor::Accent as u32, AMBER);
+pub const ACCENT: Color = Color::builtin(WidgetColor::Accent.id(), AMBER);
 /// [`ACCENT`] under the pointer.
-pub const ACCENT_HOVER: Color = Color::var(WidgetColor::AccentHover as u32, LIGHT_AMBER);
+pub const ACCENT_HOVER: Color = Color::builtin(WidgetColor::AccentHover.id(), LIGHT_AMBER);
 /// The default for text and marks on top of [`ACCENT`], where white is hard to read. A style
 /// that swaps in a dark background should set its text color too.
-pub const ON_ACCENT: Color = Color::var(WidgetColor::OnAccent as u32, INK);
+pub const ON_ACCENT: Color = Color::builtin(WidgetColor::OnAccent.id(), INK);
 
 impl Widget {
     pub(crate) const fn accent(self) -> Color {
@@ -152,7 +164,7 @@ impl Widget {
 /// ```
 #[derive(Debug, Clone, Default)]
 pub struct WidgetTheme {
-    pub(crate) colors: Vec<(u32, Color)>,
+    pub(crate) colors: Vec<(ColorId, Color)>,
 }
 
 impl WidgetTheme {
@@ -196,8 +208,8 @@ impl WidgetTheme {
     }
 
     /// Sets one color, over what the theme had for it. The id is a `WidgetColor`, one `on` a kind
-    /// of widget, a `WindowColor`, or one of your own variables.
-    pub fn color(mut self, id: impl Into<u32>, color: Color) -> Self {
+    /// of widget, a `WindowColor`, all of them built-in.
+    pub fn color(mut self, id: impl Into<ColorId>, color: Color) -> Self {
         self.colors.push((id.into(), color));
         self
     }

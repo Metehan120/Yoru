@@ -20,10 +20,10 @@ Widgets on glass: see-through, blurred, bent and animated.
 
 ### Colors and themes
 
-- `Color::var(id, fallback)` is a color a window can change. `Color::id` tells which variable it is.
+- `ColorId` is a color a window can change, and `ColorId::color` what goes where a color does. Yoru hands out the ids.
 - `Color::alpha` and `Color::lighten` keep a variable a variable.
 - `Ui::set_color`, `Ui::color` and `Ui::mix` set, read and animate between colors.
-- `Ui::add_color` and `Ui::remove_color` make and drop colors while the app runs, named by a `ColorId`.
+- `Ui::add_color` and `Ui::remove_color` make and drop colors while the app runs.
 - `set_global_colors` and `ColorLayer` give colors to every window, for crates with widgets of their own.
 - `WindowColor` has `Background`, `ScrollBar` and `FocusRing`.
 - `WidgetColor` names the colors of the widgets, `Widget` the kinds of widget, and `WidgetColor::on` colors one kind only.

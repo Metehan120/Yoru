@@ -3,7 +3,7 @@
 use std::sync::{Once, PoisonError, RwLock};
 
 use yoru::widgets::{GlobalWidgetTheme, Widget, WidgetTheme};
-use yoru_core::utils::{Backdrop, Color, ColorLayer, WindowColor, set_global_colors};
+use yoru_core::utils::{Backdrop, Color, ColorId, ColorLayer, WindowColor, set_global_colors};
 
 use crate::GlassColor;
 
@@ -12,8 +12,8 @@ static THEME: RwLock<Option<GlassTheme>> = RwLock::new(None);
 static GIVEN: Once = Once::new();
 
 /// Light glass is on a light window, where the widgets of `yoru` have to be light to be read.
-fn give(colors: Vec<(u32, Color)>) {
-    let window = u32::from(WindowColor::Background);
+fn give(colors: Vec<(ColorId, Color)>) {
+    let window = ColorId::from(WindowColor::Background);
     if colors.iter().any(|&(id, _)| id == window) {
         GlobalWidgetTheme::set_default(WidgetTheme::light());
     }
@@ -32,7 +32,7 @@ pub struct GlassTheme {
     pub shadow: Color,
     pub backdrop: Backdrop,
     /// By id, see [`color`](Self::color).
-    pub colors: Vec<(u32, Color)>,
+    pub colors: Vec<(ColorId, Color)>,
 }
 
 /// White glass with dark text, on a white window.
@@ -76,7 +76,7 @@ impl GlassTheme {
     }
 
     /// Sets one color: a `GlassColor`, one `on` a kind of widget, or a `WindowColor`.
-    pub fn color(mut self, id: impl Into<u32>, color: Color) -> Self {
+    pub fn color(mut self, id: impl Into<ColorId>, color: Color) -> Self {
         self.colors.push((id.into(), color));
         self
     }

@@ -14,7 +14,7 @@ Glass has a theme of its own, `GlobalGlassTheme::set_theme`, apart from the one 
 
 ### Themes
 
-- `Color::var(id, fallback)` is a color a window can change. `ui.set_color(id, color)` changes everything that has it, at any time. Nothing is measured again, it is only painted again.
+- `ui.add_color(color)` adds a color a window can change. `ui.set_color(id, color)` changes everything that has it, at any time. Nothing is measured again, it is only painted again.
 - `.alpha(..)` and `.lighten(..)` make a color more see-through or lighter, and a variable stays one.
 - The default styles are made of such colors. `WidgetColor::Accent` colors all widgets, and `WidgetColor::Accent.on(Widget::Slider)` one kind of them.
 - `GlobalWidgetTheme::set_theme` colors every window. `WidgetTheme::light()` is a white theme, and you can make your own.

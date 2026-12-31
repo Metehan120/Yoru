@@ -595,7 +595,7 @@ fn glass_is_light_unless_asked_to_be_dark() {
     use crate::GlassTheme;
     use yoru_core::utils::WindowColor;
 
-    let window = u32::from(WindowColor::Background);
+    let window = yoru_core::utils::ColorId::from(WindowColor::Background);
     let has = |theme: GlassTheme| theme.colors.iter().any(|&(id, _)| id == window);
     assert!(has(GlassTheme::default()) && has(GlassTheme::frosted()));
     assert!(!has(GlassTheme::dark()));

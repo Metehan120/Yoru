@@ -1,4 +1,4 @@
-/// An sRGB color with alpha, or a variable that a window has a color for, see [`Color::var`].
+/// An sRGB color with alpha, or a variable that a window has a color for, see [`ColorId`].
 #[repr(transparent)]
 #[derive(Debug, Clone, Copy, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct Color(pub(crate) [f32; 4]);
@@ -28,49 +28,31 @@ impl Color {
         Self::rgb((v >> 16) as u8, (v >> 8) as u8, v as u8)
     }
 
-    /// A color the window looks up when it draws, so that `Ui::set_color` changes everything that
-    /// has it at once. It is `fallback` for as long as the window has none for `id`.
-    ///
-    /// The ids are yours, best the variants of an enum. They are slot numbers, so keep them small, and
-    /// below 2^20: `yoru` and `yoru-glass` have theirs from there.
-    ///
-    /// ```
-    /// # use yoru::utils::Color;
-    /// enum Paint {
-    ///     Canvas,
-    ///     Danger,
-    /// }
-    /// const CANVAS: Color = Color::var(Paint::Canvas as u32, Color::hex(0x181A20));
-    /// const DANGER: Color = Color::var(Paint::Danger as u32, Color::hex(0xE5484D));
-    ///
-    /// # fn demo(ui: &mut yoru::Ui) {
-    /// // a light theme
-    /// ui.set_color(Paint::Canvas as u32, Color::hex(0xF4F4F6));
-    /// ui.set_color(Paint::Danger as u32, Color::hex(0xC62A2F));
-    /// # }
-    /// ```
-    ///
-    /// `fallback` can be a variable too, for a color that is the same as another one until it gets
-    /// its own. The window's color for that one is then used before its fallback. An `alpha` given to
-    /// `fallback` is only for the color it comes with.
-    pub const fn var(id: u32, fallback: Color) -> Self {
-        assert!(id < MOST_IDS, "the id of a color is too high");
+    /// The variable of an id yoru gave out. Apps get theirs from `Ui::add_color`.
+    #[doc(hidden)]
+    pub const fn builtin(id: u32, fallback: Color) -> Self {
         let [r, g, b, a] = fallback.get_color();
         let rgb = (to_byte(r) << 16) | (to_byte(g) << 8) | to_byte(b);
         let next = match fallback.id() {
             Some(id) => id + 1,
             None => 0,
         };
-        // all are whole numbers an `f32` holds exactly
         let rest = NO_ALPHA | to_byte(a);
-        Self([id as f32, rgb as f32, next as f32, VARIABLE - rest as f32])
+        // the ids are kept as bits, the others are whole numbers an `f32` holds exactly
+        Self([
+            f32::from_bits(id),
+            rgb as f32,
+            f32::from_bits(next),
+            VARIABLE - rest as f32,
+        ])
     }
 
-    /// The id of a variable, `None` for a plain color.
+    /// The number of a variable, `None` for a plain color.
+    #[doc(hidden)]
     pub const fn id(&self) -> Option<u32> {
         // no blend of two colors goes this low, not even one that overshoots
         if self.0[3] <= VARIABLE {
-            Some(self.0[0] as u32)
+            Some(self.0[0].to_bits())
         } else {
             None
         }
@@ -175,7 +157,6 @@ pub(crate) const fn toward_white([r, g, b, a]: [f32; 4], t: f32) -> [f32; 4] {
 /// The highest alpha of a variable, below which it has its `rest`. A variable is its id, the color of
 /// its fallback, the id above 0 of the variable that is its fallback, and this.
 const VARIABLE: f32 = -1.0;
-const MOST_IDS: u32 = (SPACES as u32) << SPACE;
 const NO_ALPHA: u32 = 1 << 16;
 /// Where in `rest` the steps of `lighten` are, and how many there are to white.
 const LIGHTENED: u32 = 17;
@@ -193,44 +174,77 @@ const WHITEST: u32 = 63;
 #[repr(u32)]
 pub enum WindowColor {
     /// What shows where nothing is drawn.
-    Background = 3 << SPACE,
+    Background,
     /// The scrollbar thumbs, unless `Ui::set_scroll_bar_color` was called.
     ScrollBar,
     /// The ring around what Tab went to.
     FocusRing,
 }
 
-impl From<WindowColor> for u32 {
+impl From<WindowColor> for ColorId {
     fn from(color: WindowColor) -> Self {
-        color as Self
+        Self::builtin(color as u32)
     }
 }
 
-/// A color made while the app runs, by `Ui::add_color`. Like a `NodeId` it is a slot and the
-/// generation of the slot, so the id of a removed color finds nothing.
+/// A color a window can change: what `Ui::set_color` takes. [`color`](Self::color) is what goes
+/// where a color does, and everything that has it changes at once.
+///
+/// Yoru hands out the ids: `Ui::add_color` makes a color of a window, and the built-in ones, such
+/// as `WindowColor`, turn into one. Like a `NodeId` it is a slot and the generation of the slot, so
+/// the id of a removed color finds nothing.
+///
+/// ```
+/// # use yoru::utils::Color;
+/// # fn demo(ui: &mut yoru::Ui) {
+/// let canvas = ui.add_color(Color::hex(0x181A20));
+/// // `canvas.color()` goes wherever a color does, and this is a light theme
+/// ui.set_color(canvas, Color::hex(0xF4F4F6));
+/// # }
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ColorId {
-    pub(crate) id: u32,
+    pub(crate) index: u32,
+    pub(crate) generation: u32,
     pub(crate) fallback: Color,
 }
 
 impl ColorId {
-    /// The variable, to put where a color goes. Once removed it draws what it was added with.
+    #[doc(hidden)]
+    pub const fn builtin(id: u32) -> Self {
+        Self {
+            index: id,
+            generation: 0,
+            fallback: Color::TRANSPARENT,
+        }
+    }
+
+    /// The slot and the generation as a `Color` holds them.
+    pub(crate) const fn number(self) -> u32 {
+        self.index | self.generation << INDEX_BITS
+    }
+
+    /// The variable, to put where a color goes. A removed one draws what it was added with. A
+    /// built-in one draws nothing this way until it is set, as its styles have their own
+    /// fallbacks.
     pub const fn color(self) -> Color {
-        Color::var(self.id, self.fallback)
+        Color::builtin(self.number(), self.fallback)
     }
 }
 
-impl From<ColorId> for u32 {
-    fn from(color: ColorId) -> Self {
-        color.id
-    }
-}
+/// How much of the number of a color is its slot, the rest is the generation.
+pub(crate) const INDEX_BITS: u32 = 20;
+/// One short of where the number of a color would have the bits of a NaN.
+pub(crate) const GENERATIONS: u32 = 2040;
 
-/// An id is a space, `id >> SPACE`, and a place in it. The spaces are those of the app, `yoru`,
-/// `yoru-glass`, the window, and the colors made at runtime.
-pub(crate) const SPACE: u32 = 20;
-pub(crate) const SPACES: usize = 5;
+/// The first slots are those of the built-in colors: the window's from 0, then `yoru`'s, then
+/// `yoru-glass`'s. Added colors come after them.
+#[doc(hidden)]
+pub const WIDGET_IDS: u32 = 3;
+#[doc(hidden)]
+pub const GLASS_IDS: u32 = WIDGET_IDS + 16 * 26;
+#[doc(hidden)]
+pub const BUILTIN_IDS: u32 = GLASS_IDS + 11 * 26;
 
 const fn to_byte(part: f32) -> u32 {
     (part * 255.0 + 0.5) as u8 as u32
