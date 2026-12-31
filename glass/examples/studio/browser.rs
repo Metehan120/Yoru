@@ -255,6 +255,8 @@ pub fn page(ui: &mut Ui) {
                                 text.style.font = Font::Monospace;
                                 text.style.line_height = LINE_HEIGHT;
                                 text.style.wrap = Wrap::None;
+                                // blue as glass is, a raw text is amber
+                                text.selection_color = ACCENT.alpha(90);
                                 source = Some(ui.text(text.selectable(true)));
                             });
                     code = copy

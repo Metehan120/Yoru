@@ -2,7 +2,7 @@
 
 use std::sync::{Once, PoisonError, RwLock};
 
-use yoru::widgets::{GlobalWidgetTheme, Widget, WidgetTheme};
+use yoru::widgets::{GlobalWidgetTheme, Widget, WidgetColor, WidgetTheme};
 use yoru_core::utils::{Backdrop, Color, ColorId, ColorLayer, WindowColor, set_global_colors};
 
 use crate::GlassColor;
@@ -12,11 +12,15 @@ static THEME: RwLock<Option<GlassTheme>> = RwLock::new(None);
 static GIVEN: Once = Once::new();
 
 /// Light glass is on a light window, where the widgets of `yoru` have to be light to be read.
-fn give(colors: Vec<(ColorId, Color)>) {
+fn give(mut colors: Vec<(ColorId, Color)>) {
     let window = ColorId::from(WindowColor::Background);
     if colors.iter().any(|&(id, _)| id == window) {
         GlobalWidgetTheme::set_default(WidgetTheme::light());
     }
+    // text of `yoru`, as in a `Markdown`, is selected in the accent of glass. First, so that the
+    // theme can give it another color
+    let text = WidgetColor::Accent.on(Widget::Text);
+    colors.insert(0, (text, crate::colors::accent(Widget::Text)));
     set_global_colors(ColorLayer::Glass, colors);
 }
 
