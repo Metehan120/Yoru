@@ -1,0 +1,115 @@
+use crate::colors;
+use std::{cell::Cell, rc::Rc, time::Duration};
+use yoru::widgets::Widget;
+
+use yoru_core::{
+    NodeId, TaskId, Ui,
+    raw_elements::frame::Frame,
+    utils::{Ease, Size, Vec2},
+};
+
+use crate::GlassStyle;
+
+const HEIGHT: f32 = 16.0;
+const INSET: f32 = 3.0;
+const MOVE: Duration = Duration::from_millis(350);
+
+/// Reads and changes a built `GlassProgressBar`.
+#[derive(Clone)]
+pub struct GlassProgressBarHandle {
+    pub root: NodeId,
+    pub(crate) fill: NodeId,
+    width: f32,
+    value: Rc<Cell<f32>>,
+    task: Rc<Cell<Option<TaskId>>>,
+}
+
+impl GlassProgressBarHandle {
+    pub fn value(&self) -> f32 {
+        self.value.get()
+    }
+
+    /// Clamped to 0..1, and the bar moves there.
+    pub fn set(&self, ui: &mut Ui, value: f32) {
+        let value = value.clamp(0.0, 1.0);
+        self.value.set(value);
+        if let Some(task) = self.task.take() {
+            ui.cancel(task);
+        }
+        let Some(Size::Px(from)) = ui.frame_mut(self.fill).map(|fill| fill.geometry.width) else {
+            return;
+        };
+        let to = value * (self.width - 2.0 * INSET);
+        let task = ui.animate(self.fill, MOVE, Ease::Out, move |ui, id, t| {
+            if let Some(mut fill) = ui.frame_mut(id) {
+                fill.geometry.width = Size::Px(from + (to - from) * t);
+            }
+        });
+        self.task.set(Some(task));
+    }
+}
+
+/// How far something has got, from 0 to 1.
+///
+/// ```
+/// # use yoru_glass::GlassProgressBar;
+/// # fn demo(ui: &mut yoru_core::Ui) {
+/// let bar = GlassProgressBar::new(240.0).build(ui);
+/// bar.set(ui, 0.7);
+/// # }
+/// ```
+pub struct GlassProgressBar {
+    width: f32,
+    value: f32,
+    at: Vec2,
+}
+
+impl GlassProgressBar {
+    pub fn new(width: f32) -> Self {
+        Self {
+            width,
+            value: 0.0,
+            at: Vec2::ZERO,
+        }
+    }
+
+    pub fn value(mut self, value: f32) -> Self {
+        self.value = value.clamp(0.0, 1.0);
+        self
+    }
+
+    pub fn at(mut self, offset: impl Into<Vec2>) -> Self {
+        self.at = offset.into();
+        self
+    }
+
+    pub fn build(self, ui: &mut Ui) -> GlassProgressBarHandle {
+        let style = GlassStyle {
+            radius: (HEIGHT / 2.0) as u32,
+            shadow_blur: 8.0,
+            ..GlassStyle::of(Widget::ProgressBar)
+        };
+        let root = ui.frame(
+            style
+                .frame(Size::Px(self.width), Size::Px(HEIGHT))
+                .at(self.at),
+        );
+        let inner = HEIGHT - 2.0 * INSET;
+        let bar = Frame::new(
+            Size::Px(self.value * (self.width - 2.0 * INSET)),
+            Size::Px(inner),
+            colors::accent(Widget::ProgressBar),
+        )
+        .radius((inner / 2.0) as u32)
+        .at(Vec2::splat(INSET));
+        let mut fill = root;
+        ui.child_of(root, |ui| fill = ui.frame(bar));
+        GlassProgressBarHandle {
+            root,
+            fill,
+            width: self.width,
+            value: Rc::new(Cell::new(self.value)),
+            task: Rc::default(),
+        }
+    }
+}

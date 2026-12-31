@@ -10,7 +10,7 @@ A new crate with widgets on glass: see-through, blurred, bent and animated. Butt
 
 `GlassPanel` and `GlassModal` hold other widgets, and `glass_table`, `glass_color_picker` and `glass_password_input` put those of `yoru` on glass.
 
-Glass has a theme of its own, `GlobalGlassTheme::set_theme`, apart from the one of `yoru`: `GlassTheme::light()`, `frosted()` and `clear()`, or your own colors, opacity, blur, shine, rim and shadow. `GlassColor` names its colors.
+Glass has a theme of its own, `GlobalGlassTheme::set_theme`, apart from the one of `yoru`: light by default, with `GlassTheme::dark()`, `frosted()` and `clear()`, or your own colors, opacity, blur, shine, rim and shadow. `GlassColor` names its colors.
 
 ### Themes
 
@@ -32,7 +32,7 @@ Glass has a theme of its own, `GlobalGlassTheme::set_theme`, apart from the one 
 
 ### Also new
 
-- Tab and Shift+Tab move the focus as in a browser: through what takes keys or is clicked, in the order it was built, and inside a modal while one is open. Enter and Space click, and a ring shows where the focus is (`WindowColor::FocusRing`, or per node with `ui.set_focus_ring`; white on glass, black on light glass, `GlassColor::FocusRing`). `ui.set_tab_stop`, `ui.set_keeps_tab`, `ui.disable_tab_focus`, `ui.focus_next` and `ui.focus_previous` change this.
+- Tab and Shift+Tab move the focus as in a browser: through what takes keys or is clicked, in the order it was built, and inside a modal while one is open. Enter and Space click, and a ring shows where the focus is (`WindowColor::FocusRing`, or per node with `ui.set_focus_ring`; black on glass, white on dark glass, `GlassColor::FocusRing`). `ui.set_tab_stop`, `ui.set_keeps_tab`, `ui.disable_tab_focus`, `ui.focus_next` and `ui.focus_previous` change this.
 - `ui.on_drop(id, ..)` makes a node a drop target for what `ui.set_drag_data(..)` gives a drag.
 - The `profile` feature also measures the time the GPU takes for a frame.
 - `TextInputHandle::set_on_focus` tells when a field gets or loses the focus.

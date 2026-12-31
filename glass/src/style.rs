@@ -1,0 +1,85 @@
+use crate::{GlobalGlassTheme, colors};
+use yoru::widgets::Widget;
+use yoru_core::{
+    raw_elements::frame::{Frame, Shadow},
+    utils::{Backdrop, Color, Corners, Size, Vec2},
+};
+
+/// What a piece of glass looks like.
+#[derive(Clone, Copy)]
+pub struct GlassStyle {
+    /// Goes over what is behind, so keep it see-through.
+    pub tint: Color,
+    /// The light on the top and bottom edges, from 0 to 1.
+    pub sheen: f32,
+    pub rim: Color,
+    pub rim_width: f32,
+    pub radius: u32,
+    pub shadow: Color,
+    pub shadow_blur: f32,
+    pub backdrop: Backdrop,
+}
+
+impl Default for GlassStyle {
+    fn default() -> Self {
+        let theme = GlobalGlassTheme::current();
+        Self {
+            tint: colors::PANEL.alpha(theme.opacity),
+            sheen: theme.sheen,
+            rim: colors::PANEL_RIM,
+            rim_width: theme.rim_width,
+            radius: 24,
+            shadow: theme.shadow,
+            shadow_blur: 22.0,
+            backdrop: theme.backdrop,
+        }
+    }
+}
+
+impl GlassStyle {
+    /// The default glass of a widget, in the colors the theme has for it.
+    pub(crate) fn of(kind: Widget) -> Self {
+        let opacity = GlobalGlassTheme::current().opacity;
+        Self {
+            tint: colors::tint(kind, 70).alpha(opacity),
+            rim: colors::rim(kind),
+            ..Self::default()
+        }
+    }
+
+    /// A frame of this glass, one layer above its parent.
+    pub(crate) fn frame(&self, width: Size, height: Size) -> Frame {
+        let mut frame = Frame::new(width, height, self.tint)
+            // top to bottom
+            .gradient(self.tint, 180.0)
+            .gradient_stop(0.5, self.tint);
+        frame.geometry.layer = 1;
+        self.apply(&mut frame);
+        frame
+    }
+
+    /// Gives a frame made by `frame` this look.
+    pub(crate) fn apply(&self, frame: &mut Frame) {
+        frame.style.radius = Corners::all(self.radius as f32);
+        frame.style.border = self.rim_width;
+        frame.style.border_color = self.rim;
+        frame.style.shadow = Some(Shadow {
+            offset: Vec2::new(0.0, 8.0),
+            blur: self.shadow_blur,
+            color: self.shadow,
+        });
+        frame.backdrop = Some(Box::new(self.backdrop));
+        self.paint(frame, self.tint);
+    }
+
+    /// The tint, lit from above and a little from below.
+    pub(crate) fn paint(&self, frame: &mut Frame, tint: Color) {
+        frame.style.color = tint.lighten(self.sheen);
+        if let Some(gradient) = &mut frame.style.gradient {
+            gradient.to = tint.lighten(self.sheen * 0.5);
+        }
+        for (_, color) in frame.stops.iter_mut().flat_map(|stops| stops.iter_mut()) {
+            *color = tint;
+        }
+    }
+}

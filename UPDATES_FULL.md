@@ -13,8 +13,9 @@ Widgets on glass: see-through, blurred, bent and animated.
 - Surfaces and feedback: `GlassPanel`, `GlassModal`, `GlassPopover`, `GlassCollapsible`, `GlassToasts`, `glass_tooltip`, `GlassProgressBar`.
 - `GlassLoupe`, a magnifying glass that can be dragged around.
 - Widgets of `yoru` on glass: `glass_table`, `glass_color_picker`, `glass_password_input`, and `glass_spinner_style`.
-- Its own theme: `GlobalGlassTheme::set_theme` with `GlassTheme::light()`, `frosted()`, `clear()` or your own colors, opacity, blur, shine, rim and shadow. `GlassColor` names its colors. Colors change live, the rest applies to widgets built afterwards.
-- Its focus ring is white, black with `GlassTheme::light()`, and set by `GlassColor::FocusRing`.
+- Its own theme: `GlobalGlassTheme::set_theme` with `GlassTheme::light()` (the default), `dark()`, `frosted()`, `clear()` or your own colors, opacity, blur, shine, rim and shadow. `GlassColor` names its colors. Colors change live, the rest applies to widgets built afterwards.
+- Its focus ring is black, white with `GlassTheme::dark()`, and set by `GlassColor::FocusRing`.
+- Glass is light by default, and makes the widgets of `yoru` light too where no `GlobalWidgetTheme` was set.
 - Examples: `basic`, `more` and `studio`, which shows every widget, switches to the white theme and opens a glass menu on right click.
 
 ### Colors and themes

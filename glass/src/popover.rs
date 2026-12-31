@@ -1,0 +1,164 @@
+use crate::colors;
+use std::{cell::Cell, rc::Rc, time::Duration};
+use yoru::widgets::Widget;
+
+use yoru_core::{
+    EventId, NodeId, TaskId, Ui,
+    input::{ElementState, Key, NamedKey},
+    raw_elements::frame::Frame,
+    utils::{Color, Ease, Size, Vec2},
+};
+
+use crate::{GlassStyle, dropdown::below, panel::flatten, popup};
+
+/// Under the lists of `GlassDropdown`, so one can be used inside.
+const LAYER: u16 = 92;
+const POP: Duration = Duration::from_millis(240);
+const SHUT: Duration = Duration::from_millis(130);
+
+/// Opens and closes a built `GlassPopover`.
+#[derive(Clone)]
+pub struct GlassPopoverHandle {
+    root: NodeId,
+    pub card: NodeId,
+    size: Vec2,
+    escape: Rc<Cell<Option<EventId>>>,
+    /// Hides it once it has shrunk away.
+    hiding: Rc<Cell<Option<TaskId>>>,
+}
+
+impl GlassPopoverHandle {
+    pub fn is_open(&self) -> bool {
+        self.escape.get().is_some()
+    }
+
+    /// Opens under `anchor`, or above it when only that fits.
+    pub fn open_by(&self, ui: &mut Ui, anchor: NodeId) {
+        let Some(area) = ui.area(anchor) else {
+            return;
+        };
+        self.close(ui);
+        let at = below(area.pos, area.size.y(), self.size, ui.window_size());
+        if let Some(task) = self.hiding.take() {
+            ui.cancel(task);
+        }
+        if let Some(mut shade) = ui.frame_mut(self.root) {
+            shade.visible = true;
+            shade.blocks_input = true;
+        }
+        self.listen(ui);
+        let size = self.size;
+        // it drops into place and grows
+        ui.animate(self.card, POP, Ease::Back, move |ui, id, t| {
+            if let Some(mut card) = ui.frame_mut(id) {
+                card.geometry.offset = at - Vec2::new(0.0, (1.0 - t) * 10.0);
+                card.geometry.height = Size::Px(size.y() * (0.7 + 0.3 * t));
+            }
+        });
+        let popover = self.clone();
+        let escape = ui.on_keyboard_event(move |ui, event| {
+            if event.state == ElementState::Pressed
+                && event.logical_key == Key::Named(NamedKey::Escape)
+            {
+                popover.close(ui);
+            }
+        });
+        self.escape.set(Some(escape));
+    }
+
+    /// Takes it out of the tree for good.
+    pub(crate) fn remove(&self, ui: &mut Ui) {
+        self.close(ui);
+        if let Some(task) = self.hiding.take() {
+            ui.cancel(task);
+        }
+        ui.remove_element(self.root);
+    }
+
+    /// The content is kept for the next time it opens.
+    pub fn close(&self, ui: &mut Ui) {
+        let Some(escape) = self.escape.take() else {
+            return;
+        };
+        ui.remove_event(escape);
+        // what is behind can be used while it shrinks away
+        if let Some(mut shade) = ui.frame_mut(self.root) {
+            shade.blocks_input = false;
+            shade.handlers = None;
+        }
+        popup::shrink(ui, self.card, SHUT);
+        let root = self.root;
+        let task = ui.timeout(SHUT, move |ui| {
+            if let Some(mut shade) = ui.frame_mut(root) {
+                shade.visible = false;
+            }
+        });
+        self.hiding.set(Some(task));
+    }
+
+    /// A click on the shade closes it, which `close` takes away while it shrinks.
+    fn listen(&self, ui: &mut Ui) {
+        let popover = self.clone();
+        if let Some(mut shade) = ui.frame_mut(self.root) {
+            shade.set_on_click(move |ui, _| popover.close(ui));
+        }
+    }
+}
+
+/// A glass card that opens by another element, and closes for a click outside of it or Escape. It
+/// is built closed.
+///
+/// ```
+/// # use yoru_glass::{GlassButton, GlassPopover};
+/// # fn demo(ui: &mut yoru_core::Ui) {
+/// let popover = GlassPopover::new(220.0, 120.0).build(ui, |_| {});
+/// let button = GlassButton::new("More", 100.0, 40.0).build(ui);
+/// button.set_on_click(ui, move |ui| popover.open_by(ui, button.root));
+/// # }
+/// ```
+pub struct GlassPopover {
+    width: f32,
+    height: f32,
+}
+
+impl GlassPopover {
+    pub fn new(width: f32, height: f32) -> Self {
+        Self { width, height }
+    }
+
+    /// `content` adds what goes in the card.
+    pub fn build(self, ui: &mut Ui, content: impl FnOnce(&mut Ui)) -> GlassPopoverHandle {
+        let ui = &mut ui.at_root();
+        let mut shade = Frame::new(Size::Fill, Size::Fill, Color::TRANSPARENT)
+            .block_input(true)
+            .visible(false);
+        shade.geometry.layer = LAYER;
+        let root = ui.frame(shade);
+        crate::colors::ringed(ui, root);
+
+        let style = GlassStyle {
+            radius: 16,
+            tint: colors::tint(Widget::Popover, 130),
+            ..GlassStyle::of(Widget::Popover)
+        };
+        let mut card = root;
+        ui.child_of(root, |ui| {
+            let frame = style
+                .frame(Size::Px(self.width), Size::Px(self.height))
+                .block_input(true)
+                .round_clip(true);
+            card = ui.frame(frame);
+            ui.child_of(card, content);
+            flatten(ui, card);
+        });
+
+        let handle = GlassPopoverHandle {
+            root,
+            card,
+            size: Vec2::new(self.width, self.height),
+            escape: Rc::default(),
+            hiding: Rc::default(),
+        };
+        handle
+    }
+}

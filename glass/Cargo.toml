@@ -1,0 +1,23 @@
+[package]
+name = "yoru-glass"
+version = "0.2.0"
+edition = "2024"
+rust-version = "1.96"
+description = "Glass widgets for the yoru GUI framework: see-through, blurred and bent"
+license = "MIT"
+repository = "https://github.com/metehan120/yoru"
+readme = "README.md"
+keywords = ["gui", "ui", "widgets", "glass", "blur"]
+categories = ["gui"]
+
+[features]
+default = []
+
+[dependencies]
+yoru = { version = "0.2.0", path = "..", default-features = false }
+yoru-core = { version = "0.2.0", path = "../core", default-features = false }
+
+[dev-dependencies]
+# the examples print frame times
+yoru-core = { path = "../core", features = ["testing", "profile"] }
+yoru = { path = "..", default-features = false }

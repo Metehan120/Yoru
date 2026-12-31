@@ -1,5 +1,7 @@
 //! The ids of the colors in the default styles, and themes made of them.
 
+use std::sync::Once;
+
 use crate::utils::{Color, ColorLayer, WindowColor, set_global_colors};
 
 /// What the colors of the default styles are for. Set one with `Ui::set_color` and every widget
@@ -205,6 +207,9 @@ impl WidgetTheme {
 /// window.
 pub struct GlobalWidgetTheme;
 
+/// Done once a theme was chosen, by the app or as a default.
+static CHOSEN: Once = Once::new();
+
 impl GlobalWidgetTheme {
     /// Takes the place of the theme before, `None` goes back to Yoru's dark one. Call it on the UI
     /// thread, before the app runs or from a handler, and every window follows.
@@ -215,7 +220,14 @@ impl GlobalWidgetTheme {
     /// # GlobalWidgetTheme::set_theme(None);
     /// ```
     pub fn set_theme(theme: impl Into<Option<WidgetTheme>>) {
+        CHOSEN.call_once(|| ());
         let colors = theme.into().map_or_else(Vec::new, |theme| theme.colors);
         set_global_colors(ColorLayer::Widgets, colors);
+    }
+
+    /// For crates with widgets of their own: `theme` if the app has not called `set_theme`.
+    #[doc(hidden)]
+    pub fn set_default(theme: WidgetTheme) {
+        CHOSEN.call_once(|| set_global_colors(ColorLayer::Widgets, theme.colors));
     }
 }
