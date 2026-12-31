@@ -248,15 +248,21 @@ fn blurred(at: vec2f, spread: f32) -> vec3f {
     if spread < 0.25 {
         return textureSampleLevel(behind, behind_sampler, at * texel, 0.0).rgb;
     }
-    let level = log2(max(spread, 1.0));
+    // toward the finer of the two levels, whose pixels show less, but never below it: the ones
+    // under it are not made
+    let octave = log2(max(spread, 1.0));
+    let level = max(octave - 0.5, floor(octave));
     var sum = vec3f(0.0);
     var total = 0.0;
     for (var y = -2; y <= 2; y++) {
         for (var x = -2; x <= 2; x++) {
             let step = vec2f(f32(x), f32(y));
             let weight = exp(-dot(step, step) * 0.5);
+            // turned, so they do not all fall on the same part of the level's pixels, which shows
+            // them as squares
+            let off = vec2f(step.x * 0.894 - step.y * 0.447, step.x * 0.447 + step.y * 0.894);
             sum += weight * textureSampleLevel(
-                behind, behind_sampler, (at + step * spread) * texel, level).rgb;
+                behind, behind_sampler, (at + off * spread) * texel, level).rgb;
             total += weight;
         }
     }
