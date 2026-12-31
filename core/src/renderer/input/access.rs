@@ -121,7 +121,14 @@ impl RenderTree {
         let focused = clicked || node.element.listens(Interest::Focus);
         match request.action {
             Action::Click if clicked => self.fire(id, Event::Click),
-            Action::Focus if focused => self.ui().focus(id),
+            Action::Focus if focused => {
+                // into view and with the ring, as with Tab. Before the handlers run, as they can
+                // move the focus on
+                self.nodes.reveal = Some(id);
+                self.nodes.ring = Some(id);
+                self.nodes.repaint_mutator();
+                self.ui().focus(id)
+            }
             _ => false,
         }
     }
@@ -157,13 +164,10 @@ fn describe(access: &Access) -> Node {
     if let Role::Custom(name) = &access.role {
         node.set_role_description(&**name);
     }
-    if let Some(label) = &access.label {
-        // a label is read by its value
-        if access.role == Role::Label {
-            node.set_value(&**label);
-        } else {
-            node.set_label(&**label);
-        }
+    if let Some(label) = &access.label
+        && access.role != Role::Label
+    {
+        node.set_label(&**label);
     }
     if let Some(description) = &access.description {
         node.set_description(&**description);
@@ -172,6 +176,20 @@ fn describe(access: &Access) -> Node {
         Some(Value::Text(value)) => node.set_value(&**value),
         Some(Value::Number(value)) => node.set_numeric_value(*value),
         None => {}
+    }
+    // a label is read by its value, so both have to go in it
+    if access.role == Role::Label {
+        let value = access.value.as_ref().map(|value| match value {
+            Value::Text(value) => value.clone(),
+            Value::Number(value) => value.to_string(),
+        });
+        let parts: Vec<&str> = [access.label.as_deref(), value.as_deref()]
+            .into_iter()
+            .flatten()
+            .collect();
+        if !parts.is_empty() {
+            node.set_value(parts.join(" "));
+        }
     }
     if let Some((low, high)) = access.range {
         node.set_min_numeric_value(low);

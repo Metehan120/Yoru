@@ -2249,4 +2249,19 @@ fn a_screen_reader_is_told_the_tree_you_built_and_then_what_changed() {
     };
     assert!(tree.access_action(&click));
     assert_eq!(clicks.get(), 1);
+
+    // focusing scrolls to it, as Tab does
+    let focus = ActionRequest {
+        action: Action::Focus,
+        ..click
+    };
+    assert!(tree.access_action(&focus));
+    assert_eq!(tree.nodes.reveal, Some(button));
+    assert_eq!(tree.nodes.ring, Some(button));
+
+    // a label with a value reads both
+    let total = Access::new(Role::Label).label("Total").value("42");
+    tree.ui().access(panel, total);
+    let update = tree.access_update(&mut told);
+    assert!(update.nodes.iter().any(|(_, n)| n.value() == Some("Total 42")));
 }
