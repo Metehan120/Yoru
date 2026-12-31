@@ -275,14 +275,12 @@ fn theme_button(ui: &mut Ui) {
 struct Seen {
     ui: (usize, f64),
     encode: (usize, f64),
-    gpu: (usize, f64),
 }
 
 /// Writes the times of the latest frames into `line`, a few times a second:
 ///
 /// - `ui`: hooks, animations, updates and layout, on the CPU.
 /// - `encode`: uploading, recording and submitting the frame through wgpu, on the CPU.
-/// - `gpu`: the graphics card running it.
 ///
 /// Waiting for the display, to get a frame and to show it, is in none of them.
 fn performance(ui: &mut Ui, line: NodeId, mut seen: Seen) {
@@ -309,10 +307,6 @@ fn performance(ui: &mut Ui, line: NodeId, mut seen: Seen) {
         let encode = so_far(&["encode", "upload", "submit"]);
         if let Some(took) = latest(encode, &mut seen.encode) {
             said += &format!(" · encode {took:.2} ms");
-        }
-        // not every GPU can tell
-        if let Some(took) = latest(so_far(&["gpu frame"]), &mut seen.gpu) {
-            said += &format!(" · gpu {took:.2} ms");
         }
         if let Some(mut text) = ui.text_mut(line) {
             text.text = said.into();
