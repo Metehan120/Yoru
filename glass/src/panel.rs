@@ -62,6 +62,9 @@ impl GlassPanel {
         if self.scrollable {
             frame = frame.scrollable(true).round_clip(true);
         }
+        // what clips inside, such as a scroll area, is cut at the round corners. What does not,
+        // such as a loupe, can still leave the panel
+        frame.round_clip = true;
         let id = ui.frame(frame);
         crate::colors::ringed(ui, id);
         self.place.apply(ui, id);

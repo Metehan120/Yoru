@@ -64,6 +64,27 @@ impl Flow {
     }
 }
 
+/// The inside of a rounded frame: its box, its corners and how wide its border is.
+type Rounded = (Area, Corners, f32);
+
+/// Whether a corner of `area` is in what a corner of the frame cuts off. One that leaves the frame
+/// altogether is let out.
+fn pokes_out((inner, radius, border): Rounded, area: Area) -> bool {
+    let (start, end) = (area.pos - inner.pos, inner.end() - area.end());
+    // how far each corner of `area` is inside the frame, with the radius of that corner
+    [
+        (start.x(), start.y(), radius.top_left),
+        (end.x(), start.y(), radius.top_right),
+        (end.x(), end.y(), radius.bottom_right),
+        (start.x(), end.y(), radius.bottom_left),
+    ]
+    .into_iter()
+    .any(|(x, y, r)| {
+        let (dx, dy) = (r - x, r - y);
+        dx > 0.0 && dy > 0.0 && x >= -border && y >= -border && dx * dx + dy * dy > r * r
+    })
+}
+
 /// What the children of one node are placed against.
 #[derive(Clone, Copy)]
 struct Parent {
@@ -82,6 +103,9 @@ struct Pass<'a> {
     stale: bool,
     /// The highest layer reached by the subtree being walked.
     highest: u16,
+    /// The corners of a `round_clip` frame around that does not clip itself, which what clips in
+    /// it is cut at.
+    under: Option<Rounded>,
     /// The node to scroll into view and everything it is in, from the inside out. Empty without one.
     path: &'a [NodeId],
     /// Where that node is, once the walk got to it.
@@ -104,6 +128,7 @@ pub fn layout(nodes: &mut Nodes, scene: &mut Scene, gpu: &mut Gpu, window: Vec2)
             unsettled: false,
             stale: false,
             highest: 0,
+            under: None,
             path: &path,
             revealed: None,
         };
@@ -146,6 +171,7 @@ pub fn scroll_for(nodes: &mut Nodes, gpu: &mut Gpu, id: NodeId) -> Option<Vec2> 
             unsettled: false,
             stale: false,
             highest: 0,
+            under: None,
             path: &path,
             revealed: None,
         };
@@ -246,7 +272,10 @@ impl Pass<'_> {
         }
 
         // 1. the node gets its place
-        let is_frame = matches!(node.element, Element::Frame(_));
+        let (is_frame, round_clip) = match &node.element {
+            Element::Frame(frame) => (true, frame.round_clip),
+            _ => (false, false),
+        };
         let flow = Flow::of(&node.element, area.size);
         let stale = is_stale(&node.element, area.size);
 
@@ -264,6 +293,16 @@ impl Pass<'_> {
         context.layer = context.layer.saturating_add(geometry.layer);
         if geometry.rotation != 0.0 {
             self.scene.rotate(&mut context, area, geometry.rotation);
+        }
+        // what clips inside a rounded frame and sticks into its corners is cut at them, itself
+        // included. One that is turned has its corners elsewhere
+        let clips = geometry.scrolls() || geometry.clip;
+        let above = self.under.filter(|_| geometry.rotation == 0.0);
+        if let Some(around) = above
+            && clips
+            && pokes_out(around, area)
+        {
+            context.transform = self.scene.round(context.transform, around.0, around.1);
         }
         let node = self.nodes.node_mut(id);
         self.scene.paint(id, &mut node.element, context, self.gpu);
@@ -283,12 +322,19 @@ impl Pass<'_> {
         let mut inner = context;
         // children draw over a frame, its image included
         inner.layer = inner.layer.saturating_add(is_frame as u16);
-        if geometry.scrolls() || geometry.clip {
+        // only looked up for the few that have it
+        let round = round_clip
+            .then(|| match &self.nodes.node(id).element {
+                Element::Frame(frame) => Some(frame.round_inside()),
+                _ => None,
+            })
+            .flatten();
+        let outer_under = self.under;
+        if clips {
             inner.clip = context.clip.intersect(area.bounds());
-            if let Element::Frame(frame) = &self.nodes.node(id).element
-                && frame.round_clip
-            {
-                let (border, radius) = frame.round_inside();
+            // carried by the transform from here on
+            self.under = None;
+            if let Some((border, radius)) = round {
                 let area = area.expand(-border);
                 inner.clip = context.clip.intersect(area.bounds());
                 inner.transform = self.scene.round(inner.transform, area, radius);
@@ -297,6 +343,10 @@ impl Pass<'_> {
                     inner.clip = context.clip.intersect(area.expand(1.0).bounds());
                 }
             }
+        } else {
+            self.under = round
+                .map(|(border, radius)| (area.expand(-border), radius, border))
+                .or(above);
         }
         let parent = Parent {
             area,
@@ -310,6 +360,7 @@ impl Pass<'_> {
             Flow::Grid(grid) => self.grid(&children, grid, parent),
         };
         self.nodes.node_mut(id).children = children;
+        self.under = outer_under;
 
         // 4. what depends on the size of the content
         // an `Auto` grid sized itself from the last frame

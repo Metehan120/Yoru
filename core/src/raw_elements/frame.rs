@@ -214,7 +214,8 @@ pub struct Frame {
     pub block_under: bool,
     /// Whether a click gives it the focus. Without this only `Ui::focus` does.
     pub focus_on_click: bool,
-    /// See `round_clip`.
+    /// See `round_clip`. Set without `clip`, the children can leave the frame, and only those that
+    /// clip or scroll are cut at its corners.
     pub round_clip: bool,
 }
 
