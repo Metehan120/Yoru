@@ -10,7 +10,7 @@ use yoru_core::{
     utils::{Color, Ease, Size},
 };
 
-use crate::{GlassStyle, panel::flatten};
+use crate::{GlassStyle, common::Callback, panel::flatten};
 
 const SHUT: Duration = Duration::from_millis(140);
 
@@ -28,6 +28,15 @@ pub struct GlassModalHandle {
     open: Rc<Cell<bool>>,
     escape: Rc<Cell<Option<EventId>>>,
     hiding: Rc<Cell<Option<TaskId>>>,
+    close_on_backdrop: bool,
+    close_on_escape: bool,
+    on_close: Callback<()>,
+}
+
+impl From<GlassModalHandle> for NodeId {
+    fn from(handle: GlassModalHandle) -> Self {
+        handle.root
+    }
 }
 
 impl GlassModalHandle {
@@ -51,21 +60,57 @@ impl GlassModalHandle {
                 card.geometry.height = Size::Px(height * (0.85 + 0.15 * t));
             }
         });
-        let modal = self.clone();
-        let escape = ui.on_keyboard_event(move |ui, event| {
-            if event.state == ElementState::Pressed
-                && event.logical_key == Key::Named(NamedKey::Escape)
-            {
-                modal.close(ui);
-            }
-        });
-        self.escape.set(Some(escape));
+        if self.close_on_escape {
+            let modal = self.clone();
+            let escape = ui.on_keyboard_event(move |ui, event| {
+                if event.state == ElementState::Pressed
+                    && event.logical_key == Key::Named(NamedKey::Escape)
+                {
+                    modal.dismiss(ui);
+                }
+            });
+            self.escape.set(Some(escape));
+        }
+    }
+
+    pub fn toggle(&self, ui: &mut Ui) {
+        if self.is_open() {
+            self.close(ui);
+        } else {
+            self.open(ui);
+        }
+    }
+
+    /// Closes it at once and removes it, with the content, from the window.
+    pub fn remove(&self, ui: &mut Ui) {
+        self.close(ui);
+        if let Some(task) = self.hiding.take() {
+            ui.cancel(task);
+        }
+        ui.remove_element(self.root);
+    }
+
+    /// Replaces the handler, see `GlassModal::on_close`.
+    pub fn set_on_close(&self, mut f: impl FnMut(&mut Ui) + 'static) {
+        self.on_close.set(move |ui, ()| f(ui));
+    }
+
+    /// The user closes it: a click outside the card or Escape.
+    fn dismiss(&self, ui: &mut Ui) {
+        if self.is_open() {
+            self.close(ui);
+            self.on_close.call(ui, ());
+        }
     }
 
     /// The content is kept for the next time it opens.
     pub fn close(&self, ui: &mut Ui) {
         if !self.open.replace(false) {
             return;
+        }
+        // or typing would go on in a field that cannot be seen
+        if ui.focused().and_then(|id| ui.root_of(id)) == Some(self.root) {
+            ui.blur();
         }
         let height = self.height;
         ui.animate(self.card, SHUT, Ease::In, move |ui, card, t| {
@@ -99,11 +144,55 @@ impl GlassModalHandle {
 pub struct GlassModal {
     width: f32,
     height: f32,
+    layer: u16,
+    open: bool,
+    close_on_backdrop: bool,
+    close_on_escape: bool,
+    on_close: Option<Box<dyn FnMut(&mut Ui)>>,
 }
 
 impl GlassModal {
     pub fn new(width: f32, height: f32) -> Self {
-        Self { width, height }
+        Self {
+            width,
+            height,
+            layer: LAYER,
+            open: false,
+            close_on_backdrop: true,
+            close_on_escape: true,
+            on_close: None,
+        }
+    }
+
+    /// Shown from the start. It is hidden unless this is set.
+    pub fn open(mut self, open: bool) -> Self {
+        self.open = open;
+        self
+    }
+
+    /// Whether a click outside the card closes it. On by default.
+    pub fn close_on_backdrop(mut self, close: bool) -> Self {
+        self.close_on_backdrop = close;
+        self
+    }
+
+    /// Whether Escape closes it. On by default.
+    pub fn close_on_escape(mut self, close: bool) -> Self {
+        self.close_on_escape = close;
+        self
+    }
+
+    /// How many layers above the window it draws, 90 unless set.
+    pub fn layer(mut self, layer: u16) -> Self {
+        self.layer = layer;
+        self
+    }
+
+    /// Called when the user closes it with a click outside the card or Escape, and not when the
+    /// app does with `close`.
+    pub fn on_close(mut self, f: impl FnMut(&mut Ui) + 'static) -> Self {
+        self.on_close = Some(Box::new(f));
+        self
     }
 
     /// `content` adds what goes in the card.
@@ -112,7 +201,7 @@ impl GlassModal {
         let mut shade = Frame::new(Size::Fill, Size::Fill, Color::rgba(0, 0, 0, 90))
             .block_input(true)
             .visible(false);
-        shade.geometry.layer = LAYER;
+        shade.geometry.layer = self.layer;
         let root = ui.frame(shade);
         crate::colors::ringed(ui, root);
 
@@ -145,10 +234,23 @@ impl GlassModal {
             open: Rc::default(),
             escape: Rc::default(),
             hiding: Rc::default(),
+            close_on_backdrop: self.close_on_backdrop,
+            close_on_escape: self.close_on_escape,
+            on_close: Callback::default(),
         };
+        if let Some(f) = self.on_close {
+            handle.set_on_close(f);
+        }
         let modal = handle.clone();
         if let Some(mut shade) = ui.frame_mut(root) {
-            shade.set_on_click(move |ui, _| modal.close(ui));
+            shade.set_on_click(move |ui, _| {
+                if modal.close_on_backdrop {
+                    modal.dismiss(ui);
+                }
+            });
+        }
+        if self.open {
+            handle.open(ui);
         }
         handle
     }

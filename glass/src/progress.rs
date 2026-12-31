@@ -1,4 +1,5 @@
 use crate::colors;
+use crate::common::Place;
 use std::{cell::Cell, rc::Rc, time::Duration};
 use yoru::widgets::Widget;
 
@@ -61,7 +62,7 @@ impl GlassProgressBarHandle {
 pub struct GlassProgressBar {
     width: f32,
     value: f32,
-    at: Vec2,
+    place: Place,
 }
 
 impl GlassProgressBar {
@@ -69,7 +70,7 @@ impl GlassProgressBar {
         Self {
             width,
             value: 0.0,
-            at: Vec2::ZERO,
+            place: Place::default(),
         }
     }
 
@@ -78,10 +79,7 @@ impl GlassProgressBar {
         self
     }
 
-    pub fn at(mut self, offset: impl Into<Vec2>) -> Self {
-        self.at = offset.into();
-        self
-    }
+    placement_builders!();
 
     pub fn build(self, ui: &mut Ui) -> GlassProgressBarHandle {
         let style = GlassStyle {
@@ -89,11 +87,8 @@ impl GlassProgressBar {
             shadow_blur: 8.0,
             ..GlassStyle::of(Widget::ProgressBar)
         };
-        let root = ui.frame(
-            style
-                .frame(Size::Px(self.width), Size::Px(HEIGHT))
-                .at(self.at),
-        );
+        let root = ui.frame(style.frame(Size::Px(self.width), Size::Px(HEIGHT)));
+        self.place.apply(ui, root);
         let inner = HEIGHT - 2.0 * INSET;
         let bar = Frame::new(
             Size::Px(self.value * (self.width - 2.0 * INSET)),
@@ -113,3 +108,5 @@ impl GlassProgressBar {
         }
     }
 }
+
+handle_methods!(GlassProgressBarHandle);

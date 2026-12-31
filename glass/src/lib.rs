@@ -3,6 +3,8 @@
 //! Glass sees only the layers below its own, see [`Backdrop`](yoru_core::utils::Backdrop). The
 //! widgets here sit one layer above their parent unless given another `layer`.
 
+#[macro_use]
+mod common;
 mod button;
 mod check;
 mod collapsible;
@@ -15,10 +17,12 @@ mod menu;
 mod modal;
 mod number_input;
 mod panel;
+mod plain;
 mod popover;
 mod popup;
 mod progress;
 mod slider;
+mod spinner;
 mod style;
 mod tab_bar;
 #[cfg(test)]
@@ -42,19 +46,23 @@ pub use menu::{GlassMenu, GlassMenuHandle};
 pub use modal::{GlassModal, GlassModalHandle};
 pub use number_input::{GlassNumberInput, GlassNumberInputHandle};
 pub use panel::GlassPanel;
+pub use plain::*;
 pub use popover::{GlassPopover, GlassPopoverHandle};
 pub use progress::{GlassProgressBar, GlassProgressBarHandle};
 pub use slider::{GlassSlider, GlassSliderHandle};
+pub use spinner::GlassSpinner;
 pub use style::GlassStyle;
-pub use tab_bar::{GlassTabBar, GlassTabBarHandle};
+pub use tab_bar::{GlassTabBar, GlassTabBarHandle, GlassTabs, GlassTabsHandle};
 pub use text_input::GlassTextInput;
 pub use theme::{GlassTheme, GlobalGlassTheme};
 pub use toast::GlassToasts;
 pub use toggle::{GlassToggle, GlassToggleHandle};
-pub use tooltip::glass_tooltip;
+pub use tooltip::{GlassTooltip, GlassTooltipHandle};
+#[cfg(feature = "markdown")]
+pub use wrapped::GlassMarkdown;
 pub use wrapped::{
-    glass_color_picker, glass_password_input, glass_spinner_style, glass_splitter_style,
-    glass_table,
+    GlassColorPicker, GlassPasswordInput, GlassScrollArea, GlassSplitter, GlassTable, GlassText,
+    GlassVirtualList,
 };
 
-pub use yoru;
+pub use yoru as yoru_std;

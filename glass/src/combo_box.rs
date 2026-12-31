@@ -1,23 +1,27 @@
 use crate::colors;
-use std::{cell::Cell, rc::Rc};
+use crate::common::{Callback, Place};
+use std::{
+    cell::{Cell, OnceCell, RefCell},
+    rc::Rc,
+    time::Duration,
+};
 use yoru::widgets::Widget;
 
 use yoru::widgets::{TextInput, TextInputHandle};
 use yoru_core::{
     NodeId, Ui,
+    input::{ElementState, Key, NamedKey},
     raw_elements::frame::Frame,
     utils::{Color, Cursor, Direction, Size, Vec2},
 };
 
 use crate::{
     dropdown::below,
-    popup::{self, Popup},
+    popup::{self, Popup, Row},
     wrapped::{field, unhook},
 };
 
 const HEIGHT: f32 = 40.0;
-
-type OnChange = Rc<Cell<Option<Box<dyn FnMut(&mut Ui, usize)>>>>;
 
 /// The options that have `typed` in them, whatever the case.
 pub(crate) fn matching(options: &[String], typed: &str) -> Vec<usize> {
@@ -32,11 +36,12 @@ pub(crate) fn matching(options: &[String], typed: &str) -> Vec<usize> {
 pub struct GlassComboBoxHandle {
     pub root: NodeId,
     input: TextInputHandle,
-    width: f32,
-    options: Rc<[String]>,
+    arrow: NodeId,
+    width: Rc<Cell<f32>>,
+    options: Rc<RefCell<Vec<String>>>,
     selected: Rc<Cell<Option<usize>>>,
     pub(crate) popup: Popup,
-    on_change: OnChange,
+    on_change: Callback<usize>,
 }
 
 impl GlassComboBoxHandle {
@@ -45,22 +50,65 @@ impl GlassComboBoxHandle {
     }
 
     /// Does not call `on_change`.
-    pub fn select(&self, ui: &mut Ui, index: Option<usize>) {
-        let index = index.filter(|&i| i < self.options.len());
+    pub fn set_on_change(&self, f: impl FnMut(&mut Ui, usize) + 'static) {
+        self.on_change.set(f);
+    }
+
+    /// Does not call `on_change`. An option that is not there selects none.
+    pub fn set_selected(&self, ui: &mut Ui, index: Option<usize>) {
+        let options = self.options.borrow();
+        let index = index.filter(|&i| i < options.len());
         self.selected.set(index);
-        let text = index.map_or("", |i| &self.options[i]);
+        let text = index.map_or("", |i| &options[i]);
         self.input.set_text(ui, text);
+    }
+
+    /// Replaces the options, after which none is selected. An open list is closed.
+    pub fn set_options<S: Into<String>>(&self, ui: &mut Ui, options: impl IntoIterator<Item = S>) {
+        self.popup.close(ui);
+        *self.options.borrow_mut() = options.into_iter().map(Into::into).collect();
+        self.set_selected(ui, None);
+    }
+
+    pub fn set_placeholder(&self, ui: &mut Ui, placeholder: &str) {
+        self.input.set_placeholder(ui, placeholder);
+    }
+
+    /// Closes the list if it is open.
+    pub fn set_width(&self, ui: &mut Ui, width: f32) {
+        self.popup.close(ui);
+        self.width.set(width);
+        if let Some(mut root) = ui.frame_mut(self.root) {
+            root.geometry.width = Size::Px(width);
+        }
+        self.input.set_width(ui, width);
+        if let Some(mut arrow) = ui.frame_mut(self.arrow) {
+            arrow.geometry.offset = Vec2::new(width - HEIGHT, 0.0);
+        }
+    }
+
+    pub fn focus(&self, ui: &mut Ui) -> bool {
+        self.input.focus(ui)
+    }
+
+    pub fn is_open(&self) -> bool {
+        self.popup.is_open()
+    }
+
+    pub fn close(&self, ui: &mut Ui) {
+        self.popup.close(ui);
     }
 
     /// Lists the options that fit `typed`, or closes the list if none does.
     pub(crate) fn show(&self, ui: &mut Ui, typed: &str) {
-        let found = matching(&self.options, typed);
+        let options = self.options.borrow();
+        let found = matching(&options, typed);
         let Some(area) = ui.area(self.root).filter(|_| !found.is_empty()) else {
             self.popup.close(ui);
             return;
         };
-        let rows: Vec<String> = found.iter().map(|&i| self.options[i].clone()).collect();
-        let size = Vec2::new(self.width, popup::height(rows.len()));
+        let rows: Vec<Row> = found.iter().map(|&i| Row::item(&options[i])).collect();
+        let size = Vec2::new(self.width.get(), popup::height(&rows));
         let at = below(area.pos, HEIGHT, size, ui.window_size());
         let chosen = self
             .selected()
@@ -70,19 +118,22 @@ impl GlassComboBoxHandle {
             ui,
             Widget::ComboBox,
             at,
-            self.width,
+            self.width.get(),
             &rows,
             chosen,
             move |ui, row| {
                 let index = found[row];
                 let changed = handle.selected() != Some(index);
-                handle.select(ui, Some(index));
-                if changed && let Some(mut f) = handle.on_change.take() {
-                    f(ui, index);
-                    handle.on_change.set(Some(f));
+                handle.set_selected(ui, Some(index));
+                if changed {
+                    handle.on_change.call(ui, index);
                 }
             },
         );
+        // Enter takes the first of what was typed for
+        if !typed.is_empty() {
+            self.popup.activate(ui, Some(0));
+        }
     }
 }
 
@@ -98,7 +149,8 @@ impl GlassComboBoxHandle {
 pub struct GlassComboBox {
     options: Vec<String>,
     width: f32,
-    at: Vec2,
+    selected: Option<usize>,
+    place: Place,
     placeholder: String,
     on_change: Option<Box<dyn FnMut(&mut Ui, usize)>>,
 }
@@ -108,10 +160,16 @@ impl GlassComboBox {
         Self {
             options: options.into_iter().map(Into::into).collect(),
             width,
-            at: Vec2::ZERO,
+            selected: None,
+            place: Place::default(),
             placeholder: String::new(),
             on_change: None,
         }
+    }
+
+    pub fn selected(mut self, index: usize) -> Self {
+        self.selected = Some(index);
+        self
     }
 
     pub fn placeholder(mut self, placeholder: impl Into<String>) -> Self {
@@ -119,10 +177,7 @@ impl GlassComboBox {
         self
     }
 
-    pub fn at(mut self, offset: impl Into<Vec2>) -> Self {
-        self.at = offset.into();
-        self
-    }
+    placement_builders!();
 
     pub fn on_change(mut self, f: impl FnMut(&mut Ui, usize) + 'static) -> Self {
         self.on_change = Some(Box::new(f));
@@ -130,16 +185,42 @@ impl GlassComboBox {
     }
 
     pub fn build(self, ui: &mut Ui) -> GlassComboBoxHandle {
-        let area =
-            Frame::new(Size::Px(self.width), Size::Px(HEIGHT), Color::TRANSPARENT).at(self.at);
+        let area = Frame::new(Size::Px(self.width), Size::Px(HEIGHT), Color::TRANSPARENT);
         let root = ui.frame(area);
         crate::colors::ringed(ui, root);
+        self.place.outer(ui, root);
         let (mut input, mut arrow) = (None, root);
+        // the field is built before what its keys reach
+        let opens: Rc<OnceCell<GlassComboBoxHandle>> = Rc::default();
         ui.child_of(root, |ui| {
-            let built = TextInput::new(self.width)
+            let (opener, raw) = (opens.clone(), self.place.on_key.clone());
+            let built = self
+                .place
+                .field(TextInput::new(self.width))
                 .placeholder(&self.placeholder)
                 .style(field(Widget::ComboBox))
                 .backdrop(crate::GlassStyle::default().backdrop)
+                .on_key(move |ui, id, event| {
+                    if let Some(f) = &raw {
+                        (f.borrow_mut())(ui, id, event);
+                    }
+                    let Some(handle) = opener.get() else {
+                        return;
+                    };
+                    if handle.popup.is_open() {
+                        // Home, End and Space are for the text
+                        if let Key::Named(
+                            NamedKey::ArrowUp | NamedKey::ArrowDown | NamedKey::Enter,
+                        ) = event.logical_key
+                        {
+                            handle.popup.key(ui, event, false);
+                        }
+                    } else if event.state == ElementState::Pressed
+                        && event.logical_key == Key::Named(NamedKey::ArrowDown)
+                    {
+                        handle.show(ui, "");
+                    }
+                })
                 .build(ui);
             input = Some(built);
 
@@ -165,19 +246,40 @@ impl GlassComboBox {
         let handle = GlassComboBoxHandle {
             root,
             input: input.clone(),
-            width: self.width,
-            options: self.options.into(),
+            arrow,
+            width: Rc::new(Cell::new(self.width)),
+            options: Rc::new(RefCell::new(self.options)),
             selected: Rc::default(),
             popup: Popup::default(),
-            on_change: Rc::new(Cell::new(self.on_change)),
+            on_change: Callback::new(self.on_change),
         };
+        handle.set_selected(ui, self.selected);
+        let _ = opens.set(handle.clone());
+        let leaving = handle.clone();
+        input.set_on_focus(move |ui, focused| {
+            if !focused {
+                // not now, or the click on an option that took the focus would find no list
+                let handle = leaving.clone();
+                ui.timeout(Duration::ZERO, move |ui| {
+                    if ui.focused() != Some(handle.input.root) {
+                        handle.close(ui);
+                    }
+                });
+            }
+        });
         let typing = handle.clone();
         input.set_on_change(move |ui, typed| typing.show(ui, typed));
         unhook(ui, handle.root, input, |_| {});
         let all = handle.clone();
         if let Some(mut frame) = ui.frame_mut(arrow) {
-            frame.set_on_click(move |ui, _| all.show(ui, ""));
+            frame.set_on_click(move |ui, _| {
+                // or it would close as for a field that was left
+                all.focus(ui);
+                all.show(ui, "");
+            });
         }
         handle
     }
 }
+
+handle_methods!(GlassComboBoxHandle);

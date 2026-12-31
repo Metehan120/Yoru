@@ -1,11 +1,17 @@
-use std::{cell::Cell, rc::Rc};
+use std::{
+    cell::{Cell, OnceCell},
+    rc::Rc,
+};
 use yoru::widgets::Widget;
 
+use crate::common::{Callback, Place};
 use yoru::widgets::{TextInput, TextInputHandle};
 use yoru_core::{
     NodeId, Ui,
+    input::{ElementState, Key, NamedKey},
     raw_elements::frame::Frame,
-    utils::{Color, Size, Vec2},
+    utils::Vec2,
+    utils::{Color, Size},
 };
 
 use crate::{
@@ -16,16 +22,15 @@ use crate::{
 const HEIGHT: f32 = 40.0;
 const GAP: f32 = 6.0;
 
-type OnChange = Rc<Cell<Option<Box<dyn FnMut(&mut Ui, f64)>>>>;
-
 /// Reads and changes a built `GlassNumberInput`.
 #[derive(Clone)]
 pub struct GlassNumberInputHandle {
     pub root: NodeId,
     input: TextInputHandle,
     value: Rc<Cell<f64>>,
-    range: (f64, f64),
-    on_change: OnChange,
+    range: Rc<Cell<(f64, f64)>>,
+    decimals: Option<usize>,
+    on_change: Callback<f64>,
 }
 
 impl GlassNumberInputHandle {
@@ -35,22 +40,70 @@ impl GlassNumberInputHandle {
 
     /// Kept inside the range. It does not call `on_change`.
     pub fn set_value(&self, ui: &mut Ui, value: f64) {
-        let value = value.max(self.range.0).min(self.range.1);
+        let value = self.fit(value);
         self.value.set(value);
-        self.input.set_text(ui, &value.to_string());
+        self.input.set_text(ui, &self.text(value));
+    }
+
+    /// Does not call `on_change`.
+    pub fn set_range(&self, ui: &mut Ui, min: f64, max: f64) {
+        self.range.set((min, max));
+        self.set_value(ui, self.value());
+    }
+
+    pub fn set_width(&self, ui: &mut Ui, width: f32) {
+        if let Some(mut root) = ui.frame_mut(self.root) {
+            root.geometry.width = Size::Px(width);
+        }
+        let typed = (width - 2.0 * (HEIGHT + GAP)).max(0.0);
+        self.input.set_width(ui, typed);
+        // the two buttons come after the field
+        let buttons: Vec<NodeId> = ui.children(self.root).iter().skip(1).copied().collect();
+        for (i, button) in buttons.into_iter().enumerate() {
+            if let Some(mut frame) = ui.frame_mut(button) {
+                frame.geometry.offset = Vec2::new(typed + GAP + i as f32 * (HEIGHT + GAP), 0.0);
+            }
+        }
+    }
+
+    pub fn focus(&self, ui: &mut Ui) -> bool {
+        self.input.focus(ui)
+    }
+
+    fn fit(&self, value: f64) -> f64 {
+        let value = match self.decimals {
+            Some(decimals) => {
+                let scale = 10f64.powi(decimals as i32);
+                let rounded = (value * scale).round() / scale;
+                // too large to have decimals, where the scale only loses digits
+                if rounded.is_finite() { rounded } else { value }
+            }
+            None => value,
+        };
+        let (min, max) = self.range.get();
+        value.max(min).min(max)
+    }
+
+    fn text(&self, value: f64) -> String {
+        match self.decimals {
+            // without the sign of a negative zero
+            Some(decimals) => format!("{:.*}", decimals, value + 0.0),
+            None => value.to_string(),
+        }
     }
 
     /// The user set it to `value`, which `write` puts in the field too.
+    pub fn set_on_change(&self, f: impl FnMut(&mut Ui, f64) + 'static) {
+        self.on_change.set(f);
+    }
+
     fn change(&self, ui: &mut Ui, value: f64, write: bool) {
-        let value = value.max(self.range.0).min(self.range.1);
+        let value = self.fit(value);
         if write {
-            self.input.set_text(ui, &value.to_string());
+            self.input.set_text(ui, &self.text(value));
         }
-        if self.value.replace(value) != value
-            && let Some(mut f) = self.on_change.take()
-        {
-            f(ui, value);
-            self.on_change.set(Some(f));
+        if self.value.replace(value) != value {
+            self.on_change.call(ui, value);
         }
     }
 }
@@ -68,7 +121,8 @@ pub struct GlassNumberInput {
     value: f64,
     range: (f64, f64),
     step: f64,
-    at: Vec2,
+    decimals: Option<usize>,
+    place: Place,
     on_change: Option<Box<dyn FnMut(&mut Ui, f64)>>,
 }
 
@@ -79,7 +133,8 @@ impl GlassNumberInput {
             value: 0.0,
             range: (f64::MIN, f64::MAX),
             step: 1.0,
-            at: Vec2::ZERO,
+            decimals: None,
+            place: Place::default(),
             on_change: None,
         }
     }
@@ -94,15 +149,18 @@ impl GlassNumberInput {
         self
     }
 
+    /// How many digits follow the point. All there are, unless this is set.
+    pub fn decimals(mut self, decimals: usize) -> Self {
+        self.decimals = Some(decimals);
+        self
+    }
+
     pub fn step(mut self, step: f64) -> Self {
         self.step = step;
         self
     }
 
-    pub fn at(mut self, offset: impl Into<Vec2>) -> Self {
-        self.at = offset.into();
-        self
-    }
+    placement_builders!();
 
     pub fn on_change(mut self, f: impl FnMut(&mut Ui, f64) + 'static) -> Self {
         self.on_change = Some(Box::new(f));
@@ -110,16 +168,36 @@ impl GlassNumberInput {
     }
 
     pub fn build(self, ui: &mut Ui) -> GlassNumberInputHandle {
-        let area =
-            Frame::new(Size::Px(self.width), Size::Px(HEIGHT), Color::TRANSPARENT).at(self.at);
+        let area = Frame::new(Size::Px(self.width), Size::Px(HEIGHT), Color::TRANSPARENT);
         let root = ui.frame(area);
         crate::colors::ringed(ui, root);
+        self.place.outer(ui, root);
         let typed_width = (self.width - 2.0 * (HEIGHT + GAP)).max(0.0);
         let (mut input, mut buttons) = (None, Vec::new());
+        // the field is built before what its keys reach
+        let steps: Rc<OnceCell<GlassNumberInputHandle>> = Rc::default();
         ui.child_of(root, |ui| {
-            let built = TextInput::new(typed_width)
+            let (stepper, raw, step) = (steps.clone(), self.place.on_key.clone(), self.step);
+            let built = self
+                .place
+                .field(TextInput::new(typed_width))
                 .style(field(Widget::NumberInput))
                 .backdrop(GlassStyle::default().backdrop)
+                .on_key(move |ui, id, event| {
+                    if let Some(f) = &raw {
+                        (f.borrow_mut())(ui, id, event);
+                    }
+                    let by = match event.logical_key {
+                        Key::Named(NamedKey::ArrowUp) => step,
+                        Key::Named(NamedKey::ArrowDown) => -step,
+                        _ => return,
+                    };
+                    if event.state == ElementState::Pressed
+                        && let Some(handle) = stepper.get()
+                    {
+                        handle.change(ui, handle.value() + by, true);
+                    }
+                })
                 .build(ui);
             input = Some(built);
             for (i, text) in ["−", "+"].into_iter().enumerate() {
@@ -140,10 +218,12 @@ impl GlassNumberInput {
             root,
             input: input.clone(),
             value: Rc::default(),
-            range: self.range,
-            on_change: Rc::new(Cell::new(self.on_change)),
+            range: Rc::new(Cell::new(self.range)),
+            decimals: self.decimals,
+            on_change: Callback::new(self.on_change),
         };
         handle.set_value(ui, self.value);
+        let _ = steps.set(handle.clone());
         for (button, by) in buttons.iter().zip([-self.step, self.step]) {
             let handle = handle.clone();
             button.set_on_click(ui, move |ui| handle.change(ui, handle.value() + by, true));
@@ -164,3 +244,5 @@ impl GlassNumberInput {
         handle
     }
 }
+
+handle_methods!(GlassNumberInputHandle);

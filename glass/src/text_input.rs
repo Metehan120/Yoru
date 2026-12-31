@@ -1,6 +1,10 @@
 use yoru::widgets::Widget;
 use yoru::widgets::{TextInput, TextInputHandle};
-use yoru_core::{Ui, utils::Vec2};
+use yoru_core::{
+    NodeId, Ui,
+    input::{KeyEvent, MouseEvent},
+    utils::{Cursor, Vec2},
+};
 
 use crate::{
     GlassStyle,
@@ -18,7 +22,6 @@ use crate::{
 /// ```
 pub struct GlassTextInput {
     input: TextInput,
-    at: Vec2,
 }
 
 impl GlassTextInput {
@@ -28,7 +31,6 @@ impl GlassTextInput {
             input: TextInput::new(width)
                 .style(field(Widget::TextInput))
                 .backdrop(glass.backdrop),
-            at: Vec2::ZERO,
         }
     }
 
@@ -38,7 +40,39 @@ impl GlassTextInput {
     }
 
     pub fn at(mut self, offset: impl Into<Vec2>) -> Self {
-        self.at = offset.into();
+        self.input = self.input.at(offset);
+        self
+    }
+
+    pub fn visible(mut self, visible: bool) -> Self {
+        self.input = self.input.visible(visible);
+        self
+    }
+
+    /// Raw presses, releases, moves and wheel on the field.
+    pub fn on_mouse(mut self, f: impl FnMut(&mut Ui, NodeId, &MouseEvent) + 'static) -> Self {
+        self.input = self.input.on_mouse(f);
+        self
+    }
+
+    /// Key events while it has the focus.
+    pub fn on_key(mut self, f: impl FnMut(&mut Ui, NodeId, &KeyEvent) + 'static) -> Self {
+        self.input = self.input.on_key(f);
+        self
+    }
+
+    pub fn focus_on_click(mut self, focus: bool) -> Self {
+        self.input = self.input.focus_on_click(focus);
+        self
+    }
+
+    pub fn stay_focused_on_escape(mut self, stay: bool) -> Self {
+        self.input = self.input.stay_focused_on_escape(stay);
+        self
+    }
+
+    pub fn change_cursor(mut self, cursor: Cursor) -> Self {
+        self.input = self.input.change_cursor(cursor);
         self
     }
 
@@ -53,7 +87,7 @@ impl GlassTextInput {
     }
 
     pub fn build(self, ui: &mut Ui) -> TextInputHandle {
-        let handle = self.input.at(self.at).build(ui);
+        let handle = self.input.build(ui);
         crate::colors::ringed(ui, handle.root);
         raise(ui, handle.root);
         handle

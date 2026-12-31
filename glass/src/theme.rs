@@ -61,8 +61,9 @@ impl GlassTheme {
         Self::default()
     }
 
-    fn light_colors(self) -> Self {
+    fn light_colors(mut self) -> Self {
         use GlassColor::*;
+        self.shadow = Color::rgba(0, 0, 0, 40);
         self.color(Tint, Color::hex(0xFFFFFF))
             .color(Rim, Color::hex(0xD0D3DB))
             .color(FocusRing, Color::BLACK)

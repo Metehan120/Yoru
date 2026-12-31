@@ -1,38 +1,54 @@
-use std::{cell::RefCell, rc::Rc};
+use std::rc::Rc;
 use yoru::widgets::Widget;
 
 use yoru_core::{NodeId, Ui, utils::Vec2};
 
 use crate::{
+    common::Callback,
     dropdown::below,
-    popup::{self, Popup},
+    popup::{self, Popup, Row},
 };
 
-type OnSelect = Rc<RefCell<Box<dyn FnMut(&mut Ui, usize)>>>;
+/// An item, with whether it can be picked, or `None` for a separator.
+type Entry = Option<(String, bool)>;
+
+fn rows(items: &[Entry]) -> Vec<Row<'_>> {
+    items
+        .iter()
+        .map(|item| match item {
+            Some((text, enabled)) => Row::Item {
+                text,
+                enabled: *enabled,
+            },
+            None => Row::Separator,
+        })
+        .collect()
+}
 
 /// Opens and closes a built `GlassMenu`.
 #[derive(Clone)]
 pub struct GlassMenuHandle {
     width: f32,
-    items: Rc<[String]>,
+    items: Rc<[Entry]>,
     pub(crate) popup: Popup,
-    on_select: OnSelect,
+    on_select: Callback<usize>,
 }
 
 impl GlassMenuHandle {
     /// Opens under `anchor`, or above it when only that fits, as for the button of a menu.
-    pub fn open_by(&self, ui: &mut Ui, anchor: NodeId) {
+    pub fn open_below(&self, ui: &mut Ui, anchor: NodeId) {
         let Some(area) = ui.area(anchor) else {
             return;
         };
-        let size = Vec2::new(self.width, popup::height(self.items.len()));
+        let size = Vec2::new(self.width, popup::height(&rows(&self.items)));
         let at = below(area.pos, area.size.y(), size, ui.window_size());
         self.open_at(ui, at);
     }
 
     /// Opens with its corner at `at`, in window coordinates, moved to stay inside the window.
     pub fn open_at(&self, ui: &mut Ui, at: Vec2) {
-        let size = Vec2::new(self.width, popup::height(self.items.len()));
+        let rows = rows(&self.items);
+        let size = Vec2::new(self.width, popup::height(&rows));
         let at = popup::inside(at, size, ui.window_size());
         let on_select = self.on_select.clone();
         self.popup.open(
@@ -40,15 +56,15 @@ impl GlassMenuHandle {
             Widget::Menu,
             at,
             self.width,
-            &self.items,
+            &rows,
             None,
-            move |ui, index| {
-                // a handler that picks from this same menu is not run inside itself
-                if let Ok(mut f) = on_select.try_borrow_mut() {
-                    f(ui, index);
-                }
-            },
+            move |ui, index| on_select.call(ui, index),
         );
+        self.popup.focus(ui);
+    }
+
+    pub fn set_on_select(&self, f: impl FnMut(&mut Ui, usize) + 'static) {
+        self.on_select.set(f);
     }
 
     pub fn is_open(&self) -> bool {
@@ -76,8 +92,8 @@ impl GlassMenuHandle {
 /// ```
 pub struct GlassMenu {
     width: f32,
-    items: Vec<String>,
-    on_select: Box<dyn FnMut(&mut Ui, usize)>,
+    items: Vec<Entry>,
+    on_select: Option<Box<dyn FnMut(&mut Ui, usize)>>,
 }
 
 impl GlassMenu {
@@ -85,17 +101,30 @@ impl GlassMenu {
         Self {
             width,
             items: Vec::new(),
-            on_select: Box::new(|_, _| {}),
+            on_select: None,
         }
     }
 
     pub fn item(mut self, label: impl Into<String>) -> Self {
-        self.items.push(label.into());
+        self.items.push(Some((label.into(), true)));
+        self
+    }
+
+    /// One that is listed but cannot be picked. It still counts for the number of the items
+    /// after it.
+    pub fn disabled_item(mut self, label: impl Into<String>) -> Self {
+        self.items.push(Some((label.into(), false)));
+        self
+    }
+
+    /// A line between items. It has no number.
+    pub fn separator(mut self) -> Self {
+        self.items.push(None);
         self
     }
 
     pub fn on_select(mut self, f: impl FnMut(&mut Ui, usize) + 'static) -> Self {
-        self.on_select = Box::new(f);
+        self.on_select = Some(Box::new(f));
         self
     }
 
@@ -104,7 +133,7 @@ impl GlassMenu {
             width: self.width,
             items: self.items.into(),
             popup: Popup::default(),
-            on_select: Rc::new(RefCell::new(self.on_select)),
+            on_select: Callback::new(self.on_select),
         }
     }
 }

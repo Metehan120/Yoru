@@ -1,10 +1,29 @@
 # yoru-glass
 
 Glass widgets for [Yoru](https://crates.io/crates/yoru): `GlassPanel`, `GlassButton`,
-`GlassToggle`, `GlassSlider`, `GlassTabBar`, `GlassDropdown`, `GlassMenu`, `GlassLoupe`, `GlassCheckbox`, `GlassRadioGroup`,
-`GlassProgressBar`, `GlassModal`, `GlassToasts`, `glass_tooltip`, `GlassTextInput`, `GlassComboBox`, `GlassDatePicker`,
-`GlassNumberInput`, `glass_password_input`, `glass_table` and `glass_color_picker`. There are also `GlassPopover` and
+`GlassToggle`, `GlassSlider`, `GlassTabBar`, `GlassTabs`, `GlassDropdown`, `GlassMenu`, `GlassLoupe`, `GlassCheckbox`, `GlassRadioGroup`,
+`GlassProgressBar`, `GlassModal`, `GlassToasts`, `GlassTooltip`, `GlassTextInput`, `GlassComboBox`, `GlassDatePicker`,
+`GlassNumberInput`, `GlassPasswordInput`, `GlassTable`, `GlassColorPicker`, `GlassSpinner`, `GlassSplitter`, `GlassText`, `GlassScrollArea`, `GlassVirtualList` and, with the `markdown` feature (on by default), `GlassMarkdown`. Shapes, images, canvases, hover areas, plain panels and plain text have no glass look and are here under `Plain` names, such as `PlainRect` and `PlainImage`. There are also `GlassPopover` and
 `GlassCollapsible`. They use only the public API of `yoru-core` and `yoru`, and have no shader of their own.
+
+## The studio
+
+Start here. Pick any widget to try it live, with the code that builds it under it, ready to copy. A second tab has them on one screen, and frame times are in the corner.
+
+```sh
+git clone https://github.com/Metehan120/Yoru
+cd Yoru
+cargo run --release -p yoru-glass --example studio --features profile
+```
+
+The source of each example is in `glass/examples/studio/code.rs`. There are two smaller examples too:
+
+```sh
+cargo run --release -p yoru-glass --example basic
+cargo run --release -p yoru-glass --example more
+```
+
+## Using it
 
 ```toml
 [dependencies]
@@ -29,11 +48,3 @@ Glass sees the layers **below** its own. The widgets sit one layer above their p
 see what the parent drew. Widgets built inside a `GlassPanel` or `GlassModal` are tinted only, with no
 backdrop of their own, as that would add passes for little to see. Give one a higher `.layer(..)` to see siblings too. Each layer with glass
 in it adds a render pass.
-
-The `studio` example shows every widget:
-
-```sh
-cargo run --release -p yoru-glass --example studio
-cargo run --release -p yoru-glass --example basic
-cargo run --release -p yoru-glass --example more
-```

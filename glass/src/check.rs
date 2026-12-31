@@ -1,6 +1,7 @@
 //! `GlassCheckbox` and `GlassRadioGroup`, whose marks pop in when chosen.
 
 use crate::colors;
+use crate::common::{Callback, Place};
 use std::{cell::Cell, rc::Rc, time::Duration};
 use yoru::widgets::Widget;
 
@@ -16,15 +17,6 @@ const ROW: f32 = 32.0;
 const BOX: f32 = 24.0;
 const DOT: f32 = 14.0;
 const POP: Duration = Duration::from_millis(220);
-
-type OnChange<T> = Rc<Cell<Option<Box<dyn FnMut(&mut Ui, T)>>>>;
-
-fn call<T>(slot: &OnChange<T>, ui: &mut Ui, value: T) {
-    if let Some(mut f) = slot.take() {
-        f(ui, value);
-        slot.set(Some(f));
-    }
-}
 
 /// The filled middle of a box or circle, `size` of the way to full.
 #[derive(Clone)]
@@ -103,17 +95,35 @@ fn row(ui: &mut Ui, kind: Widget, text: String, width: f32, y: f32, on: bool) ->
     (id, mark)
 }
 
+/// The label comes after the box of a row.
+fn label_of(ui: &mut Ui, row: NodeId, text: &str) {
+    if let Some(&label) = ui.children(row).get(1)
+        && let Some(mut label) = ui.text_mut(label)
+    {
+        label.text = text.to_string().into();
+    }
+}
+
 /// Reads and changes a built `GlassCheckbox`.
 #[derive(Clone)]
 pub struct GlassCheckboxHandle {
     pub root: NodeId,
     mark: Option<Mark>,
     checked: Rc<Cell<bool>>,
+    on_change: Callback<bool>,
 }
 
 impl GlassCheckboxHandle {
     pub fn is_checked(&self) -> bool {
         self.checked.get()
+    }
+
+    pub fn set_text(&self, ui: &mut Ui, text: &str) {
+        label_of(ui, self.root, text);
+    }
+
+    pub fn set_on_change(&self, f: impl FnMut(&mut Ui, bool) + 'static) {
+        self.on_change.set(f);
     }
 
     /// Does not call `on_change`.
@@ -140,7 +150,7 @@ pub struct GlassCheckbox {
     label: String,
     width: f32,
     checked: bool,
-    at: Vec2,
+    place: Place,
     on_change: Option<Box<dyn FnMut(&mut Ui, bool)>>,
 }
 
@@ -150,7 +160,7 @@ impl GlassCheckbox {
             label: label.into(),
             width,
             checked: false,
-            at: Vec2::ZERO,
+            place: Place::default(),
             on_change: None,
         }
     }
@@ -160,10 +170,7 @@ impl GlassCheckbox {
         self
     }
 
-    pub fn at(mut self, offset: impl Into<Vec2>) -> Self {
-        self.at = offset.into();
-        self
-    }
+    placement_builders!();
 
     pub fn on_change(mut self, f: impl FnMut(&mut Ui, bool) + 'static) -> Self {
         self.on_change = Some(Box::new(f));
@@ -179,21 +186,19 @@ impl GlassCheckbox {
             0.0,
             self.checked,
         );
-        if let Some(mut frame) = ui.frame_mut(root) {
-            frame.geometry.offset = self.at;
-        }
+        self.place.apply(ui, root);
         let handle = GlassCheckboxHandle {
             root,
             mark: Some(mark),
             checked: Rc::new(Cell::new(self.checked)),
+            on_change: Callback::new(self.on_change),
         };
         let inner = handle.clone();
-        let on_change: OnChange<bool> = Rc::new(Cell::new(self.on_change));
         if let Some(mut frame) = ui.frame_mut(root) {
             frame.set_on_click(move |ui, _| {
                 let checked = !inner.is_checked();
                 inner.set_checked(ui, checked);
-                call(&on_change, ui, checked);
+                inner.on_change.call(ui, checked);
             });
         }
         handle
@@ -206,25 +211,44 @@ pub struct GlassRadioGroupHandle {
     pub root: NodeId,
     pub(crate) rows: Rc<[NodeId]>,
     marks: Rc<[Mark]>,
-    selected: Rc<Cell<usize>>,
+    selected: Rc<Cell<Option<usize>>>,
+    on_change: Callback<usize>,
 }
 
 impl GlassRadioGroupHandle {
-    pub fn selected(&self) -> usize {
+    pub fn selected(&self) -> Option<usize> {
         self.selected.get()
     }
 
-    /// Does not call `on_change`. An option that is not there is ignored.
-    pub fn select(&self, ui: &mut Ui, index: usize) {
-        if index >= self.marks.len() {
-            return;
+    /// Renames one option. One that is not there is ignored.
+    pub fn set_text(&self, ui: &mut Ui, index: usize, text: &str) {
+        if let Some(&row) = self.rows.get(index) {
+            label_of(ui, row, text);
         }
+    }
+
+    pub fn set_on_change(&self, f: impl FnMut(&mut Ui, usize) + 'static) {
+        self.on_change.set(f);
+    }
+
+    fn pick(&self, ui: &mut Ui, index: usize) {
+        if self.selected() != Some(index) {
+            self.set_selected(ui, Some(index));
+            self.on_change.call(ui, index);
+        }
+    }
+
+    /// Does not call `on_change`. An option that is not there selects nothing.
+    pub fn set_selected(&self, ui: &mut Ui, index: Option<usize>) {
+        let index = index.filter(|&i| i < self.marks.len());
         let old = self.selected.replace(index);
         if old != index {
-            if let Some(mark) = self.marks.get(old) {
+            if let Some(mark) = old.and_then(|old| self.marks.get(old)) {
                 mark.set(ui, false);
             }
-            self.marks[index].set(ui, true);
+            if let Some(mark) = index.and_then(|index| self.marks.get(index)) {
+                mark.set(ui, true);
+            }
         }
     }
 }
@@ -243,7 +267,7 @@ pub struct GlassRadioGroup {
     options: Vec<String>,
     width: f32,
     selected: usize,
-    at: Vec2,
+    place: Place,
     on_change: Option<Box<dyn FnMut(&mut Ui, usize)>>,
 }
 
@@ -253,7 +277,7 @@ impl GlassRadioGroup {
             options: options.into_iter().map(Into::into).collect(),
             width,
             selected: 0,
-            at: Vec2::ZERO,
+            place: Place::default(),
             on_change: None,
         }
     }
@@ -263,10 +287,7 @@ impl GlassRadioGroup {
         self
     }
 
-    pub fn at(mut self, offset: impl Into<Vec2>) -> Self {
-        self.at = offset.into();
-        self
-    }
+    placement_builders!();
 
     pub fn on_change(mut self, f: impl FnMut(&mut Ui, usize) + 'static) -> Self {
         self.on_change = Some(Box::new(f));
@@ -276,14 +297,16 @@ impl GlassRadioGroup {
     pub fn build(self, ui: &mut Ui) -> GlassRadioGroupHandle {
         let count = self.options.len();
         let selected = self.selected.min(count.saturating_sub(1));
-        let area = Frame::new(
+        let mut area = Frame::new(
             Size::Px(self.width),
             Size::Px(count as f32 * ROW),
             Color::TRANSPARENT,
-        )
-        .at(self.at);
+        );
+        // it is a target for its keys, and the room between the options stays open
+        area.block_under = false;
         let root = ui.frame(area);
         crate::colors::ringed(ui, root);
+        self.place.apply(ui, root);
         let (mut rows, mut marks) = (Vec::new(), Vec::new());
         ui.child_of(root, |ui| {
             for (index, text) in self.options.into_iter().enumerate() {
@@ -298,16 +321,35 @@ impl GlassRadioGroup {
             root,
             rows: rows.into(),
             marks: marks.into(),
-            selected: Rc::new(Cell::new(selected)),
+            selected: Rc::new(Cell::new((count > 0).then_some(selected))),
+            on_change: Callback::new(self.on_change),
         };
-        let on_change: OnChange<usize> = Rc::new(Cell::new(self.on_change));
+        // keys given by the app take the place of its own
+        let keys = self.place.on_key.is_none();
+        let click_focuses = keys && self.place.focus_on_click;
         for (index, &id) in handle.rows.iter().enumerate() {
-            let (handle, on_change) = (handle.clone(), on_change.clone());
+            let inner = handle.clone();
             if let Some(mut frame) = ui.frame_mut(id) {
                 frame.set_on_click(move |ui, _| {
-                    if handle.selected() != index {
-                        handle.select(ui, index);
-                        call(&on_change, ui, index);
+                    // the option is what was clicked, but the group is what takes the keys
+                    if click_focuses {
+                        ui.focus(inner.root);
+                    }
+                    inner.pick(ui, index);
+                });
+            }
+            // as in a browser, Tab stops at the group and the arrows move in it
+            if keys {
+                ui.set_tab_stop(id, false);
+            }
+        }
+        if keys {
+            let inner = handle.clone();
+            if let Some(mut frame) = ui.frame_mut(root) {
+                frame.set_on_key(move |ui, _, event| {
+                    let count = inner.rows.len();
+                    if let Some(to) = popup::step(event, inner.selected(), count, |_| true) {
+                        inner.pick(ui, to);
                     }
                 });
             }
@@ -315,3 +357,6 @@ impl GlassRadioGroup {
         handle
     }
 }
+
+handle_methods!(GlassCheckboxHandle);
+handle_methods!(GlassRadioGroupHandle);

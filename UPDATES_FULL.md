@@ -8,15 +8,17 @@ Every change since 0.1.2. The short version is in [UPDATES.md](UPDATES.md).
 
 Widgets on glass: see-through, blurred, bent and animated.
 
-- Controls: `GlassButton`, `GlassToggle`, `GlassSlider`, `GlassCheckbox`, `GlassRadioGroup`, `GlassTabBar`.
+- Controls: `GlassButton`, `GlassToggle`, `GlassSlider`, `GlassCheckbox`, `GlassRadioGroup`, `GlassTabBar`, and `GlassTabs` with a page under each tab.
 - Pickers and inputs: `GlassDropdown`, `GlassComboBox`, `GlassMenu`, `GlassTextInput`, `GlassNumberInput`, `GlassDatePicker`.
-- Surfaces and feedback: `GlassPanel`, `GlassModal`, `GlassPopover`, `GlassCollapsible`, `GlassToasts`, `glass_tooltip`, `GlassProgressBar`.
+- Surfaces and feedback: `GlassPanel`, `GlassModal`, `GlassPopover`, `GlassCollapsible`, `GlassToasts`, `GlassTooltip`, `GlassProgressBar`.
+- What is built can be changed as with `yoru`: texts, options, ranges, widths and handlers, all placed widgets take `at`, `visible`, mouse and key handlers, buttons take icons (the `icons` feature, on by default), and menus have separators and disabled items.
 - `GlassLoupe`, a magnifying glass that can be dragged around.
-- Widgets of `yoru` on glass: `glass_table`, `glass_color_picker`, `glass_password_input`, and `glass_spinner_style`.
+- Widgets of `yoru` on glass: `GlassTable`, `GlassColorPicker`, `GlassPasswordInput`, `GlassSpinner`, `GlassSplitter`, `GlassText`, `GlassMarkdown`, `GlassScrollArea` and `GlassVirtualList`. What has no glass look is there under `Plain` names: `PlainRect`, `PlainCircle` and the other shapes, `PlainImage`, `PlainCanvas`, `PlainHoverArea`, `PlainPanel` and `PlainText`.
 - Its own theme: `GlobalGlassTheme::set_theme` with `GlassTheme::light()` (the default), `dark()`, `frosted()`, `clear()` or your own colors, opacity, blur, shine, rim and shadow. `GlassColor` names its colors. Colors change live, the rest applies to widgets built afterwards.
+- The keys of `yoru`'s widgets work: arrows, Home, End and Enter in dropdowns and menus, arrows and Enter in combo boxes, arrows in sliders, radio groups and number inputs.
 - Its focus ring is black, white with `GlassTheme::dark()`, and set by `GlassColor::FocusRing`.
 - Glass is light by default, and makes the widgets of `yoru` light too where no `GlobalWidgetTheme` was set.
-- Examples: `basic`, `more` and `studio`, which shows every widget, switches to the dark theme and opens a glass menu on right click.
+- Examples: `basic`, `more` and `studio`, which shows every widget, switches to the dark theme, opens a glass menu on right click, and has a Code tab with a live example and its source for each widget. The `studio` of `yoru` has the same tab.
 
 ### Colors and themes
 

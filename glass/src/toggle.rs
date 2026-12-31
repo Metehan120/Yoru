@@ -1,4 +1,5 @@
 use crate::colors;
+use crate::common::{Callback, Place};
 use std::{cell::Cell, rc::Rc, time::Duration};
 use yoru::widgets::Widget;
 
@@ -32,11 +33,22 @@ pub struct GlassToggleHandle {
     style: GlassStyle,
     tint: Rc<Cell<Color>>,
     task: Rc<Cell<Option<TaskId>>>,
+    on_change: Callback<bool>,
+    animated: Rc<Cell<bool>>,
 }
 
 impl GlassToggleHandle {
+    /// Whether the knob slides, or is at the other end at once.
+    pub fn set_animated(&self, animated: bool) {
+        self.animated.set(animated);
+    }
+
     pub fn is_on(&self) -> bool {
         self.on.get()
+    }
+
+    pub fn set_on_change(&self, f: impl FnMut(&mut Ui, bool) + 'static) {
+        self.on_change.set(f);
     }
 
     /// Slides to `on`. It does not call `on_change`.
@@ -53,7 +65,12 @@ impl GlassToggleHandle {
         let (to, to_tint) = target(on, self.style);
         let from_tint = self.tint.get();
         let (root, style, tint) = (self.root, self.style, self.tint.clone());
-        let task = ui.animate(self.knob, SLIDE, Ease::Back, move |ui, knob, t| {
+        let time = if self.animated.get() {
+            SLIDE
+        } else {
+            Duration::ZERO
+        };
+        let task = ui.animate(self.knob, time, Ease::Back, move |ui, knob, t| {
             if let Some(mut knob) = ui.frame_mut(knob) {
                 knob.geometry.offset = from.lerp(to, t);
             }
@@ -79,7 +96,8 @@ impl GlassToggleHandle {
 /// ```
 pub struct GlassToggle {
     on: bool,
-    at: Vec2,
+    place: Place,
+    animated: bool,
     style: GlassStyle,
     on_change: Option<Box<dyn FnMut(&mut Ui, bool)>>,
 }
@@ -88,7 +106,8 @@ impl GlassToggle {
     pub fn new() -> Self {
         Self {
             on: false,
-            at: Vec2::ZERO,
+            place: Place::default(),
+            animated: true,
             style: GlassStyle {
                 radius: (HEIGHT / 2.0) as u32,
                 shadow_blur: 10.0,
@@ -105,8 +124,10 @@ impl GlassToggle {
         self
     }
 
-    pub fn at(mut self, offset: impl Into<Vec2>) -> Self {
-        self.at = offset.into();
+    placement_builders!();
+
+    pub fn animated(mut self, animated: bool) -> Self {
+        self.animated = animated;
         self
     }
 
@@ -124,11 +145,12 @@ impl GlassToggle {
     pub fn build(self, ui: &mut Ui) -> GlassToggleHandle {
         let style = self.style;
         let (knob_at, tint) = target(self.on, style);
-        let mut track = style.frame(Size::Px(WIDTH), Size::Px(HEIGHT)).at(self.at);
+        let mut track = style.frame(Size::Px(WIDTH), Size::Px(HEIGHT));
         style.paint(&mut track, tint);
         track.cursor = Some(Cursor::Click);
         let root = ui.frame(track);
         crate::colors::ringed(ui, root);
+        self.place.apply(ui, root);
 
         let knob_frame = Frame::new(Size::Px(KNOB), Size::Px(KNOB), colors::knob(Widget::Toggle))
             .circle()
@@ -144,16 +166,15 @@ impl GlassToggle {
             style,
             tint: Rc::new(Cell::new(tint)),
             task: Rc::default(),
+            on_change: Callback::new(self.on_change),
+            animated: Rc::new(Cell::new(self.animated)),
         };
         let inner = handle.clone();
-        let mut on_change = self.on_change;
         if let Some(mut frame) = ui.frame_mut(root) {
             frame.set_on_click(move |ui, _| {
                 let on = !inner.is_on();
                 inner.set_on(ui, on);
-                if let Some(f) = on_change.as_mut() {
-                    f(ui, on);
-                }
+                inner.on_change.call(ui, on);
             });
         }
         handle
@@ -165,3 +186,5 @@ impl Default for GlassToggle {
         Self::new()
     }
 }
+
+handle_methods!(GlassToggleHandle);

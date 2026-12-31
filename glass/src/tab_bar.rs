@@ -1,4 +1,5 @@
 use crate::colors;
+use crate::common::{Callback, Place};
 use std::{cell::Cell, f32::consts::PI, rc::Rc, time::Duration};
 use yoru::widgets::Widget;
 
@@ -39,11 +40,28 @@ pub struct GlassTabBarHandle {
     tab_width: f32,
     selected: Rc<Cell<usize>>,
     task: Rc<Cell<Option<TaskId>>>,
+    on_change: Callback<usize>,
 }
 
 impl GlassTabBarHandle {
     pub fn selected(&self) -> usize {
         self.selected.get()
+    }
+
+    pub fn set_on_change(&self, f: impl FnMut(&mut Ui, usize) + 'static) {
+        self.on_change.set(f);
+    }
+
+    /// Renames a tab. One that is not there is ignored.
+    pub fn set_label(&self, ui: &mut Ui, index: usize, label: &str) {
+        let Some(&tab) = self.tabs.get(index) else {
+            return;
+        };
+        if let Some(&text) = ui.children(tab).first()
+            && let Some(mut text) = ui.text_mut(text)
+        {
+            text.text = label.to_string().into();
+        }
     }
 
     /// Slides to a tab. It does not call `on_change`, and a tab that is not there is ignored.
@@ -90,7 +108,7 @@ pub struct GlassTabBar {
     titles: Vec<String>,
     tab_width: f32,
     selected: usize,
-    at: Vec2,
+    place: Place,
     style: GlassStyle,
     on_change: Option<Box<dyn FnMut(&mut Ui, usize)>>,
 }
@@ -101,7 +119,7 @@ impl GlassTabBar {
             titles: titles.into_iter().map(Into::into).collect(),
             tab_width,
             selected: 0,
-            at: Vec2::ZERO,
+            place: Place::default(),
             style: GlassStyle::of(Widget::Tabs),
             on_change: None,
         }
@@ -112,10 +130,7 @@ impl GlassTabBar {
         self
     }
 
-    pub fn at(mut self, offset: impl Into<Vec2>) -> Self {
-        self.at = offset.into();
-        self
-    }
+    placement_builders!();
 
     pub fn style(mut self, style: GlassStyle) -> Self {
         self.style = style;
@@ -136,8 +151,9 @@ impl GlassTabBar {
             ..self.style
         };
         let bar = Size::Px(tab * count as f32 + 2.0 * PAD);
-        let root = ui.frame(style.frame(bar, Size::Px(HEIGHT)).at(self.at));
+        let root = ui.frame(style.frame(bar, Size::Px(HEIGHT)));
         crate::colors::ringed(ui, root);
+        self.place.apply(ui, root);
 
         let inner = HEIGHT - 2.0 * PAD;
         let shown = if count == 0 { 0.0 } else { tab };
@@ -184,23 +200,172 @@ impl GlassTabBar {
             tab_width: tab,
             selected: Rc::new(Cell::new(selected)),
             task: Rc::default(),
+            on_change: Callback::new(self.on_change),
         };
-        let on_change = Rc::new(Cell::new(self.on_change));
         for (index, &id) in handle.tabs.iter().enumerate() {
-            let (handle, on_change) = (handle.clone(), on_change.clone());
+            let handle = handle.clone();
             if let Some(mut frame) = ui.frame_mut(id) {
                 frame.set_on_click(move |ui, _| {
                     if handle.selected() == index {
                         return;
                     }
                     handle.select(ui, index);
-                    if let Some(mut f) = on_change.take() {
-                        f(ui, index);
-                        on_change.set(Some(f));
-                    }
+                    handle.on_change.call(ui, index);
                 });
             }
         }
         handle
     }
 }
+
+handle_methods!(GlassTabBarHandle);
+
+/// Between the bar and the page under it.
+const PAGE_GAP: f32 = 8.0;
+
+/// Reads and changes a built `GlassTabs`.
+#[derive(Clone)]
+pub struct GlassTabsHandle {
+    pub root: NodeId,
+    pub(crate) bar: GlassTabBarHandle,
+    pages: Rc<[NodeId]>,
+    on_change: Callback<usize>,
+}
+
+impl GlassTabsHandle {
+    pub fn selected(&self) -> usize {
+        self.bar.selected()
+    }
+
+    /// The frame that holds the content of a tab.
+    pub fn page(&self, index: usize) -> Option<NodeId> {
+        self.pages.get(index).copied()
+    }
+
+    /// Does not call `on_change`, and a tab that is not there is ignored.
+    pub fn select(&self, ui: &mut Ui, index: usize) {
+        self.bar.select(ui, index);
+        self.show(ui);
+    }
+
+    pub fn set_label(&self, ui: &mut Ui, index: usize, label: &str) {
+        self.bar.set_label(ui, index, label);
+    }
+
+    pub fn set_on_change(&self, f: impl FnMut(&mut Ui, usize) + 'static) {
+        self.on_change.set(f);
+    }
+
+    /// Only the page of the selected tab is seen.
+    fn show(&self, ui: &mut Ui) {
+        for (index, &page) in self.pages.iter().enumerate() {
+            if let Some(mut frame) = ui.frame_mut(page) {
+                frame.visible = index == self.selected();
+            }
+        }
+    }
+}
+
+type Content<'a> = Box<dyn FnOnce(&mut Ui) + 'a>;
+
+/// A `GlassTabBar` with a page under it for each tab. A page keeps its state while it is not seen.
+///
+/// ```
+/// # use yoru_glass::GlassTabs;
+/// # fn demo(ui: &mut yoru_core::Ui) {
+/// GlassTabs::new(320.0, 240.0)
+///     .tab("Home", |_| {})
+///     .tab("Library", |_| {})
+///     .build(ui);
+/// # }
+/// ```
+pub struct GlassTabs<'a> {
+    width: f32,
+    height: f32,
+    tabs: Vec<(String, Content<'a>)>,
+    selected: usize,
+    place: Place,
+    on_change: Option<Box<dyn FnMut(&mut Ui, usize)>>,
+}
+
+impl<'a> GlassTabs<'a> {
+    /// The size of the bar and the pages together.
+    pub fn new(width: f32, height: f32) -> Self {
+        Self {
+            width,
+            height,
+            tabs: Vec::new(),
+            selected: 0,
+            place: Place::default(),
+            on_change: None,
+        }
+    }
+
+    /// `content` adds what goes on the page.
+    pub fn tab(mut self, title: impl Into<String>, content: impl FnOnce(&mut Ui) + 'a) -> Self {
+        self.tabs.push((title.into(), Box::new(content)));
+        self
+    }
+
+    pub fn selected(mut self, index: usize) -> Self {
+        self.selected = index;
+        self
+    }
+
+    placement_builders!();
+
+    /// Called when the user picks another tab.
+    pub fn on_change(mut self, f: impl FnMut(&mut Ui, usize) + 'static) -> Self {
+        self.on_change = Some(Box::new(f));
+        self
+    }
+
+    pub fn build(self, ui: &mut Ui) -> GlassTabsHandle {
+        let (titles, contents): (Vec<_>, Vec<_>) = self.tabs.into_iter().unzip();
+        let tab_width = (self.width - 2.0 * PAD) / titles.len().max(1) as f32;
+        let root = ui.frame(Frame::new(
+            Size::Px(self.width),
+            Size::Px(self.height),
+            Color::TRANSPARENT,
+        ));
+        self.place.apply(ui, root);
+
+        let page_height = (self.height - HEIGHT - PAGE_GAP).max(0.0);
+        let (mut bar, mut pages) = (None, Vec::with_capacity(contents.len()));
+        ui.child_of(root, |ui| {
+            bar = Some(
+                GlassTabBar::new(titles, tab_width)
+                    .selected(self.selected)
+                    .build(ui),
+            );
+            for content in contents {
+                let page = ui.frame(
+                    Frame::new(
+                        Size::Px(self.width),
+                        Size::Px(page_height),
+                        Color::TRANSPARENT,
+                    )
+                    .at(Vec2::new(0.0, HEIGHT + PAGE_GAP)),
+                );
+                ui.child_of(page, content);
+                pages.push(page);
+            }
+        });
+
+        let handle = GlassTabsHandle {
+            root,
+            bar: bar.expect("the bar is built with its parent"),
+            pages: pages.into(),
+            on_change: Callback::new(self.on_change),
+        };
+        handle.show(ui);
+        let tabs = handle.clone();
+        handle.bar.set_on_change(move |ui, index| {
+            tabs.show(ui);
+            tabs.on_change.call(ui, index);
+        });
+        handle
+    }
+}
+
+handle_methods!(GlassTabsHandle);

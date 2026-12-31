@@ -64,7 +64,7 @@ impl GlassStyle {
         frame.style.border = self.rim_width;
         frame.style.border_color = self.rim;
         frame.style.shadow = Some(Shadow {
-            offset: Vec2::new(0.0, 8.0),
+            offset: Vec2::new(0.0, (self.shadow_blur / 3.0).min(8.0)),
             blur: self.shadow_blur,
             color: self.shadow,
         });

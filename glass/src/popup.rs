@@ -1,12 +1,16 @@
 //! The glass list over the window that `GlassDropdown` and `GlassMenu` open.
 
 use crate::colors;
-use std::{cell::Cell, rc::Rc, time::Duration};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+    time::Duration,
+};
 use yoru::widgets::Widget;
 
 use yoru_core::{
     EventId, NodeId, Ui,
-    input::{ElementState, Key, NamedKey},
+    input::{ElementState, Key, KeyEvent, NamedKey},
     raw_elements::{frame::Frame, text::RawText},
     utils::{Color, Cursor, Ease, Size, Vec2},
 };
@@ -26,7 +30,58 @@ const SHUT: Duration = Duration::from_millis(130);
 
 /// An open list, if there is one. The copies share it.
 #[derive(Clone, Default)]
-pub(crate) struct Popup(pub(crate) Rc<Cell<Option<(NodeId, EventId)>>>);
+pub(crate) struct Popup(
+    pub(crate) Rc<Cell<Option<(NodeId, EventId)>>>,
+    Rc<RefCell<Keys>>,
+);
+
+type Pick = Rc<dyn Fn(&mut Ui, usize)>;
+
+/// What the keys need of an open list.
+#[derive(Default)]
+struct Keys {
+    list: Option<NodeId>,
+    /// The items, without the separators.
+    items: Vec<Line>,
+    /// The item under the pointer or reached with the keys.
+    active: Option<usize>,
+    pick: Option<Pick>,
+    /// What had the focus before the list took it, if it did.
+    before: Option<Option<NodeId>>,
+}
+
+struct Line {
+    id: NodeId,
+    rest: Color,
+    lit: Color,
+    top: f32,
+    enabled: bool,
+}
+
+/// The item that Up, Down, Home or End goes to from `at`, around the ends and past those that are
+/// not `enabled`. `None` for other keys.
+pub(crate) fn step(
+    event: &KeyEvent,
+    at: Option<usize>,
+    count: usize,
+    enabled: impl Fn(usize) -> bool,
+) -> Option<usize> {
+    if event.state != ElementState::Pressed {
+        return None;
+    }
+    let last = count.checked_sub(1)?;
+    let (from, by) = match event.logical_key {
+        Key::Named(NamedKey::ArrowDown) => (at.map_or(0, |i| i + 1), 1),
+        Key::Named(NamedKey::ArrowUp) => (at.map_or(last, |i| i + last), last),
+        Key::Named(NamedKey::Home) => (0, 1),
+        Key::Named(NamedKey::End) => (last, last),
+        _ => return None,
+    };
+    // going back one is going on by all the others
+    (0..count)
+        .map(|n| (from + n * by) % count)
+        .find(|&i| enabled(i))
+}
 
 /// `at`, moved so that a box of `size` is inside the window, as far as it fits.
 pub(crate) fn inside(at: Vec2, size: Vec2, window: Vec2) -> Vec2 {
@@ -48,9 +103,38 @@ pub(crate) fn label(kind: Widget, text: String, width: f32, height: f32) -> RawT
     label
 }
 
-/// How high the list of `count` rows is.
-pub(crate) fn height(count: usize) -> f32 {
-    count.min(VISIBLE) as f32 * ROW + 2.0 * PAD
+const SEPARATOR: f32 = 9.0;
+
+/// A line of a list.
+pub(crate) enum Row<'a> {
+    /// One that is not enabled cannot be picked.
+    Item {
+        text: &'a str,
+        enabled: bool,
+    },
+    Separator,
+}
+
+impl<'a> Row<'a> {
+    pub fn item(text: &'a str) -> Self {
+        Self::Item {
+            text,
+            enabled: true,
+        }
+    }
+
+    fn height(&self) -> f32 {
+        match self {
+            Self::Item { .. } => ROW,
+            Self::Separator => SEPARATOR,
+        }
+    }
+}
+
+/// How high the list of these rows is.
+pub(crate) fn height(rows: &[Row]) -> f32 {
+    let all: f32 = rows.iter().map(Row::height).sum();
+    all.min(VISIBLE as f32 * ROW) + 2.0 * PAD
 }
 
 impl Popup {
@@ -62,18 +146,93 @@ impl Popup {
         if let Some((backdrop, escape)) = self.0.take() {
             ui.remove_event(escape);
             shut(ui, backdrop);
+            let (before, list) = {
+                let mut keys = self.1.borrow_mut();
+                keys.pick = None;
+                (keys.before.take(), keys.list)
+            };
+            // a press on a row or the backdrop has taken the focus from the list already
+            if let Some(before) = before
+                && ui.focused().is_none_or(|id| Some(id) == list)
+            {
+                match before.filter(|&id| ui.is_shown(id)) {
+                    Some(id) => ui.focus(id),
+                    None => ui.blur(),
+                };
+            }
         }
     }
 
+    /// Gives the open list the focus, so the keys go to it until it closes.
+    pub fn focus(&self, ui: &mut Ui) {
+        let mut keys = self.1.borrow_mut();
+        let Some(list) = keys.list else {
+            return;
+        };
+        if keys.before.is_none() {
+            keys.before = Some(ui.focused());
+        }
+        drop(keys);
+        ui.focus(list);
+    }
+
+    /// Moves the highlight.
+    pub fn activate(&self, ui: &mut Ui, item: Option<usize>) {
+        let mut keys = self.1.borrow_mut();
+        let old = std::mem::replace(&mut keys.active, item);
+        for (item, on) in [(old, false), (item, true)] {
+            if let Some(line) = item.and_then(|i| keys.items.get(i))
+                && let Some(mut frame) = ui.frame_mut(line.id)
+            {
+                frame.style.color = if on { line.lit } else { line.rest };
+            }
+        }
+    }
+
+    /// The arrows, Home and End move in the list, and Enter picks. So does Space if `space`, which
+    /// a list under a field to type in does not take.
+    pub fn key(&self, ui: &mut Ui, event: &KeyEvent, space: bool) {
+        if !self.is_open() || event.state != ElementState::Pressed {
+            return;
+        }
+        let keys = self.1.borrow();
+        let to = step(event, keys.active, keys.items.len(), |i| {
+            keys.items[i].enabled
+        });
+        if let Some(to) = to {
+            let (list, top) = (keys.list, keys.items[to].top);
+            let all = keys.items.last().map_or(0.0, |line| line.top + ROW + PAD);
+            drop(keys);
+            self.activate(ui, Some(to));
+            let view = VISIBLE as f32 * ROW + 2.0 * PAD;
+            // a list that cannot scroll would only be shifted
+            if let Some(list) = list.filter(|_| all > view) {
+                let scroll = ui.scroll_of(list).map_or(0.0, |s| s.y());
+                let scroll = scroll.clamp(top + ROW + PAD - view, top - PAD);
+                ui.set_scroll(list, Vec2::new(0.0, scroll));
+            }
+            return;
+        }
+        let confirms = !event.repeat
+            && (event.logical_key == Key::Named(NamedKey::Enter)
+                || space && event.logical_key == Key::Character(" ".into()));
+        let Some((active, pick)) = keys.active.zip(keys.pick.clone()).filter(|_| confirms) else {
+            return;
+        };
+        drop(keys);
+        self.close(ui);
+        pick(ui, active);
+    }
+
     /// Opens the list with its corner at `at`. A click outside of it or Escape closes it, and a
-    /// click on a row closes it and then calls `pick`.
+    /// click on an item closes it and then calls `pick` with its number, separators not counted.
     pub fn open(
         &self,
         ui: &mut Ui,
         kind: Widget,
         at: Vec2,
         width: f32,
-        rows: &[String],
+        rows: &[Row],
         chosen: Option<usize>,
         pick: impl Fn(&mut Ui, usize) + 'static,
     ) {
@@ -83,7 +242,8 @@ impl Popup {
             ui.remove_event(escape);
             ui.remove_element(backdrop);
         }
-        let height = height(rows.len());
+        let height = height(rows);
+        let scrolls = rows.iter().map(Row::height).sum::<f32>() > VISIBLE as f32 * ROW;
 
         let mut backdrop = Frame::new(Size::Fill, Size::Fill, Color::TRANSPARENT).block_input(true);
         backdrop.geometry.layer = LAYER;
@@ -96,14 +256,19 @@ impl Popup {
             tint: colors::tint(kind, 130),
             ..GlassStyle::of(kind)
         };
-        let list = style
+        let mut list = style
             .frame(Size::Px(width), Size::Px(height))
             .at(at)
             .round_clip(true)
-            .scrollable(rows.len() > VISIBLE)
+            .scrollable(scrolls)
             .block_input(true);
+        // Escape is for closing it
+        list.escape = false;
+        let popup = self.clone();
+        list.set_on_key(move |ui, _, event| popup.key(ui, event, true));
 
-        let pick = Rc::new(pick);
+        let pick: Pick = Rc::new(pick);
+        let mut items = Vec::new();
         let root = &mut ui.at_root();
         let backdrop = root.frame(backdrop);
         crate::colors::ringed(root, backdrop);
@@ -111,31 +276,73 @@ impl Popup {
         root.child_of(backdrop, |ui| {
             list_id = ui.frame(list);
             ui.child_of(list_id, |ui| {
-                for (index, text) in rows.iter().enumerate() {
-                    let rest = if chosen == Some(index) {
+                let (mut index, mut y) = (0, PAD);
+                for row in rows {
+                    let top = y;
+                    y += row.height();
+                    let Row::Item { text, enabled } = *row else {
+                        ui.frame(
+                            Frame::new(
+                                Size::Px(width - 2.0 * PAD - 16.0),
+                                Size::Px(1.0),
+                                colors::rim(kind),
+                            )
+                            .at(Vec2::new(PAD + 8.0, top + (SEPARATOR - 1.0) / 2.0)),
+                        );
+                        continue;
+                    };
+                    let number = index;
+                    index += 1;
+                    let rest = if chosen == Some(number) {
                         colors::highlight(kind, 55)
                     } else {
                         Color::TRANSPARENT
                     };
-                    let mut row = Frame::new(Size::Px(width - 2.0 * PAD), Size::Px(ROW), rest)
+                    let mut frame = Frame::new(Size::Px(width - 2.0 * PAD), Size::Px(ROW), rest)
                         .radius(12)
-                        .at(Vec2::new(PAD, PAD + index as f32 * ROW));
-                    row.cursor = Some(Cursor::Click);
-                    let hovered = colors::highlight(kind, 35);
-                    row.set_on_hover(move |_, (mut style, _)| style.color = hovered);
-                    row.set_on_leave(move |_, (mut style, _)| style.color = rest);
-                    let (popup, pick) = (self.clone(), pick.clone());
-                    row.set_on_click(move |ui, _| {
-                        // not for a list that is on its way out
-                        if !popup.is_open() {
-                            return;
-                        }
-                        popup.close(ui);
-                        pick(ui, index);
+                        .at(Vec2::new(PAD, top));
+                    if enabled {
+                        frame.cursor = Some(Cursor::Click);
+                        let popup = self.clone();
+                        frame.set_on_hover(move |ui, _| popup.activate(ui, Some(number)));
+                        let popup = self.clone();
+                        frame.set_on_leave(move |ui, _| {
+                            // the keys may have moved on from it
+                            if popup.1.borrow().active == Some(number) {
+                                popup.activate(ui, None);
+                            }
+                        });
+                        let (popup, pick) = (self.clone(), pick.clone());
+                        frame.set_on_click(move |ui, _| {
+                            // not for a list that is on its way out
+                            if !popup.is_open() {
+                                return;
+                            }
+                            popup.close(ui);
+                            pick(ui, number);
+                        });
+                    } else {
+                        // or the click would be one outside of the list
+                        frame.set_on_click(|_, _| {});
+                    }
+                    let frame = ui.frame(frame);
+                    // the list takes the keys, not its rows
+                    ui.set_tab_stop(frame, false);
+                    let lit = if chosen == Some(number) { 80 } else { 35 };
+                    items.push(Line {
+                        id: frame,
+                        rest,
+                        lit: colors::highlight(kind, lit),
+                        top,
+                        enabled,
                     });
-                    let row = ui.frame(row);
-                    ui.child_of(row, |ui| {
-                        ui.text(label(kind, text.clone(), width - 2.0 * PAD - 28.0, ROW));
+                    ui.child_of(frame, |ui| {
+                        let mut label =
+                            label(kind, text.to_string(), width - 2.0 * PAD - 28.0, ROW);
+                        if !enabled {
+                            label.style.color = colors::text(kind).alpha(100);
+                        }
+                        ui.text(label);
                     });
                 }
             });
@@ -159,6 +366,14 @@ impl Popup {
             }
         });
         self.0.set(Some((backdrop, escape)));
+        {
+            let mut keys = self.1.borrow_mut();
+            keys.list = Some(list_id);
+            keys.items = items;
+            keys.active = None;
+            keys.pick = Some(pick);
+        }
+        self.activate(ui, chosen);
     }
 }
 

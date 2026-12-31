@@ -6,9 +6,9 @@ Glass widgets, themes, and a faster way to draw.
 
 ### `yoru-glass`
 
-A new crate with widgets on glass: see-through, blurred, bent and animated. Buttons, toggles, sliders, checkboxes, radio groups, tabs, dropdowns, combo boxes, menus, text and number inputs, a date picker, progress bars, popovers, modals, collapsibles, toasts, tooltips, panels and a magnifying loupe.
+A new crate with widgets on glass: see-through, blurred, bent and animated. Buttons, toggles, sliders, checkboxes, radio groups, tab bars, tabs with pages, dropdowns, combo boxes, menus, text and number inputs, a date picker, progress bars, popovers, modals, collapsibles, toasts, tooltips, panels and a magnifying loupe. They all work from the keyboard.
 
-`GlassPanel` and `GlassModal` hold other widgets, and `glass_table`, `glass_color_picker` and `glass_password_input` put those of `yoru` on glass.
+`GlassPanel` and `GlassModal` hold other widgets, and `GlassTable`, `GlassColorPicker`, `GlassPasswordInput`, `GlassSpinner`, `GlassSplitter`, `GlassText`, `GlassMarkdown`, `GlassScrollArea` and `GlassVirtualList` put those of `yoru` on glass.
 
 Glass has a theme of its own, `GlobalGlassTheme::set_theme`, apart from the one of `yoru`: light by default, with `GlassTheme::dark()`, `frosted()` and `clear()`, or your own colors, opacity, blur, shine, rim and shadow. `GlassColor` names its colors.
 

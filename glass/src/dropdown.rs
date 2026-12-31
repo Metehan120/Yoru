@@ -1,5 +1,9 @@
 use crate::colors;
-use std::{cell::Cell, rc::Rc};
+use crate::common::{Callback, Place};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
 use yoru::widgets::Widget;
 
 use yoru_core::{
@@ -10,13 +14,11 @@ use yoru_core::{
 
 use crate::{
     GlassStyle,
-    popup::{self, Popup},
+    popup::{self, Popup, Row},
 };
 
 const HEIGHT: f32 = 40.0;
 const GAP: f32 = 6.0;
-
-type OnChange = Rc<Cell<Option<Box<dyn FnMut(&mut Ui, usize)>>>>;
 
 /// Below the button, or above it when only that fits, and inside the window.
 pub(crate) fn below(anchor: Vec2, button: f32, list: Vec2, window: Vec2) -> Vec2 {
@@ -36,10 +38,11 @@ pub struct GlassDropdownHandle {
     pub root: NodeId,
     label: NodeId,
     width: f32,
-    options: Rc<[String]>,
+    options: Rc<RefCell<Vec<String>>>,
+    placeholder: Rc<RefCell<String>>,
     selected: Rc<Cell<Option<usize>>>,
     pub(crate) popup: Popup,
-    on_change: OnChange,
+    on_change: Callback<usize>,
 }
 
 impl GlassDropdownHandle {
@@ -47,14 +50,38 @@ impl GlassDropdownHandle {
         self.selected.get()
     }
 
+    pub fn set_on_change(&self, f: impl FnMut(&mut Ui, usize) + 'static) {
+        self.on_change.set(f);
+    }
+
+    /// Replaces the options, after which none is selected. An open list is closed.
+    pub fn set_options<S: Into<String>>(&self, ui: &mut Ui, options: impl IntoIterator<Item = S>) {
+        self.close(ui);
+        *self.options.borrow_mut() = options.into_iter().map(Into::into).collect();
+        self.set_selected(ui, None);
+    }
+
+    /// What it shows while nothing is selected.
+    pub fn set_placeholder(&self, ui: &mut Ui, placeholder: &str) {
+        *self.placeholder.borrow_mut() = placeholder.to_string();
+        self.set_selected(ui, self.selected());
+    }
+
     /// Does not call `on_change`. An option that is not there selects none.
-    pub fn select(&self, ui: &mut Ui, index: Option<usize>) {
-        let index = index.filter(|&i| i < self.options.len());
+    pub fn set_selected(&self, ui: &mut Ui, index: Option<usize>) {
+        let options = self.options.borrow();
+        let index = index.filter(|&i| i < options.len());
         self.selected.set(index);
-        if let (Some(index), Some(mut label)) = (index, ui.text_mut(self.label)) {
-            label.text = self.options[index].clone().into();
-        } else if let Some(mut label) = ui.text_mut(self.label) {
-            label.text = String::new().into();
+        if let Some(mut label) = ui.text_mut(self.label) {
+            let (text, color) = match index {
+                Some(index) => (options[index].clone(), colors::text(Widget::Dropdown)),
+                None => (
+                    self.placeholder.borrow().clone(),
+                    colors::faint(Widget::Dropdown, 150),
+                ),
+            };
+            label.text = text.into();
+            label.style.color = color;
         }
     }
 
@@ -70,7 +97,9 @@ impl GlassDropdownHandle {
         let Some(button) = ui.area(self.root) else {
             return;
         };
-        let size = Vec2::new(self.width, popup::height(self.options.len()));
+        let options = self.options.borrow();
+        let rows: Vec<Row> = options.iter().map(|option| Row::item(option)).collect();
+        let size = Vec2::new(self.width, popup::height(&rows));
         let at = below(button.pos, HEIGHT, size, ui.window_size());
         let handle = self.clone();
         self.popup.open(
@@ -78,19 +107,17 @@ impl GlassDropdownHandle {
             Widget::Dropdown,
             at,
             self.width,
-            &self.options,
+            &rows,
             self.selected(),
             move |ui, index| {
                 if handle.selected() == Some(index) {
                     return;
                 }
-                handle.select(ui, Some(index));
-                if let Some(mut f) = handle.on_change.take() {
-                    f(ui, index);
-                    handle.on_change.set(Some(f));
-                }
+                handle.set_selected(ui, Some(index));
+                handle.on_change.call(ui, index);
             },
         );
+        self.popup.focus(ui);
     }
 }
 
@@ -108,8 +135,9 @@ impl GlassDropdownHandle {
 pub struct GlassDropdown {
     options: Vec<String>,
     selected: Option<usize>,
+    placeholder: String,
     width: f32,
-    at: Vec2,
+    place: Place,
     on_change: Option<Box<dyn FnMut(&mut Ui, usize)>>,
 }
 
@@ -118,8 +146,9 @@ impl GlassDropdown {
         Self {
             options: options.into_iter().map(Into::into).collect(),
             selected: None,
+            placeholder: String::new(),
             width,
-            at: Vec2::ZERO,
+            place: Place::default(),
             on_change: None,
         }
     }
@@ -129,10 +158,13 @@ impl GlassDropdown {
         self
     }
 
-    pub fn at(mut self, offset: impl Into<Vec2>) -> Self {
-        self.at = offset.into();
+    /// What it shows while nothing is selected.
+    pub fn placeholder(mut self, placeholder: impl Into<String>) -> Self {
+        self.placeholder = placeholder.into();
         self
     }
+
+    placement_builders!();
 
     pub fn on_change(mut self, f: impl FnMut(&mut Ui, usize) + 'static) -> Self {
         self.on_change = Some(Box::new(f));
@@ -145,12 +177,11 @@ impl GlassDropdown {
             shadow_blur: 12.0,
             ..GlassStyle::of(Widget::Dropdown)
         };
-        let mut button = style
-            .frame(Size::Px(self.width), Size::Px(HEIGHT))
-            .at(self.at);
+        let mut button = style.frame(Size::Px(self.width), Size::Px(HEIGHT));
         button.cursor = Some(Cursor::Click);
         let root = ui.frame(button);
         crate::colors::ringed(ui, root);
+        self.place.apply(ui, root);
 
         let mut label = root;
         ui.child_of(root, |ui| {
@@ -175,12 +206,25 @@ impl GlassDropdown {
             root,
             label,
             width: self.width,
-            options: self.options.into(),
+            options: Rc::new(RefCell::new(self.options)),
+            placeholder: Rc::new(RefCell::new(self.placeholder)),
             selected: Rc::default(),
             popup: Popup::default(),
-            on_change: Rc::new(Cell::new(self.on_change)),
+            on_change: Callback::new(self.on_change),
         };
-        handle.select(ui, self.selected);
+        handle.set_selected(ui, self.selected);
+
+        // keys given by the app take the place of its own
+        if self.place.on_key.is_none() {
+            let inner = handle.clone();
+            if let Some(mut frame) = ui.frame_mut(root) {
+                frame.set_on_key(move |ui, _, event| {
+                    if popup::step(event, None, 1, |_| true).is_some() {
+                        inner.open(ui);
+                    }
+                });
+            }
+        }
 
         let inner = handle.clone();
         if let Some(mut frame) = ui.frame_mut(root) {
@@ -189,3 +233,5 @@ impl GlassDropdown {
         handle
     }
 }
+
+handle_methods!(GlassDropdownHandle);

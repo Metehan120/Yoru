@@ -67,7 +67,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let button = GlassButton::new("Menu", 100.0, 40.0)
             .at(Vec2::new(20.0, 460.0))
             .build(ui);
-        button.set_on_click(ui, move |ui| menu.open_by(ui, button.root));
+        button.set_on_click(ui, move |ui| menu.open_below(ui, button.root));
 
         GlassLoupe::new(120.0).at(Vec2::new(560.0, 300.0)).build(ui);
     });

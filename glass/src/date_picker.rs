@@ -1,4 +1,5 @@
 use crate::colors;
+use crate::common::{Callback, Place};
 use std::{
     cell::{Cell, OnceCell, RefCell},
     rc::Rc,
@@ -56,8 +57,6 @@ const MONTHS: [&str; 12] = [
     "December",
 ];
 const DAYS: [&str; 7] = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
-
-type OnChange = Rc<Cell<Option<Box<dyn FnMut(&mut Ui, Option<Date>)>>>>;
 
 /// The first of the 42 days shown for the month of `date`: the last start of a week up to the 1st.
 pub(crate) fn first_shown(date: Date, sunday_first: bool) -> Date {
@@ -259,7 +258,7 @@ pub struct GlassDatePickerHandle {
     state: Rc<RefCell<State>>,
     /// What had the focus before the calendar.
     before: Rc<Cell<Option<NodeId>>>,
-    on_change: OnChange,
+    on_change: Callback<Option<Date>>,
 }
 
 impl GlassDatePickerHandle {
@@ -287,10 +286,9 @@ impl GlassDatePickerHandle {
     }
 
     pub fn set_on_change(&self, f: impl FnMut(&mut Ui, Option<Date>) + 'static) {
-        self.on_change.set(Some(Box::new(f)));
+        self.on_change.set(f);
     }
 
-    /// What it shows while no date is picked.
     pub fn set_placeholder(&self, ui: &mut Ui, placeholder: &str) {
         self.input.set_placeholder(ui, placeholder);
     }
@@ -323,7 +321,7 @@ impl GlassDatePickerHandle {
         }
         self.rest_grids(ui);
         self.paint(ui);
-        self.popover.open_by(ui, self.root);
+        self.popover.open_below(ui, self.root);
         ui.focus(self.popover.card);
     }
 
@@ -355,11 +353,8 @@ impl GlassDatePickerHandle {
     fn change(&self, ui: &mut Ui, value: Option<Date>) {
         let changed = self.value() != value;
         self.set_value(ui, value);
-        if changed && let Some(mut f) = self.on_change.take() {
-            f(ui, value);
-            // unless the callback put another in its place
-            let new = self.on_change.take();
-            self.on_change.set(new.or(Some(f)));
+        if changed {
+            self.on_change.call(ui, value);
         }
     }
 
@@ -644,7 +639,7 @@ impl GlassDatePickerHandle {
 /// ```
 pub struct GlassDatePicker {
     width: f32,
-    at: Vec2,
+    place: Place,
     placeholder: String,
     today_text: String,
     clear_text: String,
@@ -657,7 +652,7 @@ impl GlassDatePicker {
         let today = Date::today_utc();
         Self {
             width,
-            at: Vec2::ZERO,
+            place: Place::default(),
             placeholder: "Pick a date".into(),
             today_text: "Today".into(),
             clear_text: "Clear".into(),
@@ -683,10 +678,7 @@ impl GlassDatePicker {
         self
     }
 
-    pub fn at(mut self, offset: impl Into<Vec2>) -> Self {
-        self.at = offset.into();
-        self
-    }
+    placement_builders!();
 
     /// The first and the last day that can be picked.
     pub fn range(mut self, first: Date, last: Date) -> Self {
@@ -744,18 +736,25 @@ impl GlassDatePicker {
     }
 
     pub fn build(self, ui: &mut Ui) -> GlassDatePickerHandle {
-        let root = ui.frame(area(self.width, FIELD).at(self.at));
+        let root = ui.frame(area(self.width, FIELD));
         crate::colors::ringed(ui, root);
+        self.place.outer(ui, root);
         // the field is built before what its keys reach
         let opens: Rc<OnceCell<GlassDatePickerHandle>> = Rc::default();
         let (mut input, mut arrow) = (None, root);
         ui.child_of(root, |ui| {
             let opener = opens.clone();
-            let built = TextInput::new(self.width)
+            let raw = self.place.on_key.clone();
+            let built = self
+                .place
+                .field(TextInput::new(self.width))
                 .placeholder(&self.placeholder)
                 .style(field(Widget::DatePicker))
                 .backdrop(GlassStyle::default().backdrop)
-                .on_key(move |ui, _, event| {
+                .on_key(move |ui, id, event| {
+                    if let Some(f) = &raw {
+                        (f.borrow_mut())(ui, id, event);
+                    }
                     if event.state == ElementState::Pressed
                         && event.logical_key == Key::Named(NamedKey::ArrowDown)
                         && let Some(handle) = opener.get()
@@ -862,7 +861,7 @@ impl GlassDatePicker {
             calendar,
             state: Rc::new(RefCell::new(self.state)),
             before: Rc::default(),
-            on_change: Rc::new(Cell::new(self.on_change)),
+            on_change: Callback::new(self.on_change),
         };
         handle.set_value(ui, value);
         let _ = opens.set(handle.clone());
@@ -972,3 +971,5 @@ impl GlassDatePickerHandle {
         }
     }
 }
+
+handle_methods!(GlassDatePickerHandle);

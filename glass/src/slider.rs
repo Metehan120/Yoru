@@ -1,10 +1,11 @@
 use crate::colors;
+use crate::common::{Callback, Place};
 use std::{cell::Cell, rc::Rc, time::Duration};
 use yoru::widgets::Widget;
 
 use yoru_core::{
     NodeId, TaskId, Ui,
-    input::DragPhase,
+    input::{DragPhase, ElementState, Key, KeyEvent, NamedKey},
     raw_elements::frame::Frame,
     utils::{Backdrop, Color, Cursor, Ease, Size, Vec2},
 };
@@ -13,6 +14,8 @@ use crate::GlassStyle;
 
 const HEIGHT: f32 = 34.0;
 const RAIL: f32 = 6.0;
+/// How far an arrow key moves it.
+const STEP: f32 = 0.05;
 /// The knob at rest, and while it is held.
 const KNOB: Vec2 = Vec2::new(34.0, 22.0);
 const HELD: Vec2 = Vec2::new(48.0, HEIGHT);
@@ -20,24 +23,41 @@ const GROW: Duration = Duration::from_millis(220);
 const LENS: Backdrop = Backdrop::CLEAR.bend(1.0).zoom(1.3);
 const FILL: Color = colors::accent(Widget::Slider);
 
-type OnChange = Rc<Cell<Option<Box<dyn FnMut(&mut Ui, f32)>>>>;
-
 /// Reads and changes a built `GlassSlider`.
 #[derive(Clone)]
 pub struct GlassSliderHandle {
     pub root: NodeId,
     fill: NodeId,
     pub(crate) knob: NodeId,
-    width: f32,
+    width: Rc<Cell<f32>>,
     value: Rc<Cell<f32>>,
     /// How far the knob has turned into a lens, from 0 to 1.
     held: Rc<Cell<f32>>,
     task: Rc<Cell<Option<TaskId>>>,
+    on_change: Callback<f32>,
 }
 
 impl GlassSliderHandle {
     pub fn value(&self) -> f32 {
         self.value.get()
+    }
+
+    pub fn set_width(&self, ui: &mut Ui, width: f32) {
+        self.width.set(width);
+        if let Some(mut root) = ui.frame_mut(self.root) {
+            root.geometry.width = Size::Px(width);
+        }
+        // the rail is under the fill and the knob
+        if let Some(&rail) = ui.children(self.root).first()
+            && let Some(mut rail) = ui.frame_mut(rail)
+        {
+            rail.geometry.width = Size::Px(width);
+        }
+        self.place(ui);
+    }
+
+    pub fn set_on_change(&self, f: impl FnMut(&mut Ui, f32) + 'static) {
+        self.on_change.set(f);
     }
 
     /// Clamped to 0..1. It does not call `on_change`.
@@ -49,7 +69,7 @@ impl GlassSliderHandle {
     fn place(&self, ui: &mut Ui) {
         let (value, held) = (self.value.get(), self.held.get());
         // where the middle of the knob goes, which keeps a resting knob inside the slider
-        let middle = KNOB.x() / 2.0 + value * (self.width - KNOB.x());
+        let middle = KNOB.x() / 2.0 + value * (self.width.get() - KNOB.x());
         if let Some(mut fill) = ui.frame_mut(self.fill) {
             fill.geometry.width = Size::Px(middle);
         }
@@ -64,6 +84,23 @@ impl GlassSliderHandle {
             // while it is held and costs nothing otherwise
             knob.backdrop = (held > 0.0).then(|| Box::new(LENS));
             knob.style.color = color;
+        }
+    }
+
+    fn key(&self, ui: &mut Ui, event: &KeyEvent) {
+        let value = self.value.get();
+        let to = match event.logical_key {
+            Key::Named(NamedKey::ArrowLeft | NamedKey::ArrowDown) => value - STEP,
+            Key::Named(NamedKey::ArrowRight | NamedKey::ArrowUp) => value + STEP,
+            Key::Named(NamedKey::Home) => 0.0,
+            Key::Named(NamedKey::End) => 1.0,
+            _ => return,
+        };
+        // at an end there is nothing to report
+        let to = to.clamp(0.0, 1.0);
+        if event.state == ElementState::Pressed && to != value {
+            self.set_value(ui, to);
+            self.on_change.call(ui, to);
         }
     }
 
@@ -96,7 +133,7 @@ impl GlassSliderHandle {
 pub struct GlassSlider {
     width: f32,
     value: f32,
-    at: Vec2,
+    place: Place,
     on_change: Option<Box<dyn FnMut(&mut Ui, f32)>>,
 }
 
@@ -105,7 +142,7 @@ impl GlassSlider {
         Self {
             width,
             value: 0.0,
-            at: Vec2::ZERO,
+            place: Place::default(),
             on_change: None,
         }
     }
@@ -115,10 +152,7 @@ impl GlassSlider {
         self
     }
 
-    pub fn at(mut self, offset: impl Into<Vec2>) -> Self {
-        self.at = offset.into();
-        self
-    }
+    placement_builders!();
 
     pub fn on_change(mut self, f: impl FnMut(&mut Ui, f32) + 'static) -> Self {
         self.on_change = Some(Box::new(f));
@@ -126,11 +160,11 @@ impl GlassSlider {
     }
 
     pub fn build(self, ui: &mut Ui) -> GlassSliderHandle {
-        let mut area =
-            Frame::new(Size::Px(self.width), Size::Px(HEIGHT), Color::TRANSPARENT).at(self.at);
+        let mut area = Frame::new(Size::Px(self.width), Size::Px(HEIGHT), Color::TRANSPARENT);
         area.cursor = Some(Cursor::Click);
         let root = ui.frame(area);
         crate::colors::ringed(ui, root);
+        self.place.apply(ui, root);
 
         let rail = |width: f32, color: Color| {
             Frame::new(Size::Px(width), Size::Px(RAIL), color)
@@ -159,15 +193,23 @@ impl GlassSlider {
             root,
             fill,
             knob,
-            width: self.width,
+            width: Rc::new(Cell::new(self.width)),
             value: Rc::new(Cell::new(self.value)),
             held: Rc::default(),
             task: Rc::default(),
+            on_change: Callback::new(self.on_change),
         };
         handle.place(ui);
 
+        // keys given by the app take the place of its own
+        if self.place.on_key.is_none() {
+            let inner = handle.clone();
+            if let Some(mut frame) = ui.frame_mut(root) {
+                frame.set_on_key(move |ui, _, event| inner.key(ui, event));
+            }
+        }
+
         let inner = handle.clone();
-        let on_change: OnChange = Rc::new(Cell::new(self.on_change));
         if let Some(mut frame) = ui.frame_mut(root) {
             frame.set_on_drag(move |ui, (_, geometry), drag| {
                 match drag.phase {
@@ -175,20 +217,18 @@ impl GlassSlider {
                     DragPhase::End => inner.hold(ui, false),
                     DragPhase::Move => {}
                 }
-                let room = (inner.width - KNOB.x()).max(1.0);
+                let room = (inner.width.get() - KNOB.x()).max(1.0);
                 let value = (drag.cursor.x() - geometry.pos.x() - KNOB.x() / 2.0) / room;
                 let value = value.clamp(0.0, 1.0);
                 if value == inner.value.get() {
                     return;
                 }
                 inner.set_value(ui, value);
-                // out while it runs, so it can use the slider
-                if let Some(mut f) = on_change.take() {
-                    f(ui, value);
-                    on_change.set(Some(f));
-                }
+                inner.on_change.call(ui, value);
             });
         }
         handle
     }
 }
+
+handle_methods!(GlassSliderHandle);

@@ -1,22 +1,29 @@
-//! Every glass widget on one screen. The line at the bottom says what the last one did.
+//! Every glass widget, in cards that fill the window. The Code tab shows how to build each one.
+//! The line at the bottom says what the last one did.
+
+#[path = "studio/browser.rs"]
+mod browser;
+#[path = "studio/code.rs"]
+mod code;
+#[path = "studio/highlight.rs"]
+mod highlight;
 
 use std::time::Duration;
 use yoru_core::input::{MouseButton, MouseKind};
 
-use yoru::widgets::{
-    ColorPicker, GlobalWidgetTheme, PasswordInput, Table, Text, Widget, WidgetColor, WidgetTheme,
-};
+use yoru::widgets::{GlobalWidgetTheme, ScrollArea, Text, Widget, WidgetColor, WidgetTheme};
 use yoru_core::{
     App, NodeId, Ui,
+    layout::{Align, GridLayout, Justify, StackLayout},
     raw_elements::{frame::Frame, text::RawText},
-    utils::{Color, Size, Vec2},
+    utils::{Color, Size, TextAlign, Vec2, Weight},
 };
 use yoru_glass::{
-    GlassButton, GlassCheckbox, GlassCollapsible, GlassComboBox, GlassDatePicker, GlassDropdown,
-    GlassLoupe, GlassMenu, GlassModal, GlassNumberInput, GlassPanel, GlassPopover,
-    GlassProgressBar, GlassRadioGroup, GlassSlider, GlassTabBar, GlassTextInput, GlassTheme,
-    GlassToasts, GlassToggle, GlobalGlassTheme, glass_color_picker, glass_password_input,
-    glass_table, glass_tooltip,
+    GlassButton, GlassCheckbox, GlassCollapsible, GlassColorPicker, GlassComboBox, GlassDatePicker,
+    GlassDropdown, GlassLoupe, GlassMenu, GlassModal, GlassNumberInput, GlassPanel,
+    GlassPasswordInput, GlassPopover, GlassProgressBar, GlassRadioGroup, GlassSlider, GlassTabBar,
+    GlassTable, GlassTextInput, GlassTheme, GlassToasts, GlassToggle, GlassTooltip,
+    GlobalGlassTheme,
 };
 
 const QUALITY: [&str; 3] = ["Low", "Medium", "High"];
@@ -25,10 +32,14 @@ const ACTIONS: [&str; 3] = ["Copy", "Paste", "Delete"];
 const PAGES: [&str; 3] = ["Home", "Search", "Library"];
 /// White on the dark theme, and the text color of the white one.
 const TEXT: Color = WidgetColor::Text.of(Widget::Text, Color::WHITE);
+/// What a card needs for what is in it.
+const CARD_WIDTH: f32 = 330.0;
+const CARD_HEIGHT: f32 = 380.0;
+const GAP: f32 = 16.0;
 
 fn text(ui: &mut Ui, content: &str, size: f32, at: (f32, f32)) -> NodeId {
     let line = size * 1.6;
-    let mut text = RawText::new(content.into(), Size::Px(480.0), Size::Px(line), size, TEXT)
+    let mut text = RawText::new(content.into(), Size::Px(282.0), Size::Px(line), size, TEXT)
         .at(Vec2::new(at.0, at.1));
     text.style.line_height = 1.6;
     ui.text(text)
@@ -40,29 +51,38 @@ fn say(ui: &mut Ui, status: NodeId, what: String) {
     }
 }
 
+/// Circles for the glass to show, spread over the window whatever its size.
 fn background(ui: &mut Ui) {
-    for (x, y, size, color) in [
-        (-60.0, -40.0, 300.0, 0xFFB454),
-        (250.0, 230.0, 260.0, 0x4C8DFF),
-        (520.0, -70.0, 280.0, 0xE5484D),
-        (860.0, 250.0, 300.0, 0x40C878),
-        (90.0, 420.0, 180.0, 0xB07CFF),
-    ] {
-        ui.frame(
-            Frame::new(Size::Px(size), Size::Px(size), Color::hex(color))
-                .circle()
-                .at(Vec2::new(x, y)),
-        );
-    }
+    let circles = [
+        (0.02, 0.0, 340.0, 0xFFC56E, 0xFF7A90),
+        (0.3, 0.45, 300.0, 0x6FB1FF, 0x7C6CFF),
+        (0.58, -0.08, 320.0, 0xFF8A70, 0xE5489A),
+        (0.82, 0.42, 340.0, 0x6FE0A8, 0x35B8D0),
+        (0.06, 0.74, 240.0, 0xC49BFF, 0x6F8CFF),
+    ]
+    .map(|(x, y, size, from, to)| {
+        let circle = Frame::new(Size::Px(size), Size::Px(size), Color::hex(from))
+            .gradient(Color::hex(to), 135.0)
+            .circle();
+        (ui.frame(circle), Vec2::new(x, y))
+    });
+    ui.on_resize(move |ui, window| {
+        for (circle, at) in circles {
+            if let Some(mut frame) = ui.frame_mut(circle) {
+                frame.geometry.offset = Vec2::new(at.x() * window.x(), at.y() * window.y());
+            }
+        }
+    });
 }
 
-fn panel(ui: &mut Ui, title: &str, x: f32, children: impl FnOnce(&mut Ui)) {
-    GlassPanel::new(Size::Px(330.0), Size::Px(370.0))
-        .at(Vec2::new(x, 20.0))
-        .build(ui, |ui| {
-            text(ui, title, 17.0, (24.0, 14.0));
-            children(ui);
-        });
+fn card(ui: &mut Ui, title: &str, children: impl FnOnce(&mut Ui)) {
+    GlassPanel::new(Size::Fill, Size::Px(CARD_HEIGHT)).build(ui, |ui| {
+        let heading = text(ui, title, 17.0, (24.0, 14.0));
+        if let Some(mut heading) = ui.text_mut(heading) {
+            heading.style.weight = Weight::BOLD;
+        }
+        children(ui);
+    });
 }
 
 fn controls(ui: &mut Ui, status: NodeId, toasts: GlassToasts) {
@@ -70,11 +90,13 @@ fn controls(ui: &mut Ui, status: NodeId, toasts: GlassToasts) {
         .at(Vec2::new(24.0, 54.0))
         .on_click(move |ui| say(ui, status, "Button clicked".into()))
         .build(ui);
-    glass_tooltip(ui, hover.root, "A glass tooltip");
+    GlassTooltip::new("A glass tooltip").attach(ui, hover.root);
 
     GlassButton::new("Toast", 135.0, 40.0)
         .at(Vec2::new(171.0, 54.0))
-        .on_click(move |ui| toasts.show(ui, "Saved"))
+        .on_click(move |ui| {
+            toasts.show(ui, "Saved");
+        })
         .build(ui);
 
     let menu = ACTIONS
@@ -86,7 +108,7 @@ fn controls(ui: &mut Ui, status: NodeId, toasts: GlassToasts) {
         .at(Vec2::new(24.0, 104.0))
         .build(ui);
     let context = menu.clone();
-    button.set_on_click(ui, move |ui| menu.open_by(ui, button.root));
+    button.set_on_click(ui, move |ui| menu.open_below(ui, button.root));
     // the same menu, at the pointer
     ui.on_mouse_event(move |ui, event| {
         if event.kind == MouseKind::Press(MouseButton::Right) {
@@ -151,64 +173,93 @@ fn values(ui: &mut Ui, status: NodeId) {
         .at(Vec2::new(24.0, 208.0))
         .on_submit(move |ui, query| say(ui, status, format!("Search: {query}")))
         .build(ui);
+    GlassTabBar::new(PAGES, 90.0)
+        .at(Vec2::new(24.0, 270.0))
+        .on_change(move |ui, i| say(ui, status, format!("Tab: {}", PAGES[i])))
+        .build(ui);
 }
 
-/// The second row: the widgets of `yoru` on glass, and the rest.
-fn more(ui: &mut Ui) {
-    GlassComboBox::new(PAGES, 240.0)
+fn pickers(ui: &mut Ui) {
+    GlassComboBox::new(PAGES, 282.0)
         .placeholder("Combo box")
-        .at((20.0, 500.0))
+        .at((24.0, 58.0))
         .build(ui);
-    GlassDatePicker::new(240.0).at((20.0, 550.0)).build(ui);
-    GlassNumberInput::new(240.0)
+    GlassDatePicker::new(282.0).at((24.0, 112.0)).build(ui);
+    GlassNumberInput::new(282.0)
         .range(0.0, 100.0)
-        .at((20.0, 600.0))
+        .at((24.0, 166.0))
         .build(ui);
-    glass_password_input(
-        ui,
-        PasswordInput::new(240.0)
-            .placeholder("Password")
-            .at((20.0, 650.0)),
-    );
+    GlassPasswordInput::new(282.0)
+        .placeholder("Password")
+        .at((24.0, 220.0))
+        .build(ui);
 
     let popover = GlassPopover::new(220.0, 80.0).build(ui, |ui| {
         text(ui, "A glass popover", 14.0, (16.0, 26.0));
     });
-    let button = GlassButton::new("Popover", 140.0, 40.0)
-        .at(Vec2::new(20.0, 700.0))
+    let button = GlassButton::new("Popover", 135.0, 40.0)
+        .at(Vec2::new(24.0, 280.0))
         .build(ui);
-    button.set_on_click(ui, move |ui| popover.open_by(ui, button.root));
+    button.set_on_click(ui, move |ui| popover.open_below(ui, button.root));
+}
 
+fn table(ui: &mut Ui) {
     let table = ["Name", "Kind"].iter().fold(
-        Table::new(Size::Px(320.0), Size::Px(200.0)),
-        |table, &title| table.column(title, 160.0),
+        GlassTable::new(Size::Px(282.0), Size::Px(300.0)),
+        |table, &title| table.column(title, 135.0),
     );
-    let table = table.count(1000).cell(|ui, row, column| {
-        let value = if column == 0 {
-            format!("Item {row}")
-        } else {
-            "Glass".to_string()
-        };
-        Text::new(&value).font_size(14.0).build(ui);
-    });
-    glass_table(ui, table.at(Vec2::new(280.0, 500.0)));
+    table
+        .count(1000)
+        .cell(|ui, row, column| {
+            let value = if column == 0 {
+                format!("Item {row}")
+            } else {
+                "Glass".to_string()
+            };
+            Text::new(&value).font_size(14.0).build(ui);
+        })
+        .at((24.0, 56.0))
+        .build(ui);
+}
 
-    GlassCollapsible::new("Advanced", 320.0, 50.0)
-        .at((280.0, 715.0))
+fn loupe(ui: &mut Ui) {
+    text(ui, "Drag it over anything", 14.0, (24.0, 54.0));
+    text(ui, "small print worth a closer look", 9.0, (24.0, 110.0));
+    GlassCollapsible::new("Advanced", 282.0, 50.0)
+        .at((24.0, 260.0))
         .build(ui, |ui| {
             GlassCheckbox::new("Verbose", 160.0)
                 .at((16.0, 8.0))
                 .build(ui);
         });
+    // last, so it is over the rest
+    GlassLoupe::new(120.0).at(Vec2::new(60.0, 70.0)).build(ui);
+}
 
-    glass_color_picker(ui, (640.0, 500.0), ColorPicker::new(240.0));
+/// The first page: as many cards beside each other as fit, and the rest below.
+fn widgets(ui: &mut Ui, status: NodeId, toasts: GlassToasts) {
+    ScrollArea::new(Size::Fill, Size::Fill)
+        .padding(GAP)
+        .build(ui, |ui| {
+            let grid = GridLayout::new(Size::Fill, Size::Auto)
+                .min_cell(CARD_WIDTH)
+                .gap(GAP);
+            ui.grid(grid, |ui| {
+                card(ui, "Controls", |ui| controls(ui, status, toasts));
+                card(ui, "Values", |ui| values(ui, status));
+                card(ui, "Pickers", pickers);
+                card(ui, "Color", |ui| {
+                    GlassColorPicker::new(250.0).at((24.0, 50.0)).build(ui);
+                });
+                card(ui, "Table", table);
+                card(ui, "Loupe", loupe);
+            });
+        });
 }
 
 /// Switches between the dark theme and the white one.
 fn theme_button(ui: &mut Ui) {
-    let button = GlassButton::new("White theme", 140.0, 40.0)
-        .at(Vec2::new(920.0, 420.0))
-        .build(ui);
+    let button = GlassButton::new("Dark theme", 140.0, 40.0).build(ui);
     let mut dark = false;
     button.set_on_click(ui, move |ui| {
         dark = !dark;
@@ -219,32 +270,201 @@ fn theme_button(ui: &mut Ui) {
     });
 }
 
+/// How many times some stages of a frame had run at the last look, and how long they took together.
+#[derive(Clone, Copy, Default)]
+struct Seen {
+    ui: (usize, f64),
+    encode: (usize, f64),
+    gpu: (usize, f64),
+}
+
+/// Writes the times of the latest frames into `line`, a few times a second:
+///
+/// - `ui`: hooks, animations, updates and layout, on the CPU.
+/// - `encode`: uploading, recording and submitting the frame through wgpu, on the CPU.
+/// - `gpu`: the graphics card running it.
+///
+/// Waiting for the display, to get a frame and to show it, is in none of them.
+fn performance(ui: &mut Ui, line: NodeId, mut seen: Seen) {
+    let recordings = ui.get_recordings();
+    let find = |name: &str| recordings.iter().find(|recording| recording.name == name);
+    // of all frames so far: how often the first of the stages ran, and the time of all of them
+    let so_far = |names: &[&str]| {
+        let total =
+            |name| find(name).map_or(0.0, |r| r.average.as_secs_f64() * 1e3 * r.frames as f64);
+        let frames = find(names[0]).map_or(0, |r| r.frames);
+        (frames, names.iter().map(|&name| total(name)).sum::<f64>())
+    };
+    // the average since `seen`
+    let latest = |now: (usize, f64), seen: &mut (usize, f64)| {
+        let (before, total) = std::mem::replace(seen, now);
+        // one frame is the readout's own, and writing about it would draw another, for ever
+        (now.0 > before + 1).then(|| (now.1 - total) / (now.0 - before) as f64)
+    };
+    if let Some(took) = latest(so_far(&["frame"]), &mut seen.ui) {
+        let mut said = format!("ui {took:.2} ms");
+        if let Some(frame) = find("frame") {
+            said += &format!(" (1% low {:.2})", frame.low.as_secs_f64() * 1e3);
+        }
+        let encode = so_far(&["encode", "upload", "submit"]);
+        if let Some(took) = latest(encode, &mut seen.encode) {
+            said += &format!(" · encode {took:.2} ms");
+        }
+        // not every GPU can tell
+        if let Some(took) = latest(so_far(&["gpu frame"]), &mut seen.gpu) {
+            said += &format!(" · gpu {took:.2} ms");
+        }
+        if let Some(mut text) = ui.text_mut(line) {
+            text.text = said.into();
+        }
+    }
+    ui.timeout(Duration::from_millis(250), move |ui| {
+        performance(ui, line, seen)
+    });
+}
+
+/// The two pages, returned for the tests.
+fn setup(ui: &mut Ui) -> [NodeId; 2] {
+    background(ui);
+    let toasts = GlassToasts::new().duration(Duration::from_secs(2));
+    let mut pages = None;
+    let window = StackLayout::vertical(Size::Fill, Size::Fill);
+    ui.stack(window, |ui| {
+        let mut header = StackLayout::horizontal(Size::Fill, Size::Px(72.0)).padding(GAP);
+        header.align = Align::Center;
+        header.justify = Justify::SpaceBetween;
+        let mut tabs = None;
+        ui.stack(header, |ui| {
+            let title = StackLayout::horizontal(Size::Px(140.0), Size::Px(28.0));
+            ui.stack(title, |ui| {
+                let name = text(ui, "yoru-glass", 19.0, (0.0, 0.0));
+                if let Some(mut name) = ui.text_mut(name) {
+                    name.style.weight = Weight::BOLD;
+                }
+            });
+            let bar = GlassTabBar::new(["Widgets", "Code"], 120.0).selected(1);
+            tabs = Some(bar.build(ui));
+            theme_button(ui);
+        });
+
+        let mut body = None;
+        let room = StackLayout::vertical(Size::Fill, Size::Fill);
+        ui.stack(room, |ui| {
+            body = Some(ui.frame(Frame::new(Size::Fill, Size::Fill, Color::TRANSPARENT)));
+        });
+        // below the pages, which are filled after it is there to be told
+        let mut footer = StackLayout::horizontal(Size::Fill, Size::Px(32.0)).padding(4.0);
+        footer.justify = Justify::SpaceBetween;
+        let mut status = None;
+        ui.stack(footer, |ui| {
+            status = Some(text(ui, "Try anything", 14.0, (0.0, 0.0)));
+            let line = text(ui, "", 13.0, (0.0, 0.0));
+            if let Some(mut line) = ui.text_mut(line) {
+                line.geometry.width = Size::Px(420.0);
+                line.align = TextAlign::Right;
+            }
+            performance(ui, line, Seen::default());
+        });
+
+        let (Some(tabs), Some(body), Some(status)) = (tabs, body, status) else {
+            return;
+        };
+        ui.child_of(body, |ui| {
+            let page = || Frame::new(Size::Fill, Size::Fill, Color::TRANSPARENT);
+            let first = ui.frame(page().visible(false));
+            ui.child_of(first, |ui| widgets(ui, status, toasts));
+            let second = ui.frame(page());
+            ui.child_of(second, browser::page);
+            tabs.set_on_change(move |ui, picked| {
+                for (index, page) in [first, second].into_iter().enumerate() {
+                    if let Some(mut frame) = ui.frame_mut(page) {
+                        frame.visible = index == picked;
+                    }
+                }
+            });
+            pages = Some([first, second]);
+        });
+    });
+    pages.expect("built with their parent")
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut app = App::new()
         .set_app_title("yoru-glass studio")
-        .set_window_size(1080.0, 900.0)
-        .set_min_window_size(1080.0, 900.0);
+        .set_window_size(1200.0, 780.0)
+        .set_min_window_size(900.0, 640.0);
 
     app.setup(|ui| {
-        background(ui);
-        let status = text(ui, "Try anything", 15.0, (20.0, 860.0));
-        let toasts = GlassToasts::new().duration(Duration::from_secs(2));
-
-        panel(ui, "Controls", 20.0, |ui| controls(ui, status, toasts));
-        panel(ui, "Values", 375.0, |ui| values(ui, status));
-        panel(ui, "Loupe", 730.0, |ui| {
-            text(ui, "Drag it over anything", 14.0, (24.0, 54.0));
-            text(ui, "small print worth a closer look", 9.0, (24.0, 110.0));
-        });
-
-        GlassTabBar::new(PAGES, 120.0)
-            .at(Vec2::new(355.0, 420.0))
-            .on_change(move |ui, i| say(ui, status, format!("Tab: {}", PAGES[i])))
-            .build(ui);
-        more(ui);
-        theme_button(ui);
-        GlassLoupe::new(120.0).at(Vec2::new(850.0, 200.0)).build(ui);
+        setup(ui);
     });
 
     app.run()
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+    use yoru_core::testing::{RenderTree, tree_with_gpu};
+
+    #[test]
+    fn every_example_builds_and_has_its_source() {
+        for &code::Example { name, build, .. } in code::EXAMPLES {
+            let mut tree = RenderTree::new();
+            build(&mut tree.ui());
+            let source = code::source(name);
+            assert!(source.starts_with(&format!("pub fn {name}(")), "{name}");
+            assert!(source.ends_with("\n}"), "{name}");
+        }
+    }
+
+    #[test]
+    fn the_studio_fits_windows_of_any_size() {
+        for (width, height) in [(900, 640), (1200, 780), (1920, 1040)] {
+            let Some(mut tree) = tree_with_gpu(width, height) else {
+                return;
+            };
+            let [widgets, examples] = setup(&mut tree.ui());
+            let window = Vec2::new(width as f32, height as f32);
+            // it opens on the code page, and the cards are on the other
+            tree.ui().frame_mut(widgets).unwrap().visible = true;
+            tree.ui().frame_mut(examples).unwrap().visible = false;
+            tree.prepare();
+
+            // the cards are all across the window, and what is under it can be scrolled to
+            let scroll = tree.ui().children(widgets)[0];
+            let column = tree.ui().children(scroll)[0];
+            let grid = tree.ui().children(column)[0];
+            let cards = tree.ui().children(grid).to_vec();
+            assert_eq!(cards.len(), 6);
+            for card in cards {
+                let area = tree.ui().area(card).unwrap();
+                // one that is scrolled out of view has no area
+                if area.size == Vec2::ZERO {
+                    continue;
+                }
+                assert!(
+                    area.pos.x() >= 0.0 && area.end().x() <= window.x(),
+                    "{area:?}"
+                );
+                assert!(area.size.x() >= CARD_WIDTH, "{area:?}");
+            }
+
+            // the code page needs no scrolling as a whole
+            tree.ui().frame_mut(widgets).unwrap().visible = false;
+            tree.ui().frame_mut(examples).unwrap().visible = true;
+            tree.prepare();
+            let row = tree.ui().children(examples)[0];
+            let [list, column] = tree.ui().children(row).to_vec()[..] else {
+                panic!("a list and a column");
+            };
+            let mut panels = tree.ui().children(column).to_vec();
+            panels.push(list);
+            for panel in panels {
+                let area = tree.ui().area(panel).unwrap();
+                assert!(area.size.x() >= 200.0 && area.size.y() >= 180.0, "{area:?}");
+                assert!(area.end().x() <= window.x(), "{area:?}");
+                assert!(area.end().y() <= window.y(), "{area:?}");
+            }
+        }
+    }
 }

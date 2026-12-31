@@ -7,7 +7,7 @@ use yoru_core::{
 };
 use yoru_glass::{
     GlassButton, GlassCheckbox, GlassModal, GlassProgressBar, GlassRadioGroup, GlassToasts,
-    glass_tooltip,
+    GlassTooltip,
 };
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -44,7 +44,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let button = GlassButton::new("Step", 100.0, 40.0)
             .at(Vec2::new(40.0, 240.0))
             .build(ui);
-        glass_tooltip(ui, button.root, "Moves the bar on");
+        GlassTooltip::new("Moves the bar on").attach(ui, button.root);
         button.set_on_click(ui, move |ui| {
             let next = if bar.value() >= 1.0 {
                 0.0

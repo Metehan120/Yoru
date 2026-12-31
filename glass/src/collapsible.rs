@@ -1,4 +1,5 @@
 use crate::colors;
+use crate::common::{Callback, Place};
 use std::{cell::Cell, rc::Rc, time::Duration};
 use yoru::widgets::Widget;
 
@@ -27,6 +28,7 @@ pub struct GlassCollapsibleHandle {
     /// How much of the content shows, from 0 to 1.
     shown: Rc<Cell<f32>>,
     tasks: Rc<Cell<Option<(TaskId, TaskId)>>>,
+    on_change: Callback<bool>,
 }
 
 impl GlassCollapsibleHandle {
@@ -34,6 +36,27 @@ impl GlassCollapsibleHandle {
         self.open.get()
     }
 
+    pub fn set_on_change(&self, f: impl FnMut(&mut Ui, bool) + 'static) {
+        self.on_change.set(f);
+    }
+
+    /// Opens or shuts it, and calls `on_change`, as a click on the header does.
+    pub fn toggle(&self, ui: &mut Ui) {
+        let open = !self.is_open();
+        self.set_open(ui, open);
+        self.on_change.call(ui, open);
+    }
+
+    /// The title.
+    pub fn set_text(&self, ui: &mut Ui, text: &str) {
+        if let Some(&label) = ui.children(self.header).get(1)
+            && let Some(mut label) = ui.text_mut(label)
+        {
+            label.text = text.to_string().into();
+        }
+    }
+
+    /// Does not call `on_change`.
     pub fn set_open(&self, ui: &mut Ui, open: bool) {
         if self.open.replace(open) == open {
             return;
@@ -89,8 +112,9 @@ pub struct GlassCollapsible {
     title: String,
     width: f32,
     height: f32,
-    at: Vec2,
+    place: Place,
     open: bool,
+    on_change: Option<Box<dyn FnMut(&mut Ui, bool)>>,
 }
 
 impl GlassCollapsible {
@@ -100,8 +124,9 @@ impl GlassCollapsible {
             title: title.into(),
             width,
             height,
-            at: Vec2::ZERO,
+            place: Place::default(),
             open: false,
+            on_change: None,
         }
     }
 
@@ -110,8 +135,11 @@ impl GlassCollapsible {
         self
     }
 
-    pub fn at(mut self, offset: impl Into<Vec2>) -> Self {
-        self.at = offset.into();
+    placement_builders!();
+
+    /// Called when the user opens or shuts it.
+    pub fn on_change(mut self, f: impl FnMut(&mut Ui, bool) + 'static) -> Self {
+        self.on_change = Some(Box::new(f));
         self
     }
 
@@ -120,9 +148,10 @@ impl GlassCollapsible {
             radius: 16,
             ..GlassStyle::of(Widget::Collapsible)
         };
-        let surface = style.frame(Size::Px(self.width), Size::Auto).at(self.at);
+        let surface = style.frame(Size::Px(self.width), Size::Auto);
         let root = ui.frame(surface);
         crate::colors::ringed(ui, root);
+        self.place.apply(ui, root);
         let (mut header, mut body, mut arrow) = (root, root, root);
         ui.child_of(root, |ui| {
             ui.stack(
@@ -173,6 +202,7 @@ impl GlassCollapsible {
             height: self.height,
             shown: Rc::default(),
             tasks: Rc::default(),
+            on_change: Callback::new(self.on_change),
         };
         handle.place(ui, if self.open { 1.0 } else { 0.0 });
         if let Some(mut body) = ui.frame_mut(body) {
@@ -180,8 +210,10 @@ impl GlassCollapsible {
         }
         let inner = handle.clone();
         if let Some(mut title) = ui.frame_mut(header) {
-            title.set_on_click(move |ui, _| inner.set_open(ui, !inner.is_open()));
+            title.set_on_click(move |ui, _| inner.toggle(ui));
         }
         handle
     }
 }
+
+handle_methods!(GlassCollapsibleHandle);

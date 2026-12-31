@@ -1,6 +1,7 @@
+use crate::common::Place;
 use yoru_core::{
     NodeId, Ui,
-    utils::{Size, Vec2},
+    utils::Size,
 };
 
 use crate::GlassStyle;
@@ -18,7 +19,7 @@ use crate::GlassStyle;
 pub struct GlassPanel {
     width: Size,
     height: Size,
-    at: Vec2,
+    place: Place,
     layer: u16,
     style: GlassStyle,
     scrollable: bool,
@@ -29,17 +30,14 @@ impl GlassPanel {
         Self {
             width,
             height,
-            at: Vec2::ZERO,
+            place: Place::default(),
             layer: 1,
             style: GlassStyle::default(),
             scrollable: false,
         }
     }
 
-    pub fn at(mut self, offset: impl Into<Vec2>) -> Self {
-        self.at = offset.into();
-        self
-    }
+    placement_builders!();
 
     /// Layers above its parent. It sees what is in the layers below.
     pub fn layer(mut self, layer: u16) -> Self {
@@ -59,13 +57,14 @@ impl GlassPanel {
     }
 
     pub fn build(self, ui: &mut Ui, children: impl FnOnce(&mut Ui)) -> NodeId {
-        let mut frame = self.style.frame(self.width, self.height).at(self.at);
+        let mut frame = self.style.frame(self.width, self.height);
         frame.geometry.layer = self.layer;
         if self.scrollable {
             frame = frame.scrollable(true).round_clip(true);
         }
         let id = ui.frame(frame);
         crate::colors::ringed(ui, id);
+        self.place.apply(ui, id);
         ui.child_of(id, children);
         flatten(ui, id);
         id

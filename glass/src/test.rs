@@ -6,15 +6,19 @@ use std::{
 
 use yoru_core::{
     NodeId,
+    input::{ElementState, Key, KeyCode, KeyEvent, NamedKey, PhysicalKey},
     testing::{RenderTree, tree_with_gpu},
     utils::{Size, Vec2},
 };
 
+use crate::GlassNumberInput;
+use crate::spinner::arc as spinner_arc;
 use crate::{
     GlassButton, GlassCheckbox, GlassCollapsible, GlassDropdown, GlassLoupe, GlassMenu, GlassModal,
     GlassPanel, GlassPopover, GlassProgressBar, GlassRadioGroup, GlassSlider, GlassTabBar,
-    GlassToasts, GlassToggle, dropdown::below, glass_tooltip, tab_bar::lens,
+    GlassTabs, GlassToasts, GlassToggle, GlassTooltip, dropdown::below, tab_bar::lens,
 };
+use crate::{GlassScrollArea, GlassVirtualList};
 
 fn center(tree: &mut RenderTree, id: NodeId) -> Vec2 {
     let area = tree.ui().area(id).unwrap();
@@ -173,7 +177,7 @@ fn a_dropdown_and_a_menu_pick_the_clicked_row_and_close() {
         .at(Vec2::new(0.0, 350.0))
         .build(&mut tree.ui());
     tree.prepare();
-    menu.open_by(&mut tree.ui(), button.root);
+    menu.open_below(&mut tree.ui(), button.root);
     tree.run_animations(Instant::now());
     tree.run_animations(Instant::now() + Duration::from_secs(1));
     tree.prepare();
@@ -213,7 +217,7 @@ fn a_checkbox_and_a_radio_group_are_chosen_by_clicks() {
     assert!(checked.is_checked());
     let at = center(&mut tree, radio.rows[1]);
     tree.click(at);
-    assert_eq!(radio.selected(), 1);
+    assert_eq!(radio.selected(), Some(1));
 }
 
 #[test]
@@ -262,7 +266,7 @@ fn a_tooltip_shows_after_a_moment_and_goes_when_the_mouse_leaves() {
         return;
     };
     let button = GlassButton::new("Save", 100.0, 40.0).build(&mut tree.ui());
-    glass_tooltip(&mut tree.ui(), button.root, "tip");
+    GlassTooltip::new("tip").attach(&mut tree.ui(), button.root);
     tree.prepare();
     let roots = tree.nodes.roots.len();
 
@@ -338,7 +342,7 @@ fn a_popover_opens_by_its_anchor_and_closes_for_a_click_outside() {
     let popover = GlassPopover::new(100.0, 60.0).build(&mut tree.ui(), |_| {});
     let button = GlassButton::new("a", 80.0, 30.0).build(&mut tree.ui());
     tree.prepare();
-    popover.open_by(&mut tree.ui(), button.root);
+    popover.open_below(&mut tree.ui(), button.root);
     finish(&mut tree);
     let card = tree.ui().area(popover.card).unwrap();
     assert_eq!(card.pos, Vec2::new(0.0, 36.0));
@@ -599,4 +603,237 @@ fn glass_is_light_unless_asked_to_be_dark() {
     let has = |theme: GlassTheme| theme.colors.iter().any(|&(id, _)| id == window);
     assert!(has(GlassTheme::default()) && has(GlassTheme::frosted()));
     assert!(!has(GlassTheme::dark()));
+}
+
+#[test]
+fn glass_widgets_take_the_basics_of_those_of_yoru() {
+    let mut tree = RenderTree::new();
+    let mut ui = tree.ui();
+    let toggle = GlassToggle::new()
+        .at((10.0, 20.0))
+        .visible(false)
+        .build(&mut ui);
+    let frame = ui.frame_mut(toggle.root).unwrap();
+    assert_eq!(frame.geometry.offset, Vec2::new(10.0, 20.0));
+    assert!(!frame.visible);
+    toggle.set_at(&mut ui, (1.0, 2.0));
+    toggle.set_visible(&mut ui, true);
+    let frame = ui.frame_mut(toggle.root).unwrap();
+    assert_eq!(frame.geometry.offset, Vec2::new(1.0, 2.0));
+    assert!(frame.visible);
+    assert_eq!(NodeId::from(toggle.clone()), toggle.root);
+
+    let radio = GlassRadioGroup::new(["Small", "Large"], 160.0).build(&mut ui);
+    radio.set_selected(&mut ui, None);
+    assert_eq!(radio.selected(), None);
+}
+
+#[test]
+fn glass_tabs_show_the_page_of_the_selected_tab() {
+    let Some(mut tree) = tree_with_gpu(400, 400) else {
+        return;
+    };
+    let picked = Rc::new(Cell::new(None));
+    let seen = picked.clone();
+    let tabs = GlassTabs::new(300.0, 200.0)
+        .tab("a", |_| {})
+        .tab("b", |_| {})
+        .on_change(move |_, i| seen.set(Some(i)))
+        .build(&mut tree.ui());
+    tree.prepare();
+    let (first, second) = (tabs.page(0).unwrap(), tabs.page(1).unwrap());
+    assert!(tree.ui().is_shown(first) && !tree.ui().is_shown(second));
+
+    let at = center(&mut tree, tabs.bar.tabs[1]);
+    tree.click(at);
+    tree.prepare();
+    assert_eq!((tabs.selected(), picked.get()), (1, Some(1)));
+    assert!(!tree.ui().is_shown(first) && tree.ui().is_shown(second));
+
+    tabs.select(&mut tree.ui(), 0);
+    tree.prepare();
+    assert!(tree.ui().is_shown(first));
+    assert_eq!(picked.get(), Some(1));
+}
+
+#[test]
+fn a_menu_does_not_count_separators_and_cannot_pick_a_disabled_item() {
+    let Some(mut tree) = tree_with_gpu(400, 400) else {
+        return;
+    };
+    let item = Rc::new(Cell::new(None));
+    let seen = item.clone();
+    let menu = GlassMenu::new(160.0)
+        .disabled_item("a")
+        .separator()
+        .item("b")
+        .on_select(move |_, i| seen.set(Some(i)))
+        .build();
+    menu.open_at(&mut tree.ui(), Vec2::new(100.0, 100.0));
+    tree.run_animations(Instant::now());
+    tree.run_animations(Instant::now() + Duration::from_secs(1));
+    tree.prepare();
+    let (backdrop, _) = menu.popup.0.get().unwrap();
+    let list = tree.ui().children(backdrop)[0];
+    // the two items and the line between them
+    let rows = tree.ui().children(list).to_vec();
+    assert_eq!(rows.len(), 3);
+    let at = center(&mut tree, rows[0]);
+    tree.click(at);
+    assert!(menu.is_open() && item.get().is_none());
+    let at = center(&mut tree, rows[2]);
+    tree.click(at);
+    assert_eq!(item.get(), Some(1));
+}
+
+#[test]
+fn what_a_glass_widget_was_built_with_can_be_changed() {
+    let mut tree = RenderTree::new();
+    let ui = &mut tree.ui();
+    let number = GlassNumberInput::new(200.0).decimals(2).build(ui);
+    number.set_value(ui, 1.005_1);
+    assert_eq!(number.value(), 1.01);
+    number.set_range(ui, 2.0, 3.0);
+    assert_eq!(number.value(), 2.0);
+
+    let dropdown = GlassDropdown::new(["a", "b"], 100.0).selected(1).build(ui);
+    dropdown.set_options(ui, ["c"]);
+    assert_eq!(dropdown.selected(), None);
+    dropdown.set_selected(ui, Some(1));
+    assert_eq!(dropdown.selected(), None);
+
+    let modal = GlassModal::new(100.0, 100.0).open(true).build(ui, |_| {});
+    assert!(modal.is_open());
+    modal.toggle(ui);
+    assert!(!modal.is_open());
+    modal.remove(ui);
+    assert!(ui.is_stale(modal.root));
+
+    let toasts = GlassToasts::new();
+    let toast = toasts.show(ui, "one");
+    toasts.clear(ui);
+    assert!(ui.is_stale(toast));
+}
+
+#[test]
+fn text_and_lists_are_built_on_glass() {
+    let mut tree = RenderTree::new();
+    let ui = &mut tree.ui();
+    let area = GlassScrollArea::new(Size::Px(100.0), Size::Px(100.0)).build(ui, |ui| {
+        GlassButton::new("on it", 80.0, 30.0).build(ui);
+    });
+    // the area is the glass, and what is in it shows none of its own
+    assert!(ui.frame_mut(area.root).unwrap().backdrop.is_some());
+    let button = ui.children(area.content)[0];
+    assert!(ui.frame_mut(button).unwrap().backdrop.is_none());
+
+    let list = GlassVirtualList::new(100.0, 100.0).build(ui);
+    assert!(ui.frame_mut(list.list).unwrap().backdrop.is_some());
+}
+
+#[test]
+fn a_spinner_cycle_ends_where_the_next_one_starts() {
+    let (start, sweep) = spinner_arc(10.0, 0.0);
+    assert_eq!((start, sweep), (10.0, 24.0));
+    assert!((spinner_arc(10.0, 0.5).1 - 270.0).abs() < 0.01);
+    let (end, short) = spinner_arc(10.0, 1.0);
+    let next = spinner_arc(10.0 + 360.0 + 246.0, 0.0);
+    assert!((end - next.0).abs() < 0.01 && (short - next.1).abs() < 0.01);
+}
+
+fn press(tree: &mut RenderTree, key: NamedKey) {
+    let key = Key::Named(key);
+    tree.key(&KeyEvent {
+        // only the logical key is looked at
+        physical_key: PhysicalKey::Code(KeyCode::Enter),
+        logical_key: key.clone(),
+        text: None,
+        location: yoru_core::winit::keyboard::KeyLocation::Standard,
+        state: ElementState::Pressed,
+        repeat: false,
+        text_with_all_modifiers: None,
+        key_without_modifiers: key,
+    });
+}
+
+#[test]
+fn a_dropdown_and_a_menu_are_used_with_the_keys() {
+    use NamedKey::{ArrowDown, ArrowUp, End, Enter};
+    let mut tree = RenderTree::new();
+    let dropdown = GlassDropdown::new(["a", "b", "c"], 100.0)
+        .selected(1)
+        .build(&mut tree.ui());
+    assert!(tree.ui().focus(dropdown.root));
+    press(&mut tree, ArrowDown);
+    assert!(dropdown.is_open());
+    press(&mut tree, ArrowDown);
+    press(&mut tree, Enter);
+    assert_eq!((dropdown.is_open(), dropdown.selected()), (false, Some(2)));
+    assert_eq!(tree.ui().focused(), Some(dropdown.root));
+
+    let picked = Rc::new(Cell::new(None));
+    let seen = picked.clone();
+    let menu = GlassMenu::new(100.0)
+        .item("Cut")
+        .separator()
+        .disabled_item("Copy")
+        .item("Paste")
+        .on_select(move |_, i| seen.set(Some(i)))
+        .build();
+    menu.open_at(&mut tree.ui(), Vec2::ZERO);
+    // nothing is highlighted yet
+    press(&mut tree, Enter);
+    assert!(menu.is_open());
+    press(&mut tree, ArrowUp);
+    press(&mut tree, ArrowUp);
+    press(&mut tree, Enter);
+    assert_eq!((menu.is_open(), picked.get()), (false, Some(0)));
+    menu.open_at(&mut tree.ui(), Vec2::ZERO);
+    press(&mut tree, End);
+    press(&mut tree, Enter);
+    assert_eq!(picked.get(), Some(2));
+}
+
+#[test]
+fn a_slider_a_radio_group_and_a_number_move_with_the_keys() {
+    use NamedKey::{ArrowDown, ArrowUp, End};
+    let mut tree = RenderTree::new();
+    let slider = GlassSlider::new(100.0).value(0.5).build(&mut tree.ui());
+    assert!(tree.ui().focus(slider.root));
+    press(&mut tree, ArrowUp);
+    assert!((slider.value() - 0.55).abs() < 1e-5);
+    press(&mut tree, End);
+    assert_eq!(slider.value(), 1.0);
+
+    let group = GlassRadioGroup::new(["a", "b", "c"], 100.0).build(&mut tree.ui());
+    assert!(tree.ui().focus(group.root));
+    press(&mut tree, ArrowUp);
+    assert_eq!(group.selected(), Some(2));
+    press(&mut tree, ArrowDown);
+    assert_eq!(group.selected(), Some(0));
+
+    let number = GlassNumberInput::new(160.0).step(2.0).build(&mut tree.ui());
+    assert!(number.focus(&mut tree.ui()));
+    press(&mut tree, ArrowUp);
+    press(&mut tree, ArrowUp);
+    press(&mut tree, ArrowDown);
+    assert_eq!(number.value(), 2.0);
+}
+
+#[test]
+fn a_combo_box_is_opened_and_picked_from_with_the_keys() {
+    use NamedKey::{ArrowDown, Enter};
+    // showing the list needs the field to be laid out
+    let Some(mut tree) = tree_with_gpu(400, 400) else {
+        return;
+    };
+    let combo = crate::GlassComboBox::new(["a", "b"], 200.0).build(&mut tree.ui());
+    tree.prepare();
+    assert!(combo.focus(&mut tree.ui()));
+    press(&mut tree, ArrowDown);
+    assert!(combo.is_open());
+    press(&mut tree, ArrowDown);
+    press(&mut tree, ArrowDown);
+    press(&mut tree, Enter);
+    assert_eq!((combo.is_open(), combo.selected()), (false, Some(1)));
 }

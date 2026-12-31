@@ -11,7 +11,11 @@ keywords = ["gui", "ui", "widgets", "glass", "blur"]
 categories = ["gui"]
 
 [features]
-default = []
+default = ["icons", "markdown"]
+markdown = ["yoru/markdown"]
+# icons on buttons
+icons = ["yoru/icons", "yoru-core/icons"]
+profile = ["yoru/profile"]
 
 [dependencies]
 yoru = { version = "0.2.0", path = "..", default-features = false }
@@ -19,5 +23,9 @@ yoru-core = { version = "0.2.0", path = "../core", default-features = false }
 
 [dev-dependencies]
 # the examples print frame times
-yoru-core = { path = "../core", features = ["testing", "profile"] }
-yoru = { path = "..", default-features = false }
+yoru-core = { path = "../core", features = ["testing"] }
+yoru = { path = "..", default-features = false, features = ["markdown"] }
+
+[[example]]
+name = "studio"
+required-features = ["icons", "markdown", "profile"]

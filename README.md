@@ -61,6 +61,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 `setup` runs once. `.build(ui)` adds an element and returns its id, or a handle for widgets with more to change. The click handler gets `ui` again, and uses the label's id to change it. Yoru draws a new frame because something changed.
 
+## The studio
+
+The best way to see Yoru is to run the studio. Pick any widget to try it live, with the code that builds it beside it, ready to copy. A second tab has them all on one screen.
+
+```sh
+git clone https://github.com/Metehan120/Yoru
+cd Yoru
+cargo run --release --example studio
+```
+
+The source of each example is in [`examples/studio/code.rs`](examples/studio/code.rs). There is one for [glass](glass) too:
+
+```sh
+cargo run --release -p yoru-glass --example studio --features profile
+```
+
 ## Documentation
 
 The [website](https://metehan120.github.io/Yoru/) is the place to start for documentation, examples and widgets you can try in the browser.
@@ -184,7 +200,7 @@ Clone the repository and run one with `cargo run --release --example <name>`:
 
 | Example | What it shows |
 |---|---|
-| `studio` | Every widget on one screen, with a switch to the white theme |
+| `studio` | **Start here.** Every widget, live and with its code, frame times, and a switch to the white theme |
 | `todo` | A todo app. Pass `36k` or `250k` for a very long list |
 | `table` | 100,000 rows to sort, select and resize the columns of |
 | `round_clip` | What a rounded clip cuts: texts, images, rotated and nested boxes |

@@ -9,7 +9,7 @@ use yoru_core::{
     utils::{Color, Ease, Size, Vec2},
 };
 
-use crate::{GlassStyle, dropdown::below, panel::flatten, popup};
+use crate::{GlassStyle, common::Callback, dropdown::below, panel::flatten, popup};
 
 /// Under the lists of `GlassDropdown`, so one can be used inside.
 const LAYER: u16 = 92;
@@ -25,6 +25,7 @@ pub struct GlassPopoverHandle {
     escape: Rc<Cell<Option<EventId>>>,
     /// Hides it once it has shrunk away.
     hiding: Rc<Cell<Option<TaskId>>>,
+    on_close: Callback<()>,
 }
 
 impl GlassPopoverHandle {
@@ -33,7 +34,7 @@ impl GlassPopoverHandle {
     }
 
     /// Opens under `anchor`, or above it when only that fits.
-    pub fn open_by(&self, ui: &mut Ui, anchor: NodeId) {
+    pub fn open_below(&self, ui: &mut Ui, anchor: NodeId) {
         let Some(area) = ui.area(anchor) else {
             return;
         };
@@ -60,14 +61,27 @@ impl GlassPopoverHandle {
             if event.state == ElementState::Pressed
                 && event.logical_key == Key::Named(NamedKey::Escape)
             {
-                popover.close(ui);
+                popover.dismiss(ui);
             }
         });
         self.escape.set(Some(escape));
     }
 
-    /// Takes it out of the tree for good.
-    pub(crate) fn remove(&self, ui: &mut Ui) {
+    /// Replaces the handler, see `GlassPopover::on_close`.
+    pub fn set_on_close(&self, mut f: impl FnMut(&mut Ui) + 'static) {
+        self.on_close.set(move |ui, ()| f(ui));
+    }
+
+    /// The user closes it: a click outside the card or Escape.
+    fn dismiss(&self, ui: &mut Ui) {
+        if self.is_open() {
+            self.close(ui);
+            self.on_close.call(ui, ());
+        }
+    }
+
+    /// Closes it and removes it, with the content, from the window.
+    pub fn remove(&self, ui: &mut Ui) {
         self.close(ui);
         if let Some(task) = self.hiding.take() {
             ui.cancel(task);
@@ -100,7 +114,7 @@ impl GlassPopoverHandle {
     fn listen(&self, ui: &mut Ui) {
         let popover = self.clone();
         if let Some(mut shade) = ui.frame_mut(self.root) {
-            shade.set_on_click(move |ui, _| popover.close(ui));
+            shade.set_on_click(move |ui, _| popover.dismiss(ui));
         }
     }
 }
@@ -113,17 +127,29 @@ impl GlassPopoverHandle {
 /// # fn demo(ui: &mut yoru_core::Ui) {
 /// let popover = GlassPopover::new(220.0, 120.0).build(ui, |_| {});
 /// let button = GlassButton::new("More", 100.0, 40.0).build(ui);
-/// button.set_on_click(ui, move |ui| popover.open_by(ui, button.root));
+/// button.set_on_click(ui, move |ui| popover.open_below(ui, button.root));
 /// # }
 /// ```
 pub struct GlassPopover {
     width: f32,
     height: f32,
+    on_close: Option<Box<dyn FnMut(&mut Ui)>>,
 }
 
 impl GlassPopover {
     pub fn new(width: f32, height: f32) -> Self {
-        Self { width, height }
+        Self {
+            width,
+            height,
+            on_close: None,
+        }
+    }
+
+    /// Called when the user closes it with a click outside the card or Escape, and not when the
+    /// app does with `close`.
+    pub fn on_close(mut self, f: impl FnMut(&mut Ui) + 'static) -> Self {
+        self.on_close = Some(Box::new(f));
+        self
     }
 
     /// `content` adds what goes in the card.
@@ -158,7 +184,11 @@ impl GlassPopover {
             size: Vec2::new(self.width, self.height),
             escape: Rc::default(),
             hiding: Rc::default(),
+            on_close: Callback::default(),
         };
+        if let Some(f) = self.on_close {
+            handle.set_on_close(f);
+        }
         handle
     }
 }

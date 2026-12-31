@@ -1,20 +1,32 @@
-//! Every widget on one screen, in cards, with a switch between the dark theme and the white one.
-//! The line at the bottom says what the last one did.
+//! Every widget, in cards that fill the window, with a switch between the dark theme and the white
+//! one.
+//! The line at the bottom says what the last one did. The Code tab shows how to build each widget.
 
+#[path = "studio/browser.rs"]
+mod browser;
+#[path = "studio/code.rs"]
+mod code;
+#[path = "studio/highlight.rs"]
+mod highlight;
+
+use std::time::Duration;
 use yoru::{
     App, NodeId, Ui,
-    layout::{GridLayout, StackLayout},
+    layout::{Align, GridLayout, Justify, StackLayout},
     raw_elements::frame::Frame,
-    utils::{Color, Size},
+    utils::{Color, Size, TextAlign},
     widgets::{
         Button, Checkbox, Collapsible, ColorPicker, ComboBox, DatePicker, Dropdown,
         GlobalWidgetTheme, HoverArea, Markdown, Menu, Modal, NumberInput, PasswordInput, Popover,
-        ProgressBar, RadioGroup, Slider, Spinner, Splitter, Table, Tabs, Text, TextInput, Toast,
-        Toggle, Tooltip, Widget, WidgetColor, WidgetTheme,
+        ProgressBar, RadioGroup, ScrollArea, Slider, Spinner, Splitter, Table, Tabs, Text,
+        TextInput, Toast, Toggle, Tooltip, Widget, WidgetColor, WidgetTheme,
     },
 };
 
+/// What a card needs for what is in it.
 const CARD_WIDTH: f32 = 292.0;
+const CARD_HEIGHT: f32 = 640.0;
+const GAP: f32 = 16.0;
 const PADDING: f32 = 20.0;
 /// How wide what is in a card can be.
 const WIDTH: f32 = CARD_WIDTH - 2.0 * PADDING;
@@ -29,11 +41,15 @@ fn say(ui: &mut Ui, status: NodeId, said: impl AsRef<str>) {
 }
 
 fn caption(ui: &mut Ui, text: &str) {
-    Text::new(text).font_size(13.0).color(FAINT).build(ui);
+    Text::new(text)
+        .font_size(13.0)
+        .bold()
+        .color(FAINT)
+        .build(ui);
 }
 
 fn card(ui: &mut Ui, title: &str, build: impl FnOnce(&mut Ui)) {
-    let frame = Frame::new(Size::Px(CARD_WIDTH), Size::Px(640.0), CARD)
+    let frame = Frame::new(Size::Fill, Size::Px(CARD_HEIGHT), CARD)
         .radius(14)
         .border(1.0, EDGE);
     let card = ui.frame(frame);
@@ -221,57 +237,185 @@ fn data(ui: &mut Ui, status: NodeId) {
         .build(ui);
 }
 
-fn setup(ui: &mut Ui) {
-    // see-through, so the window's color of the theme shows
-    let root = Frame::new(Size::Fill, Size::Fill, Color::TRANSPARENT)
-        .scrollable(true)
-        .scrollable_x(true);
-    let root = ui.frame(root);
-    ui.child_of(root, |ui| {
-        let page = StackLayout::vertical(Size::Px(1280.0), Size::Auto)
-            .gap(16.0)
-            .padding(32.0);
-        ui.stack(page, |ui| {
-            let header = StackLayout::horizontal(Size::Px(1216.0), Size::Auto);
-            ui.stack(header, |ui| {
-                Text::new("Yoru studio")
-                    .font_size(24.0)
-                    .width(Size::Px(1076.0))
-                    .build(ui);
-
-                let mut light = false;
-                let theme = Button::new("White theme", 140.0, 36.0).build(ui);
-                theme.set_on_click(ui, move |ui| {
-                    light = !light;
-                    GlobalWidgetTheme::set_theme(light.then(WidgetTheme::light));
-                    theme.set_text(ui, if light { "Dark theme" } else { "White theme" });
-                });
-            });
-
-            let cards = ui.stack(
-                StackLayout::horizontal(Size::Px(1216.0), Size::Auto).gap(16.0),
-                |_| {},
-            );
-            // below the cards, which are filled after it is there to be told
-            let status = Text::new("Try anything")
-                .color(FAINT)
-                .width(Size::Px(1216.0))
-                .build(ui);
-
-            ui.child_of(cards, |ui| {
+/// The first page: as many cards beside each other as fit, and the rest below.
+fn widgets(ui: &mut Ui, status: NodeId) {
+    ScrollArea::new(Size::Fill, Size::Fill)
+        .padding(GAP)
+        .build(ui, |ui| {
+            let grid = GridLayout::new(Size::Fill, Size::Auto)
+                .min_cell(CARD_WIDTH)
+                .gap(GAP);
+            ui.grid(grid, |ui| {
                 card(ui, "Choices", |ui| choices(ui, status));
                 card(ui, "Inputs", |ui| inputs(ui, status));
                 card(ui, "Color", |ui| popups(ui, status));
                 card(ui, "Data", |ui| data(ui, status));
             });
         });
+}
+
+/// How many times some stages of a frame had run at the last look, and how long they took together.
+#[derive(Clone, Copy, Default)]
+struct Seen {
+    ui: (usize, f64),
+    encode: (usize, f64),
+    gpu: (usize, f64),
+}
+
+/// Writes the times of the latest frames into `line`, a few times a second:
+///
+/// - `ui`: hooks, animations, updates and layout, on the CPU.
+/// - `encode`: uploading, recording and submitting the frame through wgpu, on the CPU.
+/// - `gpu`: the graphics card running it.
+///
+/// Waiting for the display, to get a frame and to show it, is in none of them.
+fn performance(ui: &mut Ui, line: NodeId, mut seen: Seen) {
+    let recordings = ui.get_recordings();
+    let find = |name: &str| recordings.iter().find(|recording| recording.name == name);
+    // of all frames so far: how often the first of the stages ran, and the time of all of them
+    let so_far = |names: &[&str]| {
+        let total =
+            |name| find(name).map_or(0.0, |r| r.average.as_secs_f64() * 1e3 * r.frames as f64);
+        let frames = find(names[0]).map_or(0, |r| r.frames);
+        (frames, names.iter().map(|&name| total(name)).sum::<f64>())
+    };
+    // the average since `seen`
+    let latest = |now: (usize, f64), seen: &mut (usize, f64)| {
+        let (before, total) = std::mem::replace(seen, now);
+        // one frame is the readout's own, and writing about it would draw another, for ever
+        (now.0 > before + 1).then(|| (now.1 - total) / (now.0 - before) as f64)
+    };
+    if let Some(took) = latest(so_far(&["frame"]), &mut seen.ui) {
+        let mut said = format!("ui {took:.2} ms");
+        if let Some(frame) = find("frame") {
+            said += &format!(" (1% low {:.2})", frame.low.as_secs_f64() * 1e3);
+        }
+        let encode = so_far(&["encode", "upload", "submit"]);
+        if let Some(took) = latest(encode, &mut seen.encode) {
+            said += &format!(" · encode {took:.2} ms");
+        }
+        // not every GPU can tell
+        if let Some(took) = latest(so_far(&["gpu frame"]), &mut seen.gpu) {
+            said += &format!(" · gpu {took:.2} ms");
+        }
+        if let Some(mut text) = ui.text_mut(line) {
+            text.text = said.into();
+        }
+    }
+    ui.timeout(Duration::from_millis(250), move |ui| {
+        performance(ui, line, seen)
     });
+}
+
+/// The two pages, returned for the tests.
+fn setup(ui: &mut Ui) -> [NodeId; 2] {
+    let mut pages = None;
+    // see-through, so the window's color of the theme shows
+    let window = StackLayout::vertical(Size::Fill, Size::Fill);
+    ui.stack(window, |ui| {
+        let mut header = StackLayout::horizontal(Size::Fill, Size::Px(68.0)).padding(GAP);
+        header.align = Align::Center;
+        header.justify = Justify::SpaceBetween;
+        let mut tabs = None;
+        ui.stack(header, |ui| {
+            Text::new("Yoru studio")
+                .font_size(22.0)
+                .bold()
+                .width(Size::Px(140.0))
+                .build(ui);
+            // only the headers: the pages are under the whole row
+            tabs = Some(
+                Tabs::new(220.0, 36.0)
+                    .selected(1)
+                    .tab("Widgets", |_| {})
+                    .tab("Code", |_| {})
+                    .build(ui),
+            );
+            let mut light = false;
+            let theme = Button::new("White theme", 140.0, 36.0).build(ui);
+            theme.set_on_click(ui, move |ui| {
+                light = !light;
+                GlobalWidgetTheme::set_theme(light.then(WidgetTheme::light));
+                theme.set_text(ui, if light { "Dark theme" } else { "White theme" });
+            });
+        });
+
+        let mut body = None;
+        let room = StackLayout::vertical(Size::Fill, Size::Fill);
+        ui.stack(room, |ui| {
+            body = Some(ui.frame(Frame::new(Size::Fill, Size::Fill, Color::TRANSPARENT)));
+        });
+        // below the pages, which are filled after it is there to be told
+        let mut footer = StackLayout::horizontal(Size::Fill, Size::Px(32.0)).padding(6.0);
+        footer.justify = Justify::SpaceBetween;
+        let mut status = None;
+        ui.stack(footer, |ui| {
+            status = Some(
+                Text::new("Try anything")
+                    .color(FAINT)
+                    .width(Size::Px(440.0))
+                    .build(ui),
+            );
+            let line = Text::new("")
+                .font_size(13.0)
+                .color(FAINT)
+                .align(TextAlign::Right)
+                .width(Size::Px(420.0))
+                .build(ui);
+            performance(ui, line, Seen::default());
+        });
+
+        let (Some(tabs), Some(body), Some(status)) = (tabs, body, status) else {
+            return;
+        };
+        ui.child_of(body, |ui| {
+            let page = || Frame::new(Size::Fill, Size::Fill, Color::TRANSPARENT);
+            let first = ui.frame(page().visible(false));
+            ui.child_of(first, |ui| widgets(ui, status));
+            let second = ui.frame(page());
+            ui.child_of(second, browser::page);
+            tabs.set_on_change(move |ui, picked| {
+                for (index, page) in [first, second].into_iter().enumerate() {
+                    if let Some(mut frame) = ui.frame_mut(page) {
+                        frame.visible = index == picked;
+                    }
+                }
+            });
+            pages = Some([first, second]);
+        });
+    });
+    pages.expect("built with their parent")
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut app = App::new()
         .set_app_title("studio")
-        .set_window_size(1280.0, 790.0);
-    app.setup(setup);
+        .set_window_size(1280.0, 800.0)
+        .set_min_window_size(900.0, 640.0);
+    app.setup(|ui| {
+        setup(ui);
+    });
     app.run()
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+    use yoru::testing::RenderTree;
+
+    #[test]
+    fn every_example_builds_and_has_its_source() {
+        for &code::Example { name, build, .. } in code::EXAMPLES {
+            let mut tree = RenderTree::new();
+            build(&mut tree.ui());
+            let source = code::source(name);
+            assert!(source.starts_with(&format!("pub fn {name}(")), "{name}");
+            assert!(source.ends_with("\n}"), "{name}");
+        }
+    }
+
+    #[test]
+    fn the_studio_builds() {
+        setup(&mut RenderTree::new().ui());
+    }
 }
