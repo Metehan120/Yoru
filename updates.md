@@ -14,17 +14,20 @@ Glass has a theme of its own, `GlobalGlassTheme::set_theme`, apart from the one 
 
 ### Themes
 
-- `Color::var(id, fallback)` is a color a window can change. `ui.set_color(id, color)` changes everything that has it, at any time.
+- `Color::var(id, fallback)` is a color a window can change. `ui.set_color(id, color)` changes everything that has it, at any time. Nothing is measured again, it is only painted again.
+- `.alpha(..)` and `.lighten(..)` make a color more see-through or lighter, and a variable stays one.
 - The default styles are made of such colors. `WidgetColor::Accent` colors all widgets, and `WidgetColor::Accent.on(Widget::Slider)` one kind of them.
 - `GlobalWidgetTheme::set_theme` colors every window. `WidgetTheme::light()` is a white theme, and you can make your own.
 - `WindowColor::Background` and `WindowColor::ScrollBar` are the window behind everything and the scrollbar thumbs.
 - `ui.add_color(..)` and `ui.remove_color(..)` make and drop colors while the app runs.
 - `ui.color(..)` reads a variable, and `ui.mix(..)` animates between two.
+- `set_global_colors` gives colors to every window, for crates with widgets of their own.
 
 ### Faster
 
 - What is behind a piece of glass is only looked at again when something there changed.
 - The GPU renderer was reworked, so a frame has less to record.
+- Selecting text in an input no longer lags with fonts that are slow to shape.
 
 ### Also new
 
