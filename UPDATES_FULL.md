@@ -74,7 +74,8 @@ Widgets on glass: see-through, blurred, bent and animated.
 - Glass reads the window itself where the system allows it, and a canvas of the renderer's own elsewhere.
 - Only the area and the sizes a blur can read are made, two sizes in one pass where possible.
 - The pipelines share the screen and transform bindings (`gpu/pipeline.rs`) and their common shader code (`wgsl/common.wgsl`).
-- Blurred and bent glass looks less pixelated, with as many samples as before.
+- Blurred and bent glass looks less pixelated.
+- A wide blur is done once on the small versions and kept with them, so a pixel of glass takes 4 samples of it instead of 25. It costs a texture of a third of the window for each layer with glass.
 - Mouse moves are handled at most once per frame, however often the mouse reports. `Ui::disable_move_coalescing` turns it off.
 
 ### Fixed

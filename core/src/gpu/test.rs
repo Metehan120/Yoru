@@ -1149,7 +1149,7 @@ fn a_backdrop_only_reaches_around_its_glass() {
     let of = |layer| reach(&layer, &[Transform::IDENTITY], 1.0, (1920, 1080));
 
     let near = of(glass(500.0, Backdrop::blur(16.0))).unwrap();
-    assert_eq!((near.levels, near.first), (3, 3));
+    assert_eq!((near.levels, near.first), (3, 2));
     assert_eq!(of(glass(500.0, Backdrop::blur(6.0))).unwrap().first, 1);
     assert_eq!(near.area, [450, 450, 590, 570]);
     // a sharp one reads the window as it is

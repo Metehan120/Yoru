@@ -239,14 +239,31 @@ fn filled(in: Out) -> vec4f {
 
 // What is behind the window's current layer, and smaller versions of it.
 @group(1) @binding(0) var behind: texture_2d<f32>;
-@group(1) @binding(1) var behind_sampler: sampler;
+// The smaller versions, blurred: its first level is half the window.
+@group(1) @binding(1) var soft: texture_2d<f32>;
+@group(1) @binding(2) var behind_sampler: sampler;
 
-// A gaussian of 5 by 5, over a level where each of them is already an average of what is between
-// them. `spread` is its deviation in pixels.
+// From this deviation on, `soft` is read. `spread_levels` in `backdrop.rs` has the same numbers.
+const SOFT: f32 = 2.4;
+
+// `spread` is the deviation in pixels. A wide one takes four samples of what is blurred already, a
+// narrow one is a gaussian of 5 by 5 over a level where each of them is already an average of what
+// is between them.
 fn blurred(at: vec2f, spread: f32) -> vec3f {
     let texel = 1.0 / vec2f(textureDimensions(behind));
     if spread < 0.25 {
         return textureSampleLevel(behind, behind_sampler, at * texel, 0.0).rgb;
+    }
+    if spread >= SOFT {
+        // the levels are 1.2 of their pixels wide
+        let lod = min(log2(spread / 1.2), 7.0);
+        // half a pixel of the finer level each way, which hides its squares
+        let h = exp2(floor(lod)) * 0.5;
+        let sum = textureSampleLevel(soft, behind_sampler, (at + vec2f(-h, -h)) * texel, lod - 1.0)
+            + textureSampleLevel(soft, behind_sampler, (at + vec2f(h, -h)) * texel, lod - 1.0)
+            + textureSampleLevel(soft, behind_sampler, (at + vec2f(-h, h)) * texel, lod - 1.0)
+            + textureSampleLevel(soft, behind_sampler, (at + vec2f(h, h)) * texel, lod - 1.0);
+        return sum.rgb * 0.25;
     }
     // toward the finer of the two levels, whose pixels show less, but never below it: the ones
     // under it are not made

@@ -1,6 +1,7 @@
 //! What `Backdrop`s see: the window as it is before their layer, in smaller and smaller versions to
-//! blur from, and a copy at full size for sharp ones. Each layer with glass has a texture for that,
-//! which is kept for as long as nothing below the layer changes.
+//! blur from, and a copy at full size for sharp ones. The smaller ones that wide blurs read are
+//! blurred once, so a pixel of glass needs only a few samples. Each layer with glass has textures for
+//! all of that, which are kept for as long as nothing below the layer changes.
 //!
 //! Where the window's own texture can be read, glass reads that. Where it cannot, a frame that has to
 //! read it is drawn into a texture of ours, and that one is copied to the window at the end.
@@ -32,6 +33,8 @@ pub struct Reach {
     /// The first level one of them reads, 0 being the window at its full size. A blur of 4 pixels
     /// starts at 1, and every time it doubles at one more.
     pub first: usize,
+    /// The levels that are read blurred, as bits.
+    pub soft: u8,
 }
 
 impl Reach {
@@ -44,6 +47,24 @@ impl Reach {
             && own[3] >= bottom
             && self.first <= other.first
             && self.levels >= other.levels
+            && self.soft & other.soft == other.soft
+    }
+}
+
+/// The first and last level `blurred` in `frame.wgsl` reads for a deviation of `spread` pixels, and
+/// those of them it reads blurred.
+fn spread_levels(spread: f32) -> (usize, usize, u8) {
+    let top = MOST_LEVELS as usize - 1;
+    if spread < 0.25 {
+        (0, 0, 0)
+    } else if spread < 2.4 {
+        let octave = spread.max(1.0).log2();
+        let level = (octave - 0.5).max(octave.floor());
+        (level as usize, level.ceil() as usize, 0)
+    } else {
+        let first = ((spread / 1.2).log2() as usize).min(top);
+        let last = (first + 1).min(top);
+        (first, last, 1 << first | 1 << last)
     }
 }
 
@@ -65,8 +86,13 @@ pub fn reach(
             })
     };
     let widest = glass().map(|rect| rect.border).fold(0.0, f32::max) * scale;
-    let narrowest = glass().map(|rect| rect.border).fold(f32::MAX, f32::min) * scale;
-    let levels = ((widest / 2.0).max(1.0).log2().ceil() as usize).min(MOST_LEVELS as usize - 1);
+    let (mut first, mut levels, mut soft) = (usize::MAX, 0, 0);
+    for rect in glass() {
+        let (from, to, blurred) = spread_levels(rect.border * scale / 2.0);
+        first = first.min(from);
+        levels = levels.max(to);
+        soft |= blurred;
+    }
     // the blur's samples, and what the smaller levels average around each of them
     let around = widest + 4.0 * (1u32 << levels) as f32 + 2.0;
 
@@ -102,8 +128,8 @@ pub fn reach(
     (area[0] < area[2] && area[1] < area[3]).then_some(Reach {
         area,
         levels,
-        // the shader reads the level of half the blur and the one after it
-        first: ((narrowest / 2.0).max(1.0).log2() as usize).min(levels),
+        first: first.min(levels),
+        soft,
     })
 }
 
@@ -125,6 +151,9 @@ pub struct Backdrops {
     pipeline: wgpu::RenderPipeline,
     /// Of one texture and the sampler.
     layout: wgpu::BindGroupLayout,
+    /// Of what glass reads: the levels, the blurred ones and the sampler.
+    seen: wgpu::BindGroupLayout,
+    blur: wgpu::RenderPipeline,
     shrink: wgpu::RenderPipeline,
     /// Two shrinks at once.
     quarter: wgpu::RenderPipeline,
@@ -144,6 +173,8 @@ struct Behind {
     texture: wgpu::Texture,
     /// Every level on its own: to read it, and to draw into it.
     levels: Vec<(wgpu::BindGroup, wgpu::TextureView)>,
+    /// The blurred levels, the first of them for the level after the window's full size.
+    soft: Vec<wgpu::TextureView>,
     /// All the levels, for the glass.
     seen: wgpu::BindGroup,
     /// What is in it. `None` if it has to be made again whatever is asked for.
@@ -201,6 +232,7 @@ impl Backdrops {
     ) -> Self {
         let shader = device.create_shader_module(wgpu::include_wgsl!("wgsl/backdrop.wgsl"));
         let layout = texture_layout(device, "backdrop", 1, true);
+        let seen = texture_layout(device, "glass", 2, true);
         let whole = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("backdrop"),
             bind_group_layouts: &[Some(&layout)],
@@ -230,7 +262,8 @@ impl Backdrops {
             })
         };
         Self {
-            pipeline: rects.glass_pipeline(device, format, globals, &layout),
+            pipeline: rects.glass_pipeline(device, format, globals, &seen),
+            blur: pipeline("fs_blur"),
             shrink: pipeline("fs_shrink"),
             quarter: pipeline("fs_quarter"),
             copy: pipeline("fs_copy"),
@@ -241,6 +274,7 @@ impl Backdrops {
                 ..Default::default()
             }),
             layout,
+            seen,
             format,
             size: (0, 0),
             canvas: None,
@@ -362,9 +396,41 @@ impl Backdrops {
             });
             (self.bind(device, &view), view)
         };
+        // half the size, as none is read blurred at full size
+        let half = self.extent();
+        let soft = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("blurred backdrop"),
+            size: wgpu::Extent3d {
+                width: (half.width / 2).max(1),
+                height: (half.height / 2).max(1),
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: count.saturating_sub(1).max(1),
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: self.format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        });
+        let soft_level = |level| {
+            soft.create_view(&wgpu::TextureViewDescriptor {
+                base_mip_level: level,
+                mip_level_count: Some(1),
+                ..Default::default()
+            })
+        };
+        let all = texture.create_view(&Default::default());
+        let blurred = soft.create_view(&Default::default());
         Behind {
             levels: (0..count).map(level).collect(),
-            seen: self.bind(device, &texture.create_view(&Default::default())),
+            soft: (0..soft.mip_level_count()).map(soft_level).collect(),
+            seen: bind_textures(
+                device,
+                "glass",
+                &self.seen,
+                &[&all, &blurred],
+                Some(&self.sampler),
+            ),
             texture,
             made: None,
         }
@@ -388,7 +454,10 @@ impl Backdrops {
         reach: &Reach,
     ) {
         let Behind {
-            texture, levels, ..
+            texture,
+            levels,
+            soft,
+            ..
         } = &self.behind[at];
         // a window too small for the level it starts at has the ones before it made
         let last = reach.levels.min(levels.len() - 1);
@@ -428,6 +497,17 @@ impl Backdrops {
             let size = (side(self.size.0), side(self.size.1));
             let area = on_level(reach.area, self.size, size);
             draw_over(encoder, pipeline, from, &levels[level].1, Some(area));
+        }
+        for level in 1..=last {
+            // a window too small for some of them reads the last one in their place
+            let wanted = reach.soft & 1 << level != 0 || level == last && reach.soft >> last != 0;
+            if wanted {
+                let side = |v: u32| (v >> level).max(1);
+                let size = (side(self.size.0), side(self.size.1));
+                let area = on_level(reach.area, self.size, size);
+                let (from, to) = (&levels[level].0, &soft[level - 1]);
+                draw_over(encoder, &self.blur, from, to, Some(area));
+            }
         }
     }
 

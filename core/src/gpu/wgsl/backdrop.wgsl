@@ -48,3 +48,21 @@ fn fs_copy(@builtin(position) at: vec4f) -> @location(0) vec4f {
     return textureSampleLevel(
         from_texture, from_sampler, at.xy / vec2f(textureDimensions(from_texture)), 0.0);
 }
+
+// A gaussian one texel wide, over a level as big as what is drawn into: nine samples between pairs
+// of the five by five texels. The glass then needs only a few samples of what this made.
+@fragment
+fn fs_blur(@builtin(position) at: vec4f) -> @location(0) vec4f {
+    let texel = 1.0 / vec2f(textureDimensions(from_texture));
+    var weights = array<f32, 3>(0.29868, 0.40264, 0.29868);
+    var offsets = array<f32, 3>(-1.18243, 0.0, 1.18243);
+    var sum = vec4f(0.0);
+    for (var y = 0; y < 3; y++) {
+        for (var x = 0; x < 3; x++) {
+            let step = vec2f(offsets[x], offsets[y]);
+            sum += weights[x] * weights[y] * textureSampleLevel(
+                from_texture, from_sampler, (at.xy + step) * texel, 0.0);
+        }
+    }
+    return sum;
+}
