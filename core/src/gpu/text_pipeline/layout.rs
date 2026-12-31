@@ -40,6 +40,63 @@ pub fn layout_text(
     lines_of(&buffer, text, width, align)
 }
 
+/// The last `layout_text`, as a drag over an input asks for the same one with every move of the
+/// mouse, and shaping it each time lags with some fonts.
+pub struct Laid {
+    text: String,
+    /// Font size, width, letter spacing and line height, as bits.
+    numbers: [u32; 4],
+    font: Font,
+    weight: crate::utils::Weight,
+    italic: bool,
+    align: TextAlign,
+    layout: TextLayout,
+}
+
+#[cfg(test)]
+impl Laid {
+    pub fn forget_lines(&mut self) {
+        self.layout.lines.clear();
+    }
+}
+
+/// `layout_text`, or what is in `last` if that was of the same. A text with spans is not kept.
+#[allow(clippy::too_many_arguments)]
+pub fn layout_again(
+    last: &mut Option<Laid>,
+    fonts: &mut FontSystem,
+    text: &str,
+    font_size: f32,
+    width: f32,
+    align: TextAlign,
+    look: Look,
+    default: Font,
+) -> TextLayout {
+    if look.spans.is_some() {
+        return layout_text(fonts, text, font_size, width, align, look, default);
+    }
+    let numbers = [font_size, width, look.letter_spacing, look.line_height].map(f32::to_bits);
+    if let Some(laid) = last
+        && laid.numbers == numbers
+        && (laid.font, laid.weight, laid.italic, laid.align)
+            == (look.font, look.weight, look.italic, align)
+        && laid.text == text
+    {
+        return laid.layout.clone();
+    }
+    let layout = layout_text(fonts, text, font_size, width, align, look, default);
+    *last = Some(Laid {
+        text: text.to_owned(),
+        numbers,
+        font: look.font,
+        weight: look.weight,
+        italic: look.italic,
+        align,
+        layout: layout.clone(),
+    });
+    layout
+}
+
 /// The caret and selection positions of an already shaped text.
 pub fn lines_of(buffer: &Buffer, text: &str, width: f32, align: TextAlign) -> TextLayout {
     // `line_i` counts paragraphs, so glyph offsets are relative to where each starts
