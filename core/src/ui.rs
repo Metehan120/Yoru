@@ -22,13 +22,13 @@ pub use crate::renderer::{hooks::HookId, input::EventId, tasks::TaskId};
 use crate::{
     mutable::{ElementMut, FrameMut, GridMut, StackMut, TextMut},
     raw_elements::{
-        Element, FileDrop, MouseEvent, NodeId,
+        DropEvent, Element, FileDrop, MouseEvent, NodeId,
         events::Interest,
         frame::Frame,
         layout::{GridLayout, StackLayout},
         text::RawText,
     },
-    renderer::{draw::scroll_for, render_tree::RenderTree},
+    renderer::{draw::scroll_for, input::Dragging, render_tree::RenderTree},
     utils::{Area, Cursor, Ease, Font, TextAlign, TextLayout, Vec2},
     window::{Request, WindowId, WindowOptions},
 };
@@ -331,8 +331,8 @@ impl Ui<'_> {
         }
     }
 
-    /// Gives a node the focus, which key events go to. False if it does not exist or has no key
-    /// handler.
+    /// Gives a node the focus, which key events go to. False if it does not exist or has neither
+    /// a key nor a click handler. Enter and Space click a focused node that has no key handler.
     ///
     /// Keys go to the focused element:
     ///
@@ -353,11 +353,108 @@ impl Ui<'_> {
             return self.tree.nodes.contains(id);
         }
         let node = self.tree.nodes.get(id);
-        if !node.is_some_and(|n| n.element.listens(Interest::Focus)) {
+        let takes = |n: &crate::renderer::nodes::Node| {
+            n.element.listens(Interest::Focus) || n.element.listens(Interest::Activate)
+        };
+        if !node.is_some_and(takes) {
             return false;
         }
         self.tree.set_focus(Some(id));
         true
+    }
+
+    /// Makes a frame or a text a drop target, told of what `set_drag_data` gave a drag. A node
+    /// that follows the pointer while dragged needs `block_under(false)`, or to be inside the
+    /// dragged one, so it does not hide the targets. False for a layout or a removed node.
+    ///
+    /// ```
+    /// # use yoru::{input::{DragPhase, DropPhase}, raw_elements::frame::Frame, utils::{Color, Size}};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let mut card = Frame::new(Size::Px(80.0), Size::Px(40.0), Color::hex(0xFFB454));
+    /// card.set_on_drag(|ui, _, drag| {
+    ///     if drag.phase == DragPhase::Start {
+    ///         ui.set_drag_data(7_usize);
+    ///     }
+    /// });
+    /// ui.frame(card);
+    ///
+    /// let bin = ui.frame(Frame::new(Size::Px(80.0), Size::Px(80.0), Color::hex(0x181A20)));
+    /// ui.on_drop(bin, |_, _, event| {
+    ///     if event.phase == DropPhase::Drop
+    ///         && let Some(card) = event.data::<usize>()
+    ///     {
+    ///         println!("dropped {card}");
+    ///     }
+    /// });
+    /// # }
+    /// ```
+    pub fn on_drop<F>(&mut self, id: NodeId, f: F) -> bool
+    where
+        F: FnMut(&mut Ui, NodeId, &DropEvent) + 'static,
+    {
+        match self.tree.element_mut(id) {
+            Some(Element::Frame(frame)) => frame.set_on_drop(f),
+            Some(Element::Text(text)) => text.set_on_drop(f),
+            _ => return false,
+        }
+        // it has to be found under the cursor from now on
+        self.tree.nodes.repaint_mutator();
+        true
+    }
+
+    /// What the drag going on carries to drop targets, usually given in its `DragPhase::Start`.
+    /// False when no frame is being dragged.
+    pub fn set_drag_data<T: 'static>(&mut self, data: T) -> bool {
+        let dragging = matches!(self.tree.input.dragging, Some(Dragging::Frame { .. }));
+        if dragging {
+            self.tree.input.carried = Some(Rc::new(data));
+        }
+        dragging
+    }
+
+    /// Focuses the next node in line, as Tab does. False if there is none.
+    pub fn focus_next(&mut self) -> bool {
+        self.tree.focus_step(false)
+    }
+
+    /// Like `focus_next`, going back as Shift+Tab does.
+    pub fn focus_previous(&mut self) -> bool {
+        self.tree.focus_step(true)
+    }
+
+    /// Gives the focus ring a color of its own on this node and everything inside it, in place of
+    /// `WindowColor::FocusRing`. `None` takes it back. False for a layout or a removed node.
+    ///
+    /// ```
+    /// # use yoru::{raw_elements::frame::Frame, utils::{Color, Size}};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let card = ui.frame(Frame::new(Size::Px(200.0), Size::Px(80.0), Color::hex(0x181A20)));
+    /// ui.set_focus_ring(card, Color::WHITE);
+    /// # }
+    /// ```
+    pub fn set_focus_ring(&mut self, id: NodeId, color: impl Into<Option<Color>>) -> bool {
+        let color = color.into();
+        match self.tree.element_mut(id) {
+            Some(Element::Frame(frame)) => frame.handlers_mut().input.ring = color,
+            Some(Element::Text(text)) => text.handlers_mut().input.ring = color,
+            _ => return false,
+        }
+        self.tree.nodes.repaint_mutator();
+        true
+    }
+
+    /// Whether Tab stops at a node that takes keys or is clicked, which it does unless told not
+    /// to here. False for a node without handlers.
+    pub fn set_tab_stop(&mut self, id: NodeId, stops: bool) -> bool {
+        let input = self.tree.element_mut(id).and_then(|e| e.input_mut());
+        input.map(|input| input.skip_tab = !stops).is_some()
+    }
+
+    /// Gives Tab to the node's key handler instead of moving the focus on, for what types it,
+    /// such as a code editor. False for a node without handlers.
+    pub fn set_keeps_tab(&mut self, id: NodeId, keeps: bool) -> bool {
+        let input = self.tree.element_mut(id).and_then(|e| e.input_mut());
+        input.map(|input| input.keeps_tab = keeps).is_some()
     }
 
     /// Takes the focus away from whatever has it.
@@ -1270,6 +1367,18 @@ impl Ui<'_> {
     /// ```
     pub fn disable_global_select(&mut self, disable: bool) {
         self.tree.input.global_select = !disable;
+    }
+
+    /// Turns off moving the focus with Tab and Shift+Tab in this window, so that key handlers
+    /// get Tab like any other key. `focus_next` and `focus_previous` still work.
+    ///
+    /// ```
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// ui.disable_tab_focus(true);
+    /// # }
+    /// ```
+    pub fn disable_tab_focus(&mut self, disable: bool) {
+        self.tree.input.tab_focus = !disable;
     }
 
     /// Goes back to the scale factor of the display.

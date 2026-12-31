@@ -19,8 +19,39 @@ use crate::{
     },
 };
 
+/// How far outside of a node its focus ring reaches, and how wide it is.
+const RING_GAP: f32 = 3.0;
+const RING_WIDTH: f32 = 2.0;
+
 impl Scene {
     /// Pushes what an element draws and records it as a target. Its geometry is already set.
+    /// The focus ring, just outside of the element.
+    pub fn ring(&mut self, element: &Element, own: Option<Color>, ctx: Context) {
+        let radius = match element {
+            Element::Frame(frame) => frame.style.radius,
+            _ => Corners::ZERO,
+        };
+        let color = own.unwrap_or(Color::var(
+            WindowColor::FocusRing as u32,
+            Color::hex(0xFFB454),
+        ));
+        let area = element.geometry().area().expand(RING_GAP);
+        let mut ring = solid(
+            area,
+            Color::TRANSPARENT,
+            Corners::new(
+                radius.top_left + RING_GAP,
+                radius.top_right + RING_GAP,
+                radius.bottom_right + RING_GAP,
+                radius.bottom_left + RING_GAP,
+            ),
+            ctx,
+        );
+        (ring.border, ring.border_color) = (RING_WIDTH, self.colors.get(color));
+        let at = self.layer(ctx.layer, false);
+        self.layers[at].rects.push(ring);
+    }
+
     pub fn paint(&mut self, id: NodeId, element: &mut Element, ctx: Context, gpu: &mut Gpu) {
         let on_screen = ctx.clip.overlaps(element.geometry().area().bounds());
         let at = self.layer(ctx.layer, false);

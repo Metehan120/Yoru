@@ -171,8 +171,9 @@ impl RadioGroupHandle {
     }
 }
 
-/// Round options, one under the other, of which one is chosen by clicking it. With
-/// `.focus_on_click(true)`, Up, Down, Home and End choose too while it has the focus.
+/// Round options, one under the other, of which one is chosen by clicking it. Up, Down,
+/// Home and End choose too while it has the focus, from Tab or, with `.focus_on_click(true)`, a
+/// click.
 ///
 /// ```
 /// # use yoru::widgets::{RadioGroup};
@@ -239,11 +240,15 @@ impl RadioGroup {
     pub fn build(self, ui: &mut Ui) -> RadioGroupHandle {
         let style = self.style;
         let keys = self.placement.takes_keys();
-        let root = ui.frame(self.placement.frame(
+        let click_focuses = keys && self.placement.focus_on_click;
+        let mut group = self.placement.frame(
             Size::Px(self.width),
             Size::Px(style.height(self.labels.len())),
             Color::TRANSPARENT,
-        ));
+        );
+        // it is a target for its keys, and the room between the options stays open
+        group.block_under = false;
+        let root = ui.frame(group);
 
         let mut options = Vec::with_capacity(self.labels.len());
         ui.child_of(root, |ui| {
@@ -293,11 +298,15 @@ impl RadioGroup {
             if let Some(mut frame) = ui.frame_mut(option.row) {
                 frame.set_on_click(move |ui, _| {
                     // the option is what was clicked, but the group is what takes the keys
-                    if keys {
+                    if click_focuses {
                         ui.focus(inner.root);
                     }
                     inner.pick(ui, i);
                 });
+            }
+            // as in a browser, Tab stops at the group and the arrows move in it
+            if keys {
+                ui.set_tab_stop(option.row, false);
             }
         }
         if keys {

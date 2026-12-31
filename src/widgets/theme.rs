@@ -190,6 +190,7 @@ impl WidgetTheme {
             .color(Knob.on(Widget::Slider), Color::hex(0x4A4D57))
             .color(WindowColor::Background, Color::hex(0xF6F7F9))
             .color(WindowColor::ScrollBar, Color::rgba(0, 0, 0, 70))
+            .color(WindowColor::FocusRing, Color::hex(0x9A5B00))
     }
 
     /// Sets one color, over what the theme had for it. The id is a `WidgetColor`, one `on` a kind

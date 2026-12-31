@@ -267,6 +267,12 @@ impl Pass<'_> {
         }
         let node = self.nodes.node_mut(id);
         self.scene.paint(id, &mut node.element, context, self.gpu);
+        if self.nodes.ring == Some(id) {
+            let color = self.nodes.ring_color(id);
+            let element = &self.nodes.node(id).element;
+            self.scene.ring(element, color, context);
+        }
+        let node = self.nodes.node_mut(id);
 
         // 3. its children are placed and painted
         // taken out so the tree can be borrowed while walking them

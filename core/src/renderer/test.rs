@@ -2001,3 +2001,151 @@ fn a_color_change_paints_again_without_measuring_again() {
     tree.ui().remove_color(added);
     assert!(painted_only(&mut tree));
 }
+
+/// Puts a node where the layout would, and makes it a target.
+fn place(tree: &mut RenderTree, id: NodeId, pos: Vec2, size: Vec2, layer: u16) {
+    if tree.scene.transforms.is_empty() {
+        tree.scene.transforms.push(Transform::IDENTITY);
+    }
+    let geometry = tree.nodes.node_mut(id).element.geometry_mut();
+    (geometry.pos, geometry.size) = (pos, size);
+    let area = geometry.area().bounds();
+    tree.scene.add_target(Target {
+        id,
+        layer,
+        clip: Bounds::EVERYTHING,
+        transform: 0,
+        area,
+    });
+}
+
+#[test]
+fn what_is_carried_reaches_the_target_under_the_pointer() {
+    use crate::raw_elements::DropPhase;
+
+    let mut tree = RenderTree::new();
+    let log = Rc::new(RefCell::new(Vec::new()));
+    let mut card = Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK);
+    card.set_on_drag(|ui, _, drag| {
+        if drag.phase == crate::raw_elements::DragPhase::Start {
+            ui.set_drag_data(7_usize);
+        }
+    });
+    let card = tree.ui().frame(card);
+    let bin = tree
+        .ui()
+        .frame(Frame::new(Size::Px(50.0), Size::Px(50.0), BLACK));
+    let seen = log.clone();
+    assert!(tree.ui().on_drop(bin, move |_, _, event| {
+        seen.borrow_mut()
+            .push((event.phase, event.data::<usize>().copied()));
+    }));
+    // what lies on the target blocks what is under it, but drops still reach the target
+    let label = tree
+        .ui()
+        .frame(Frame::new(Size::Px(50.0), Size::Px(50.0), BLACK));
+    place(&mut tree, card, Vec2::ZERO, Vec2::splat(10.0), 0);
+    place(&mut tree, bin, Vec2::splat(100.0), Vec2::splat(50.0), 0);
+    tree.nodes.node_mut(label).parent = Some(bin);
+    place(&mut tree, label, Vec2::splat(100.0), Vec2::splat(50.0), 1);
+
+    let take = || std::mem::take(&mut *log.borrow_mut());
+    tree.press(Vec2::splat(5.0));
+    tree.drag(Vec2::splat(120.0));
+    assert_eq!(
+        take(),
+        [(DropPhase::Enter, Some(7)), (DropPhase::Over, Some(7))]
+    );
+    tree.drag(Vec2::splat(60.0));
+    assert_eq!(take(), [(DropPhase::Leave, Some(7))]);
+    tree.drag(Vec2::splat(120.0));
+    take();
+    tree.release();
+    assert_eq!(
+        take(),
+        [(DropPhase::Over, Some(7)), (DropPhase::Drop, Some(7))]
+    );
+    assert!(tree.input.carried.is_none());
+
+    // a release that never came is not a drop
+    tree.press(Vec2::splat(5.0));
+    tree.drag(Vec2::splat(120.0));
+    take();
+    tree.drop_mouse();
+    assert_eq!(take(), [(DropPhase::Leave, Some(7))]);
+}
+
+fn takes_keys(tree: &mut RenderTree) -> NodeId {
+    let mut frame = Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK);
+    frame.set_on_key(|_, _, _| {});
+    tree.ui().frame(frame)
+}
+
+#[test]
+fn tab_goes_through_what_takes_keys_or_is_clicked_and_stays_in_a_modal() {
+    let mut tree = RenderTree::new();
+    let first = takes_keys(&mut tree);
+    tree.ui()
+        .frame(Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK));
+    let clicks = Rc::new(Cell::new(0));
+    let count = clicks.clone();
+    let mut button = Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK);
+    button.set_on_click(move |_, _| count.set(count.get() + 1));
+    let button = tree.ui().frame(button);
+    let hidden = takes_keys(&mut tree);
+    tree.ui().frame_mut(hidden).unwrap().visible = false;
+    let skipped = takes_keys(&mut tree);
+    assert!(tree.ui().set_tab_stop(skipped, false));
+    let size = tree.window.size();
+    for id in [first, button] {
+        tree.nodes.node_mut(id).element.geometry_mut().size = size - Vec2::splat(1.0);
+    }
+    assert_eq!(tree.focus_order(), [first, button]);
+
+    for expected in [first, button, first] {
+        assert!(tree.focus_step(false));
+        assert_eq!(tree.input.focused, Some(expected));
+        assert_eq!(tree.nodes.ring, Some(expected));
+    }
+    // a key handler has Enter and Space to itself, a click has none
+    assert!(!tree.activate());
+    assert!(tree.focus_step(true));
+    assert!(tree.activate());
+    assert_eq!((tree.input.focused, clicks.get()), (Some(button), 1));
+
+    // a modal over everything, with what closes it
+    let mut backdrop = Frame::new(Size::Fill, Size::Fill, BLACK).block_input(true);
+    backdrop.geometry.layer = 10;
+    backdrop.set_on_click(|_, _| {});
+    let backdrop = tree.ui().frame(backdrop);
+    let mut inside = None;
+    tree.ui().child_of(backdrop, |ui| {
+        let mut close = Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK);
+        close.set_on_click(|_, _| {});
+        inside = Some(ui.frame(close));
+    });
+    tree.nodes.node_mut(backdrop).element.geometry_mut().size = size;
+    assert_eq!(tree.focus_order(), [inside.unwrap()]);
+    // what had the focus is behind it now
+    assert!(!tree.activate());
+}
+
+#[test]
+fn a_focus_ring_color_reaches_what_is_inside() {
+    let mut tree = RenderTree::new();
+    let outer = tree
+        .ui()
+        .frame(Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK));
+    let mut inner = None;
+    tree.ui().child_of(outer, |ui| {
+        inner = Some(ui.frame(Frame::new(Size::Px(5.0), Size::Px(5.0), BLACK)));
+    });
+    let inner = inner.unwrap();
+    assert_eq!(tree.nodes.ring_color(inner), None);
+    assert!(tree.ui().set_focus_ring(outer, Color::WHITE));
+    assert_eq!(tree.nodes.ring_color(inner), Some(Color::WHITE));
+    assert!(tree.ui().set_focus_ring(inner, BLACK));
+    assert_eq!(tree.nodes.ring_color(inner), Some(BLACK));
+    assert!(tree.ui().set_focus_ring(inner, None));
+    assert_eq!(tree.nodes.ring_color(inner), Some(Color::WHITE));
+}

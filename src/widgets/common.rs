@@ -74,10 +74,10 @@ impl Placement {
         }
     }
 
-    /// Whether the widget handles keys itself: it is given the focus by a click, and the app has not
-    /// put an `on_key` of its own in place.
+    /// Whether the widget handles keys itself: the app has not put an `on_key` of its own in
+    /// place. It then has Tab to reach it, and a click gives it the focus with `focus_on_click`.
     pub fn takes_keys(&self) -> bool {
-        self.focus_on_click && self.on_key.is_none()
+        self.on_key.is_none()
     }
 
     /// A widget's outer frame.

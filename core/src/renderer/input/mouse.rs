@@ -91,7 +91,8 @@ impl RenderTree {
     pub fn drop_mouse(&mut self) -> bool {
         self.input.held.clear();
         self.input.captured = None;
-        self.release()
+        // the drag did not end over anything
+        self.let_go(None) | self.release()
     }
 
     fn fire_mouse(&mut self, id: NodeId, kind: MouseKind, cursor: Vec2) -> bool {
@@ -119,6 +120,10 @@ impl RenderTree {
     }
 
     pub fn click(&mut self, cursor: Vec2) -> bool {
+        // the ring is for the keyboard
+        if self.nodes.ring.take().is_some() {
+            self.nodes.repaint_mutator();
+        }
         // clicking what already has the focus keeps it
         let focus = self.top(cursor, Interest::Focus).filter(|&id| {
             self.input.focused == Some(id) || self.nodes.node(id).element.focus_on_click()
@@ -193,7 +198,7 @@ impl RenderTree {
             Some(Dragging::Frame { id, start, last }) => {
                 if !self.nodes.contains(id) {
                     self.input.dragging = None;
-                    return false;
+                    return self.let_go(None);
                 }
                 let delta = cursor - last;
                 if delta == Vec2::ZERO {
@@ -205,7 +210,8 @@ impl RenderTree {
                     last: cursor,
                 });
                 let total = cursor - start;
-                self.drag_frame(id, DragPhase::Move, cursor, delta, total)
+                let moved = self.drag_frame(id, DragPhase::Move, cursor, delta, total);
+                self.carry(cursor) || moved
             }
         }
     }
@@ -228,11 +234,17 @@ impl RenderTree {
     }
 
     pub fn release(&mut self) -> bool {
-        match self.input.dragging.take() {
+        match self.input.dragging {
             Some(Dragging::Frame { id, start, last }) => {
-                self.drag_frame(id, DragPhase::End, last, Vec2::ZERO, last - start)
+                // dropped first, while the source is still known and before it hears of the end
+                let dropped = self.input.carried.is_some() && self.let_go(Some(last));
+                self.input.dragging = None;
+                self.drag_frame(id, DragPhase::End, last, Vec2::ZERO, last - start) || dropped
             }
-            _ => false,
+            _ => {
+                self.input.dragging = None;
+                false
+            }
         }
     }
 

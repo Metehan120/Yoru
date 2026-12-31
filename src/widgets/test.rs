@@ -145,8 +145,9 @@ fn the_room_between_radio_options_is_not_a_target() {
     let group = RadioGroup::new(["a", "b"], 100.0).build(&mut tree.ui());
     clear(&mut tree);
     lay_out(&mut tree, group.root, Vec2::ZERO, WINDOW, 0);
-    // one target for each option, and none for the group
-    assert_eq!(tree.scene.targets.len(), 2);
+    // one for each option, and one for the keys of the group, which lets clicks through
+    assert_eq!(tree.scene.targets.len(), 3);
+    assert!(!tree.nodes.node(group.root).element.blocks_under());
 }
 
 #[test]
@@ -544,9 +545,11 @@ fn a_focused_dropdown_opens_with_a_key_that_does_not_also_pick() {
     assert_eq!((dropdown.is_open(), dropdown.selected()), (false, Some(1)));
     assert_eq!(tree.ui().focused(), Some(dropdown.root));
 
-    // one that was not asked to takes no focus
+    // one without `focus_on_click` is still reached and opened by the keyboard
     let plain = Dropdown::new(["a"], 100.0).build(&mut tree.ui());
-    assert!(!tree.ui().focus(plain.root));
+    assert!(tree.ui().focus(plain.root));
+    keys(&mut tree, &[NamedKey::Enter]);
+    assert!(plain.is_open());
 }
 
 #[test]
@@ -1969,4 +1972,25 @@ fn the_light_theme_has_every_color_but_the_accent() {
     let (accent, on) = (WidgetColor::Accent as u32, WidgetColor::OnAccent as u32);
     assert!(!(accent..=on).any(has));
     assert!(has(WindowColor::Background.into()) && has(WindowColor::ScrollBar.into()));
+}
+
+#[test]
+fn tab_presses_buttons_and_can_be_turned_off() {
+    let mut tree = RenderTree::new();
+    let clicks = Rc::new(Cell::new(0));
+    let count = clicks.clone();
+    let button = Button::new("Go", 100.0, 40.0)
+        .on_click(move |_| count.set(count.get() + 1))
+        .build(&mut tree.ui());
+    let dropdown = Dropdown::new(["a"], 100.0).build(&mut tree.ui());
+    keys(&mut tree, &[NamedKey::Tab]);
+    let first = tree.ui().focused();
+    keys(&mut tree, &[NamedKey::Enter]);
+    assert_eq!((first, clicks.get()), (Some(button.root), 1));
+    keys(&mut tree, &[NamedKey::Tab]);
+    assert_eq!(tree.ui().focused(), Some(dropdown.root));
+
+    tree.ui().disable_tab_focus(true);
+    keys(&mut tree, &[NamedKey::Tab]);
+    assert_eq!(tree.ui().focused(), Some(dropdown.root));
 }

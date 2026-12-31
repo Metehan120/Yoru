@@ -201,6 +201,8 @@ pub enum WindowColor {
     Background = 3 << SPACE,
     /// The scrollbar thumbs, unless `Ui::set_scroll_bar_color` was called.
     ScrollBar,
+    /// The ring around what Tab went to.
+    FocusRing,
 }
 
 impl From<WindowColor> for u32 {

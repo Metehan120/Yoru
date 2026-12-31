@@ -15,6 +15,17 @@ impl RenderTree {
         if self.selection_key(&event.logical_key) {
             return true;
         }
+        let modifiers = self.input.modifiers;
+        // with Ctrl, Alt or Cmd it is a shortcut of the app
+        let plain = !(modifiers.control_key() || modifiers.alt_key() || modifiers.meta_key());
+        if plain
+            && event.logical_key == Key::Named(NamedKey::Tab)
+            && self.input.tab_focus
+            && !self.keeps_tab()
+            && self.focus_step(modifiers.shift_key())
+        {
+            return true;
+        }
         let escape_pressed = event.logical_key == Key::Named(NamedKey::Escape);
         let Some(id) = self.shown_focus() else {
             return escape_pressed && self.clear_selection();
@@ -27,8 +38,22 @@ impl RenderTree {
             self.set_focus(None);
             return true;
         }
+        let presses = event.logical_key == Key::Named(NamedKey::Enter)
+            || event.logical_key == Key::Character(" ".into());
+        // a key held down clicks once
+        if presses && plain && !event.repeat && self.activate() {
+            return true;
+        }
         self.invoke(id, |h| &mut h.key, |ui, f| f(ui, id, event))
             .is_some()
+    }
+
+    /// Whether the focused node wants Tab for itself.
+    fn keeps_tab(&mut self) -> bool {
+        self.shown_focus()
+            .and_then(|id| self.nodes.get_mut(id))
+            .and_then(|node| node.element.input_mut())
+            .is_some_and(|h| h.keeps_tab)
     }
 
     /// The focused node. One that is hidden, itself or by a parent such as the page of a tab, loses
@@ -62,6 +87,11 @@ impl RenderTree {
         }
         // set before the handlers run, since they may change it again
         let old = std::mem::replace(&mut self.input.focused, new);
+        // a ring that shows stays with the focus
+        if self.nodes.ring.is_some() {
+            self.nodes.ring = new;
+            self.nodes.repaint_mutator();
+        }
         if self.window.handle.is_none() {
             return true;
         }

@@ -397,8 +397,9 @@ pub(crate) fn place(anchor: Vec2, button: f32, list: Vec2, window: Vec2) -> Vec2
     Vec2::new(anchor.x().min(window.x() - list.x()).max(0.0), y)
 }
 
-/// A button that opens a list to pick one option from. Long lists scroll. With
-/// `.focus_on_click(true)`, Enter, Space and the arrow keys open it too while it has the focus.
+/// A button that opens a list to pick one option from. Long lists scroll. Enter,
+/// Space and the arrow keys open it too while it has the focus, from Tab or, with
+/// `.focus_on_click(true)`, a click.
 ///
 /// ```
 /// # use yoru::{widgets::Dropdown};

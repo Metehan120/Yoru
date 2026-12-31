@@ -115,8 +115,8 @@ pub(crate) mod node_id;
 pub use node_id::NodeId;
 
 pub use events::{
-    Drag, DragPhase, FileDrop, MouseEvent, MouseKind, Pinch, Pointer, TextEvent, TouchpadEvent,
-    TouchpadKind,
+    Drag, DragPhase, DropEvent, DropPhase, FileDrop, MouseEvent, MouseKind, Pinch, Pointer,
+    TextEvent, TouchpadEvent, TouchpadKind,
 };
 pub use events::{
     DragHandler, Handler, KeyHandler, LinkHandler, MouseHandler, MoveHandler, PinchHandler,

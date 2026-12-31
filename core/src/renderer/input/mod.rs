@@ -7,13 +7,15 @@
 //! `touchpad` gliding and pinches, and `global` the window-wide handlers. Handlers are run by `fire`, which gives them copies of
 //! their node's style and geometry and marks the tree by what they wrote.
 
+mod drop;
+mod focus;
 mod global;
 mod keyboard;
 mod mouse;
 mod select;
 mod touchpad;
 
-use std::{cell::Cell, cmp::Reverse, time::Instant};
+use std::{any::Any, cell::Cell, cmp::Reverse, rc::Rc, time::Instant};
 
 use winit::{event::MouseButton, keyboard::ModifiersState};
 
@@ -45,7 +47,13 @@ pub struct Input {
     pub selection: Vec<NodeId>,
     /// Whether a selection can run across texts, see `Ui::disable_global_select`.
     pub global_select: bool,
+    /// Whether Tab moves the focus, see `Ui::disable_tab_focus`.
+    pub tab_focus: bool,
     pub dragging: Option<Dragging>,
+    /// What the drag carries to a drop target, see `Ui::set_drag_data`.
+    pub carried: Option<Rc<dyn Any>>,
+    /// The drop target it is over.
+    pub over: Option<NodeId>,
     /// When and where the last press was.
     pub last_press: Option<(Instant, Vec2)>,
     /// 1, 2 or 3: how many quick presses in a row the last one was.
@@ -69,7 +77,10 @@ impl Default for Input {
             focused: None,
             selection: Vec::new(),
             global_select: true,
+            tab_focus: true,
             dragging: None,
+            carried: None,
+            over: None,
             last_press: None,
             clicks: 1,
             held: Vec::new(),

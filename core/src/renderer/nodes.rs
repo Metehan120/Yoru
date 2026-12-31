@@ -2,6 +2,7 @@
 
 use std::{cell::Cell, iter::successors};
 
+use crate::utils::Color;
 use crate::{
     raw_elements::{Element, ElementKind, NodeId},
     renderer::arena::Arena,
@@ -40,6 +41,8 @@ pub struct Nodes {
     pub sizes: u64,
     /// The node the next layout scrolls into view, see `Ui::scroll_to`.
     pub reveal: Option<NodeId>,
+    /// The node the focus ring is drawn around.
+    pub ring: Option<NodeId>,
 }
 
 impl Nodes {
@@ -87,6 +90,18 @@ impl Nodes {
     /// Panics on an unknown id. Use only for ids that are known to be alive.
     pub fn node_mut(&mut self, id: NodeId) -> &mut Node {
         self.get_mut(id).expect("unknown NodeId")
+    }
+
+    /// The focus ring color of the closest of the node and what it is in that was given one.
+    pub fn ring_color(&mut self, id: NodeId) -> Option<Color> {
+        let mut at = Some(id);
+        while let Some(node) = at.and_then(|id| self.get_mut(id)) {
+            if let Some(color) = node.element.input_mut().and_then(|h| h.ring) {
+                return Some(color);
+            }
+            at = node.parent;
+        }
+        None
     }
 
     pub fn is_dirty(&self) -> bool {

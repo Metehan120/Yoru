@@ -202,7 +202,7 @@ pub mod layout {
 /// What handlers receive.
 pub mod input {
     pub use crate::raw_elements::events::{
-        Drag, DragPhase, FileDrop, MouseEvent, MouseKind, Pinch, Pointer, TextEvent,
+        Drag, DragPhase, DropEvent, DropPhase, FileDrop, MouseEvent, MouseKind, Pinch, Pointer, TextEvent,
         TouchpadEvent, TouchpadKind,
     };
     pub use winit::event::{ElementState, KeyEvent, MouseButton, TouchPhase};

@@ -169,8 +169,8 @@ impl SliderHandle {
     }
 }
 
-/// A value from 0 to 1, set by clicking or dragging. With `.focus_on_click(true)`, the arrow keys,
-/// Home and End move it too while it has the focus.
+/// A value from 0 to 1, set by clicking or dragging. The arrow keys, Home and End move
+/// it too while it has the focus, from Tab or, with `.focus_on_click(true)`, a click.
 ///
 /// The value goes from 0 to 1:
 ///
