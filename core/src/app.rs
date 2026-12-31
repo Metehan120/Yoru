@@ -722,10 +722,9 @@ impl<const DEBUG: bool> ApplicationHandler for App<DEBUG> {
             WindowEvent::PointerMoved { position, .. } => {
                 let position = position.to_logical::<f32>(screen.window.scale.into());
                 *at = Vec2::new(position.x, position.y);
-                let raw = screen.mouse(MouseKind::Move, *at);
                 let changed = screen.pointer_moved(*at);
                 // the overlay follows the pointer
-                changed || raw || (DEBUG && *overlay)
+                changed || (DEBUG && *overlay)
             }
             WindowEvent::PointerLeft { .. } => {
                 *at = Vec2::splat(-1.0);

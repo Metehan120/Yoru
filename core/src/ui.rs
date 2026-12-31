@@ -1381,6 +1381,20 @@ impl Ui<'_> {
         self.tree.input.tab_focus = !disable;
     }
 
+    /// Gives every move of the mouse to what listens in this window. By default, while a frame
+    /// is on its way only where the pointer got to is kept, and `on_mouse`, `on_mouse_event`,
+    /// `on_move`, `on_drag` and hover hear of it once, before that frame. A drawing app wants
+    /// all of them.
+    ///
+    /// ```
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// ui.disable_move_coalescing(true);
+    /// # }
+    /// ```
+    pub fn disable_move_coalescing(&mut self, disable: bool) {
+        self.tree.input.coalesce = !disable;
+    }
+
     /// Goes back to the scale factor of the display.
     pub fn reset_scale_factor(&mut self) {
         self.tree.set_user_scale(None);

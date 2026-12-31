@@ -52,6 +52,8 @@ pub struct Input {
     pub dragging: Option<Dragging>,
     /// Whether a frame was asked for and has not come yet.
     pub frame_due: bool,
+    /// Whether moves wait for it, see `Ui::disable_move_coalescing`.
+    pub coalesce: bool,
     /// Where the pointer went meanwhile, not yet hovered or dragged to.
     pub held_move: Option<Vec2>,
     /// What the drag carries to a drop target, see `Ui::set_drag_data`.
@@ -84,6 +86,7 @@ impl Default for Input {
             tab_focus: true,
             dragging: None,
             frame_due: false,
+            coalesce: true,
             held_move: None,
             carried: None,
             over: None,

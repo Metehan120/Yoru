@@ -62,7 +62,7 @@ Widgets on glass: see-through, blurred, bent and animated.
 - Only the area and the sizes a blur can read are made, two sizes in one pass where possible.
 - The pipelines share the screen and transform bindings (`gpu/pipeline.rs`) and their common shader code (`wgsl/common.wgsl`).
 - Blurred and bent glass looks less pixelated, with as many samples as before.
-- Hover, `on_move` and `on_drag` run at most once per frame, however often the mouse reports. `on_mouse` still gets every move.
+- Mouse moves are handled at most once per frame, however often the mouse reports. `Ui::disable_move_coalescing` turns it off.
 
 ### Fixed
 
@@ -73,7 +73,7 @@ Widgets on glass: see-through, blurred, bent and animated.
 
 Set the version to `0.2.0`. Code that uses the widgets and `Ui` builds without changes. These behave differently:
 
-- `on_drag` and `on_move` get one event per frame while frames are being drawn, with the whole way moved in `delta`. Use `on_mouse` where every point counts, as in a drawing app.
+- `on_mouse`, `on_mouse_event`, `on_move` and `on_drag` get one move per frame while frames are being drawn, and a drag has the whole way moved in `delta`. Where every point counts, as in a drawing app, use `ui.disable_move_coalescing(true)`.
 - Tab moves the focus. A key handler that wants Tab for itself needs `ui.set_keeps_tab(id, true)`, and `ui.disable_tab_focus(true)` turns it off for a window.
 - A focused node with only a click handler is clicked by Enter and Space.
 - Sliders, radio groups and dropdowns can be focused without `focus_on_click`.

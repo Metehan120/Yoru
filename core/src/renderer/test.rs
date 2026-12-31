@@ -2157,6 +2157,9 @@ fn moves_wait_for_the_frame_that_is_on_its_way() {
     let count = moves.clone();
     let mut card = Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK);
     card.set_on_move(move |_, _, _| count.set(count.get() + 1));
+    let raw = Rc::new(Cell::new(0));
+    let count = raw.clone();
+    card.set_on_mouse(move |_, _, _| count.set(count.get() + 1));
     let card = tree.ui().frame(card);
     place(&mut tree, card, Vec2::ZERO, Vec2::splat(10.0), 0);
 
@@ -2170,9 +2173,14 @@ fn moves_wait_for_the_frame_that_is_on_its_way() {
     assert_eq!(moves.get(), 1);
     tree.catch_up();
     tree.catch_up();
-    assert_eq!(moves.get(), 2);
+    assert_eq!((moves.get(), raw.get()), (2, 2));
 
     tree.window.occluded = true;
     tree.pointer_moved(Vec2::splat(7.0));
     assert_eq!(moves.get(), 3);
+
+    tree.window.occluded = false;
+    tree.ui().disable_move_coalescing(true);
+    tree.pointer_moved(Vec2::splat(8.0));
+    assert_eq!((moves.get(), raw.get()), (4, 4));
 }
