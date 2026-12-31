@@ -23,6 +23,7 @@ pub struct GlassPanel {
     layer: u16,
     style: GlassStyle,
     scrollable: bool,
+    round_clip: bool,
 }
 
 impl GlassPanel {
@@ -34,6 +35,7 @@ impl GlassPanel {
             layer: 1,
             style: GlassStyle::default(),
             scrollable: false,
+            round_clip: false,
         }
     }
 
@@ -51,6 +53,13 @@ impl GlassPanel {
         self
     }
 
+    /// Cuts off what is in it at its round corners, see `Frame::round_clip`. A scrollable one does
+    /// this already.
+    pub fn round_clip(mut self, round: bool) -> Self {
+        self.round_clip = round;
+        self
+    }
+
     pub fn style(mut self, style: GlassStyle) -> Self {
         self.style = style;
         self
@@ -61,6 +70,9 @@ impl GlassPanel {
         frame.geometry.layer = self.layer;
         if self.scrollable {
             frame = frame.scrollable(true).round_clip(true);
+        }
+        if self.round_clip {
+            frame = frame.round_clip(true);
         }
         // what clips inside, such as a scroll area, is cut at the round corners. What does not,
         // such as a loupe, can still leave the panel
