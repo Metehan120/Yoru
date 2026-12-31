@@ -2,9 +2,9 @@
 
 use std::sync::Once;
 
-use crate::utils::{
-    Color, ColorId, ColorLayer, GLASS_IDS, WIDGET_IDS, WindowColor, set_global_colors,
-};
+use yoru_core::__private::{GLASS_IDS, WIDGET_IDS, color as builtin_color, color_id};
+
+use crate::utils::{Color, ColorId, ColorLayer, WindowColor, set_global_colors};
 
 /// What the colors of the default styles are for. Set one with `Ui::set_color` and every widget
 /// follows, or for one kind of widget with [`on`](Self::on), which goes over that:
@@ -97,7 +97,7 @@ impl WidgetColor {
     /// The id of this color for one kind of widget only. While it is not set, the one for all of
     /// them is used.
     pub const fn on(self, widget: Widget) -> ColorId {
-        ColorId::builtin(self.id_on(widget))
+        color_id(self.id_on(widget))
     }
 
     const fn id(self) -> u32 {
@@ -111,13 +111,13 @@ impl WidgetColor {
     /// This color as a default style of `widget` has it, which is `default` until one is set. For
     /// widgets of your own that should follow the theme.
     pub const fn of(self, widget: Widget, default: Color) -> Color {
-        Color::builtin(self.id_on(widget), Color::builtin(self.id(), default))
+        builtin_color(self.id_on(widget), builtin_color(self.id(), default))
     }
 }
 
 impl From<WidgetColor> for ColorId {
     fn from(color: WidgetColor) -> Self {
-        Self::builtin(color.id())
+        color_id(color.id())
     }
 }
 
@@ -126,12 +126,12 @@ const LIGHT_AMBER: Color = Color::hex(0xFFC474);
 const INK: Color = Color::hex(0x15130E);
 
 /// Yoru's amber, the default for what is selected, filled or focused.
-pub const ACCENT: Color = Color::builtin(WidgetColor::Accent.id(), AMBER);
+pub const ACCENT: Color = builtin_color(WidgetColor::Accent.id(), AMBER);
 /// [`ACCENT`] under the pointer.
-pub const ACCENT_HOVER: Color = Color::builtin(WidgetColor::AccentHover.id(), LIGHT_AMBER);
+pub const ACCENT_HOVER: Color = builtin_color(WidgetColor::AccentHover.id(), LIGHT_AMBER);
 /// The default for text and marks on top of [`ACCENT`], where white is hard to read. A style
 /// that swaps in a dark background should set its text color too.
-pub const ON_ACCENT: Color = Color::builtin(WidgetColor::OnAccent.id(), INK);
+pub const ON_ACCENT: Color = builtin_color(WidgetColor::OnAccent.id(), INK);
 
 impl Widget {
     pub(crate) const fn accent(self) -> Color {

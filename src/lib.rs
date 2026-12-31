@@ -154,4 +154,12 @@
 
 pub use yoru_core::*;
 
+/// Takes the place of the one of `yoru_core`, which the line above would hand on to apps.
+///
+/// ```compile_fail
+/// yoru::__private::color_id(0);
+/// ```
+#[allow(hidden_glob_reexports)]
+mod __private {}
+
 pub mod widgets;

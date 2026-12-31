@@ -29,8 +29,7 @@ impl Color {
     }
 
     /// The variable of an id yoru gave out. Apps get theirs from `Ui::add_color`.
-    #[doc(hidden)]
-    pub const fn builtin(id: u32, fallback: Color) -> Self {
+    pub(crate) const fn builtin(id: u32, fallback: Color) -> Self {
         let [r, g, b, a] = fallback.get_color();
         let rgb = (to_byte(r) << 16) | (to_byte(g) << 8) | to_byte(b);
         let next = match fallback.id() {
@@ -210,8 +209,7 @@ pub struct ColorId {
 }
 
 impl ColorId {
-    #[doc(hidden)]
-    pub const fn builtin(id: u32) -> Self {
+    pub(crate) const fn builtin(id: u32) -> Self {
         Self {
             index: id,
             generation: 0,
@@ -239,12 +237,9 @@ pub(crate) const GENERATIONS: u32 = 2040;
 
 /// The first slots are those of the built-in colors: the window's from 0, then `yoru`'s, then
 /// `yoru-glass`'s. Added colors come after them.
-#[doc(hidden)]
-pub const WIDGET_IDS: u32 = 3;
-#[doc(hidden)]
-pub const GLASS_IDS: u32 = WIDGET_IDS + 16 * 26;
-#[doc(hidden)]
-pub const BUILTIN_IDS: u32 = GLASS_IDS + 11 * 26;
+pub(crate) const WIDGET_IDS: u32 = 3;
+pub(crate) const GLASS_IDS: u32 = WIDGET_IDS + 16 * 26;
+pub(crate) const BUILTIN_IDS: u32 = GLASS_IDS + 11 * 26;
 
 const fn to_byte(part: f32) -> u32 {
     (part * 255.0 + 0.5) as u8 as u32

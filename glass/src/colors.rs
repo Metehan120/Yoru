@@ -4,7 +4,8 @@
 use yoru::widgets::Widget;
 use yoru_core::{
     NodeId, Ui,
-    utils::{BUILTIN_IDS, Color, ColorId, GLASS_IDS},
+    __private::{BUILTIN_IDS, GLASS_IDS, color as builtin_color, color_id},
+    utils::{Color, ColorId},
 };
 
 /// What the colors of glass are for. Set one in a `GlassTheme`, or for one window with
@@ -35,7 +36,7 @@ pub enum GlassColor {
 impl GlassColor {
     /// The id of this color for one kind of widget only.
     pub const fn on(self, widget: Widget) -> ColorId {
-        ColorId::builtin(self.id_on(widget))
+        color_id(self.id_on(widget))
     }
 
     const fn id(self) -> u32 {
@@ -47,13 +48,13 @@ impl GlassColor {
     }
 
     const fn of(self, widget: Widget, default: Color) -> Color {
-        Color::builtin(self.id_on(widget), Color::builtin(self.id(), default))
+        builtin_color(self.id_on(widget), builtin_color(self.id(), default))
     }
 }
 
 impl From<GlassColor> for ColorId {
     fn from(color: GlassColor) -> Self {
-        Self::builtin(color.id())
+        color_id(color.id())
     }
 }
 
@@ -67,8 +68,8 @@ const GREEN: Color = Color::rgb(64, 200, 120);
 const RIM: Color = Color::rgba(255, 255, 255, 70);
 
 /// Of no kind of widget.
-pub(crate) const PANEL: Color = Color::builtin(GlassColor::Tint.id(), DARK).alpha(70);
-pub(crate) const PANEL_RIM: Color = Color::builtin(GlassColor::Rim.id(), RIM);
+pub(crate) const PANEL: Color = builtin_color(GlassColor::Tint.id(), DARK).alpha(70);
+pub(crate) const PANEL_RIM: Color = builtin_color(GlassColor::Rim.id(), RIM);
 
 pub(crate) const fn tint(kind: Widget, alpha: u8) -> Color {
     GlassColor::Tint.of(kind, DARK).alpha(alpha)
@@ -116,6 +117,6 @@ pub(crate) const fn toggle(kind: Widget) -> Color {
 
 /// Gives what is built in `root` the focus ring of glass, white unless the theme says otherwise.
 pub(crate) fn ringed(ui: &mut Ui, root: NodeId) {
-    let ring = Color::builtin(GlassColor::FocusRing.id(), Color::WHITE);
+    let ring = builtin_color(GlassColor::FocusRing.id(), Color::WHITE);
     ui.set_focus_ring(root, ring);
 }

@@ -199,6 +199,24 @@ pub mod utils;
 pub mod layout {
     pub use crate::raw_elements::layout::{Align, Axis, GridLayout, Justify, Padding, StackLayout};
 }
+/// For `yoru` and `yoru-glass`, which have built-in colors. Not API: it can change at any time.
+#[doc(hidden)]
+pub mod __private {
+    use crate::utils::{self, Color, ColorId};
+
+    pub const WIDGET_IDS: u32 = utils::WIDGET_IDS;
+    pub const GLASS_IDS: u32 = utils::GLASS_IDS;
+    pub const BUILTIN_IDS: u32 = utils::BUILTIN_IDS;
+
+    pub const fn color(id: u32, fallback: Color) -> Color {
+        Color::builtin(id, fallback)
+    }
+
+    pub const fn color_id(id: u32) -> ColorId {
+        ColorId::builtin(id)
+    }
+}
+
 /// What handlers receive.
 pub mod input {
     pub use crate::raw_elements::events::{
