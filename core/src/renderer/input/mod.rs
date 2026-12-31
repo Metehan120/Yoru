@@ -51,6 +51,10 @@ pub struct Input {
     pub global_select: bool,
     /// Whether Tab moves the focus, see `Ui::disable_tab_focus`.
     pub tab_focus: bool,
+    /// Whether a mouse wheel glides, see `Ui::enable_smooth_scrolling`.
+    pub smooth_scroll: Option<bool>,
+    /// The `NOTCH` of a smooth wheel, see `Ui::set_smooth_scroll_time`.
+    pub notch: f32,
     pub dragging: Option<Dragging>,
     /// Whether a frame was asked for and has not come yet.
     pub frame_due: bool,
@@ -86,6 +90,8 @@ impl Default for Input {
             selection: Vec::new(),
             global_select: true,
             tab_focus: true,
+            smooth_scroll: None,
+            notch: touchpad::NOTCH,
             dragging: None,
             frame_due: false,
             coalesce: true,

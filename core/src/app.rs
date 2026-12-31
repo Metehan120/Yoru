@@ -872,6 +872,8 @@ impl<const DEBUG: bool> ApplicationHandler for App<DEBUG> {
                 source,
                 ..
             } => {
+                // a wheel with notches, which jumps unless it is made to glide
+                let notched = matches!(delta, MouseScrollDelta::LineDelta(..));
                 let (dx, dy) = match delta {
                     MouseScrollDelta::LineDelta(x, y) => (-x * LINE_SCROLL, -y * LINE_SCROLL),
                     MouseScrollDelta::PixelDelta(p) => {
@@ -884,11 +886,16 @@ impl<const DEBUG: bool> ApplicationHandler for App<DEBUG> {
                 if source == ScrollSource::Finger {
                     raw |= screen.touchpad(TouchpadKind::Scroll { dx, dy }, phase, *at);
                 }
-                let scrolled = screen.scroll(*at, Vec2::new(dx, dy));
+                let smooth = notched && screen.input.smooth_scroll == Some(true);
+                let scrolled = if smooth {
+                    screen.smooth_scroll(*at, Vec2::new(dx, dy), Instant::now())
+                } else {
+                    screen.scroll(*at, Vec2::new(dx, dy))
+                };
                 // macOS goes on scrolling by itself, and Windows does not tell fingers from a wheel
                 if source == ScrollSource::Finger && !cfg!(target_os = "macos") {
                     screen.finger_scroll(phase, *at, Vec2::new(dx, dy), Instant::now());
-                } else {
+                } else if !smooth {
                     screen.input.touchpad.stop();
                 }
                 if scrolled {

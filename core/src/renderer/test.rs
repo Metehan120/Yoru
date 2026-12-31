@@ -1728,6 +1728,19 @@ fn a_finger_scroll_glides_the_same_way_at_any_frame_rate() {
 }
 
 #[test]
+fn a_smooth_wheel_arrives_where_its_notches_add_up_to() {
+    let mut tree = RenderTree::new();
+    let id = scroller(&mut tree);
+    let now = Instant::now();
+    let (at, notch) = (Vec2::splat(5.0), Vec2::new(0.0, 40.0));
+    assert!(tree.smooth_scroll(at, notch, now));
+    assert!(tree.smooth_scroll(at, notch, now));
+    assert_eq!(tree.ui().scroll_of(id).unwrap().y(), 0.0);
+    let end = settle(&mut tree, id, now, Duration::from_millis(16));
+    assert!((end - 80.0).abs() < 0.01, "{end}");
+}
+
+#[test]
 fn a_glide_needs_moving_fingers_and_ends_at_the_end() {
     let mut tree = RenderTree::new();
     let id = scroller(&mut tree);

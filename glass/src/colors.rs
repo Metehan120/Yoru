@@ -117,6 +117,8 @@ pub(crate) const fn toggle(kind: Widget) -> Color {
 
 /// Gives what is built in `root` the focus ring of glass, white unless the theme says otherwise.
 pub(crate) fn ringed(ui: &mut Ui, root: NodeId) {
+    // every widget of glass comes by here, and a window of glass scrolls smoothly
+    ui.default_smooth_scrolling();
     let ring = builtin_color(GlassColor::FocusRing.id(), Color::WHITE);
     ui.set_focus_ring(root, ring);
 }

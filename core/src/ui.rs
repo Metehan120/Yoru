@@ -1452,6 +1452,39 @@ impl Ui<'_> {
         self.tree.input.tab_focus = !disable;
     }
 
+    /// Makes a mouse wheel glide to where each notch takes it, instead of jumping there. Off
+    /// unless enabled, but in a window with glass widgets, and for this window. A touchpad is smooth already, and what takes the
+    /// wheel with `on_wheel` still gets it at once.
+    ///
+    /// ```
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// ui.enable_smooth_scrolling(true);
+    /// # }
+    /// ```
+    pub fn enable_smooth_scrolling(&mut self, enable: bool) {
+        self.tree.input.smooth_scroll = Some(enable);
+    }
+
+    /// How long a wheel notch takes to mostly arrive with `enable_smooth_scrolling`, 180 ms
+    /// unless set. A shorter time is snappier, a longer one floats more. It is for this window.
+    ///
+    /// ```
+    /// # use std::time::Duration;
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// ui.set_smooth_scroll_time(Duration::from_millis(300));
+    /// # }
+    /// ```
+    pub fn set_smooth_scroll_time(&mut self, time: Duration) {
+        // what is left shrinks to a third three times in that. Never none, which would divide by it
+        self.tree.input.notch = (time.as_secs_f32() / 3.0).max(0.001);
+    }
+
+    /// For crates with widgets of their own: enables it where the app has not said either way.
+    #[doc(hidden)]
+    pub fn default_smooth_scrolling(&mut self) {
+        self.tree.input.smooth_scroll.get_or_insert(true);
+    }
+
     /// Gives every move of the mouse to what listens in this window. By default, while a frame
     /// is on its way only where the pointer got to is kept, and `on_mouse`, `on_mouse_event`,
     /// `on_move`, `on_drag` and hover hear of it once, before that frame. A drawing app wants

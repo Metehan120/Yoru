@@ -61,6 +61,7 @@ Widgets on glass: see-through, blurred, bent and animated.
 
 ### Other additions
 
+- `ui.enable_smooth_scrolling(true)` makes a mouse wheel glide to where each notch takes it. Off unless enabled, but on in a window with glass widgets. `ui.set_smooth_scroll_time` sets how long a notch takes.
 - `TextInputHandle::set_on_focus` tells when a field gets or loses the focus.
 - `Date::from_typed` reads a date as people write it.
 - `Markdown` draws tables: a bold head, a line under each row, and the column alignment of the source. Columns are equally wide.
