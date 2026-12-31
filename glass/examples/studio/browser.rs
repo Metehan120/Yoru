@@ -25,7 +25,9 @@ const ACCENT: Color = Color::rgb(76, 141, 255);
 const ON_ACCENT: Color = Color::WHITE;
 
 fn surface(ui: &mut Ui, width: Size, height: Size, children: impl FnOnce(&mut Ui)) {
-    GlassPanel::new(width, height).build(ui, children);
+    GlassPanel::new(width, height)
+        .round_clip(true)
+        .build(ui, children);
 }
 
 fn copy_button(ui: &mut Ui) -> GlassButtonHandle {
