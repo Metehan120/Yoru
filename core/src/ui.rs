@@ -1612,45 +1612,45 @@ impl Ui<'_> {
         }
     }
 
-    /// Turns off selecting across texts. By default a drag that starts in one selectable text
-    /// and ends in another selects everything between them, and a copy joins the pieces with
-    /// new lines. Disabled, a selection stays inside the text it started in.
+    /// Selecting across texts, on by default: a drag that starts in one selectable text and ends
+    /// in another selects everything between them, and a copy joins the pieces with new lines.
+    /// Off, a selection stays inside the text it started in.
     ///
     /// ```
     /// # fn demo(ui: &mut yoru::Ui) {
-    /// ui.disable_global_select(true);
+    /// ui.set_global_select(false);
     /// # }
     /// ```
-    pub fn disable_global_select(&mut self, disable: bool) {
-        self.tree.input.global_select = !disable;
+    pub fn set_global_select(&mut self, on: bool) {
+        self.tree.input.global_select = on;
     }
 
-    /// Turns off moving the focus with Tab and Shift+Tab in this window, so that key handlers
+    /// Moving the focus with Tab and Shift+Tab in this window, on by default. Off, key handlers
     /// get Tab like any other key. `focus_next` and `focus_previous` still work.
     ///
     /// ```
     /// # fn demo(ui: &mut yoru::Ui) {
-    /// ui.disable_tab_focus(true);
+    /// ui.set_tab_focus(false);
     /// # }
     /// ```
-    pub fn disable_tab_focus(&mut self, disable: bool) {
-        self.tree.input.tab_focus = !disable;
+    pub fn set_tab_focus(&mut self, on: bool) {
+        self.tree.input.tab_focus = on;
     }
 
     /// Makes a mouse wheel glide to where each notch takes it, instead of jumping there. Off
-    /// unless enabled, but in a window with glass widgets, and for this window. A touchpad is smooth already, and what takes the
+    /// unless turned on, but in a window with glass widgets, and for this window. A touchpad is smooth already, and what takes the
     /// wheel with `on_wheel` still gets it at once.
     ///
     /// ```
     /// # fn demo(ui: &mut yoru::Ui) {
-    /// ui.enable_smooth_scrolling(true);
+    /// ui.set_smooth_scrolling(true);
     /// # }
     /// ```
-    pub fn enable_smooth_scrolling(&mut self, enable: bool) {
-        self.tree.input.smooth_scroll = Some(enable);
+    pub fn set_smooth_scrolling(&mut self, on: bool) {
+        self.tree.input.smooth_scroll = Some(on);
     }
 
-    /// How long a wheel notch takes to mostly arrive with `enable_smooth_scrolling`, 180 ms
+    /// How long a wheel notch takes to mostly arrive with `set_smooth_scrolling`, 180 ms
     /// unless set. A shorter time is snappier, a longer one floats more. It is for this window.
     ///
     /// ```
@@ -1670,18 +1670,18 @@ impl Ui<'_> {
         self.tree.input.smooth_scroll.get_or_insert(true);
     }
 
-    /// Gives every move of the mouse to what listens in this window. By default, while a frame
-    /// is on its way only where the pointer got to is kept, and `on_mouse`, `on_mouse_event`,
-    /// `on_move`, `on_drag` and hover hear of it once, before that frame. A drawing app wants
-    /// all of them.
+    /// Keeping one move of the mouse per frame in this window, on by default: while a frame is on
+    /// its way only where the pointer got to is kept, and `on_mouse`, `on_mouse_event`,
+    /// `on_move`, `on_drag` and hover hear of it once, before that frame. Turn it off where every
+    /// move counts, as in a drawing app.
     ///
     /// ```
     /// # fn demo(ui: &mut yoru::Ui) {
-    /// ui.disable_move_coalescing(true);
+    /// ui.set_move_coalescing(false);
     /// # }
     /// ```
-    pub fn disable_move_coalescing(&mut self, disable: bool) {
-        self.tree.input.coalesce = !disable;
+    pub fn set_move_coalescing(&mut self, on: bool) {
+        self.tree.input.coalesce = on;
     }
 
     /// Goes back to the scale factor of the display.

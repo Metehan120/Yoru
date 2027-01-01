@@ -60,16 +60,28 @@ let _ = ui.focus(field);
 
 Where you only need yes or no, add `.is_ok()`. The `focus` of a widget handle, such as `TextInputHandle`, returns the same.
 
+### `disable_global_select` is `set_global_select`
+
+It takes whether selecting across texts is on, so the value turns around.
+
+```rust,ignore
+// 0.1.2
+ui.disable_global_select(true);
+
+// 0.2
+ui.set_global_select(false);
+```
+
 ### `WindowOptions` has new fields
 
 A `WindowOptions { .. }` with every field written out no longer builds. Start from `WindowOptions::new`, or end it with `..Default::default()`.
 
 ## What behaves differently
 
-- **Tab moves the focus.** A key handler that wants Tab for itself needs `ui.set_keeps_tab(id, true)`, and `ui.disable_tab_focus(true)` turns it off for a window.
+- **Tab moves the focus.** A key handler that wants Tab for itself needs `ui.set_keeps_tab(id, true)`, and `ui.set_tab_focus(false)` turns it off for a window.
 - **Enter and Space** click a focused node that has only a click handler.
 - **Sliders, radio groups and dropdowns** can be focused without `focus_on_click`.
-- **One mouse move per frame.** `on_mouse`, `on_mouse_event`, `on_move` and `on_drag` are called once while frames are being drawn, and a drag has the whole way moved in `delta`. Where every point counts, as in a drawing app, use `ui.disable_move_coalescing(true)`.
+- **One mouse move per frame.** `on_mouse`, `on_mouse_event`, `on_move` and `on_drag` are called once while frames are being drawn, and a drag has the whole way moved in `delta`. Where every point counts, as in a drawing app, use `ui.set_move_coalescing(false)`.
 - **`Ui::shrink_memory` frees only GPU memory.** It no longer shrinks the tree.
 - **`ACCENT`, `ACCENT_HOVER` and `ON_ACCENT`** follow the theme. In the default one they draw as before, but they are no longer equal to the plain color.
 - **Selected text** in a `Text` has the accent color behind it.

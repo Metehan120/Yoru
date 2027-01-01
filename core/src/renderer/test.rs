@@ -1085,7 +1085,7 @@ fn a_selection_stays_in_its_text_when_global_select_is_disabled() {
             }
         });
     tree.prepare();
-    tree.ui().disable_global_select(true);
+    tree.ui().set_global_select(false);
 
     tree.press(Vec2::new(1.0, 20.0));
     tree.drag(Vec2::new(190.0, 60.0));
@@ -2278,7 +2278,7 @@ fn moves_wait_for_the_frame_that_is_on_its_way() {
     assert_eq!(moves.get(), 3);
 
     tree.window.occluded = false;
-    tree.ui().disable_move_coalescing(true);
+    tree.ui().set_move_coalescing(false);
     tree.pointer_moved(Vec2::splat(8.0));
     assert_eq!((moves.get(), raw.get()), (4, 4));
 }

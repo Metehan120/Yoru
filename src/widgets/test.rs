@@ -2036,7 +2036,7 @@ fn tab_presses_buttons_and_can_be_turned_off() {
     keys(&mut tree, &[NamedKey::Tab]);
     assert_eq!(tree.ui().focused(), Some(dropdown.root.id));
 
-    tree.ui().disable_tab_focus(true);
+    tree.ui().set_tab_focus(false);
     keys(&mut tree, &[NamedKey::Tab]);
     assert_eq!(tree.ui().focused(), Some(dropdown.root.id));
 }

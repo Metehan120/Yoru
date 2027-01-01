@@ -153,7 +153,7 @@ impl RenderTree {
         scrolled
     }
 
-    /// Scrolls by a wheel notch over the frames to come, see `Ui::enable_smooth_scrolling`.
+    /// Scrolls by a wheel notch over the frames to come, see `Ui::set_smooth_scrolling`.
     /// Returns whether a frame is needed.
     pub fn smooth_scroll(&mut self, cursor: Vec2, wheel: Vec2, now: Instant) -> bool {
         let targets = self.scroll_targets(cursor);

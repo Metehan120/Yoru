@@ -50,18 +50,18 @@ pub struct Input {
     /// The texts holding what the user selected, in tree order. One, unless the selection ran
     /// across several.
     pub selection: Vec<NodeId>,
-    /// Whether a selection can run across texts, see `Ui::disable_global_select`.
+    /// Whether a selection can run across texts, see `Ui::set_global_select`.
     pub global_select: bool,
-    /// Whether Tab moves the focus, see `Ui::disable_tab_focus`.
+    /// Whether Tab moves the focus, see `Ui::set_tab_focus`.
     pub tab_focus: bool,
-    /// Whether a mouse wheel glides, see `Ui::enable_smooth_scrolling`.
+    /// Whether a mouse wheel glides, see `Ui::set_smooth_scrolling`.
     pub smooth_scroll: Option<bool>,
     /// The `NOTCH` of a smooth wheel, see `Ui::set_smooth_scroll_time`.
     pub notch: f32,
     pub dragging: Option<Dragging>,
     /// Whether a frame was asked for and has not come yet.
     pub frame_due: bool,
-    /// Whether moves wait for it, see `Ui::disable_move_coalescing`.
+    /// Whether moves wait for it, see `Ui::set_move_coalescing`.
     pub coalesce: bool,
     /// Where the pointer went meanwhile, not yet hovered or dragged to.
     pub held_move: Option<Vec2>,

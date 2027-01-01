@@ -32,7 +32,7 @@ The new `studio` example shows every widget, with a live example and its source 
 - Tab and Shift+Tab move through what takes keys or is clicked, in the order it was built, and scroll to it. Enter and Space click.
 - A ring shows where the keyboard is, and a mouse click hides it.
 - A modal keeps the focus inside, and Escape closes only what was opened last.
-- `ui.set_tab_stop`, `ui.set_keeps_tab`, `ui.set_focus_ring` and `ui.disable_tab_focus` change how it behaves.
+- `ui.set_tab_stop`, `ui.set_keeps_tab`, `ui.set_focus_ring` and `ui.set_tab_focus` change how it behaves.
 
 ### Drag and drop
 
@@ -72,7 +72,7 @@ app.screenshot()?.save_png("ui.png")?;
 ### Also new
 
 - `ui.debug_tree()` flags what is cut off by a clip or the window.
-- `ui.enable_smooth_scrolling(true)` makes a mouse wheel glide. On by itself in a window with glass widgets.
+- `ui.set_smooth_scrolling(true)` makes a mouse wheel glide. On by itself in a window with glass widgets.
 - `Markdown` draws tables.
 - `Date::from_typed` reads a date as people write it.
 - `TextInputHandle::set_on_focus` tells when a field gets or loses the focus.
@@ -102,12 +102,14 @@ The widgets that returned a `NodeId` do the same: `Text` gives a `TextHandle`, a
 
 `Ui::shrink_memory` frees only GPU memory now, and no longer shrinks the tree.
 
+`Ui::disable_global_select(true)` is now `Ui::set_global_select(false)`.
+
 What can fail, such as `focus`, `load_texture` and `drag_window`, returns `Result<(), UiError>` instead of `bool`.
 
 These behave differently:
 
 - Tab moves the focus now. A key handler that wants Tab for itself needs `ui.set_keeps_tab(id, true)`.
-- `on_mouse`, `on_mouse_event`, `on_move` and `on_drag` get one move per frame. A drawing app that needs every point uses `ui.disable_move_coalescing(true)`.
+- `on_mouse`, `on_mouse_event`, `on_move` and `on_drag` get one move per frame. A drawing app that needs every point uses `ui.set_move_coalescing(false)`.
 - `ACCENT`, `ACCENT_HOVER` and `ON_ACCENT` are variables now. They draw as before, but are no longer equal to the plain color.
 - The background of selected text in a `Text` is the accent color.
 

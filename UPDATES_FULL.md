@@ -49,7 +49,7 @@ Widgets on glass: see-through, blurred, bent and animated.
 - Enter and Space click a focused node that has no key handler.
 - A focus ring shows where the keyboard is. A mouse click hides it.
 - `Ui::focus` also takes nodes with only a click handler.
-- `Ui::focus_next`, `Ui::focus_previous`, `Ui::set_tab_stop`, `Ui::set_keeps_tab`, `Ui::disable_tab_focus` and `Ui::set_focus_ring`.
+- `Ui::focus_next`, `Ui::focus_previous`, `Ui::set_tab_stop`, `Ui::set_keeps_tab`, `Ui::set_tab_focus` and `Ui::set_focus_ring`.
 - Sliders, radio groups and dropdowns take keys without `focus_on_click`, which now only decides whether a click focuses them. Tab stops once at a radio group.
 
 ### A tree for screen readers
@@ -88,7 +88,7 @@ Widgets on glass: see-through, blurred, bent and animated.
 
 ### Other additions
 
-- `ui.enable_smooth_scrolling(true)` makes a mouse wheel glide to where each notch takes it. Off unless enabled, but on in a window with glass widgets. `ui.set_smooth_scroll_time` sets how long a notch takes.
+- `ui.set_smooth_scrolling(true)` makes a mouse wheel glide to where each notch takes it. Off unless turned on, but on in a window with glass widgets. `ui.set_smooth_scroll_time` sets how long a notch takes.
 - `TextInputHandle::set_on_focus` tells when a field gets or loses the focus.
 - `Date::from_typed` reads a date as people write it.
 - `Markdown` draws tables: a bold head, a line under each row, and the column alignment of the source. Columns are equally wide.
@@ -104,7 +104,7 @@ Widgets on glass: see-through, blurred, bent and animated.
 - The pipelines share the screen and transform bindings (`gpu/pipeline.rs`) and their common shader code (`wgsl/common.wgsl`).
 - Blurred and bent glass looks less pixelated.
 - A wide blur is done once on the small versions and kept with them, so a pixel of glass takes 4 samples of it instead of 25. It costs a texture of a third of the window for each layer with glass.
-- Mouse moves are handled at most once per frame, however often the mouse reports. `Ui::disable_move_coalescing` turns it off.
+- Mouse moves are handled at most once per frame, however often the mouse reports. `Ui::set_move_coalescing(false)` turns it off.
 
 ### Fixed
 
@@ -124,6 +124,8 @@ Widgets on glass: see-through, blurred, bent and animated.
 - `set_handlers(ui)` on a `FrameHandle` or `TextHandle` sets any number of handlers with one lookup: `on_click`, `on_hover`, `on_drag`, `on_key` and the rest, each given the handle.
 - `Ui` methods take a handle or a `NodeId`.
 
+`Ui::disable_global_select(true)` is now `Ui::set_global_select(false)`: like the other switches on `Ui`, it takes whether the thing is on.
+
 ### Errors
 
 - `focus`, `on_drop`, `set_focus_ring`, `set_tab_stop`, `set_keeps_tab`, `change_cursor`, `load_texture`, `scroll_to`, `set_drag_data`, `start_drag` and `drag_window` return `Result<(), UiError>` instead of `bool`, on `Ui` and on the handles. The error says why: the node was removed, it cannot be focused, the pixels do not match the size and so on. Code that ignored the `bool` gets a warning: write `let _ = ..`, or handle it.
@@ -136,8 +138,8 @@ Widgets on glass: see-through, blurred, bent and animated.
 
 Set the version to `0.2.0`; `MIGRATION.md` shows each change with code before and after. Code that keeps what `Ui` or a plain widget returns as a `NodeId`, or calls `Text::set_text` or `Text::set_rich`, needs the changes under "Typed handles". These behave differently:
 
-- `on_mouse`, `on_mouse_event`, `on_move` and `on_drag` get one move per frame while frames are being drawn, and a drag has the whole way moved in `delta`. Where every point counts, as in a drawing app, use `ui.disable_move_coalescing(true)`.
-- Tab moves the focus. A key handler that wants Tab for itself needs `ui.set_keeps_tab(id, true)`, and `ui.disable_tab_focus(true)` turns it off for a window.
+- `on_mouse`, `on_mouse_event`, `on_move` and `on_drag` get one move per frame while frames are being drawn, and a drag has the whole way moved in `delta`. Where every point counts, as in a drawing app, use `ui.set_move_coalescing(false)`.
+- Tab moves the focus. A key handler that wants Tab for itself needs `ui.set_keeps_tab(id, true)`, and `ui.set_tab_focus(false)` turns it off for a window.
 - A focused node with only a click handler is clicked by Enter and Space.
 - Sliders, radio groups and dropdowns can be focused without `focus_on_click`.
 - `ACCENT`, `ACCENT_HOVER` and `ON_ACCENT` draw as before, but are no longer equal to the plain color.

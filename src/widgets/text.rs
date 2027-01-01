@@ -244,7 +244,7 @@ impl Text {
         self
     }
 
-    /// Keeps the text out of selections that run across texts, see `Ui::disable_global_select`.
+    /// Keeps the text out of selections that run across texts, see `Ui::set_global_select`.
     /// A drag over it passes it by, and a selection that starts in it stays in it. It can still
     /// be selected alone.
     ///
