@@ -85,6 +85,11 @@ impl GlassDropdownHandle {
         }
     }
 
+    /// The look of the button.
+    pub fn set_style(&self, ui: &mut Ui, style: GlassStyle) {
+        style.restyle(ui, self.root);
+    }
+
     pub fn is_open(&self) -> bool {
         self.popup.is_open()
     }
@@ -109,6 +114,7 @@ impl GlassDropdownHandle {
             self.width,
             &rows,
             self.selected(),
+            None,
             move |ui, index| {
                 if handle.selected() == Some(index) {
                     return;
@@ -138,6 +144,7 @@ pub struct GlassDropdown {
     placeholder: String,
     width: f32,
     place: Place,
+    style: Option<GlassStyle>,
     on_change: Option<Box<dyn FnMut(&mut Ui, usize)>>,
 }
 
@@ -149,9 +156,14 @@ impl GlassDropdown {
             placeholder: String::new(),
             width,
             place: Place::default(),
+            style: None,
             on_change: None,
         }
     }
+
+    style_builder!(
+        /// The look of the button. The list keeps that of the theme.
+    );
 
     pub fn selected(mut self, index: usize) -> Self {
         self.selected = Some(index);
@@ -172,11 +184,11 @@ impl GlassDropdown {
     }
 
     pub fn build(self, ui: &mut Ui) -> GlassDropdownHandle {
-        let style = GlassStyle {
+        let style = self.style.unwrap_or_else(|| GlassStyle {
             radius: (HEIGHT / 2.0) as u32,
             shadow_blur: 12.0,
             ..GlassStyle::of(Widget::Dropdown)
-        };
+        });
         let mut button = style.frame(Size::Px(self.width), Size::Px(HEIGHT));
         button.cursor = Some(Cursor::Click);
         let root = ui.frame(button);

@@ -1,7 +1,7 @@
 # yoru-glass
 
 Glass widgets for [Yoru](https://crates.io/crates/yoru): `GlassPanel`, `GlassButton`,
-`GlassToggle`, `GlassSlider`, `GlassTabBar`, `GlassTabs`, `GlassDropdown`, `GlassMenu`, `GlassLoupe`, `GlassCheckbox`, `GlassRadioGroup`,
+`GlassToggle`, `GlassSlider`, `GlassTitleBar`, `GlassTabBar`, `GlassTabs`, `GlassDropdown`, `GlassMenu`, `GlassLoupe`, `GlassCheckbox`, `GlassRadioGroup`,
 `GlassProgressBar`, `GlassModal`, `GlassToasts`, `GlassTooltip`, `GlassTextInput`, `GlassComboBox`, `GlassDatePicker`,
 `GlassNumberInput`, `GlassPasswordInput`, `GlassTable`, `GlassColorPicker`, `GlassSpinner`, `GlassSplitter`, `GlassText`, `GlassScrollArea`, `GlassVirtualList` and, with the `markdown` feature (on by default), `GlassMarkdown`. Shapes, images, canvases, hover areas, plain panels and plain text have no glass look and are here under `Plain` names, such as `PlainRect` and `PlainImage`. There are also `GlassPopover` and
 `GlassCollapsible`. They use only the public API of `yoru-core` and `yoru`, and have no shader of their own.
@@ -23,6 +23,20 @@ cargo run --release -p yoru-glass --example basic
 cargo run --release -p yoru-glass --example more
 ```
 
+## One widget, another look
+
+Most widgets take a `GlassStyle` with `style`, and their handle with `set_style`. The spinner is not glass and has neither, and the button and the text fields take it only when built.
+
+## A window without decorations
+
+```rust,ignore
+let app = App::new().set_window_options(WindowOptions::new("Player").decorations(false));
+// and in it
+GlassTitleBar::new("Player").build(ui);
+```
+
+It minimizes, maximizes, closes and moves the window. It does not resize it from its edges.
+
 ## Using it
 
 ```toml
@@ -31,7 +45,13 @@ yoru = "0.2"
 yoru-glass = "0.2"
 ```
 
-Like those of `yoru`, they say nothing to a screen reader by themselves. With the `accessibility` feature of `yoru` you can describe them with `ui.access`, see [Screen readers](https://metehan120.github.io/Yoru/book/accessibility.html).
+Like those of `yoru`, they say nothing to a screen reader by themselves. Turn on the `accessibility` feature to describe them with `ui.access`, by the ids in their handles, see [Screen readers](https://metehan120.github.io/Yoru/book/accessibility.html).
+
+```toml
+yoru-glass = { version = "0.2", features = ["accessibility"] }
+```
+
+`clipboard-image` and `thread-pool` are passed on to `yoru` the same way.
 
 Glass has a theme of its own, apart from the one of `yoru`:
 

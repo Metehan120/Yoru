@@ -34,15 +34,32 @@ macro_rules! forward {
     )*};
 }
 
-/// The look of a field to type in.
-pub(crate) fn field(kind: Widget) -> TextInputStyle {
-    let glass = GlassStyle::of(kind);
+/// The glass of a field to type in, unless it is given another.
+pub(crate) fn field_glass(kind: Widget) -> GlassStyle {
+    GlassStyle {
+        radius: (HEIGHT / 2.0) as u32,
+        ..GlassStyle::of(kind)
+    }
+}
+
+/// Gives a built field another look.
+pub(crate) fn restyle_field(ui: &mut Ui, kind: Widget, input: &TextInputHandle, glass: GlassStyle) {
+    input.set_style(ui, field(kind, &glass));
+    if let Some(mut frame) = ui.frame_mut(input.root)
+        && frame.backdrop.is_some()
+    {
+        frame.backdrop = Some(Box::new(glass.backdrop));
+    }
+}
+
+/// The look of a field of this glass. A field has no shadow or sheen.
+pub(crate) fn field(kind: Widget, glass: &GlassStyle) -> TextInputStyle {
     let base = TextInputStyle::default();
     TextInputStyle {
         background: glass.tint,
         border_color: glass.rim,
         border_width: glass.rim_width,
-        radius: (HEIGHT / 2.0) as u32,
+        radius: glass.radius,
         height: HEIGHT,
         padding: 16.0,
         text: colors::text(kind),
@@ -94,14 +111,20 @@ pub(crate) fn raise(ui: &mut Ui, id: NodeId) {
 /// ```
 pub struct GlassPasswordInput {
     input: PasswordInput,
+    style: Option<GlassStyle>,
 }
 
 impl GlassPasswordInput {
     pub fn new(width: f32) -> Self {
         Self {
             input: PasswordInput::new(width),
+            style: None,
         }
     }
+
+    style_builder!(
+        /// The look of the field.
+    );
 
     forward! { input:
         placeholder(placeholder: &str);
@@ -118,10 +141,11 @@ impl GlassPasswordInput {
     }
 
     pub fn build(self, ui: &mut Ui) -> TextInputHandle {
+        let glass = self.style.unwrap_or_else(|| field_glass(Widget::TextInput));
         let handle = self
             .input
-            .style(field(Widget::TextInput))
-            .backdrop(GlassStyle::default().backdrop)
+            .style(field(Widget::TextInput, &glass))
+            .backdrop(glass.backdrop)
             .build(ui);
         raise(ui, handle.root);
         colors::ringed(ui, handle.root);
@@ -245,7 +269,7 @@ impl GlassColorPicker {
             let padded = StackLayout::vertical(Size::Auto, Size::Auto).padding(16.0);
             let style = ColorPickerStyle {
                 radius: 12,
-                input: field(Widget::ColorPicker),
+                input: field(Widget::ColorPicker, &field_glass(Widget::ColorPicker)),
                 ..ColorPickerStyle::default()
             };
             ui.stack(padded, |ui| {

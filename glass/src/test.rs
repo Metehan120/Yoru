@@ -856,3 +856,46 @@ fn a_resized_pill_stays_a_pill_and_a_panel_can_be_left_uncut() {
     assert!(ui.frame_mut(cut).unwrap().round_clip);
     assert!(!ui.frame_mut(uncut).unwrap().round_clip);
 }
+
+#[test]
+fn a_built_widget_takes_another_look() {
+    use crate::{GlassSlider, GlassStyle};
+    let mut tree = RenderTree::new();
+    let mut ui = tree.ui();
+    let look = GlassStyle {
+        radius: 3,
+        ..GlassStyle::default()
+    };
+
+    let toggle = GlassToggle::new().on(true).build(&mut ui);
+    toggle.set_style(&mut ui, look);
+    assert_eq!(ui.frame_mut(toggle.root).unwrap().style.radius, 3_u32.into());
+
+    let slider = GlassSlider::new(100.0).build(&mut ui);
+    slider.set_style(&mut ui, look);
+    // solid at rest, and it stays that
+    assert!(ui.frame_mut(slider.knob).unwrap().backdrop.is_none());
+
+    // inside a panel it had no backdrop, and gets none
+    let mut inside = None;
+    GlassPanel::new(Size::Px(100.0), Size::Px(100.0)).build(&mut ui, |ui| {
+        inside = Some(GlassProgressBar::new(50.0).build(ui));
+    });
+    let bar = inside.unwrap();
+    bar.set_style(&mut ui, look);
+    assert!(ui.frame_mut(bar.root).unwrap().backdrop.is_none());
+}
+
+#[test]
+fn a_title_bar_has_the_buttons_asked_for() {
+    use crate::GlassTitleBar;
+    let mut tree = RenderTree::new();
+    let mut ui = tree.ui();
+    let all = GlassTitleBar::new("a").build(&mut ui);
+    assert_eq!(all.buttons().len(), 3);
+    let close = GlassTitleBar::new("b")
+        .minimize(false)
+        .maximize(false)
+        .build(&mut ui);
+    assert_eq!(close.buttons().len(), 1);
+}

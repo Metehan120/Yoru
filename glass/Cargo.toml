@@ -12,10 +12,16 @@ categories = ["gui"]
 
 [features]
 default = ["icons", "markdown"]
-markdown = ["yoru/markdown"]
-# icons on buttons
-icons = ["yoru/icons", "yoru-core/icons"]
+clipboard-image = ["yoru/clipboard-image"]
+# the `Icon` enum and its font, 58 KB
+icons = ["yoru/icons"]
 profile = ["yoru/profile"]
+# image pages and uploads run off the UI thread
+thread-pool = ["yoru/thread-pool"]
+# screen readers, see `Ui::access`
+accessibility = ["yoru/accessibility"]
+# the `Markdown` widget
+markdown = ["yoru/markdown"]
 
 [dependencies]
 yoru = { version = "0.2.0", path = "..", default-features = false }

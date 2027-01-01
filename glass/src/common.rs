@@ -170,6 +170,17 @@ macro_rules! placement_builders {
     };
 }
 
+/// The `style` builder of a widget that keeps it in `style: Option<GlassStyle>`.
+macro_rules! style_builder {
+    ($(#[$doc:meta])*) => {
+        $(#[$doc])*
+        pub fn style(mut self, style: crate::GlassStyle) -> Self {
+            self.style = Some(style);
+            self
+        }
+    };
+}
+
 /// What every handle with a `root` frame can do.
 macro_rules! handle_methods {
     ($handle:ident) => {

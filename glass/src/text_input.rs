@@ -8,7 +8,7 @@ use yoru_core::{
 
 use crate::{
     GlassStyle,
-    wrapped::{field, raise},
+    wrapped::{field, field_glass, raise},
 };
 
 /// A glass field to type in, such as for a search. It is the `TextInput` of `yoru` on glass, and
@@ -22,17 +22,20 @@ use crate::{
 /// ```
 pub struct GlassTextInput {
     input: TextInput,
+    style: Option<GlassStyle>,
 }
 
 impl GlassTextInput {
     pub fn new(width: f32) -> Self {
-        let glass = GlassStyle::default();
         Self {
-            input: TextInput::new(width)
-                .style(field(Widget::TextInput))
-                .backdrop(glass.backdrop),
+            input: TextInput::new(width),
+            style: None,
         }
     }
+
+    style_builder!(
+        /// The look of the field.
+    );
 
     pub fn placeholder(mut self, placeholder: &str) -> Self {
         self.input = self.input.placeholder(placeholder);
@@ -87,7 +90,12 @@ impl GlassTextInput {
     }
 
     pub fn build(self, ui: &mut Ui) -> TextInputHandle {
-        let handle = self.input.build(ui);
+        let glass = self.style.unwrap_or_else(|| field_glass(Widget::TextInput));
+        let handle = self
+            .input
+            .style(field(Widget::TextInput, &glass))
+            .backdrop(glass.backdrop)
+            .build(ui);
         crate::colors::ringed(ui, handle.root);
         raise(ui, handle.root);
         handle

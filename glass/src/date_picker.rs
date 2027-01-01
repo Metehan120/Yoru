@@ -17,7 +17,7 @@ use yoru_core::{
 
 use crate::{
     GlassButton, GlassButtonHandle, GlassPopover, GlassPopoverHandle, GlassStyle,
-    wrapped::{field, unhook},
+    wrapped::{field, field_glass, restyle_field, unhook},
 };
 
 const FIELD: f32 = 40.0;
@@ -287,6 +287,11 @@ impl GlassDatePickerHandle {
 
     pub fn set_on_change(&self, f: impl FnMut(&mut Ui, Option<Date>) + 'static) {
         self.on_change.set(f);
+    }
+
+    /// The look of the field.
+    pub fn set_style(&self, ui: &mut Ui, style: GlassStyle) {
+        restyle_field(ui, Widget::DatePicker, &self.input, style);
     }
 
     pub fn set_placeholder(&self, ui: &mut Ui, placeholder: &str) {
@@ -640,6 +645,7 @@ impl GlassDatePickerHandle {
 pub struct GlassDatePicker {
     width: f32,
     place: Place,
+    style: Option<GlassStyle>,
     placeholder: String,
     today_text: String,
     clear_text: String,
@@ -653,6 +659,7 @@ impl GlassDatePicker {
         Self {
             width,
             place: Place::default(),
+            style: None,
             placeholder: "Pick a date".into(),
             today_text: "Today".into(),
             clear_text: "Clear".into(),
@@ -672,6 +679,10 @@ impl GlassDatePicker {
             on_change: None,
         }
     }
+
+    style_builder!(
+        /// The look of the field.
+    );
 
     pub fn value(mut self, date: Date) -> Self {
         self.state.value = Some(date);
@@ -742,6 +753,7 @@ impl GlassDatePicker {
         // the field is built before what its keys reach
         let opens: Rc<OnceCell<GlassDatePickerHandle>> = Rc::default();
         let (mut input, mut arrow) = (None, root);
+        let glass = self.style.unwrap_or_else(|| field_glass(Widget::DatePicker));
         ui.child_of(root, |ui| {
             let opener = opens.clone();
             let raw = self.place.on_key.clone();
@@ -749,8 +761,8 @@ impl GlassDatePicker {
                 .place
                 .field(TextInput::new(self.width))
                 .placeholder(&self.placeholder)
-                .style(field(Widget::DatePicker))
-                .backdrop(GlassStyle::default().backdrop)
+                .style(field(Widget::DatePicker, &glass))
+                .backdrop(glass.backdrop)
                 .on_key(move |ui, id, event| {
                     if let Some(f) = &raw {
                         (f.borrow_mut())(ui, id, event);

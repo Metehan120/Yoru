@@ -48,6 +48,12 @@ impl GlassTabBarHandle {
         self.selected.get()
     }
 
+    /// The look of the bar, which stays a pill.
+    pub fn set_style(&self, ui: &mut Ui, style: GlassStyle) {
+        let radius = (HEIGHT / 2.0) as u32;
+        GlassStyle { radius, ..style }.restyle(ui, self.root);
+    }
+
     pub fn set_on_change(&self, f: impl FnMut(&mut Ui, usize) + 'static) {
         self.on_change.set(f);
     }
@@ -252,6 +258,11 @@ impl GlassTabsHandle {
         self.bar.set_label(ui, index, label);
     }
 
+    /// The look of the bar.
+    pub fn set_style(&self, ui: &mut Ui, style: GlassStyle) {
+        self.bar.set_style(ui, style);
+    }
+
     pub fn set_on_change(&self, f: impl FnMut(&mut Ui, usize) + 'static) {
         self.on_change.set(f);
     }
@@ -285,6 +296,7 @@ pub struct GlassTabs<'a> {
     tabs: Vec<(String, Content<'a>)>,
     selected: usize,
     place: Place,
+    style: Option<GlassStyle>,
     on_change: Option<Box<dyn FnMut(&mut Ui, usize)>>,
 }
 
@@ -297,9 +309,14 @@ impl<'a> GlassTabs<'a> {
             tabs: Vec::new(),
             selected: 0,
             place: Place::default(),
+            style: None,
             on_change: None,
         }
     }
+
+    style_builder!(
+        /// The look of the bar.
+    );
 
     /// `content` adds what goes on the page.
     pub fn tab(mut self, title: impl Into<String>, content: impl FnOnce(&mut Ui) + 'a) -> Self {
@@ -333,11 +350,11 @@ impl<'a> GlassTabs<'a> {
         let page_height = (self.height - HEIGHT - PAGE_GAP).max(0.0);
         let (mut bar, mut pages) = (None, Vec::with_capacity(contents.len()));
         ui.child_of(root, |ui| {
-            bar = Some(
-                GlassTabBar::new(titles, tab_width)
-                    .selected(self.selected)
-                    .build(ui),
-            );
+            let mut built = GlassTabBar::new(titles, tab_width).selected(self.selected);
+            if let Some(style) = self.style {
+                built = built.style(style);
+            }
+            bar = Some(built.build(ui));
             for content in contents {
                 let page = ui.frame(
                     Frame::new(

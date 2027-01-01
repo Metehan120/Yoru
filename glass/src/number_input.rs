@@ -16,7 +16,7 @@ use yoru_core::{
 
 use crate::{
     GlassButton, GlassStyle,
-    wrapped::{field, unhook},
+    wrapped::{field, field_glass, restyle_field, unhook},
 };
 
 const HEIGHT: f32 = 40.0;
@@ -64,6 +64,11 @@ impl GlassNumberInputHandle {
                 frame.geometry.offset = Vec2::new(typed + GAP + i as f32 * (HEIGHT + GAP), 0.0);
             }
         }
+    }
+
+    /// The look of the field. The buttons keep the one they were built with.
+    pub fn set_style(&self, ui: &mut Ui, style: GlassStyle) {
+        restyle_field(ui, Widget::NumberInput, &self.input, style);
     }
 
     pub fn focus(&self, ui: &mut Ui) -> bool {
@@ -123,6 +128,7 @@ pub struct GlassNumberInput {
     step: f64,
     decimals: Option<usize>,
     place: Place,
+    style: Option<GlassStyle>,
     on_change: Option<Box<dyn FnMut(&mut Ui, f64)>>,
 }
 
@@ -135,9 +141,14 @@ impl GlassNumberInput {
             step: 1.0,
             decimals: None,
             place: Place::default(),
+            style: None,
             on_change: None,
         }
     }
+
+    style_builder!(
+        /// The look of the field and its buttons.
+    );
 
     pub fn value(mut self, value: f64) -> Self {
         self.value = value;
@@ -176,13 +187,15 @@ impl GlassNumberInput {
         let (mut input, mut buttons) = (None, Vec::new());
         // the field is built before what its keys reach
         let steps: Rc<OnceCell<GlassNumberInputHandle>> = Rc::default();
+        let look = self.style;
+        let glass = look.unwrap_or_else(|| field_glass(Widget::NumberInput));
         ui.child_of(root, |ui| {
             let (stepper, raw, step) = (steps.clone(), self.place.on_key.clone(), self.step);
             let built = self
                 .place
                 .field(TextInput::new(typed_width))
-                .style(field(Widget::NumberInput))
-                .backdrop(GlassStyle::default().backdrop)
+                .style(field(Widget::NumberInput, &glass))
+                .backdrop(glass.backdrop)
                 .on_key(move |ui, id, event| {
                     if let Some(f) = &raw {
                         (f.borrow_mut())(ui, id, event);
@@ -202,9 +215,11 @@ impl GlassNumberInput {
             input = Some(built);
             for (i, text) in ["−", "+"].into_iter().enumerate() {
                 let x = typed_width + GAP + i as f32 * (HEIGHT + GAP);
-                let button = GlassButton::new(text, HEIGHT, HEIGHT)
-                    .at((x, 0.0))
-                    .build(ui);
+                let mut button = GlassButton::new(text, HEIGHT, HEIGHT).at((x, 0.0));
+                if let Some(style) = look {
+                    button = button.style(style);
+                }
+                let button = button.build(ui);
                 // beside the field, not over it
                 if let Some(mut frame) = ui.frame_mut(button.root) {
                     frame.geometry.layer = 0;

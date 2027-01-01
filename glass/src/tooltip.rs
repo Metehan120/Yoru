@@ -25,6 +25,7 @@ struct State {
     text: RefCell<Rc<str>>,
     delay: Duration,
     side: Direction,
+    style: Cell<Option<GlassStyle>>,
     waiting: Cell<Option<TaskId>>,
     shown: Cell<Option<(NodeId, HookId)>>,
     /// Hides it on a press or the wheel.
@@ -65,6 +66,14 @@ pub struct GlassTooltipHandle {
 impl GlassTooltipHandle {
     pub fn set_text(&self, ui: &mut Ui, text: impl Into<String>) {
         *self.state.text.borrow_mut() = text.into().into();
+        if self.is_shown() {
+            self.remove(ui);
+            self.show(ui);
+        }
+    }
+
+    pub fn set_style(&self, ui: &mut Ui, style: GlassStyle) {
+        self.state.style.set(Some(style));
         if self.is_shown() {
             self.remove(ui);
             self.show(ui);
@@ -122,12 +131,12 @@ impl GlassTooltipHandle {
             + 30.0;
         let size = Vec2::new(width, HEIGHT);
         let at = place(self.state.side, area.pos, area.size, size, ui.window_size());
-        let style = GlassStyle {
+        let style = self.state.style.get().unwrap_or_else(|| GlassStyle {
             radius: 10,
             tint: colors::tint(Widget::Tooltip, 150),
             shadow_blur: 12.0,
             ..GlassStyle::of(Widget::Tooltip)
-        };
+        });
         let mut frame = style.frame(Size::Px(width), Size::Px(HEIGHT)).at(at);
         frame.geometry.layer = LAYER;
         // the mouse goes on to what is under it
@@ -170,6 +179,7 @@ pub struct GlassTooltip {
     text: String,
     delay: Duration,
     side: Direction,
+    style: Option<GlassStyle>,
 }
 
 impl GlassTooltip {
@@ -178,8 +188,13 @@ impl GlassTooltip {
             text: text.into(),
             delay: DELAY,
             side: Direction::Down,
+            style: None,
         }
     }
+
+    style_builder!(
+        /// The look of the tip.
+    );
 
     /// How long the mouse has to rest first.
     pub fn delay(mut self, delay: Duration) -> Self {
@@ -202,6 +217,7 @@ impl GlassTooltip {
                 text: RefCell::new(self.text.into()),
                 delay: self.delay,
                 side: self.side,
+                style: Cell::new(self.style),
                 waiting: Cell::new(None),
                 shown: Cell::new(None),
                 listener: Cell::new(None),

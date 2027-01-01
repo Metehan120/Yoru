@@ -38,6 +38,12 @@ pub struct GlassSliderHandle {
 }
 
 impl GlassSliderHandle {
+    /// The look of the knob, see `GlassSlider::style`.
+    pub fn set_style(&self, ui: &mut Ui, style: GlassStyle) {
+        style.restyle(ui, self.knob);
+        self.place(ui);
+    }
+
     pub fn value(&self) -> f32 {
         self.value.get()
     }
@@ -134,6 +140,7 @@ pub struct GlassSlider {
     width: f32,
     value: f32,
     place: Place,
+    style: Option<GlassStyle>,
     on_change: Option<Box<dyn FnMut(&mut Ui, f32)>>,
 }
 
@@ -143,9 +150,14 @@ impl GlassSlider {
             width,
             value: 0.0,
             place: Place::default(),
+            style: None,
             on_change: None,
         }
     }
+
+    style_builder!(
+        /// The look of the knob: its radius, rim and shadow. Its color is `GlassColor::Knob`.
+    );
 
     pub fn value(mut self, value: f32) -> Self {
         self.value = value.clamp(0.0, 1.0);
@@ -171,11 +183,11 @@ impl GlassSlider {
                 .radius((RAIL / 2.0) as u32)
                 .at(Vec2::new(0.0, (HEIGHT - RAIL) / 2.0))
         };
-        let style = GlassStyle {
+        let style = self.style.unwrap_or_else(|| GlassStyle {
             radius: (HEIGHT / 2.0) as u32,
             shadow_blur: 10.0,
             ..GlassStyle::of(Widget::Slider)
-        };
+        });
         // a layer above the rail, so it can bend it
         let mut lens = style.frame(Size::Px(KNOB.x()), Size::Px(KNOB.y()));
         lens.style.gradient = None;

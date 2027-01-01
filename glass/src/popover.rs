@@ -60,6 +60,11 @@ impl GlassPopoverHandle {
         self.escape.set(Some(escape));
     }
 
+    /// The look of the card.
+    pub fn set_style(&self, ui: &mut Ui, style: GlassStyle) {
+        style.restyle(ui, self.card);
+    }
+
     /// Replaces the handler, see `GlassPopover::on_close`.
     pub fn set_on_close(&self, mut f: impl FnMut(&mut Ui) + 'static) {
         self.on_close.set(move |ui, ()| f(ui));
@@ -126,6 +131,7 @@ impl GlassPopoverHandle {
 pub struct GlassPopover {
     width: f32,
     height: f32,
+    style: Option<GlassStyle>,
     on_close: Option<Box<dyn FnMut(&mut Ui)>>,
 }
 
@@ -134,9 +140,14 @@ impl GlassPopover {
         Self {
             width,
             height,
+            style: None,
             on_close: None,
         }
     }
+
+    style_builder!(
+        /// The look of the card.
+    );
 
     /// Called when the user closes it with a click outside the card or Escape, and not when the
     /// app does with `close`.
@@ -155,11 +166,11 @@ impl GlassPopover {
         let root = ui.frame(shade);
         crate::colors::ringed(ui, root);
 
-        let style = GlassStyle {
+        let style = self.style.unwrap_or_else(|| GlassStyle {
             radius: 16,
             tint: colors::tint(Widget::Popover, 130),
             ..GlassStyle::of(Widget::Popover)
-        };
+        });
         let mut card = root;
         ui.child_of(root, |ui| {
             let frame = style

@@ -66,6 +66,11 @@ impl GlassModalHandle {
         }
     }
 
+    /// The look of the card.
+    pub fn set_style(&self, ui: &mut Ui, style: GlassStyle) {
+        style.restyle(ui, self.card);
+    }
+
     pub fn toggle(&self, ui: &mut Ui) {
         if self.is_open() {
             self.close(ui);
@@ -141,6 +146,7 @@ pub struct GlassModal {
     open: bool,
     close_on_backdrop: bool,
     close_on_escape: bool,
+    style: Option<GlassStyle>,
     on_close: Option<Box<dyn FnMut(&mut Ui)>>,
 }
 
@@ -153,9 +159,14 @@ impl GlassModal {
             open: false,
             close_on_backdrop: true,
             close_on_escape: true,
+            style: None,
             on_close: None,
         }
     }
+
+    style_builder!(
+        /// The look of the card.
+    );
 
     /// Shown from the start. It is hidden unless this is set.
     pub fn open(mut self, open: bool) -> Self {
@@ -202,10 +213,10 @@ impl GlassModal {
         middle.align = Align::Center;
         middle.justify = Justify::Center;
 
-        let style = GlassStyle {
+        let style = self.style.unwrap_or_else(|| GlassStyle {
             tint: colors::tint(Widget::Modal, 120),
             ..GlassStyle::of(Widget::Modal)
-        };
+        });
         let mut card = root;
         ui.child_of(root, |ui| {
             ui.stack(middle, |ui| {

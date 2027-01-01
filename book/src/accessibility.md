@@ -10,6 +10,8 @@ It is off by default, and works with Linux (AT-SPI), Windows (UI Automation) and
 yoru = { version = "0.2", features = ["accessibility"] }
 ```
 
+With [`yoru-glass`](https://crates.io/crates/yoru-glass), its own `accessibility` feature does the same, and a glass widget is described by the ids in its handle, as a built-in one is.
+
 Without the feature, `Ui::access`, `access_root`, `clear_access` and the `access` module are not there. If your own crate can be built either way, give it a feature that turns this one on, and put your calls behind it with `#[cfg(feature = "..")]`. With the feature on another system than those three, the calls do nothing.
 
 ## Building the tree

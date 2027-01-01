@@ -1,9 +1,10 @@
-use std::rc::Rc;
+use std::{cell::Cell, rc::Rc};
 use yoru::widgets::Widget;
 
 use yoru_core::{NodeId, Ui, utils::Vec2};
 
 use crate::{
+    GlassStyle,
     common::Callback,
     dropdown::below,
     popup::{self, Popup, Row},
@@ -30,6 +31,7 @@ fn rows(items: &[Entry]) -> Vec<Row<'_>> {
 pub struct GlassMenuHandle {
     width: f32,
     items: Rc<[Entry]>,
+    style: Rc<Cell<Option<GlassStyle>>>,
     pub(crate) popup: Popup,
     on_select: Callback<usize>,
 }
@@ -58,9 +60,15 @@ impl GlassMenuHandle {
             self.width,
             &rows,
             None,
+            self.style.get(),
             move |ui, index| on_select.call(ui, index),
         );
         self.popup.focus(ui);
+    }
+
+    /// The look of the list, from the next time it opens.
+    pub fn set_style(&self, style: GlassStyle) {
+        self.style.set(Some(style));
     }
 
     pub fn set_on_select(&self, f: impl FnMut(&mut Ui, usize) + 'static) {
@@ -93,6 +101,7 @@ impl GlassMenuHandle {
 pub struct GlassMenu {
     width: f32,
     items: Vec<Entry>,
+    style: Option<GlassStyle>,
     on_select: Option<Box<dyn FnMut(&mut Ui, usize)>>,
 }
 
@@ -101,9 +110,14 @@ impl GlassMenu {
         Self {
             width,
             items: Vec::new(),
+            style: None,
             on_select: None,
         }
     }
+
+    style_builder!(
+        /// The look of the list.
+    );
 
     pub fn item(mut self, label: impl Into<String>) -> Self {
         self.items.push(Some((label.into(), true)));
@@ -132,6 +146,7 @@ impl GlassMenu {
         GlassMenuHandle {
             width: self.width,
             items: self.items.into(),
+            style: Rc::new(Cell::new(self.style)),
             popup: Popup::default(),
             on_select: Callback::new(self.on_select),
         }

@@ -16,9 +16,10 @@ use yoru_core::{
 };
 
 use crate::{
+    GlassStyle,
     dropdown::below,
     popup::{self, Popup, Row},
-    wrapped::{field, unhook},
+    wrapped::{field, field_glass, restyle_field, unhook},
 };
 
 const HEIGHT: f32 = 40.0;
@@ -68,6 +69,11 @@ impl GlassComboBoxHandle {
         self.popup.close(ui);
         *self.options.borrow_mut() = options.into_iter().map(Into::into).collect();
         self.set_selected(ui, None);
+    }
+
+    /// The look of the field.
+    pub fn set_style(&self, ui: &mut Ui, style: GlassStyle) {
+        restyle_field(ui, Widget::ComboBox, &self.input, style);
     }
 
     pub fn set_placeholder(&self, ui: &mut Ui, placeholder: &str) {
@@ -121,6 +127,7 @@ impl GlassComboBoxHandle {
             self.width.get(),
             &rows,
             chosen,
+            None,
             move |ui, row| {
                 let index = found[row];
                 let changed = handle.selected() != Some(index);
@@ -151,6 +158,7 @@ pub struct GlassComboBox {
     width: f32,
     selected: Option<usize>,
     place: Place,
+    style: Option<GlassStyle>,
     placeholder: String,
     on_change: Option<Box<dyn FnMut(&mut Ui, usize)>>,
 }
@@ -162,10 +170,15 @@ impl GlassComboBox {
             width,
             selected: None,
             place: Place::default(),
+            style: None,
             placeholder: String::new(),
             on_change: None,
         }
     }
+
+    style_builder!(
+        /// The look of the field.
+    );
 
     pub fn selected(mut self, index: usize) -> Self {
         self.selected = Some(index);
@@ -192,14 +205,15 @@ impl GlassComboBox {
         let (mut input, mut arrow) = (None, root);
         // the field is built before what its keys reach
         let opens: Rc<OnceCell<GlassComboBoxHandle>> = Rc::default();
+        let glass = self.style.unwrap_or_else(|| field_glass(Widget::ComboBox));
         ui.child_of(root, |ui| {
             let (opener, raw) = (opens.clone(), self.place.on_key.clone());
             let built = self
                 .place
                 .field(TextInput::new(self.width))
                 .placeholder(&self.placeholder)
-                .style(field(Widget::ComboBox))
-                .backdrop(crate::GlassStyle::default().backdrop)
+                .style(field(Widget::ComboBox, &glass))
+                .backdrop(glass.backdrop)
                 .on_key(move |ui, id, event| {
                     if let Some(f) = &raw {
                         (f.borrow_mut())(ui, id, event);

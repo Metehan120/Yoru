@@ -51,7 +51,15 @@ impl Mark {
 }
 
 /// A clickable row with a glass box, its mark and a label.
-fn row(ui: &mut Ui, kind: Widget, text: String, width: f32, y: f32, on: bool) -> (NodeId, Mark) {
+fn row(
+    ui: &mut Ui,
+    kind: Widget,
+    text: String,
+    width: f32,
+    y: f32,
+    on: bool,
+    look: Option<GlassStyle>,
+) -> (NodeId, Mark) {
     // a box for a checkbox, a circle for an option of a radio group
     let radius = if kind == Widget::Radio {
         (BOX / 2.0) as u32
@@ -64,11 +72,11 @@ fn row(ui: &mut Ui, kind: Widget, text: String, width: f32, y: f32, on: bool) ->
     let id = ui.frame(frame);
     crate::colors::ringed(ui, id);
 
-    let style = GlassStyle {
+    let style = look.unwrap_or_else(|| GlassStyle {
         radius,
         shadow_blur: 8.0,
         ..GlassStyle::of(kind)
-    };
+    });
     let mut dot_id = id;
     ui.child_of(id, |ui| {
         let mut glass = style
@@ -104,6 +112,13 @@ fn label_of(ui: &mut Ui, row: NodeId, text: &str) {
     }
 }
 
+/// The glass of a row is its box.
+fn restyle(ui: &mut Ui, row: NodeId, style: GlassStyle) {
+    if let Some(&glass) = ui.children(row).first() {
+        style.restyle(ui, glass);
+    }
+}
+
 /// Reads and changes a built `GlassCheckbox`.
 #[derive(Clone)]
 pub struct GlassCheckboxHandle {
@@ -114,6 +129,11 @@ pub struct GlassCheckboxHandle {
 }
 
 impl GlassCheckboxHandle {
+    /// The look of the box.
+    pub fn set_style(&self, ui: &mut Ui, style: GlassStyle) {
+        restyle(ui, self.root, style);
+    }
+
     pub fn is_checked(&self) -> bool {
         self.checked.get()
     }
@@ -151,6 +171,7 @@ pub struct GlassCheckbox {
     width: f32,
     checked: bool,
     place: Place,
+    style: Option<GlassStyle>,
     on_change: Option<Box<dyn FnMut(&mut Ui, bool)>>,
 }
 
@@ -161,9 +182,14 @@ impl GlassCheckbox {
             width,
             checked: false,
             place: Place::default(),
+            style: None,
             on_change: None,
         }
     }
+
+    style_builder!(
+        /// The look of the box.
+    );
 
     pub fn checked(mut self, checked: bool) -> Self {
         self.checked = checked;
@@ -185,6 +211,7 @@ impl GlassCheckbox {
             self.width,
             0.0,
             self.checked,
+            self.style,
         );
         self.place.apply(ui, root);
         let handle = GlassCheckboxHandle {
@@ -218,6 +245,13 @@ pub struct GlassRadioGroupHandle {
 impl GlassRadioGroupHandle {
     pub fn selected(&self) -> Option<usize> {
         self.selected.get()
+    }
+
+    /// The look of the circles.
+    pub fn set_style(&self, ui: &mut Ui, style: GlassStyle) {
+        for &row in self.rows.iter() {
+            restyle(ui, row, style);
+        }
     }
 
     /// Renames one option. One that is not there is ignored.
@@ -268,6 +302,7 @@ pub struct GlassRadioGroup {
     width: f32,
     selected: usize,
     place: Place,
+    style: Option<GlassStyle>,
     on_change: Option<Box<dyn FnMut(&mut Ui, usize)>>,
 }
 
@@ -278,9 +313,14 @@ impl GlassRadioGroup {
             width,
             selected: 0,
             place: Place::default(),
+            style: None,
             on_change: None,
         }
     }
+
+    style_builder!(
+        /// The look of the circles.
+    );
 
     pub fn selected(mut self, index: usize) -> Self {
         self.selected = index;
@@ -312,7 +352,7 @@ impl GlassRadioGroup {
             for (index, text) in self.options.into_iter().enumerate() {
                 let y = index as f32 * ROW;
                 let on = index == selected;
-                let (id, mark) = row(ui, Widget::Radio, text, self.width, y, on);
+                let (id, mark) = row(ui, Widget::Radio, text, self.width, y, on, self.style);
                 rows.push(id);
                 marks.push(mark);
             }

@@ -32,6 +32,11 @@ pub struct GlassCollapsibleHandle {
 }
 
 impl GlassCollapsibleHandle {
+    /// The look of the surface.
+    pub fn set_style(&self, ui: &mut Ui, style: GlassStyle) {
+        style.restyle(ui, self.root);
+    }
+
     pub fn is_open(&self) -> bool {
         self.open.get()
     }
@@ -113,6 +118,7 @@ pub struct GlassCollapsible {
     width: f32,
     height: f32,
     place: Place,
+    style: Option<GlassStyle>,
     open: bool,
     on_change: Option<Box<dyn FnMut(&mut Ui, bool)>>,
 }
@@ -125,10 +131,15 @@ impl GlassCollapsible {
             width,
             height,
             place: Place::default(),
+            style: None,
             open: false,
             on_change: None,
         }
     }
+
+    style_builder!(
+        /// The look of the surface.
+    );
 
     pub fn open(mut self, open: bool) -> Self {
         self.open = open;
@@ -144,10 +155,10 @@ impl GlassCollapsible {
     }
 
     pub fn build(self, ui: &mut Ui, content: impl FnOnce(&mut Ui)) -> GlassCollapsibleHandle {
-        let style = GlassStyle {
+        let style = self.style.unwrap_or_else(|| GlassStyle {
             radius: 16,
             ..GlassStyle::of(Widget::Collapsible)
-        };
+        });
         let surface = style.frame(Size::Px(self.width), Size::Auto);
         let root = ui.frame(surface);
         crate::colors::ringed(ui, root);

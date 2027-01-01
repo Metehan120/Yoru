@@ -26,6 +26,11 @@ pub struct GlassProgressBarHandle {
 }
 
 impl GlassProgressBarHandle {
+    /// The look of the bar under the fill.
+    pub fn set_style(&self, ui: &mut Ui, style: GlassStyle) {
+        style.restyle(ui, self.root);
+    }
+
     pub fn value(&self) -> f32 {
         self.value.get()
     }
@@ -63,6 +68,7 @@ pub struct GlassProgressBar {
     width: f32,
     value: f32,
     place: Place,
+    style: Option<GlassStyle>,
 }
 
 impl GlassProgressBar {
@@ -71,8 +77,13 @@ impl GlassProgressBar {
             width,
             value: 0.0,
             place: Place::default(),
+            style: None,
         }
     }
+
+    style_builder!(
+        /// The look of the bar under the fill.
+    );
 
     pub fn value(mut self, value: f32) -> Self {
         self.value = value.clamp(0.0, 1.0);
@@ -82,11 +93,11 @@ impl GlassProgressBar {
     placement_builders!();
 
     pub fn build(self, ui: &mut Ui) -> GlassProgressBarHandle {
-        let style = GlassStyle {
+        let style = self.style.unwrap_or_else(|| GlassStyle {
             radius: (HEIGHT / 2.0) as u32,
             shadow_blur: 8.0,
             ..GlassStyle::of(Widget::ProgressBar)
-        };
+        });
         let root = ui.frame(style.frame(Size::Px(self.width), Size::Px(HEIGHT)));
         self.place.apply(ui, root);
         let inner = HEIGHT - 2.0 * INSET;

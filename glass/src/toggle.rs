@@ -30,7 +30,7 @@ pub struct GlassToggleHandle {
     pub root: NodeId,
     pub(crate) knob: NodeId,
     on: Rc<Cell<bool>>,
-    style: GlassStyle,
+    style: Rc<Cell<GlassStyle>>,
     tint: Rc<Cell<Color>>,
     task: Rc<Cell<Option<TaskId>>>,
     on_change: Callback<bool>,
@@ -41,6 +41,23 @@ impl GlassToggleHandle {
     /// Whether the knob slides, or is at the other end at once.
     pub fn set_animated(&self, animated: bool) {
         self.animated.set(animated);
+    }
+
+    /// The look of the track while off. It keeps its size.
+    pub fn set_style(&self, ui: &mut Ui, style: GlassStyle) {
+        self.style.set(style);
+        if let Some(task) = self.task.take() {
+            ui.cancel(task);
+        }
+        let (at, tint) = target(self.is_on(), style);
+        self.tint.set(tint);
+        style.restyle(ui, self.root);
+        if let Some(mut track) = ui.frame_mut(self.root) {
+            style.paint(&mut track, tint);
+        }
+        if let Some(mut knob) = ui.frame_mut(self.knob) {
+            knob.geometry.offset = at;
+        }
     }
 
     pub fn is_on(&self) -> bool {
@@ -62,9 +79,10 @@ impl GlassToggleHandle {
         let Some(from) = ui.frame_mut(self.knob).map(|knob| knob.geometry.offset) else {
             return;
         };
-        let (to, to_tint) = target(on, self.style);
+        let style = self.style.get();
+        let (to, to_tint) = target(on, style);
         let from_tint = self.tint.get();
-        let (root, style, tint) = (self.root, self.style, self.tint.clone());
+        let (root, tint) = (self.root, self.tint.clone());
         let time = if self.animated.get() {
             SLIDE
         } else {
@@ -163,7 +181,7 @@ impl GlassToggle {
             root,
             knob,
             on: Rc::new(Cell::new(self.on)),
-            style,
+            style: Rc::new(Cell::new(style)),
             tint: Rc::new(Cell::new(tint)),
             task: Rc::default(),
             on_change: Callback::new(self.on_change),

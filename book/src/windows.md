@@ -87,6 +87,8 @@ Button::new("Player", 400.0, 32.0)
     .build(ui);
 ```
 
+With [`yoru-glass`](https://crates.io/crates/yoru-glass), `GlassTitleBar` is one ready made.
+
 ## Window controls
 
 ```rust,ignore

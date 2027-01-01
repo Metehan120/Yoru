@@ -249,10 +249,10 @@ const SOFT: f32 = 2.4;
 // `spread` is the deviation in pixels. A wide one takes four samples of what is blurred already, a
 // narrow one is a gaussian of 5 by 5 over a level where each of them is already an average of what
 // is between them.
-fn blurred(at: vec2f, spread: f32) -> vec3f {
+fn blurred(at: vec2f, spread: f32) -> vec4f {
     let texel = 1.0 / vec2f(textureDimensions(behind));
     if spread < 0.25 {
-        return textureSampleLevel(behind, behind_sampler, at * texel, 0.0).rgb;
+        return textureSampleLevel(behind, behind_sampler, at * texel, 0.0);
     }
     if spread >= SOFT {
         // the levels are 1.2 of their pixels wide
@@ -263,13 +263,13 @@ fn blurred(at: vec2f, spread: f32) -> vec3f {
             + textureSampleLevel(soft, behind_sampler, (at + vec2f(h, -h)) * texel, lod - 1.0)
             + textureSampleLevel(soft, behind_sampler, (at + vec2f(-h, h)) * texel, lod - 1.0)
             + textureSampleLevel(soft, behind_sampler, (at + vec2f(h, h)) * texel, lod - 1.0);
-        return sum.rgb * 0.25;
+        return sum * 0.25;
     }
     // toward the finer of the two levels, whose pixels show less, but never below it: the ones
     // under it are not made
     let octave = log2(max(spread, 1.0));
     let level = max(octave - 0.5, floor(octave));
-    var sum = vec3f(0.0);
+    var sum = vec4f(0.0);
     var total = 0.0;
     for (var y = -2; y <= 2; y++) {
         for (var x = -2; x <= 2; x++) {
@@ -279,7 +279,7 @@ fn blurred(at: vec2f, spread: f32) -> vec3f {
             // them as squares
             let off = vec2f(step.x * 0.894 - step.y * 0.447, step.x * 0.447 + step.y * 0.894);
             sum += weight * textureSampleLevel(
-                behind, behind_sampler, (at + off * spread) * texel, level).rgb;
+                behind, behind_sampler, (at + off * spread) * texel, level);
             total += weight;
         }
     }
@@ -331,5 +331,8 @@ fn glass(in: Out, shape: f32, across: vec2f, down: vec2f) -> vec4f {
 
     let p = in.clip.xy / screen.z;
     let inside = inside_clips(in.stops.y, in.whole, p);
-    return vec4f(seen, clamp(0.5 - d * screen.z, 0.0, 1.0) * inside);
+    // in a see-through window what is behind comes multiplied by its alpha, and where nothing is
+    // drawn there is nothing to show
+    let color = seen.rgb / max(seen.a, 0.0001);
+    return vec4f(color, clamp(0.5 - d * screen.z, 0.0, 1.0) * inside * seen.a);
 }

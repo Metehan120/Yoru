@@ -1,6 +1,7 @@
 use crate::{GlobalGlassTheme, colors};
 use yoru::widgets::Widget;
 use yoru_core::{
+    NodeId, Ui,
     raw_elements::frame::{Frame, Shadow},
     utils::{Backdrop, Color, Corners, Size, Vec2},
 };
@@ -56,6 +57,18 @@ impl GlassStyle {
         frame.geometry.layer = 1;
         self.apply(&mut frame);
         frame
+    }
+
+    /// Gives a built piece of glass this look. One left without a backdrop, as inside a panel,
+    /// stays without.
+    pub(crate) fn restyle(&self, ui: &mut Ui, id: NodeId) {
+        if let Some(mut frame) = ui.frame_mut(id) {
+            let backdrop = frame.backdrop.is_some();
+            self.apply(&mut frame);
+            if !backdrop {
+                frame.backdrop = None;
+            }
+        }
     }
 
     /// Gives a frame made by `frame` this look.

@@ -386,11 +386,19 @@ impl Ui<'_> {
     /// # }
     /// ```
     pub fn drag_window(&mut self) -> bool {
-        self.tree
+        let moving = self
+            .tree
             .window
             .handle
             .as_ref()
-            .is_some_and(|w| w.drag_window().is_ok())
+            .is_some_and(|w| w.drag_window().is_ok());
+        if moving {
+            // the release goes to the desktop
+            self.tree.input.held.clear();
+            self.tree.input.captured = None;
+            self.tree.input.dragging = None;
+        }
+        moving
     }
 
     /// Gives a node the focus, which key events go to. False if it does not exist or has neither

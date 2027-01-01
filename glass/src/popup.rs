@@ -234,6 +234,7 @@ impl Popup {
         width: f32,
         rows: &[Row],
         chosen: Option<usize>,
+        look: Option<GlassStyle>,
         pick: impl Fn(&mut Ui, usize) + 'static,
     ) {
         // a list that is only given other rows stays where it is
@@ -250,12 +251,12 @@ impl Popup {
         let popup = self.clone();
         backdrop.set_on_click(move |ui, _| popup.close(ui));
 
-        let style = GlassStyle {
+        let style = look.unwrap_or_else(|| GlassStyle {
             radius: 16,
             // darker than a panel, so it can be read over anything
             tint: colors::tint(kind, 130),
             ..GlassStyle::of(kind)
-        };
+        });
         let mut list = style
             .frame(Size::Px(width), Size::Px(height))
             .at(at)
