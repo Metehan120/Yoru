@@ -5,33 +5,41 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Yoru, a GPU-accelerated, cross-platform GUI framework for Rust</title>
   <meta name="description" content="Yoru is a retained-mode GUI framework for Rust that draws with wgpu. Build the UI once, change it from any callback by id.">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 40'%3E%3Crect x='7' y='8' width='18' height='22' rx='6' fill='%23ffb454'/%3E%3C/svg%3E">
+  <link rel="icon" href="img/logo.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
+  <script src="look.js"></script>
 </head>
 <body>
   <header>
     <div class="wrap">
       <a class="brand" href="./">
-        <svg viewBox="0 0 32 40" aria-hidden="true"><path d="M12 6c0-3 8-3 8 0" fill="none" stroke="#9a9daa" stroke-width="1.6" stroke-linecap="round"/><rect x="9" y="6" width="14" height="3" rx="1.5" fill="#3a3d49"/><path d="M7 12c0-3 3-4 9-4s9 1 9 4v14c0 3-3 4-9 4s-9-1-9-4z" fill="#ffb454"/><path d="M7 17h18M7 22h18" stroke="#e08a2e" stroke-width="1.4"/><rect x="10" y="30" width="12" height="3" rx="1.5" fill="#3a3d49"/></svg>
+        <img src="img/logo.svg" alt="" width="34" height="34">
         Yoru
       </a>
-      <nav class="tabs">
-        <a class="tab active" href="./">Home</a>
-        <a class="tab" href="book/index.html">Book</a>
-        <a class="tab" href="book/getting-started.html">Getting started</a>
-        <a class="tab" href="book/examples.html">Examples</a>
-        <a class="tab" href="https://github.com/metehan120/yoru">GitHub</a>
+      <nav class="links">
+        <a href="book/index.html">Book</a>
+        <a href="book/getting-started.html">Getting started</a>
+        <a href="book/examples.html">Examples</a>
+        <a href="https://github.com/metehan120/yoru">GitHub</a>
       </nav>
+      <div class="themes" role="group" aria-label="Theme">
+        <button type="button" data-theme-choice="light" aria-pressed="false">Light</button>
+        <button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button>
+      </div>
     </div>
   </header>
 
   <main class="wrap">
     <section class="masthead">
-      <h1>Yoru</h1>
-      <p class="lead">A GPU-accelerated, cross-platform GUI framework for Rust. Build the UI once, then change it from any callback by id.</p>
-      <div class="actions">
-        <a class="btn big" href="book/getting-started.html">Get started</a>
-        <a class="btn big outline" href="https://github.com/metehan120/yoru/blob/main/CONTRIBUTING.md">Contribute</a>
+      <h1>Build your interface once.</h1>
+      <div>
+        <p class="lead">Yoru is a GPU-accelerated, cross-platform GUI framework for Rust. Build the UI once, then change it from any callback by id.</p>
+        <div class="actions">
+          <a class="btn big" href="book/getting-started.html">Get started</a>
+          <a class="btn big outline" href="https://github.com/metehan120/yoru/blob/main/CONTRIBUTING.md">Contribute</a>
+          <code class="cargo">cargo add yoru</code>
+        </div>
+        <p class="note">Linux (Wayland and X11), Windows 11 and macOS (untested). MIT licensed.</p>
       </div>
     </section>
 
@@ -51,8 +59,8 @@
             .at(Vec2::new(20.0, 60.0))
             .on_click(<span class="k">move</span> |ui| {
                 clicks += 1;
-                Text::set_text(ui, status,
-                    &amp;format!(<span class="s">"clicked {clicks} times"</span>));
+<span class="ran">                Text::set_text(ui, status,
+                    &amp;format!(<span class="s">"clicked {clicks} times"</span>));</span>
             })
             .build(ui);
     });
@@ -60,13 +68,21 @@
     app.run()
 }</pre>
       </div>
+      <figure class="live">
+        <div class="screen"><div class="stage">
+          <span class="at-text" id="demo-status">idle</span>
+          <button type="button" class="at-button" id="demo-button">Click me</button>
+          <svg id="pointer" viewBox="0 0 16 24" aria-hidden="true"><path d="M1 1v18l5-4 3 8 4-2-3-7h6Z" fill="#fff" stroke="#000" stroke-width="1.2"/></svg>
+        </div></div>
+        <figcaption id="caption">setup runs once and builds the text and the button.</figcaption>
+      </figure>
     </section>
 
     <section id="showcase">
       <h2 class="anchor"><a href="#showcase">#</a> Showcase</h2>
       <div class="cards">
         <article class="card">
-          <img src="img/yoru.png" width="1920" height="1007" alt="The home page of ZanUI: a sidebar, a spotlight banner and rows of anime covers">
+          <img src="img/yoru-home-dark.webp" width="1760" height="990" alt="The home page of ZanUI: a sidebar, a spotlight banner and rows of anime covers">
           <div>
             <h3><a href="https://github.com/Metehan120/zanui">ZanUI</a></h3>
             <p>Anime and manga discovery, local library tracking and manga reading. The app Yoru was first developed for.</p>
@@ -165,12 +181,6 @@ button.set_style(ui, style);</pre></div>
           <div class="code snip"><pre><span class="k">let</span> grid = GridLayout::new(Size::Fill, Size::Auto).columns(3);</pre></div>
         </div>
       </div>
-    </section>
-    <section class="cta">
-      <h2>Build your interface once.</h2>
-      <p class="sub" style="margin-inline:auto">Change only what moves.</p>
-      <div class="code snip install"><pre>cargo add yoru</pre></div>
-      <a class="btn big" href="book/getting-started.html">Get started</a>
     </section>
   </main>
 

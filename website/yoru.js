@@ -53,3 +53,59 @@ tabs.forEach((tab, i) => tab.addEventListener("click", () => {
   tabs.forEach((t) => t.classList.toggle("active", t === tab));
   pages.forEach((p) => (p.hidden = Number(p.dataset.page) !== i));
 }));
+
+// light or dark, remembered by look.js
+const themeButtons = $$("[data-theme-choice]");
+const theme = (choice) => {
+  document.documentElement.dataset.theme = choice;
+  themeButtons.forEach((b) => b.setAttribute("aria-pressed", b.dataset.themeChoice === choice));
+};
+themeButtons.forEach((b) => b.addEventListener("click", () => {
+  look.set("theme", b.dataset.themeChoice);
+  theme(b.dataset.themeChoice);
+}));
+theme(document.documentElement.dataset.theme);
+
+// the demo next to the example: plays by itself until the visitor takes over
+const demo = $(".stage"), button = $("#demo-button"), status = $("#demo-status");
+const pointer = $("#pointer"), caption = $("#caption"), ran = $(".ran");
+let count = 0, timer, lit;
+const write = () => { status.textContent = count ? `clicked ${count} times` : "idle"; };
+const click = () => {
+  count++;
+  write();
+  ran.classList.add("lit");
+  clearTimeout(lit);
+  lit = setTimeout(() => ran.classList.remove("lit"), 700);
+  caption.textContent = "on_click changes the text by its id. Nothing else is rebuilt.";
+};
+// [what happens, how long it stays]
+const press = () => button.classList.add("pressed");
+const release = () => { button.classList.remove("pressed"); click(); };
+const steps = [
+  [() => { count = 0; write(); button.classList.remove("over"); pointer.classList.remove("over");
+    caption.textContent = "setup runs once and builds the text and the button. Try it."; }, 1600],
+  [() => { button.classList.add("over"); pointer.classList.add("over"); }, 1000],
+  [press, 250], [release, 1600], [press, 250], [release, 2200],
+];
+let step = 0;
+const play = () => {
+  const [act, wait] = steps[step];
+  act();
+  step = (step + 1) % steps.length;
+  timer = setTimeout(play, wait);
+};
+let mine = false;
+const takeOver = () => {
+  if (mine) return;
+  mine = true;
+  clearTimeout(timer);
+  steps[0][0]();
+  button.classList.remove("pressed");
+  demo.classList.add("mine");
+};
+demo.addEventListener("pointerenter", takeOver);
+button.addEventListener("focus", takeOver);
+button.addEventListener("click", () => { takeOver(); click(); });
+steps[0][0]();
+if (!matchMedia("(prefers-reduced-motion: reduce)").matches) play();

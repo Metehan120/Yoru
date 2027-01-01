@@ -1,12 +1,12 @@
-<h1 align="center">Yoru</h1>
+<h1 align="center"><img src="website/img/logo.svg" alt="" width="28"> Yoru</h1>
 
 <p align="center">A GPU-accelerated, cross-platform GUI framework in Rust.</p>
 
 <p align="center">
-  <a href="https://metehan120.github.io/Yoru/"><b>Website</b></a> &nbsp;·&nbsp;
-  <a href="https://metehan120.github.io/Yoru/book/getting-started.html"><b>Get started</b></a> &nbsp;·&nbsp;
+  <a href="https://yoru-gui.dev/"><b>Website</b></a> &nbsp;·&nbsp;
+  <a href="https://yoru-gui.dev/book/getting-started.html"><b>Get started</b></a> &nbsp;·&nbsp;
   <a href="https://crates.io/crates/yoru"><b>crates.io</b></a> &nbsp;·&nbsp;
-  <a href="https://metehan120.github.io/Yoru/book/introduction.html"><b>Read the book</b></a> &nbsp;·&nbsp;
+  <a href="https://yoru-gui.dev/book/introduction.html"><b>Read the book</b></a> &nbsp;·&nbsp;
   <a href="ARCHITECTURE.md"><b>Architecture</b></a> &nbsp;·&nbsp;
   <a href="CONTRIBUTING.md"><b>Contribute</b></a>
 </p>
@@ -18,7 +18,7 @@ You build the window once, in plain Rust, and Yoru keeps it as a tree of element
 Yoru is at 0.2, and its API can still change.
 
 - **Platforms:** Linux (Wayland and X11, with a Vulkan driver), Windows 11 and macOS. macOS support is new: it compiles, but has not been run on a Mac yet, so reports are welcome.
-- **Accessibility:** widgets say nothing to screen readers by themselves. You can build the tree yourself with `Ui::access`, behind the `accessibility` feature, see [Screen readers](https://metehan120.github.io/Yoru/book/accessibility.html). Only Linux has been tried so far.
+- **Accessibility:** widgets say nothing to screen readers by themselves. You can build the tree yourself with `Ui::access`, behind the `accessibility` feature, see [Screen readers](https://yoru-gui.dev/book/accessibility.html). Only Linux has been tried so far.
 - **Dependencies:** windowing is a beta of [winit](https://github.com/rust-windowing/winit) (0.31), used for its Wayland drag and drop. Drawing is [wgpu](https://github.com/gfx-rs/wgpu), and text is shaped by [cosmic-text](https://github.com/pop-os/cosmic-text).
 
 ## Getting started
@@ -77,13 +77,13 @@ The source of each example is in [`examples/studio/code.rs`](examples/studio/cod
 cargo run --release -p yoru-glass --example studio --features profile
 ```
 
-It also runs without a window, with the `headless` feature, on by default: `Headless` takes clicks and keys, and saves a screenshot or prints the tree. See [Debugging](https://metehan120.github.io/Yoru/book/debugging.html).
+It also runs without a window, with the `headless` feature, on by default: `Headless` takes clicks and keys, and saves a screenshot or prints the tree. See [Debugging](https://yoru-gui.dev/book/debugging.html).
 
 ## Documentation
 
-The [website](https://metehan120.github.io/Yoru/) is the place to start for documentation, examples and widgets you can try in the browser.
+The [website](https://yoru-gui.dev/) is the place to start for documentation, examples and widgets you can try in the browser.
 
-- **[The book](https://metehan120.github.io/Yoru/book/introduction.html)** teaches Yoru from a first window to widgets, layout, input, animation and drawing with the GPU.
+- **[The book](https://yoru-gui.dev/book/introduction.html)** teaches Yoru from a first window to widgets, layout, input, animation and drawing with the GPU.
 - **[The API reference](https://docs.rs/yoru)** has an example on most items. `cargo doc --open` builds the same offline.
 - **[What is new](UPDATES.md)** in each version, and what to change when you upgrade.
 - **[ARCHITECTURE.md](ARCHITECTURE.md)** explains how it works inside, for people who want to change it.
@@ -93,7 +93,7 @@ The [website](https://metehan120.github.io/Yoru/) is the place to start for docu
 <table>
   <tr>
     <td width="360">
-      <a href="https://github.com/Metehan120/zanui"><img src="website/img/yoru.png" alt="The home page of ZanUI"></a>
+      <a href="https://github.com/Metehan120/zanui"><img src="website/img/yoru-home-dark.webp" alt="The home page of ZanUI"></a>
       <h3><a href="https://github.com/Metehan120/zanui">ZanUI</a></h3>
       <p>Anime and manga discovery, local library tracking and manga reading, powered by Yoru. The app Yoru was first developed for.</p>
     </td>
@@ -196,7 +196,7 @@ A tree you change in place is an old idea. What Yoru adds is that wiring two wid
 
 The price is that keeping the UI in step with your data is your job. In return, you decide what changes and when, and nothing runs behind your back to work it out.
 
-Yoru does not restrict you to that. If you want reactive widgets, which update themselves when your data changes, you can build them on top: the built-in widgets use only the public API, so yours can do everything they do. The [trade-offs](https://metehan120.github.io/Yoru/book/contributing/limits.html) behind the design are in the book.
+Yoru does not restrict you to that. If you want reactive widgets, which update themselves when your data changes, you can build them on top: the built-in widgets use only the public API, so yours can do everything they do. The [trade-offs](https://yoru-gui.dev/book/contributing/limits.html) behind the design are in the book.
 
 ## Examples
 
@@ -216,7 +216,7 @@ Clone the repository and run one with `cargo run --release --example <name>`:
 | `liquid_glass` | Apple's "Liquid Glass" look, bending what is behind it, with no shader of its own |
 | `bad_apple` | A video where every pixel is a `Frame`, as a stress test. Needs `ffmpeg` and a video: `-- bad_apple.mp4 [columns]` |
 
-The [book](https://metehan120.github.io/Yoru/book/examples.html) covers the others, and [`apps/yoru-media-player`](apps/yoru-media-player) is a video player demo that keeps frames on the GPU from decoder to screen.
+The [book](https://yoru-gui.dev/book/examples.html) covers the others, and [`apps/yoru-media-player`](apps/yoru-media-player) is a video player demo that keeps frames on the GPU from decoder to screen.
 
 ## Glass and themes
 

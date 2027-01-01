@@ -23,7 +23,7 @@ cargo run --release -p yoru-glass --example basic
 cargo run --release -p yoru-glass --example more
 ```
 
-With the `headless` feature, on by default, the studio runs without a window and does what its arguments say, in order, see [Debugging](https://metehan120.github.io/Yoru/book/debugging.html):
+With the `headless` feature, on by default, the studio runs without a window and does what its arguments say, in order, see [Debugging](https://yoru-gui.dev/book/debugging.html):
 
 ```sh
 cargo run -p yoru-glass --example studio --features profile -- --click 81,84 --wait 600 --screenshot studio.png
@@ -51,7 +51,7 @@ yoru = "0.2"
 yoru-glass = "0.2"
 ```
 
-Like those of `yoru`, they say nothing to a screen reader by themselves. Turn on the `accessibility` feature to describe them with `ui.access`, by the ids in their handles, see [Screen readers](https://metehan120.github.io/Yoru/book/accessibility.html).
+Like those of `yoru`, they say nothing to a screen reader by themselves. Turn on the `accessibility` feature to describe them with `ui.access`, by the ids in their handles, see [Screen readers](https://yoru-gui.dev/book/accessibility.html).
 
 ```toml
 yoru-glass = { version = "0.2", features = ["accessibility"] }
