@@ -1,12 +1,6 @@
 # Migrating from 0.1.2 to 0.2
 
-Set the version to `0.2.0`. 0.2 is not released yet, so until then use the branch:
-
-```toml
-yoru = { git = "https://github.com/Metehan120/yoru", branch = "0.2.0-dev" }
-```
-
-Then build: everything in the first part is a compile error or a warning. The second part compiles as before but behaves differently.
+Set the version to `0.2.0`, then build: everything in the first part is a compile error or a warning. The second part compiles as before but behaves differently.
 
 ## What no longer builds
 
