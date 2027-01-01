@@ -16,7 +16,7 @@ use yoru_core::{
     App, FrameHandle, TextHandle, Ui, WindowOptions,
     layout::{Align, GridLayout, Justify, StackLayout},
     raw_elements::{frame::Frame, text::RawText},
-    utils::{Color, Size, TextAlign, Vec2, Weight},
+    utils::{Color, Size, TextAlign, Vec2, Weight, WindowColor},
 };
 use yoru_glass::{
     GlassButton, GlassCheckbox, GlassCollapsible, GlassColorPicker, GlassComboBox, GlassDatePicker,
@@ -36,6 +36,9 @@ const TEXT: Color = WidgetColor::Text.of(Widget::Text, Color::WHITE);
 const CARD_WIDTH: f32 = 330.0;
 const CARD_HEIGHT: f32 = 380.0;
 const GAP: f32 = 16.0;
+/// The window colors of the two themes, see-through so that the desktop shows.
+const LIGHT_WINDOW: Color = Color::rgba(0xF6, 0xF7, 0xF9, 170);
+const DARK_WINDOW: Color = Color::rgba(0x0F, 0x10, 0x14, 170);
 
 fn text(ui: &mut Ui, content: &str, size: f32, at: (f32, f32)) -> TextHandle {
     let line = size * 1.6;
@@ -266,6 +269,10 @@ fn theme_button(ui: &mut Ui) {
         // glass has a theme of its own, and the table's cells are widgets of `yoru`
         GlobalGlassTheme::set_theme(dark.then(GlassTheme::dark));
         GlobalWidgetTheme::set_theme((!dark).then(WidgetTheme::light));
+        ui.set_color(
+            WindowColor::Background,
+            if dark { DARK_WINDOW } else { LIGHT_WINDOW },
+        );
         button.set_text(ui, if dark { "White theme" } else { "Dark theme" });
     });
 }
@@ -325,6 +332,7 @@ fn performance(ui: &mut Ui, line: TextHandle, mut seen: Seen) {
 
 /// The two pages, returned for the tests.
 fn setup(ui: &mut Ui) -> [FrameHandle; 2] {
+    ui.set_color(WindowColor::Background, LIGHT_WINDOW);
     background(ui);
     let toasts = GlassToasts::new().duration(Duration::from_secs(2));
     let mut pages = None;
@@ -430,7 +438,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let window = WindowOptions::new("yoru-glass studio")
         .size(1200.0, 780.0)
         .min_size(900.0, 640.0)
-        .decorations(false);
+        .decorations(false)
+        .transparent(true)
+        // only some compositors do it, the rest show the desktop as it is
+        .blur(true);
     // with the feature `headless` it can be used without a window, see `headless`
     #[cfg(feature = "headless")]
     if std::env::args().len() > 1 {
