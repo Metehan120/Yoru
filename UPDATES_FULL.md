@@ -61,6 +61,17 @@ Widgets on glass: see-through, blurred, bent and animated.
 - What you say about a node does not follow the node: call `Ui::access` again when it changes. There are no text carets yet.
 - An example: `screen_reader`.
 
+### Without a window
+
+- The `headless` feature, off by default, in `yoru-core`, `yoru` and `yoru-glass`.
+- `Headless::new(width, height, scale)` builds a UI with no window, which needs a GPU but no display. `setup` builds it.
+- Input: `move_to`, `click`, `mouse_down`, `mouse_up`, `scroll`, `key`, `type_text` and `set_modifiers`.
+- Time only passes with `advance`, for animations, timers and multi-clicks.
+- `screenshot` gives a `Screenshot` with `pixel` and `save_png`. `debug_tree` and `debug_at` are the reports of `Ui`.
+- `input::ModifiersState` is exported.
+- `Ui::debug_tree` flags a node that a clip or the window cuts (`CUT`) or leaves nothing of (`OUTSIDE`).
+- The `studio` of `yoru-glass` takes `--click`, `--move`, `--wait`, `--type`, `--key`, `--scroll`, `--screenshot`, `--tree` and `--at`.
+
 ### Windows
 
 - `TitleBar`, for a window without decorations, with `TitleBarStyle`.

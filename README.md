@@ -77,6 +77,8 @@ The source of each example is in [`examples/studio/code.rs`](examples/studio/cod
 cargo run --release -p yoru-glass --example studio --features profile
 ```
 
+It also runs without a window, with the `headless` feature: `Headless` takes clicks and keys, and saves a screenshot or prints the tree. See [Debugging](https://metehan120.github.io/Yoru/book/debugging.html).
+
 ## Documentation
 
 The [website](https://metehan120.github.io/Yoru/) is the place to start for documentation, examples and widgets you can try in the browser.
@@ -176,6 +178,7 @@ The design has a name, **F.R.A.M.E.**:
 | `thread-pool` | no | Image uploads on a thread of their own |
 | `accessibility` | no | A screen reader tree you build yourself |
 | `profile` | no | The CPU time of each part of a frame, and the GPU time of all of it |
+| `headless` | no | Screenshots, input and the tree of a UI without a window |
 
 If you want none of the widgets, depend on `yoru-core`, from the same repository. `yoru` re-exports its types, so the two work together.
 

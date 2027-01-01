@@ -57,8 +57,21 @@ ui.access_root([panel]);
 
 A role can be one of `Role` or any string. A click from the screen reader runs the node's `on_click`. The widgets say nothing by themselves.
 
+### Without a window
+
+With the `headless` feature, `Headless` runs a UI that is never shown. It takes clicks, the wheel and keys, lets time pass when told to, and saves a screenshot or prints the tree. Good for screenshot tests, and for tools and AI that write UI code and cannot see it. A normal build has none of it.
+
+```rust,ignore
+let mut app = Headless::new(800.0, 600.0, 1.0)?;
+app.setup(|ui| { /* build */ });
+app.click(120.0, 40.0);
+app.advance(Duration::from_millis(300));
+app.screenshot()?.save_png("ui.png")?;
+```
+
 ### Also new
 
+- `ui.debug_tree()` flags what is cut off by a clip or the window.
 - `ui.enable_smooth_scrolling(true)` makes a mouse wheel glide. On by itself in a window with glass widgets.
 - `Markdown` draws tables.
 - `Date::from_typed` reads a date as people write it.

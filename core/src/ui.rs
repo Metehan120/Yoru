@@ -1056,8 +1056,9 @@ impl Ui<'_> {
             }
         };
         let tree = &mut *self.tree;
+        let now = tree.clock.now();
         tree.tasks
-            .schedule(&tree.nodes, Some(id), delay, None, Box::new(once))
+            .schedule(&tree.nodes, Some(id), delay, None, Box::new(once), now)
     }
 
     /// Runs `f` every `period`, at least a millisecond, until cancelled or the node `id` is removed.
@@ -1080,12 +1081,14 @@ impl Ui<'_> {
     ) -> TaskId {
         let mut f = f;
         let tree = &mut *self.tree;
+        let now = tree.clock.now();
         tree.tasks.schedule(
             &tree.nodes,
             Some(id),
             period,
             Some(period),
             Box::new(move |ui| f(ui, id)),
+            now,
         )
     }
 
@@ -1105,8 +1108,9 @@ impl Ui<'_> {
             }
         };
         let tree = &mut *self.tree;
+        let now = tree.clock.now();
         tree.tasks
-            .schedule(&tree.nodes, None, delay, None, Box::new(once))
+            .schedule(&tree.nodes, None, delay, None, Box::new(once), now)
     }
 
     /// `every` for a task of no node: it runs until cancelled or the window closes.
@@ -1120,8 +1124,9 @@ impl Ui<'_> {
     /// ```
     pub fn interval<F: FnMut(&mut Ui) + 'static>(&mut self, period: Duration, f: F) -> TaskId {
         let tree = &mut *self.tree;
+        let now = tree.clock.now();
         tree.tasks
-            .schedule(&tree.nodes, None, period, Some(period), Box::new(f))
+            .schedule(&tree.nodes, None, period, Some(period), Box::new(f), now)
     }
 
     /// Calls `f` once per frame for `duration`, with the progress from 0 to 1 shaped by `ease`. The
@@ -1395,7 +1400,8 @@ impl Ui<'_> {
     }
 
     /// The tree as text, one node a line and indented by depth: id, kind, box as of the last
-    /// layout, the size it asked for, and what it takes. Flags what is hidden or has no size, and
+    /// layout, the size it asked for, and what it takes. Flags what is hidden or has no size, what
+    /// a clip or the window cuts (`CUT`) or leaves nothing of (`OUTSIDE`), and
     /// the layer of the nodes that are hit targets.
     pub fn debug_tree(&self) -> String {
         self.tree.debug_tree()

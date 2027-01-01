@@ -1,6 +1,9 @@
 //! The focus, key presses and text from the keyboard or the input method.
 
-use winit::keyboard::{Key, NamedKey};
+use winit::{
+    event::ElementState,
+    keyboard::{Key, NamedKey},
+};
 
 use super::Event;
 use crate::{
@@ -10,6 +13,21 @@ use crate::{
 };
 
 impl RenderTree {
+    /// A key press or release: the global handlers, then the focused node.
+    pub fn keyboard(&mut self, event: &KeyEvent) -> bool {
+        if event.state == ElementState::Pressed {
+            self.input.touchpad.stop();
+        }
+        let focused = self.input.focused;
+        let seen = self.global_key(event);
+        // a global handler that moved focus used up the press, or the key that opened
+        // a text box would be typed into it
+        let handled = event.state == ElementState::Pressed
+            && self.input.focused == focused
+            && self.key(event);
+        seen || handled
+    }
+
     pub fn key(&mut self, event: &KeyEvent) -> bool {
         // any press elsewhere drops a text selection, so one that exists is what the user means
         if self.selection_key(&event.logical_key) {
@@ -98,7 +116,7 @@ impl RenderTree {
             self.nodes.ring = new;
             self.nodes.repaint_mutator();
         }
-        if self.window.handle.is_none() {
+        if self.window.handle.is_none() && !self.clock.is_held() {
             return true;
         }
 

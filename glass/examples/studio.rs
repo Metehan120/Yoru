@@ -386,11 +386,56 @@ fn setup(ui: &mut Ui) -> [NodeId; 2] {
     pages.expect("built with their parent")
 }
 
+/// Does what the arguments say, in order:
+/// `--click 80,84 --wait 300 --type hello --key Tab --scroll 100 --screenshot studio.png --tree tree.txt --at 80,84`
+#[cfg(feature = "headless")]
+fn headless(mut args: impl Iterator<Item = String>) -> Result<(), Box<dyn std::error::Error>> {
+    use yoru_core::input::{Key, NamedKey};
+    let mut app = yoru_core::Headless::new(1200.0, 780.0, 1.0)?;
+    app.setup(|ui| {
+        setup(ui);
+    });
+    while let Some(action) = args.next() {
+        let value = args.next().ok_or("an action without a value")?;
+        match action.as_str() {
+            "--click" | "--move" | "--at" => {
+                let (x, y) = value.split_once(',').ok_or("expected x,y")?;
+                let (x, y) = (x.parse()?, y.parse()?);
+                match action.as_str() {
+                    "--click" => app.click(x, y),
+                    "--move" => app.move_to(x, y),
+                    _ => print!("{}", app.debug_at(x, y)),
+                }
+            }
+            "--wait" => app.advance(Duration::from_millis(value.parse()?)),
+            "--type" => app.type_text(&value),
+            "--key" => app.key(Key::Named(match value.as_str() {
+                "Tab" => NamedKey::Tab,
+                "Enter" => NamedKey::Enter,
+                "Escape" => NamedKey::Escape,
+                "Down" => NamedKey::ArrowDown,
+                "Up" => NamedKey::ArrowUp,
+                _ => return Err(format!("no key named {value}").into()),
+            })),
+            "--scroll" => app.scroll(0.0, value.parse()?),
+            "--screenshot" => app.screenshot()?.save_png(value)?,
+            "--tree" => std::fs::write(value, app.debug_tree())?,
+            _ => return Err(format!("no action named {action}").into()),
+        }
+    }
+    Ok(())
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let window = WindowOptions::new("yoru-glass studio")
         .size(1200.0, 780.0)
         .min_size(900.0, 640.0)
         .decorations(false);
+    // with the feature `headless` it can be used without a window, see `headless`
+    #[cfg(feature = "headless")]
+    if std::env::args().len() > 1 {
+        return headless(std::env::args().skip(1));
+    }
     let mut app = App::new().set_window_options(window);
 
     app.setup(|ui| {

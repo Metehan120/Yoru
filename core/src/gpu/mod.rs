@@ -253,7 +253,7 @@ impl Gpu {
     }
 
     /// A `Gpu` without a window, for tests that need text shaped. `draw` does nothing.
-    #[cfg(any(test, feature = "testing"))]
+    #[cfg(any(test, feature = "testing", feature = "headless"))]
     pub fn offscreen(width: u32, height: u32, scale: f32) -> Result<Self, Box<dyn Error>> {
         let shared = Shared::open(wgpu::Instance::default(), None, MemoryHints::Performance)?;
         let config = wgpu::SurfaceConfiguration {
@@ -547,6 +547,70 @@ impl Gpu {
         }
         self.queue.present(frame);
         true
+    }
+
+    /// The frame `draw` would show, as rows of RGBA from the top. For an `offscreen` one, whose
+    /// format is RGBA.
+    #[cfg(feature = "headless")]
+    pub fn capture(
+        &mut self,
+        layers: &[Layer],
+        transforms: &[Transform],
+        stops: &[GradientStop],
+    ) -> Result<Vec<u8>, Box<dyn Error>> {
+        use wgpu::TextureUsages as Usage;
+        let size = wgpu::Extent3d {
+            width: self.config.width,
+            height: self.config.height,
+            depth_or_array_layers: 1,
+        };
+        let target = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("screenshot"),
+            size,
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: self.config.format,
+            usage: Usage::RENDER_ATTACHMENT | Usage::COPY_SRC | backdrop::READABLE,
+            view_formats: &[],
+        });
+        // a row of a copy is a multiple of 256 bytes
+        let row = size.width * 4;
+        let padded = row.next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+        let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("screenshot"),
+            size: u64::from(padded) * u64::from(size.height),
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+
+        let mut encoder = self.encode(&target, layers, transforms, stops, true);
+        encoder.copy_texture_to_buffer(
+            target.as_image_copy(),
+            wgpu::TexelCopyBufferInfo {
+                buffer: &buffer,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(padded),
+                    rows_per_image: None,
+                },
+            },
+            size,
+        );
+        self.queue.submit([encoder.finish()]);
+        #[cfg(feature = "profile")]
+        if let Some(timer) = &mut self.timer {
+            timer.submitted();
+        }
+
+        buffer.slice(..).map_async(wgpu::MapMode::Read, |_| {});
+        self.device.poll(wgpu::PollType::wait_indefinitely())?;
+        let mapped = buffer.slice(..).get_mapped_range()?;
+        Ok(mapped
+            .chunks(padded as usize)
+            .flat_map(|line| &line[..row as usize])
+            .copied()
+            .collect())
     }
 
     /// Records a frame: layer by layer, in one render pass, and one more for each layer whose

@@ -90,7 +90,7 @@ impl Default for Waker {
 
 impl Waker {
     /// One without an event loop, and what it wakes.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "headless"))]
     pub fn detached() -> (Self, Receiver<TaskId>) {
         let (ready, woken) = channel();
         (Self { proxy: None, ready }, woken)
@@ -619,7 +619,7 @@ impl<const DEBUG: bool> App<DEBUG> {
             match request {
                 Request::Open(mut tree, options) => {
                     // a message sent before now woke nobody, as the window was not in `screens`
-                    tree.tasks.wake_all();
+                    tree.tasks.wake_all(Instant::now());
                     tree.new_fonts.extend(self.fonts.iter().cloned());
                     tree.new_default_font = tree.new_default_font.or(self.default_font);
                     if let Err(error) = self.open(el, Screen::new(tree, options)) {
@@ -692,7 +692,7 @@ impl<const DEBUG: bool> ApplicationHandler for App<DEBUG> {
     fn proxy_wake_up(&mut self, _: &dyn ActiveEventLoop) {
         // the tasks run in `about_to_wait`, which comes next
         while let Ok(task) = self.ready.try_recv() {
-            self.screens.iter_mut().any(|s| s.tree.tasks.wake(task));
+            self.screens.iter_mut().any(|s| s.tree.tasks.wake(task, Instant::now()));
         }
         #[cfg(all(feature = "accessibility", any(target_os = "linux", windows, target_os = "macos")))]
         while let Ok((window, asked)) = self.hub.asked.try_recv() {
@@ -832,9 +832,6 @@ impl<const DEBUG: bool> ApplicationHandler for App<DEBUG> {
                 ..
             } if event.state == ElementState::Pressed => false,
             WindowEvent::KeyboardInput { event, .. } => {
-                if event.state == ElementState::Pressed {
-                    screen.input.touchpad.stop();
-                }
                 if DEBUG
                     && event.state == ElementState::Pressed
                     && event.logical_key == Key::Named(NamedKey::F12)
@@ -844,14 +841,7 @@ impl<const DEBUG: bool> ApplicationHandler for App<DEBUG> {
                     screen.scene.fresh = true;
                     window.request_redraw();
                 }
-                let focused = screen.input.focused;
-                let seen = screen.global_key(&event);
-                // a global handler that moved focus used up the press, or the key that opened
-                // a text box would be typed into it
-                let handled = event.state == ElementState::Pressed
-                    && screen.input.focused == focused
-                    && screen.key(&event);
-                seen || handled
+                screen.keyboard(&event)
             }
             WindowEvent::PointerMoved { position, .. } => {
                 let position = position.to_logical::<f32>(screen.window.scale.into());
@@ -872,22 +862,7 @@ impl<const DEBUG: bool> ApplicationHandler for App<DEBUG> {
                 ..
             } => {
                 let pressed = state == ElementState::Pressed;
-                if pressed {
-                    screen.input.touchpad.stop();
-                }
-                let kind = if pressed {
-                    MouseKind::Press(button)
-                } else {
-                    MouseKind::Release(button)
-                };
-                let mut changed = screen.mouse(kind, *at);
-                if button == MouseButton::Left {
-                    changed |= if pressed {
-                        screen.press(*at)
-                    } else {
-                        screen.release()
-                    };
-                }
+                let changed = screen.button(button, pressed, *at);
                 screen.update_cursor(*at);
                 changed
             }

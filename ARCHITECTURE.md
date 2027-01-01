@@ -134,6 +134,12 @@ Your handlers all run on the UI thread. The loop is told when the next task is d
 
 A message from `ui.on_message` is a task with no due time. `Mailbox::send` queues the message, sends the task's id to the event loop and wakes it, and the loop makes that task due.
 
+### Without a window
+
+`headless.rs` · [book](book/src/debugging.md)
+
+`Headless` is a `RenderTree` with an offscreen `Gpu` and no window, driven through the same calls the app makes: `keyboard`, `button`, `pointer_moved`, `scroll`. The frame is encoded as for a window, into a texture that is read back. Its `Clock` can be held, so time passes only when told to. Behind the `headless` feature, without which the clock is nothing and `now` is `Instant::now`.
+
 ### Windows
 
 `window.rs`, `app.rs` · [book](book/src/windows.md)

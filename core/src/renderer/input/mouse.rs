@@ -1,6 +1,7 @@
 //! The pointer: hover, clicks, drags, the wheel and the cursor icon.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use winit::event::MouseButton;
 
 use super::{Dragging, Event};
 use crate::{
@@ -19,8 +20,29 @@ const MULTI_CLICK_SLOP: f32 = 4.0;
 const THUMB_SLACK: f32 = 4.0;
 
 impl RenderTree {
+    /// A mouse button going down or up at `cursor`.
+    pub fn button(&mut self, button: MouseButton, pressed: bool, cursor: Vec2) -> bool {
+        if pressed {
+            self.input.touchpad.stop();
+        }
+        let kind = if pressed {
+            MouseKind::Press(button)
+        } else {
+            MouseKind::Release(button)
+        };
+        let mut changed = self.mouse(kind, cursor);
+        if button == MouseButton::Left {
+            changed |= if pressed {
+                self.press(cursor)
+            } else {
+                self.release()
+            };
+        }
+        changed
+    }
+
     fn count_click(&mut self, cursor: Vec2) {
-        let now = Instant::now();
+        let now = self.clock.now();
         let again = self.input.last_press.is_some_and(|(at, last)| {
             now - at <= MULTI_CLICK && (cursor - last).abs().max_element() <= MULTI_CLICK_SLOP
         });

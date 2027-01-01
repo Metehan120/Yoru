@@ -24,6 +24,7 @@ unicode-segmentation = "1"
 arboard = { version = "3", default-features = false }
 enum_dispatch = "0.3"
 accesskit = { version = "0.25", optional = true }
+png = { version = "0.18", optional = true }
 
 [features]
 default = ["clipboard-image", "icons"]
@@ -35,6 +36,8 @@ profile = []
 thread-pool = []
 # internals the tests of yoru need, not API
 testing = []
+# screenshots of a UI without a window, see `Headless`
+headless = ["dep:png"]
 # screen readers, through AccessKit
 accessibility = [
     "dep:accesskit",

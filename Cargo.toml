@@ -25,6 +25,8 @@ clipboard-image = ["yoru-core/clipboard-image"]
 # the `Icon` enum and its font, 58 KB
 icons = ["yoru-core/icons"]
 profile = ["yoru-core/profile"]
+# screenshots without a window, see `yoru_core::Headless`
+headless = ["yoru-core/headless"]
 # image pages and uploads run off the UI thread
 thread-pool = ["yoru-core/thread-pool"]
 # screen readers, see `Ui::access`

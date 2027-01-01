@@ -31,6 +31,35 @@ use crate::{
 };
 use winit::data_transfer::DataTransferId;
 
+/// The time for animations, tasks and clicks. Only with the feature `headless` can it be held,
+/// otherwise this is nothing and `now` is `Instant::now`.
+#[derive(Default)]
+pub struct Clock {
+    /// Set by `Headless`, whose time only passes when told to.
+    #[cfg(feature = "headless")]
+    pub held: Option<Instant>,
+}
+
+impl Clock {
+    #[inline]
+    pub fn now(&self) -> Instant {
+        #[cfg(feature = "headless")]
+        if let Some(now) = self.held {
+            return now;
+        }
+        Instant::now()
+    }
+
+    /// Whether this is a tree of `Headless`, which has no window and never gets one.
+    #[inline]
+    pub fn is_held(&self) -> bool {
+        #[cfg(feature = "headless")]
+        return self.held.is_some();
+        #[cfg(not(feature = "headless"))]
+        false
+    }
+}
+
 #[derive(Default)]
 pub struct RenderTree {
     pub id: WindowId,
@@ -57,6 +86,7 @@ pub struct RenderTree {
     states: StateTree,
     /// The version of the global colors this was last painted with.
     global_colors: u32,
+    pub clock: Clock,
 }
 
 // Setting it up.
@@ -175,7 +205,7 @@ impl RenderTree {
         // after the hooks, so what they start moves in this frame
         {
             timed!(Animations);
-            self.run_animations(Instant::now());
+            self.run_animations(self.clock.now());
         }
         {
             timed!(Updates);

@@ -168,6 +168,10 @@ pub mod clipboard;
 mod dnd;
 pub use app::*;
 mod gpu;
+#[cfg(feature = "headless")]
+mod headless;
+#[cfg(feature = "headless")]
+pub use headless::*;
 pub mod raw_elements;
 mod renderer;
 /// Internals for the tests of `yoru`'s widgets. Not part of the API.
@@ -231,7 +235,7 @@ pub mod input {
         TextEvent, TouchpadEvent, TouchpadKind,
     };
     pub use winit::event::{ElementState, KeyEvent, MouseButton, TouchPhase};
-    pub use winit::keyboard::{Key, KeyCode, NamedKey, PhysicalKey};
+    pub use winit::keyboard::{Key, KeyCode, ModifiersState, NamedKey, PhysicalKey};
 }
 mod gpu_config;
 pub use gpu_config::*;

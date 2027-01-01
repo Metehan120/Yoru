@@ -23,6 +23,12 @@ cargo run --release -p yoru-glass --example basic
 cargo run --release -p yoru-glass --example more
 ```
 
+With the `headless` feature the studio runs without a window and does what its arguments say, in order, see [Debugging](https://metehan120.github.io/Yoru/book/debugging.html):
+
+```sh
+cargo run -p yoru-glass --example studio --features profile,headless -- --click 81,84 --wait 600 --screenshot studio.png
+```
+
 ## One widget, another look
 
 Most widgets take a `GlassStyle` with `style`, and their handle with `set_style`. The spinner is not glass and has neither, and the button and the text fields take it only when built.

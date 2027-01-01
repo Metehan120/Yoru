@@ -588,14 +588,14 @@ fn a_message_handler_runs_only_when_woken_and_in_order() {
     assert!(seen.borrow().is_empty());
 
     // what the event loop does when the waker says so
-    assert!(tree.tasks.wake(mailbox.task()));
+    assert!(tree.tasks.wake(mailbox.task(), Instant::now()));
     assert!(tree.run_tasks(now));
     assert_eq!(*seen.borrow(), [1, 2, 3]);
 
     // the handler stays, and is idle until the next wake
     assert!(!tree.run_tasks(now));
     mailbox.send(4).unwrap();
-    assert!(tree.tasks.wake(mailbox.task()));
+    assert!(tree.tasks.wake(mailbox.task(), Instant::now()));
     assert!(tree.run_tasks(now));
     assert_eq!(*seen.borrow(), [1, 2, 3, 4]);
 }
@@ -605,7 +605,7 @@ fn a_message_handler_that_was_cancelled_hands_the_message_back() {
     let mut tree = RenderTree::new();
     let mailbox = tree.ui().on_message(|_, _: String| {});
     assert!(tree.ui().cancel(mailbox.task()));
-    assert!(!tree.tasks.wake(mailbox.task()));
+    assert!(!tree.tasks.wake(mailbox.task(), Instant::now()));
     assert_eq!(mailbox.send("late".to_string()), Err("late".to_string()));
 }
 
@@ -1314,7 +1314,7 @@ fn a_message_handler_made_with_its_window_can_be_woken() {
     let Some(Request::Open(mut child, _)) = tree.requests.pop() else {
         panic!("no window asked for");
     };
-    child.tasks.wake_all();
+    child.tasks.wake_all(Instant::now());
     child.run_tasks(Instant::now());
     assert_eq!(got.get(), 7);
 }
@@ -2283,4 +2283,58 @@ fn a_screen_reader_is_told_the_tree_you_built_and_then_what_changed() {
     tree.ui().access(panel, total);
     let update = tree.access_update(&mut told);
     assert!(update.nodes.iter().any(|(_, n)| n.value() == Some("Total 42")));
+}
+
+#[cfg(feature = "headless")]
+#[test]
+fn a_screenshot_has_what_was_built() {
+    let Ok(mut app) = crate::Headless::new(70.0, 20.0, 1.0) else {
+        return;
+    };
+    app.setup(|ui| {
+        let red = Color::hex(0xFF0000);
+        ui.frame(Frame::new(Size::Px(10.0), Size::Px(10.0), red).at(Vec2::new(5.0, 5.0)));
+    });
+    // 70 pixels are not a multiple of 256 bytes, so the rows of the copy have padding
+    let shot = app.screenshot().unwrap();
+    assert_eq!(shot.rgba.len(), 70 * 20 * 4);
+    assert_eq!(shot.pixel(10, 10), Some([255, 0, 0, 255]));
+    assert_ne!(shot.pixel(40, 10), shot.pixel(10, 10));
+    assert_eq!(shot.pixel(70, 0), None);
+}
+
+#[cfg(feature = "headless")]
+#[test]
+fn a_headless_ui_takes_input_and_time_passes_when_told() {
+    use std::time::Duration;
+    let Ok(mut app) = crate::Headless::new(100.0, 100.0, 1.0) else {
+        return;
+    };
+    let fired = Rc::new(Cell::new(0));
+    let counter = fired.clone();
+    app.setup(|ui| {
+        ui.timeout(Duration::from_millis(100), move |_| counter.set(counter.get() + 1));
+    });
+    app.advance(Duration::from_millis(99));
+    assert_eq!(fired.get(), 0);
+    app.advance(Duration::from_millis(1));
+    assert_eq!(fired.get(), 1);
+}
+
+#[test]
+fn the_debug_tree_says_what_is_cut_off() {
+    let Some(mut tree) = tree_with_gpu(100, 100) else {
+        return;
+    };
+    let mut ui = tree.ui();
+    let square = |x| Frame::new(Size::Px(20.0), Size::Px(20.0), BLACK).at(Vec2::new(x, 10.0));
+    ui.frame(square(10.0));
+    ui.frame(square(90.0));
+    ui.frame(square(200.0));
+    assert!(tree.prepare());
+    let out = tree.debug_tree();
+    let lines: Vec<&str> = out.lines().collect();
+    assert!(!lines[0].ends_with("CUT") && !lines[0].ends_with("OUTSIDE"));
+    assert!(lines[1].ends_with("CUT"));
+    assert!(lines[2].ends_with("OUTSIDE"));
 }
