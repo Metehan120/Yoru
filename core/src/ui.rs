@@ -1120,6 +1120,24 @@ impl Ui<'_> {
         self.tree.globals.add_key(Rc::new(RefCell::new(f)))
     }
 
+    /// A press of Escape, for what it closes. Only the newest of these handlers runs, so one press
+    /// closes what was opened last, such as a list in a modal and not the modal too. Take it away
+    /// with `remove_event` when it closes.
+    ///
+    /// ```
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let escape = ui.on_escape(|_| println!("close"));
+    /// ui.remove_event(escape);
+    /// # }
+    /// ```
+    pub fn on_escape<F>(&mut self, mut f: F) -> EventId
+    where
+        F: FnMut(&mut Ui) + 'static,
+    {
+        let f = move |ui: &mut Ui, _: &crate::input::KeyEvent| f(ui);
+        self.tree.globals.add_escape(Rc::new(RefCell::new(f)))
+    }
+
     /// Every mouse event of the window, whatever is under the cursor.
     ///
     /// ```

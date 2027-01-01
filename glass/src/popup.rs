@@ -358,13 +358,7 @@ impl Popup {
         });
 
         let popup = self.clone();
-        let escape = ui.on_keyboard_event(move |ui, event| {
-            if event.state == ElementState::Pressed
-                && event.logical_key == Key::Named(NamedKey::Escape)
-            {
-                popup.close(ui);
-            }
-        });
+        let escape = ui.on_escape(move |ui| popup.close(ui));
         self.0.set(Some((backdrop, escape)));
         {
             let mut keys = self.1.borrow_mut();

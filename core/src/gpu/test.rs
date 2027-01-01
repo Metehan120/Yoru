@@ -774,6 +774,24 @@ fn no_page_is_made_past_the_limit() {
 }
 
 #[test]
+fn an_empty_page_makes_way_when_the_limit_is_reached() {
+    let Some((device, queue)) = headless() else {
+        return;
+    };
+    let globals = Globals::new(&device);
+    let mut images = ImagePipeline::new(&device, ATLAS_FORMAT, &globals);
+    // room for one page of 512 by 512, and not for one more
+    let memory = ImageMemory::DEFAULT.with_page(512).with_limit(3 << 19);
+    images.configure(&device, memory);
+    assert!(images.load(&device, &queue, 1, &[0; 4], 1, 1));
+    images.unload(1);
+    // too big for the empty page, which is still within `keep`
+    let big = vec![0; 600 * 600 * 4];
+    assert!(images.load(&device, &queue, 2, &big, 600, 600));
+    assert_eq!(images.page_count(), 1);
+}
+
+#[test]
 fn an_empty_page_goes_after_the_time_it_is_kept() {
     let Some((device, queue)) = headless() else {
         return;

@@ -314,6 +314,8 @@ impl TableHandle {
             });
         }
         let frame = ui.frame(frame);
+        // the table takes the keys, not its rows
+        ui.set_tab_stop(frame, false);
         ui.child_of(frame, |ui| {
             ui.stack(StackLayout::horizontal(Size::Fill, Size::Fill), |ui| {
                 for (i, column) in state.columns.iter().enumerate() {

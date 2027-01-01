@@ -137,7 +137,7 @@ impl TabsHandle {
             height,
         } = &*self.parts;
         let count = heads.len();
-        let gaps = style.gap * (count - 1) as f32;
+        let gaps = style.gap * count.saturating_sub(1) as f32;
         let tab_w = (width - gaps) / count as f32;
         let line = line_height(style.font_size);
         let page_h = (height - style.header_height).max(0.0);

@@ -4,7 +4,6 @@ use yoru::widgets::Widget;
 
 use yoru_core::{
     EventId, NodeId, TaskId, Ui,
-    input::{ElementState, Key, NamedKey},
     layout::{Align, Justify, StackLayout},
     raw_elements::frame::Frame,
     utils::{Color, Ease, Size},
@@ -62,13 +61,7 @@ impl GlassModalHandle {
         });
         if self.close_on_escape {
             let modal = self.clone();
-            let escape = ui.on_keyboard_event(move |ui, event| {
-                if event.state == ElementState::Pressed
-                    && event.logical_key == Key::Named(NamedKey::Escape)
-                {
-                    modal.dismiss(ui);
-                }
-            });
+            let escape = ui.on_escape(move |ui| modal.dismiss(ui));
             self.escape.set(Some(escape));
         }
     }

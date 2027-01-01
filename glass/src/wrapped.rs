@@ -459,7 +459,7 @@ impl GlassScrollArea {
 
     pub fn build(self, ui: &mut Ui, children: impl FnOnce(&mut Ui)) -> ScrollAreaHandle {
         let handle = self.area.round_clip(true).build(ui, children);
-        glaze(ui, handle.root, Widget::Table);
+        glaze(ui, handle.root, Widget::ScrollArea);
         flatten(ui, handle.root);
         handle
     }
@@ -504,7 +504,7 @@ impl GlassVirtualList {
 
     pub fn build(self, ui: &mut Ui) -> VirtualHandle {
         let handle = self.list.round_clip(true).build(ui);
-        glaze(ui, handle.list, Widget::Table);
+        glaze(ui, handle.list, Widget::VirtualList);
         handle
     }
 }

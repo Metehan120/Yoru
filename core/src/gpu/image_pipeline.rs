@@ -487,10 +487,13 @@ impl ImagePipeline {
                 } else {
                     [room.width as u32, room.height as u32]
                 };
-                let held: usize = self.pages.iter().flatten().map(Page::bytes).sum();
                 let wanted = size[0] as u64 * size[1] as u64 * 4;
-                if self.limit.is_some_and(|limit| held as u64 + wanted > limit) {
-                    return None;
+                if !self.has_budget(wanted) {
+                    // empty pages that only wait for `keep` make way
+                    self.free_empty(None);
+                    if !self.has_budget(wanted) {
+                        return None;
+                    }
                 }
                 let mut page = self.new_page(device, size);
                 let slot = page.allocator.allocate(room)?;
@@ -513,6 +516,13 @@ impl ImagePipeline {
         self.regions
             .insert(id, (index, slot.id, [x as f32, y as f32]));
         Some((page.gpu.clone(), [x, y]))
+    }
+
+    /// Whether `bytes` more of pages stay inside the limit.
+    fn has_budget(&self, bytes: u64) -> bool {
+        let held: usize = self.pages.iter().flatten().map(Page::bytes).sum();
+        self.limit
+            .is_none_or(|limit| held as u64 + bytes <= limit)
     }
 
     /// A page whose texture is made by the thread of the images if there is one, or now.

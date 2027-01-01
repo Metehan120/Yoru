@@ -23,6 +23,8 @@ type List<F> = Vec<(EventId, F)>;
 #[derive(Default)]
 pub struct Globals {
     keys: List<Handler<crate::input::KeyEvent>>,
+    /// Only the newest runs, see `Ui::on_escape`.
+    escapes: List<Handler<crate::input::KeyEvent>>,
     mouse: List<Handler<MouseEvent>>,
     files: List<Handler<FileDrop>>,
     focus: List<Handler<bool>>,
@@ -36,9 +38,14 @@ impl Globals {
 
     /// How many key handlers there are.
     #[cfg(any(test, feature = "testing"))]
-    #[allow(dead_code)]
     pub fn key_handlers(&self) -> usize {
-        self.keys.len()
+        self.keys.len() + self.escapes.len()
+    }
+
+    pub fn add_escape(&mut self, f: Handler<crate::input::KeyEvent>) -> EventId {
+        let id = self.id();
+        self.escapes.push((id, f));
+        id
     }
 
     pub fn add_key(&mut self, f: Handler<crate::input::KeyEvent>) -> EventId {
@@ -74,6 +81,7 @@ impl Globals {
     pub fn remove(&mut self, id: EventId) -> bool {
         let before = self.len();
         self.keys.retain(|(at, _)| *at != id);
+        self.escapes.retain(|(at, _)| *at != id);
         self.mouse.retain(|(at, _)| *at != id);
         self.files.retain(|(at, _)| *at != id);
         self.focus.retain(|(at, _)| *at != id);
@@ -82,7 +90,12 @@ impl Globals {
     }
 
     fn len(&self) -> usize {
-        self.keys.len() + self.mouse.len() + self.files.len() + self.focus.len() + self.close.len()
+        self.keys.len()
+            + self.escapes.len()
+            + self.mouse.len()
+            + self.files.len()
+            + self.focus.len()
+            + self.close.len()
     }
 }
 
@@ -101,7 +114,15 @@ impl RenderTree {
 
     /// Sends a key press or release to the global handlers.
     pub fn global_key(&mut self, event: &crate::input::KeyEvent) -> bool {
-        self.broadcast(self.globals.keys.clone(), event)
+        use crate::input::{ElementState, Key, NamedKey};
+        // taken first, so what a handler opens does not get this press
+        let escape = (event.state == ElementState::Pressed
+            && !event.repeat
+            && event.logical_key == Key::Named(NamedKey::Escape))
+        .then(|| self.globals.escapes.last().cloned())
+        .flatten();
+        let seen = self.broadcast(self.globals.keys.clone(), event);
+        seen | self.broadcast(escape.into_iter().collect(), event)
     }
 
     /// Like `global_key` for the mouse. `local` and `size` are those of the window.

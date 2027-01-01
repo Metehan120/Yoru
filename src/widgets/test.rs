@@ -4,7 +4,7 @@ use crate::widgets::{
     Dropdown, DropdownStyle, HoverArea, Menu, MenuStyle, Modal, NumberInput, NumberInputStyle,
     PasswordInput, Popover, ProgressBar, RadioGroup, Slider, Spinner, Splitter, Table, TableSort,
     TableStyle, Tabs, Text, TextInput, TextInputStyle, Toast, Toggle, Tooltip, VirtualList,
-    color_picker::Hsv, menu::fit,
+    Widget, WidgetColor, WidgetTheme, color_picker::Hsv, menu::fit,
 };
 use std::{
     cell::{Cell, RefCell},
@@ -2000,4 +2000,65 @@ fn tab_presses_buttons_and_can_be_turned_off() {
     tree.ui().disable_tab_focus(true);
     keys(&mut tree, &[NamedKey::Tab]);
     assert_eq!(tree.ui().focused(), Some(dropdown.root));
+}
+
+/// Escape as the window sends it, to the window's handlers.
+fn escape(tree: &mut RenderTree) {
+    let key = Key::Named(NamedKey::Escape);
+    tree.global_key(&KeyEvent {
+        physical_key: PhysicalKey::Code(KeyCode::Escape),
+        logical_key: key.clone(),
+        text: None,
+        location: crate::winit::keyboard::KeyLocation::Standard,
+        state: ElementState::Pressed,
+        repeat: false,
+        text_with_all_modifiers: None,
+        key_without_modifiers: key,
+    });
+}
+
+#[test]
+fn escape_closes_only_what_was_opened_last() {
+    let mut tree = RenderTree::new();
+    let below = Modal::new(Size::Px(30.0), Size::Px(30.0)).build(&mut tree.ui(), |_| {});
+    let above = Modal::new(Size::Px(20.0), Size::Px(20.0)).build(&mut tree.ui(), |_| {});
+    below.open(&mut tree.ui());
+    above.open(&mut tree.ui());
+
+    escape(&mut tree);
+    assert!(below.is_open() && !above.is_open());
+    escape(&mut tree);
+    assert!(!below.is_open());
+}
+
+#[test]
+fn tab_passes_the_rows_of_a_table() {
+    let mut tree = RenderTree::new();
+    let table = Table::new(Size::Px(100.0), Size::Px(100.0))
+        .column("a", 100.0)
+        .count(3)
+        .on_select(|_, _| {})
+        .build(&mut tree.ui());
+    keys(&mut tree, &[NamedKey::Tab]);
+    let list = tree.ui().focused();
+    assert!(list.is_some() && list != Some(table.root));
+    // there is nothing else for Tab to go to
+    keys(&mut tree, &[NamedKey::Tab]);
+    assert_eq!(tree.ui().focused(), list);
+}
+
+#[test]
+fn change_all_goes_over_the_colors_of_single_widgets() {
+    let green = Color::rgb(0, 255, 0);
+    let theme = WidgetTheme::light().change_all(WidgetColor::Accent, green);
+    let markdown = WidgetColor::Accent.on(Widget::Markdown);
+    let last = theme.colors.iter().rev().find(|(id, _)| *id == markdown);
+    assert!(last.is_some_and(|&(_, color)| color == green));
+}
+
+#[test]
+fn tabs_without_a_tab_can_be_restyled() {
+    let mut tree = RenderTree::new();
+    let tabs = Tabs::new(100.0, 100.0).build(&mut tree.ui());
+    tabs.set_style(&mut tree.ui(), Default::default());
 }

@@ -4,7 +4,6 @@ use yoru::widgets::Widget;
 
 use yoru_core::{
     EventId, NodeId, TaskId, Ui,
-    input::{ElementState, Key, NamedKey},
     raw_elements::frame::Frame,
     utils::{Color, Ease, Size, Vec2},
 };
@@ -57,13 +56,7 @@ impl GlassPopoverHandle {
             }
         });
         let popover = self.clone();
-        let escape = ui.on_keyboard_event(move |ui, event| {
-            if event.state == ElementState::Pressed
-                && event.logical_key == Key::Named(NamedKey::Escape)
-            {
-                popover.dismiss(ui);
-            }
-        });
+        let escape = ui.on_escape(move |ui| popover.dismiss(ui));
         self.escape.set(Some(escape));
     }
 

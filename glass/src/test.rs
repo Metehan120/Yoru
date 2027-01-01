@@ -837,3 +837,22 @@ fn a_combo_box_is_opened_and_picked_from_with_the_keys() {
     press(&mut tree, Enter);
     assert_eq!((combo.is_open(), combo.selected()), (false, Some(1)));
 }
+
+#[test]
+fn a_resized_pill_stays_a_pill_and_a_panel_can_be_left_uncut() {
+    let mut tree = RenderTree::new();
+    let button = GlassButton::new("Play", 100.0, 40.0).build(&mut tree.ui());
+    button.set_size(&mut tree.ui(), 100.0, 60.0);
+    assert_eq!(
+        tree.ui().frame_mut(button.root).unwrap().style.radius,
+        30_u32.into()
+    );
+
+    let mut ui = tree.ui();
+    let cut = GlassPanel::new(Size::Px(10.0), Size::Px(10.0)).build(&mut ui, |_| {});
+    let uncut = GlassPanel::new(Size::Px(10.0), Size::Px(10.0))
+        .round_clip(false)
+        .build(&mut ui, |_| {});
+    assert!(ui.frame_mut(cut).unwrap().round_clip);
+    assert!(!ui.frame_mut(uncut).unwrap().round_clip);
+}

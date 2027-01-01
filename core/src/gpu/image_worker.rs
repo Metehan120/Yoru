@@ -133,6 +133,10 @@ impl Worker {
 
     /// Waits until everything sent so far is done.
     pub fn idle(&self) {
+        // a canvas asks on every redraw, which should not cost a trip to the thread
+        if self.is_idle() {
+            return;
+        }
         let (done, wait) = sync_channel(1);
         if self.send(Job::Fence(done)) {
             let _ = wait.recv();

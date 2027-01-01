@@ -920,6 +920,8 @@ impl DatePickerHandle {
             }
         });
         let cell = ui.frame(cell);
+        // the calendar takes the keys, not its days
+        ui.set_tab_stop(cell, false);
         let mut label = cell;
         ui.child_of(cell, |ui| {
             label = centered("", size, style.font_size - 1.0, style.text, style).build(ui);

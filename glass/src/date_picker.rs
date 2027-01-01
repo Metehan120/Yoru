@@ -876,6 +876,13 @@ impl GlassDatePicker {
         });
         let popover = handle.popover.clone();
         unhook(ui, root, input, move |ui| popover.remove(ui));
+        // Escape and a click outside go through the popover, and not through `close`
+        let before = handle.before.clone();
+        handle.popover.set_on_close(move |ui| {
+            if let Some(id) = before.take().filter(|&id| ui.is_shown(id)) {
+                ui.focus(id);
+            }
+        });
         handle.listen(ui, &arrows);
         handle
     }
@@ -958,6 +965,9 @@ impl GlassDatePickerHandle {
                     click.refocus(ui);
                     click.click(ui, i);
                 });
+                drop(frame);
+                // the calendar takes the keys, not its days
+                ui.set_tab_stop(tile.frame, false);
             }
         }
 

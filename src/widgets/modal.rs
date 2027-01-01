@@ -4,7 +4,6 @@ use std::{cell::Cell, rc::Rc};
 
 use crate::{
     EventId, NodeId, Ui,
-    input::{ElementState, Key, NamedKey},
     layout::{Align, Axis, Justify, StackLayout},
     raw_elements::frame::Frame,
     utils::{Backdrop, Color, Size, Vec2},
@@ -81,13 +80,7 @@ impl ModalHandle {
         }
         if self.state.close_on_escape {
             let handle = self.clone();
-            let escape = ui.on_keyboard_event(move |ui, event| {
-                if event.state == ElementState::Pressed
-                    && event.logical_key == Key::Named(NamedKey::Escape)
-                {
-                    handle.dismiss(ui);
-                }
-            });
+            let escape = ui.on_escape(move |ui| handle.dismiss(ui));
             self.state.escape.set(Some(escape));
         }
     }

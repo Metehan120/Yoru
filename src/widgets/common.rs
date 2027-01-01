@@ -231,13 +231,7 @@ impl Popup {
         rows: Vec<Row>,
         close: impl Fn(&mut Ui) + 'static,
     ) -> Self {
-        let escape = ui.on_keyboard_event(move |ui, event| {
-            if event.state == ElementState::Pressed
-                && event.logical_key == Key::Named(NamedKey::Escape)
-            {
-                close(ui);
-            }
-        });
+        let escape = ui.on_escape(move |ui| close(ui));
         Self {
             backdrop,
             list,

@@ -2,7 +2,7 @@ use std::{cell::RefCell, rc::Rc, time::Duration};
 
 use crate::widgets::theme::Widget;
 use crate::{
-    NodeId, Ui,
+    EventId, NodeId, Ui,
     input::{Key, KeyEvent, NamedKey},
     raw_elements::{
         frame::{Frame, Shadow},
@@ -107,6 +107,8 @@ struct State {
     style: ComboBoxStyle,
     backdrop: Option<Backdrop>,
     open: Option<VirtualHandle>,
+    /// Closes the open list on Escape.
+    escape: Option<EventId>,
 }
 
 impl State {
@@ -291,7 +293,17 @@ impl ComboBoxHandle {
             }
             None => {
                 let list = self.build_list(ui, at, size, count, style, backdrop);
-                self.state.borrow_mut().open = Some(list.clone());
+                let handle = self.clone();
+                let escape = ui.on_escape(move |ui| {
+                    // a field that is left closes its list
+                    if ui.focused() == Some(handle.root) {
+                        ui.blur();
+                    }
+                    handle.close(ui);
+                });
+                let mut state = self.state.borrow_mut();
+                (state.open, state.escape) = (Some(list.clone()), Some(escape));
+                drop(state);
                 list
             }
         };
@@ -440,7 +452,12 @@ impl ComboBoxHandle {
     }
 
     fn close(&self, ui: &mut Ui) {
-        let open = self.state.borrow_mut().open.take();
+        let mut state = self.state.borrow_mut();
+        let (open, escape) = (state.open.take(), state.escape.take());
+        drop(state);
+        if let Some(escape) = escape {
+            ui.remove_event(escape);
+        }
         if let Some(list) = open {
             ui.remove_element(list.list);
         }
@@ -537,6 +554,7 @@ impl ComboBox {
                 style,
                 backdrop,
                 open: None,
+                escape: None,
             })),
             on_change: self.on_change,
         };

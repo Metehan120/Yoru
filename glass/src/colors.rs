@@ -60,7 +60,7 @@ impl From<GlassColor> for ColorId {
 
 /// The ids each kind of widget has, one for each color.
 const COLORS: u32 = GlassColor::FocusRing as u32 + 1;
-const _: () = assert!(GLASS_IDS + COLORS * (Widget::Tooltip as u32 + 1) <= BUILTIN_IDS);
+const _: () = assert!(GLASS_IDS + COLORS * (Widget::VirtualList as u32 + 1) <= BUILTIN_IDS);
 
 const DARK: Color = Color::rgb(20, 20, 30);
 const BLUE: Color = Color::rgb(76, 141, 255);

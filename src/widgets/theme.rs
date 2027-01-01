@@ -86,12 +86,14 @@ pub enum Widget {
     Toast,
     Toggle,
     Tooltip,
+    ScrollArea,
+    VirtualList,
 }
 
 /// The ids each kind of widget has, one for each color.
 const COLORS: u32 = WidgetColor::Highlight as u32 + 1;
 // they have to fit before those of glass, with one more kind for all of them
-const _: () = assert!(WIDGET_IDS + COLORS * (Widget::Tooltip as u32 + 1) <= GLASS_IDS);
+const _: () = assert!(WIDGET_IDS + COLORS * (Widget::VirtualList as u32 + 1) <= GLASS_IDS);
 
 impl WidgetColor {
     /// The id of this color for one kind of widget only. While it is not set, the one for all of
@@ -213,6 +215,24 @@ impl WidgetTheme {
     /// of widget, a `WindowColor`, all of them built-in.
     pub fn color(mut self, id: impl Into<ColorId>, color: Color) -> Self {
         self.colors.push((id.into(), color));
+        self
+    }
+
+    /// Sets a color for all widgets, those that had their own included, such as the accent of a
+    /// `Markdown` in `light`. A `color` given after it for one kind of widget still goes over it.
+    ///
+    /// ```
+    /// # use yoru::{utils::Color, widgets::{WidgetColor, WidgetTheme}};
+    /// let theme = WidgetTheme::light()
+    ///     .change_all(WidgetColor::Accent, Color::hex(0x2F9E5B))
+    ///     .change_all(WidgetColor::AccentHover, Color::hex(0x3CB371));
+    /// ```
+    pub fn change_all(mut self, which: WidgetColor, color: Color) -> Self {
+        // 0 is the one for all of them, then one for each kind of widget
+        for widget in 0..=Widget::VirtualList as u32 {
+            let id = color_id(which.id() + widget * COLORS);
+            self.colors.push((id, color));
+        }
         self
     }
 }

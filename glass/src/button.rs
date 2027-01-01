@@ -53,6 +53,12 @@ impl GlassButtonHandle {
 
     pub fn set_size(&self, ui: &mut Ui, width: f32, height: f32) {
         if let Some(mut frame) = ui.frame_mut(self.root) {
+            // a pill stays one, and a radius that was asked for stays as it is
+            if let Size::Px(old) = frame.geometry.height
+                && frame.style.radius == ((old / 2.0) as u32).into()
+            {
+                frame.style.radius = ((height / 2.0) as u32).into();
+            }
             frame.geometry.set_px(width, height);
         }
         if let Some(mut label) = ui.text_mut(self.label) {

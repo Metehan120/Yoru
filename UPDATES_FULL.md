@@ -30,12 +30,15 @@ Widgets on glass: see-through, blurred, bent and animated.
 - `WindowColor` has `Background`, `ScrollBar` and `FocusRing`.
 - `WidgetColor` names the colors of the widgets, `Widget` the kinds of widget, and `WidgetColor::on` colors one kind only.
 - `WidgetTheme`, with `WidgetTheme::light()`, and `GlobalWidgetTheme::set_theme`.
+- `WidgetTheme::change_all` sets a color, such as the accent, for every widget at once.
 - The default styles of all widgets, and of Markdown, are made of these variables.
 - A color change only paints again. Nothing is measured again.
 - `ACCENT`, `ACCENT_HOVER` and `ON_ACCENT` are variables.
 
 ### Keyboard focus
 
+- Escape closes only what was opened last: a list in a modal closes without the modal. `ui.on_escape` does the same for your own.
+- Tab passes the rows of a table and the days of a calendar, which the arrows move through.
 - Tab and Shift+Tab go through what takes keys or is clicked, in the order it was built, and scroll to it.
 - While something that blocks input covers the window, such as a modal, the focus stays in it.
 - Enter and Space click a focused node that has no key handler.
