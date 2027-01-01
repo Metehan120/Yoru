@@ -1,3 +1,4 @@
+use crate::StackHandle;
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
@@ -5,7 +6,7 @@ use std::{
 
 use crate::widgets::theme::{Widget, WidgetColor};
 use crate::{
-    NodeId, Ui,
+    FrameHandle, NodeId, TextHandle, Ui,
     input::DragPhase,
     layout::{Align, Padding, StackLayout},
     raw_elements::frame::Frame,
@@ -87,21 +88,21 @@ pub struct TableSort {
 struct Column {
     width: Cell<f32>,
     /// The header without its grip, and what shows that it is sorted by.
-    header: NodeId,
+    header: FrameHandle,
     /// What the title and the arrow are in.
-    inside: NodeId,
-    title: NodeId,
-    arrow: NodeId,
+    inside: StackHandle,
+    title: TextHandle,
+    arrow: FrameHandle,
     /// What it is resized with, and the line in that.
-    grip: NodeId,
-    line: NodeId,
+    grip: FrameHandle,
+    line: FrameHandle,
 }
 
 struct State {
     style: Cell<TableStyle>,
     /// What the header and the list are in.
-    inside: NodeId,
-    header: NodeId,
+    inside: StackHandle,
+    header: FrameHandle,
     columns: Vec<Column>,
     count: Cell<usize>,
     /// The width of a column when its drag began.
@@ -131,7 +132,7 @@ impl State {
 /// Reads and changes a built `Table`.
 #[derive(Clone)]
 pub struct TableHandle {
-    pub root: NodeId,
+    pub root: FrameHandle,
     list: VirtualHandle,
     state: Rc<State>,
 }
@@ -169,7 +170,7 @@ impl TableHandle {
         let old = self.state.selected.replace(row);
         for (i, id) in self.list.built() {
             if (old == Some(i) || row == Some(i))
-                && let Some(&id) = ui.children(id).first()
+                && let Some(&id) = id.children(ui).first()
                 && let Some(mut frame) = ui.frame_mut(id)
             {
                 frame.style.color = self.state.color(i);
@@ -186,7 +187,7 @@ impl TableHandle {
     pub fn set_sort(&self, ui: &mut Ui, sort: Option<TableSort>) {
         self.state.sort.set(sort);
         for (i, column) in self.state.columns.iter().enumerate() {
-            if let Some(mut arrow) = ui.frame_mut(column.arrow) {
+            if let Some(mut arrow) = column.arrow.get_mut(ui) {
                 let sort = sort.filter(|sort| sort.column == i);
                 arrow.visible = sort.is_some();
                 let up = sort.is_none_or(|sort| sort.ascending);
@@ -209,13 +210,13 @@ impl TableHandle {
         if it.width.replace(width) == width {
             return;
         }
-        if let Some(mut frame) = ui.frame_mut(it.header) {
+        if let Some(mut frame) = it.header.get_mut(ui) {
             frame.geometry.width = Size::Px(width - GRIP);
         }
         for (_, id) in self.list.built() {
             // the row's frame, the stack in it, and its cells
-            let inner = |ui: &Ui, id, at: usize| ui.children(id).get(at).copied();
-            if let Some(cell) = inner(ui, id, 0)
+            let inner = |ui: &Ui, id: NodeId, at: usize| ui.children(id).get(at).copied();
+            if let Some(cell) = inner(ui, id.id, 0)
                 .and_then(|id| inner(ui, id, 0))
                 .and_then(|id| inner(ui, id, column))
                 && let Some(mut cell) = ui.stack_mut(cell)
@@ -235,36 +236,36 @@ impl TableHandle {
 
     fn apply_style(&self, ui: &mut Ui) {
         let style = self.state.style.get();
-        if let Some(mut frame) = ui.frame_mut(self.root) {
+        if let Some(mut frame) = self.root.get_mut(ui) {
             frame.style.color = style.background;
             frame.style.radius = style.radius.into();
             frame.style.border = style.border_width;
             frame.style.border_color = style.border_color;
         }
-        if let Some(mut stack) = ui.stack_mut(self.state.inside) {
+        if let Some(mut stack) = self.state.inside.get_mut(ui) {
             stack.padding = style.border_width.into();
         }
-        if let Some(mut frame) = ui.frame_mut(self.state.header) {
+        if let Some(mut frame) = self.state.header.get_mut(ui) {
             frame.style.color = style.header;
             frame.geometry.height = Size::Px(style.header_height);
         }
         for column in &self.state.columns {
-            if let Some(mut stack) = ui.stack_mut(column.inside) {
+            if let Some(mut stack) = column.inside.get_mut(ui) {
                 stack.padding = Padding::symmetric(style.padding, 0.0);
             }
-            if let Some(mut text) = ui.text_mut(column.title) {
+            if let Some(mut text) = column.title.get_mut(ui) {
                 text.style.color = style.header_text;
                 text.style.font_size = style.font_size;
                 text.style.font = style.font;
                 text.geometry.height = Size::Px(line_height(style.font_size).ceil());
             }
             for (id, color) in [(column.arrow, style.arrow), (column.line, style.divider)] {
-                if let Some(mut frame) = ui.frame_mut(id) {
+                if let Some(mut frame) = id.get_mut(ui) {
                     frame.style.color = color;
                 }
             }
         }
-        if let Some(mut frame) = ui.frame_mut(self.list.list) {
+        if let Some(mut frame) = self.list.list.get_mut(ui) {
             // so the scrollbars stay out of the table's corners
             let radius = (style.radius as f32 - style.border_width).max(0.0);
             frame.style.radius = Corners::new(0.0, 0.0, radius, radius);
@@ -309,14 +310,14 @@ impl TableHandle {
             frame.set_on_leave(move |_, (mut style, _)| style.color = on.color(row));
             let handle = self.clone();
             frame.set_on_click(move |ui, _| {
-                ui.focus(handle.list.list);
+                let _ = handle.list.list.focus(ui);
                 handle.pick(ui, row);
             });
         }
         let frame = ui.frame(frame);
         // the table takes the keys, not its rows
-        ui.set_tab_stop(frame, false);
-        ui.child_of(frame, |ui| {
+        let _ = frame.set_tab_stop(ui, false);
+        frame.add(ui, |ui| {
             ui.stack(StackLayout::horizontal(Size::Fill, Size::Fill), |ui| {
                 for (i, column) in state.columns.iter().enumerate() {
                     let width = Size::Px(column.width.get());
@@ -325,8 +326,8 @@ impl TableHandle {
                         .padding(Padding::symmetric(style.padding, 0.0))
                         .clip(true);
                     let id = ui.stack(layout, |ui| cell(ui, row, i));
-                    for at in 0..ui.children(id).len() {
-                        let child = ui.children(id)[at];
+                    for at in 0..id.children(ui).len() {
+                        let child = id.children(ui)[at];
                         if let Some(mut text) = ui.text_mut(child) {
                             // one that can be selected would keep the click from the row
                             text.selectable &= !selects;
@@ -487,13 +488,14 @@ impl Table {
             guess(self.height, window.y()),
         ];
 
-        let (mut header, mut columns) = (root, Vec::new());
+        let (mut header, mut columns) = (None, Vec::new());
         let mut table = None;
-        ui.child_of(root, |ui| {
+        root.add(ui, |ui| {
             let inside = ui.stack(StackLayout::vertical(Size::Fill, Size::Fill), |_| {});
-            ui.child_of(inside, |ui| {
-                header = ui.frame(Frame::new(Size::Fill, Size::Px(0.0), style.header).clip(true));
-                ui.child_of(header, |ui| {
+            inside.add(ui, |ui| {
+                let head = ui.frame(Frame::new(Size::Fill, Size::Px(0.0), style.header).clip(true));
+                header = Some(head);
+                head.add(ui, |ui| {
                     ui.stack(StackLayout::horizontal(Size::Auto, Size::Fill), |ui| {
                         for (title, width) in self.columns {
                             columns.push(add_header(ui, &title, width));
@@ -501,6 +503,7 @@ impl Table {
                     });
                 });
 
+                let header = header.expect("child_of runs its closure");
                 let state = Rc::new(State {
                     style: Cell::new(style),
                     inside,
@@ -523,22 +526,27 @@ impl Table {
                     .count(self.count)
                     .row(move |ui, row, list| {
                         let handle = TableHandle {
-                            root,
+                            root: root,
                             list: list.clone(),
                             state: rows.clone(),
                         };
                         handle.add_row(ui, row, selects, &mut cell.borrow_mut());
                     })
                     .build(ui);
-                table = Some(TableHandle { root, list, state });
+                table = Some(TableHandle {
+                    root: root,
+                    list,
+                    state,
+                });
             });
         });
         let table = table.expect("child_of runs its closure");
         let (state, list) = (&table.state, table.list.list);
+        let header = state.header;
 
         table.apply_style(ui);
         table.list.set_wide(ui, state.width());
-        if let Some(mut frame) = ui.frame_mut(list) {
+        if let Some(mut frame) = list.get_mut(ui) {
             frame.geometry.scrollable_x = true;
             frame.round_clip = true;
             if selects {
@@ -552,16 +560,16 @@ impl Table {
                 });
             }
         }
-        ui.on_update(header, move |ui, header| {
-            let x = |ui: &Ui, id| ui.scroll_of(id).map_or(0.0, |scroll| scroll.x());
-            let to = x(ui, list);
-            if x(ui, header) != to {
-                ui.set_scroll(header, (to, 0.0));
+        header.on_update(ui, move |ui, header| {
+            let x = |ui: &Ui, id: NodeId| ui.scroll_of(id).map_or(0.0, |scroll| scroll.x());
+            let to = x(ui, list.id);
+            if x(ui, header.id) != to {
+                header.set_scroll(ui, (to, 0.0));
             }
         });
 
         for (i, column) in state.columns.iter().enumerate() {
-            if sorts && let Some(mut frame) = ui.frame_mut(column.header) {
+            if sorts && let Some(mut frame) = column.header.get_mut(ui) {
                 frame.cursor = Some(Cursor::Click);
                 let on = state.clone();
                 frame.set_on_hover(move |_, (mut s, _)| s.color = on.style.get().header_hover);
@@ -569,10 +577,10 @@ impl Table {
                 let handle = table.clone();
                 frame.set_on_click(move |ui, _| handle.sort_by(ui, i));
             }
-            if let Some(mut frame) = ui.frame_mut(column.grip) {
+            if let Some(mut frame) = column.grip.get_mut(ui) {
                 let line = column.line;
                 let paint = move |ui: &mut Ui, color| {
-                    if let Some(mut line) = ui.frame_mut(line) {
+                    if let Some(mut line) = line.get_mut(ui) {
                         line.style.color = color;
                     }
                 };
@@ -606,27 +614,30 @@ impl Table {
 fn add_header(ui: &mut Ui, title: &str, width: f32) -> Column {
     let header = Frame::new(Size::Px(width - GRIP), Size::Fill, Color::TRANSPARENT);
     let header = ui.frame(header.clip(true));
-    let (mut inside, mut text, mut arrow) = (header, header, header);
-    ui.child_of(header, |ui| {
+    let mut parts = None;
+    header.add(ui, |ui| {
         let layout = StackLayout::horizontal(Size::Fill, Size::Fill)
             .align(Align::Center)
             .gap(8.0);
-        inside = ui.stack(layout, |ui| {
-            text = Text::new(title)
+        let mut inner = None;
+        let inside = ui.stack(layout, |ui| {
+            let text = Text::new(title)
                 .line_height(LINE_HEIGHT)
                 .selectable(false)
                 .width(Size::Auto)
                 .build(ui);
             let frame = Frame::new(Size::Px(8.0), Size::Px(5.0), Color::TRANSPARENT);
-            arrow = ui.frame(frame.triangle(Direction::Up).visible(false));
+            inner = Some((text, ui.frame(frame.triangle(Direction::Up).visible(false))));
         });
+        parts = inner.map(|(text, arrow)| (inside, text, arrow));
     });
+    let (inside, text, arrow) = parts.expect("child_of runs its closure");
 
     let mut grip = Frame::new(Size::Px(GRIP), Size::Fill, Color::TRANSPARENT);
     grip.cursor = Some(Cursor::ResizeHorizontal);
     let grip = ui.frame(grip);
     let mut line = grip;
-    ui.child_of(grip, |ui| {
+    grip.add(ui, |ui| {
         let frame = Frame::new(Size::Px(1.0), Size::Fill, Color::TRANSPARENT);
         line = ui.frame(frame.at((GRIP - 1.0, 0.0)));
     });

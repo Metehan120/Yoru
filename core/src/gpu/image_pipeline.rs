@@ -521,8 +521,7 @@ impl ImagePipeline {
     /// Whether `bytes` more of pages stay inside the limit.
     fn has_budget(&self, bytes: u64) -> bool {
         let held: usize = self.pages.iter().flatten().map(Page::bytes).sum();
-        self.limit
-            .is_none_or(|limit| held as u64 + bytes <= limit)
+        self.limit.is_none_or(|limit| held as u64 + bytes <= limit)
     }
 
     /// A page whose texture is made by the thread of the images if there is one, or now.

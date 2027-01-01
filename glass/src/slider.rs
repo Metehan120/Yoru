@@ -4,7 +4,7 @@ use std::{cell::Cell, rc::Rc, time::Duration};
 use yoru::widgets::Widget;
 
 use yoru_core::{
-    NodeId, TaskId, Ui,
+    FrameHandle, TaskId, Ui,
     input::{DragPhase, ElementState, Key, KeyEvent, NamedKey},
     raw_elements::frame::Frame,
     utils::{Backdrop, Color, Cursor, Ease, Size, Vec2},
@@ -26,9 +26,10 @@ const FILL: Color = colors::accent(Widget::Slider);
 /// Reads and changes a built `GlassSlider`.
 #[derive(Clone)]
 pub struct GlassSliderHandle {
-    pub root: NodeId,
-    fill: NodeId,
-    pub(crate) knob: NodeId,
+    pub root: FrameHandle,
+    fill: FrameHandle,
+    rail: FrameHandle,
+    pub(crate) knob: FrameHandle,
     width: Rc<Cell<f32>>,
     value: Rc<Cell<f32>>,
     /// How far the knob has turned into a lens, from 0 to 1.
@@ -50,13 +51,11 @@ impl GlassSliderHandle {
 
     pub fn set_width(&self, ui: &mut Ui, width: f32) {
         self.width.set(width);
-        if let Some(mut root) = ui.frame_mut(self.root) {
+        if let Some(mut root) = self.root.get_mut(ui) {
             root.geometry.width = Size::Px(width);
         }
         // the rail is under the fill and the knob
-        if let Some(&rail) = ui.children(self.root).first()
-            && let Some(mut rail) = ui.frame_mut(rail)
-        {
+        if let Some(mut rail) = self.rail.get_mut(ui) {
             rail.geometry.width = Size::Px(width);
         }
         self.place(ui);
@@ -76,12 +75,12 @@ impl GlassSliderHandle {
         let (value, held) = (self.value.get(), self.held.get());
         // where the middle of the knob goes, which keeps a resting knob inside the slider
         let middle = KNOB.x() / 2.0 + value * (self.width.get() - KNOB.x());
-        if let Some(mut fill) = ui.frame_mut(self.fill) {
+        if let Some(mut fill) = self.fill.get_mut(ui) {
             fill.geometry.width = Size::Px(middle);
         }
         let solid = colors::knob(Widget::Slider);
         let color = ui.mix(solid, solid.alpha(25), held.min(1.0));
-        if let Some(mut knob) = ui.frame_mut(self.knob) {
+        if let Some(mut knob) = self.knob.get_mut(ui) {
             let size = KNOB.lerp(HELD, held);
             knob.geometry.width = Size::Px(size.x());
             knob.geometry.height = Size::Px(size.y());
@@ -116,7 +115,7 @@ impl GlassSliderHandle {
         }
         let (from, to) = (self.held.get(), if held { 1.0 } else { 0.0 });
         let inner = self.clone();
-        let task = ui.animate(self.knob, GROW, Ease::Back, move |ui, _, t| {
+        let task = self.knob.animate(ui, GROW, Ease::Back, move |ui, _, t| {
             inner.held.set(from + (to - from) * t);
             inner.place(ui);
         });
@@ -175,7 +174,7 @@ impl GlassSlider {
         let mut area = Frame::new(Size::Px(self.width), Size::Px(HEIGHT), Color::TRANSPARENT);
         area.cursor = Some(Cursor::Click);
         let root = ui.frame(area);
-        crate::colors::ringed(ui, root);
+        crate::colors::ringed(ui, root.into());
         self.place.apply(ui, root);
 
         let rail = |width: f32, color: Color| {
@@ -194,17 +193,19 @@ impl GlassSlider {
         lens.stops = None;
 
         let (mut fill, mut knob) = (root, root);
-        ui.child_of(root, |ui| {
+        let mut track_rail = root;
+        root.add(ui, |ui| {
             let track = colors::track(Widget::Slider);
-            ui.frame(rail(self.width, track));
+            track_rail = ui.frame(rail(self.width, track));
             fill = ui.frame(rail(0.0, FILL));
             knob = ui.frame(lens);
         });
 
         let handle = GlassSliderHandle {
-            root,
+            root: root,
             fill,
-            knob,
+            rail: track_rail,
+            knob: knob,
             width: Rc::new(Cell::new(self.width)),
             value: Rc::new(Cell::new(self.value)),
             held: Rc::default(),
@@ -214,15 +215,12 @@ impl GlassSlider {
         handle.place(ui);
 
         // keys given by the app take the place of its own
-        if self.place.on_key.is_none() {
-            let inner = handle.clone();
-            if let Some(mut frame) = ui.frame_mut(root) {
-                frame.set_on_key(move |ui, _, event| inner.key(ui, event));
-            }
-        }
-
         let inner = handle.clone();
-        if let Some(mut frame) = ui.frame_mut(root) {
+        if let Some(mut frame) = root.get_mut(ui) {
+            if self.place.on_key.is_none() {
+                let keys = handle.clone();
+                frame.set_on_key(move |ui, _, event| keys.key(ui, event));
+            }
             frame.set_on_drag(move |ui, (_, geometry), drag| {
                 match drag.phase {
                     DragPhase::Start => inner.hold(ui, true),

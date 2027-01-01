@@ -7,7 +7,10 @@
 //! `touchpad` gliding and pinches, and `global` the window-wide handlers. Handlers are run by `fire`, which gives them copies of
 //! their node's style and geometry and marks the tree by what they wrote.
 
-#[cfg(all(feature = "accessibility", any(target_os = "linux", windows, target_os = "macos")))]
+#[cfg(all(
+    feature = "accessibility",
+    any(target_os = "linux", windows, target_os = "macos")
+))]
 pub(crate) mod access;
 mod drop;
 mod focus;

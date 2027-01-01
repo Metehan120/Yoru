@@ -1,3 +1,4 @@
+use crate::StackHandle;
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
@@ -5,7 +6,7 @@ use std::{
 
 use crate::widgets::theme::{Widget, WidgetColor};
 use crate::{
-    NodeId, Ui,
+    FrameHandle, Ui,
     layout::{GridLayout, Padding, StackLayout},
     raw_elements::frame::Frame,
     utils::{Color, Font, Size, Span, TextAlign},
@@ -78,7 +79,7 @@ impl MarkdownStyle {
 /// Reads and changes a built `Markdown`.
 #[derive(Clone)]
 pub struct MarkdownHandle {
-    pub root: NodeId,
+    pub root: FrameHandle,
     source: Rc<RefCell<String>>,
     style: Rc<Cell<MarkdownStyle>>,
     on_link: Callback<str>,
@@ -117,10 +118,10 @@ impl MarkdownHandle {
     }
 
     fn rebuild(&self, ui: &mut Ui) {
-        ui.clear_children(self.root);
+        self.root.clear(ui);
         let blocks = parse::parse(&self.source.borrow());
         let (style, link) = (self.style.get(), self.on_link.clone());
-        ui.child_of(self.root, |ui| {
+        self.root.add(ui, |ui| {
             stack(ui, style.gap, 0.0, |ui| {
                 blocks_in(ui, &blocks, &style, style.text, &link)
             });
@@ -187,7 +188,7 @@ impl Markdown {
                 .frame(self.width, Size::Auto, Color::TRANSPARENT),
         );
         let handle = MarkdownHandle {
-            root,
+            root: root,
             source: Rc::new(RefCell::new(self.source)),
             style: Rc::new(Cell::new(self.style)),
             on_link: Callback::default(),
@@ -201,7 +202,7 @@ impl Markdown {
 }
 
 /// A column that is as high as its blocks and as wide as what holds it.
-fn stack(ui: &mut Ui, gap: f32, padding: f32, f: impl FnOnce(&mut Ui)) -> NodeId {
+fn stack(ui: &mut Ui, gap: f32, padding: f32, f: impl FnOnce(&mut Ui)) -> StackHandle {
     let layout = StackLayout::vertical(Size::Fill, Size::Auto)
         .gap(gap)
         .padding(Padding::all(padding));
@@ -324,7 +325,7 @@ fn table(
     };
     stack(ui, 0.0, 0.0, |ui| {
         let top = ui.frame(Frame::new(Size::Fill, Size::Auto, style.quote_background));
-        ui.child_of(top, |ui| row(ui, head, true));
+        top.add(ui, |ui| row(ui, head, true));
         line(ui);
         for cells in rows {
             row(ui, cells, false);
@@ -336,7 +337,7 @@ fn table(
 /// A padded box with a color behind what `f` adds to it.
 fn boxed(ui: &mut Ui, style: &MarkdownStyle, color: Color, f: impl FnOnce(&mut Ui)) {
     let card = ui.frame(Frame::new(Size::Fill, Size::Auto, color).radius(style.radius));
-    ui.child_of(card, |ui| {
+    card.add(ui, |ui| {
         stack(ui, style.gap, style.padding, f);
     });
 }

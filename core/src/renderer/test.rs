@@ -1,3 +1,4 @@
+use crate::UiError;
 use crate::raw_elements::ElementKind;
 use std::{
     cell::{Cell, RefCell},
@@ -40,10 +41,10 @@ fn column(tree: &mut RenderTree, heights: &[Size]) -> (NodeId, Vec<NodeId>) {
     let layout = StackLayout::vertical(Size::Auto, Size::Auto);
     let root = tree.ui().stack(layout, |ui| {
         for &height in heights {
-            children.push(ui.frame(Frame::new(Size::Px(10.0), height, BLACK)));
+            children.push(ui.frame(Frame::new(Size::Px(10.0), height, BLACK)).id);
         }
     });
-    (root, children)
+    (root.into(), children)
 }
 
 #[test]
@@ -63,11 +64,17 @@ fn hidden_children_take_no_room_or_gap() {
         middle = Some(ui.frame(Frame::new(Size::Px(10.0), Size::Px(20.0), BLACK)));
         ui.frame(Frame::new(Size::Px(10.0), Size::Px(20.0), BLACK));
     });
-    assert_eq!(tree.nodes.wanted_size(root, None).get(), [10.0, 80.0]);
+    assert_eq!(
+        tree.nodes.wanted_size(root.into(), None).get(),
+        [10.0, 80.0]
+    );
     tree.ui().frame_mut(middle.unwrap()).unwrap().visible = false;
-    assert_eq!(tree.nodes.wanted_size(root, None).get(), [10.0, 50.0]);
+    assert_eq!(
+        tree.nodes.wanted_size(root.into(), None).get(),
+        [10.0, 50.0]
+    );
 
-    let children = tree.nodes.node(root).children.clone();
+    let children = tree.nodes.node(root.into()).children.clone();
     let size = Vec2::new(10.0, 100.0);
     let share = tree.nodes.share(
         &tree.nodes.shown(&children),
@@ -175,8 +182,8 @@ fn a_new_window_is_built_at_once_and_its_ids_stay_its_own() {
     };
     let there = there.unwrap();
     assert_eq!(other.id, id);
-    assert!(other.nodes.contains(there) && !other.nodes.contains(here));
-    assert!(!main.nodes.contains(there));
+    assert!(other.nodes.contains(there.into()) && !other.nodes.contains(here.into()));
+    assert!(!main.nodes.contains(there.into()));
 }
 
 #[test]
@@ -189,13 +196,19 @@ fn a_blocker_hides_what_is_behind_it() {
     let blocker = tree.ui().frame(blocker);
     tree.scene.transforms.push(Transform::IDENTITY);
     for id in [behind, blocker] {
-        tree.nodes.node_mut(id).element.geometry_mut().size = Vec2::splat(10.0);
+        tree.nodes.node_mut(id.into()).element.geometry_mut().size = Vec2::splat(10.0);
         tree.scene.add_target(Target {
-            id,
+            id: id.into(),
             layer: 0,
             clip: Bounds::EVERYTHING,
             transform: 0,
-            area: tree.nodes.node(id).element.geometry().area().bounds(),
+            area: tree
+                .nodes
+                .node(id.into())
+                .element
+                .geometry()
+                .area()
+                .bounds(),
         });
     }
 
@@ -203,11 +216,17 @@ fn a_blocker_hides_what_is_behind_it() {
     // laid out again without the blocker
     tree.scene.targets.clear();
     tree.scene.add_target(Target {
-        id: behind,
+        id: behind.into(),
         layer: 0,
         clip: Bounds::EVERYTHING,
         transform: 0,
-        area: tree.nodes.node(behind).element.geometry().area().bounds(),
+        area: tree
+            .nodes
+            .node(behind.into())
+            .element
+            .geometry()
+            .area()
+            .bounds(),
     });
     assert!(tree.click(Vec2::splat(5.0)));
 }
@@ -249,13 +268,13 @@ fn what_overlaps_blocks_under_unless_told_not_to() {
     let mut cover = Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK);
     cover.set_on_hover(|_, _| {});
     let cover = tree.ui().frame(cover);
-    targets(&mut tree, &[behind, cover]);
+    targets(&mut tree, &[behind.into(), cover.into()]);
 
     assert_eq!(tree.top(Vec2::splat(5.0), Interest::Click), None);
-    assert_eq!(tree.top(Vec2::splat(5.0), Interest::Hover), Some(cover));
+    assert_eq!(tree.top(Vec2::splat(5.0), Interest::Hover), Some(cover.id));
 
-    frame_of(&mut tree, cover).block_under = false;
-    assert_eq!(tree.top(Vec2::splat(5.0), Interest::Click), Some(behind));
+    frame_of(&mut tree, cover.into()).block_under = false;
+    assert_eq!(tree.top(Vec2::splat(5.0), Interest::Click), Some(behind.id));
 }
 
 #[test]
@@ -269,11 +288,11 @@ fn a_child_blocks_its_parent_unless_told_not_to() {
         child = Some(ui.frame(frame));
     });
     let child = child.unwrap();
-    targets(&mut tree, &[parent, child]);
+    targets(&mut tree, &[parent.into(), child.into()]);
     assert_eq!(tree.top(Vec2::splat(5.0), Interest::Click), None);
 
-    frame_of(&mut tree, child).block_under = false;
-    assert_eq!(tree.top(Vec2::splat(5.0), Interest::Click), Some(parent));
+    frame_of(&mut tree, child.into()).block_under = false;
+    assert_eq!(tree.top(Vec2::splat(5.0), Interest::Click), Some(parent.id));
 }
 
 #[test]
@@ -283,13 +302,19 @@ fn a_click_focuses_only_what_asks_for_it() {
     frame.set_on_key(|_, _, _| {});
     let id = tree.ui().frame(frame);
     tree.scene.transforms.push(Transform::IDENTITY);
-    tree.nodes.node_mut(id).element.geometry_mut().size = Vec2::splat(10.0);
+    tree.nodes.node_mut(id.into()).element.geometry_mut().size = Vec2::splat(10.0);
     tree.scene.add_target(Target {
-        id,
+        id: id.into(),
         layer: 0,
         clip: Bounds::EVERYTHING,
         transform: 0,
-        area: tree.nodes.node(id).element.geometry().area().bounds(),
+        area: tree
+            .nodes
+            .node(id.into())
+            .element
+            .geometry()
+            .area()
+            .bounds(),
     });
     let click = |tree: &mut RenderTree| {
         tree.click(Vec2::splat(5.0));
@@ -297,11 +322,11 @@ fn a_click_focuses_only_what_asks_for_it() {
     };
 
     assert_eq!(click(&mut tree), None);
-    assert!(tree.ui().focus(id));
-    assert_eq!(click(&mut tree), Some(id));
+    assert!(tree.ui().focus(id).is_ok());
+    assert_eq!(click(&mut tree), Some(id.id));
     tree.ui().blur();
     tree.ui().frame_mut(id).unwrap().focus_on_click = true;
-    assert_eq!(click(&mut tree), Some(id));
+    assert_eq!(click(&mut tree), Some(id.id));
 }
 
 #[test]
@@ -490,13 +515,19 @@ fn click_with(
     button.set_on_click(f);
     let id = tree.ui().frame(button);
     tree.scene.transforms.push(Transform::IDENTITY);
-    tree.nodes.node_mut(id).element.geometry_mut().size = Vec2::splat(10.0);
+    tree.nodes.node_mut(id.into()).element.geometry_mut().size = Vec2::splat(10.0);
     tree.scene.add_target(Target {
-        id,
+        id: id.into(),
         layer: 0,
         clip: Bounds::EVERYTHING,
         transform: 0,
-        area: tree.nodes.node(id).element.geometry().area().bounds(),
+        area: tree
+            .nodes
+            .node(id.into())
+            .element
+            .geometry()
+            .area()
+            .bounds(),
     });
 
     tree.nodes.dirty = false;
@@ -538,7 +569,7 @@ fn window_controls_do_nothing_before_the_window_exists() {
     ui.set_max_window_size(None);
     ui.request_window_size(Vec2::splat(100.0));
     ui.focus_window();
-    assert!(!ui.drag_window());
+    assert!(ui.drag_window().is_err());
     assert!(!ui.is_fullscreen() && !ui.is_maximized());
 }
 
@@ -627,9 +658,9 @@ fn a_scrollbar_is_over_its_content_and_under_popups() {
     // a list, an item of it a layer up, and a popup
     let (list, item, popup) = (clickable(), clickable(), clickable());
     for id in [list, item, popup] {
-        tree.nodes.node_mut(id).element.geometry_mut().size = Vec2::splat(100.0);
+        tree.nodes.node_mut(id.into()).element.geometry_mut().size = Vec2::splat(100.0);
     }
-    let geometry = tree.nodes.node_mut(list).element.geometry_mut();
+    let geometry = tree.nodes.node_mut(list.into()).element.geometry_mut();
     geometry.scrollable = true;
     geometry.content = Vec2::new(100.0, 400.0);
     let geometry = *geometry;
@@ -638,11 +669,17 @@ fn a_scrollbar_is_over_its_content_and_under_popups() {
     tree.scene.begin(Vec2::ZERO);
     for (id, layer) in [(list, 0), (item, 1)] {
         tree.scene.add_target(Target {
-            id,
+            id: id.into(),
             layer,
             clip: Bounds::EVERYTHING,
             transform: 0,
-            area: tree.nodes.node(id).element.geometry().area().bounds(),
+            area: tree
+                .nodes
+                .node(id.into())
+                .element
+                .geometry()
+                .area()
+                .bounds(),
         });
     }
     // the item is the highest thing inside the list
@@ -651,7 +688,7 @@ fn a_scrollbar_is_over_its_content_and_under_popups() {
         layer: 1,
         transform: 0,
     };
-    tree.scene.push_thumb(list, &geometry, over);
+    tree.scene.push_thumb(list.into(), &geometry, over);
     tree.scene.finish();
     let drawn: Vec<usize> = tree.scene.layers.iter().map(|l| l.rects.len()).collect();
     assert_eq!(drawn, [0, 0, 0, 1]);
@@ -661,11 +698,17 @@ fn a_scrollbar_is_over_its_content_and_under_popups() {
 
     tree.input.dragging = None;
     tree.scene.add_target(Target {
-        id: popup,
+        id: popup.into(),
         layer: 256,
         clip: Bounds::EVERYTHING,
         transform: 0,
-        area: tree.nodes.node(popup).element.geometry().area().bounds(),
+        area: tree
+            .nodes
+            .node(popup.into())
+            .element
+            .geometry()
+            .area()
+            .bounds(),
     });
     tree.press(thumb);
     assert!(tree.input.dragging.is_none());
@@ -677,12 +720,12 @@ fn removing_the_focused_node_drops_what_pointed_at_it() {
     let node = tree
         .ui()
         .frame(Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK));
-    tree.set_focus(Some(node));
-    tree.input.selection = vec![node];
-    tree.input.captured = Some(node);
-    tree.input.hovered = Some(node);
+    tree.set_focus(Some(node.into()));
+    tree.input.selection = vec![node.into()];
+    tree.input.captured = Some(node.into());
+    tree.input.hovered = Some(node.into());
 
-    tree.remove_element(node);
+    tree.remove_element(node.into());
     assert!(tree.input.focused.is_none());
     assert!(tree.input.selection.is_empty());
     assert!(tree.input.captured.is_none());
@@ -730,7 +773,7 @@ fn bench_selecting_across() {
         let runs = if span >= 10_000 { 20 } else { 2_000 };
         let start = Instant::now();
         for _ in 0..runs {
-            black_box(tree.texts_between(black_box(from), black_box(to)));
+            black_box(tree.texts_between(black_box(from.into()), black_box(to.into())));
         }
         let each = start.elapsed() / runs;
         println!(
@@ -762,15 +805,21 @@ fn bench_hit_testing() {
             frame.set_on_hover(|_, _| {});
             frame.set_on_leave(|_, _| {});
             let id = tree.ui().frame(frame);
-            let g = tree.nodes.node_mut(id).element.geometry_mut();
+            let g = tree.nodes.node_mut(id.into()).element.geometry_mut();
             g.pos = Vec2::new((i % columns) as f32 * 10.0, (i / columns) as f32 * 10.0);
             g.size = Vec2::splat(10.0);
             tree.scene.add_target(Target {
-                id,
+                id: id.into(),
                 layer: 0,
                 clip: Bounds::EVERYTHING,
                 transform: 0,
-                area: tree.nodes.node(id).element.geometry().area().bounds(),
+                area: tree
+                    .nodes
+                    .node(id.into())
+                    .element
+                    .geometry()
+                    .area()
+                    .bounds(),
             });
         }
         // two cells far apart, so every move leaves one node and enters the other
@@ -863,7 +912,7 @@ fn the_cell_grid_finds_what_a_scan_finds() {
             Bounds::new(Vec2::ZERO, window)
         };
         scene.add_target(Target {
-            id,
+            id: id.into(),
             layer: 0,
             clip,
             transform,
@@ -1117,18 +1166,18 @@ fn block_under_stops_clicks_and_hover_from_reaching_what_is_behind() {
     let at = Vec2::splat(5.0);
 
     // a frame on top blocks by default
-    targets(&mut tree, &[behind, cover]);
+    targets(&mut tree, &[behind.into(), cover.into()]);
     assert!(!tree.click(at) && !tree.hover(at));
     assert_eq!((clicks.get(), hovers.get()), (0, 0));
 
     // and so does selectable text
-    targets(&mut tree, &[behind, text]);
+    targets(&mut tree, &[behind.into(), text.into()]);
     assert!(!tree.click(at) && !tree.hover(at));
     assert_eq!((clicks.get(), hovers.get()), (0, 0));
 
     // with it off, both reach the frame behind
-    frame_of(&mut tree, cover).block_under = false;
-    targets(&mut tree, &[behind, cover]);
+    frame_of(&mut tree, cover.into()).block_under = false;
+    targets(&mut tree, &[behind.into(), cover.into()]);
     assert!(tree.click(at) && tree.hover(at));
     assert_eq!((clicks.get(), hovers.get()), (1, 1));
 }
@@ -1221,9 +1270,13 @@ fn children_can_be_changed_by_index_whatever_they_are() {
     let row = StackLayout::horizontal(Size::Auto, Size::Auto);
     let (mut frame, mut text) = (NodeId::DEAD, NodeId::DEAD);
     let root = tree.ui().stack(row, |ui| {
-        frame = ui.frame(Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK));
+        frame = ui
+            .frame(Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK))
+            .into();
         let size = Size::Px(10.0);
-        text = ui.text(RawText::new("a".to_string(), size, size, 14.0, BLACK));
+        text = ui
+            .text(RawText::new("a".to_string(), size, size, 14.0, BLACK))
+            .into();
         ui.stack(StackLayout::vertical(Size::Auto, Size::Auto), |_| {});
     });
     let mut ui = tree.ui();
@@ -1277,7 +1330,7 @@ fn every_live_element_is_visited_once() {
     assert!(!tree.nodes.is_dirty());
     assert_eq!(seen.len(), 4);
     assert!(
-        [root, children[2], popup, text]
+        [root, children[2], popup.into(), text.into()]
             .iter()
             .all(|id| seen.contains(id))
     );
@@ -1289,7 +1342,7 @@ fn every_live_element_is_visited_once() {
     });
     assert!(tree.nodes.is_dirty());
     let mut ui = tree.ui();
-    for id in [children[2], popup] {
+    for id in [children[2], popup.into()] {
         assert_eq!(ui.frame_mut(id).unwrap().geometry.width, Size::Px(7.0));
     }
     assert_eq!(ui.text_mut(text).unwrap().style.font_size, 20.0);
@@ -1328,7 +1381,7 @@ fn a_drag_ends_when_its_release_will_not_arrive() {
     let mut frame = Frame::new(Size::Px(100.0), Size::Px(100.0), BLACK);
     frame.set_on_drag(move |_, _, drag| seen.set(Some(drag.phase)));
     let id = tree.ui().frame(frame);
-    targets(&mut tree, &[id]);
+    targets(&mut tree, &[id.into()]);
 
     tree.press(Vec2::splat(5.0));
     tree.drop_mouse();
@@ -1350,11 +1403,12 @@ fn scrolling_to_the_end_counts_wrapped_texts_never_seen() {
         for i in 0..40 {
             // on its own, and inside a row of its own
             rows.push(if i % 2 == 0 {
-                ui.text(text())
+                ui.text(text()).id
             } else {
                 ui.stack(StackLayout::vertical(Size::Fill, Size::Auto), |ui| {
                     ui.text(text());
                 })
+                .id
             });
         }
     });
@@ -1401,25 +1455,25 @@ fn a_node_is_scrolled_into_view_wherever_it_is() {
     let scroll = |tree: &mut RenderTree, id| tree.ui().scroll_of(id).unwrap().get();
 
     // never seen: both lists scroll, each no further than it has to
-    assert!(tree.ui().scroll_to(rows[107]));
+    assert!(tree.ui().scroll_to(rows[107]).is_ok());
     settle(&mut tree);
     assert_eq!(scroll(&mut tree, lists[10]), [0.0, 100.0]);
     assert_eq!(scroll(&mut tree, page), [0.0, 10.0 * 60.0 + 60.0 - 200.0]);
     assert_eq!(tree.ui().area(rows[107]).unwrap().end().y(), 200.0);
     // what can be seen already stays where it is
-    tree.ui().scroll_to(rows[106]);
+    let _ = tree.ui().scroll_to(rows[106]);
     settle(&mut tree);
     assert_eq!(scroll(&mut tree, lists[10]), [0.0, 100.0]);
     // back up
-    tree.ui().scroll_to(rows[0]);
+    let _ = tree.ui().scroll_to(rows[0]);
     settle(&mut tree);
     assert_eq!(scroll(&mut tree, page), [0.0, 0.0]);
 
     // just added, and larger than the list: from its start
     let mut large = NodeId::DEAD;
     tree.ui()
-        .child_of(page, |ui| large = ui.frame(square(500.0)));
-    tree.ui().scroll_to(large);
+        .child_of(page, |ui| large = ui.frame(square(500.0)).into());
+    let _ = tree.ui().scroll_to(large);
     settle(&mut tree);
     assert_eq!(tree.ui().area(large).unwrap().pos.y(), 0.0);
     // only down, as the list does not scroll sideways
@@ -1432,11 +1486,11 @@ fn a_node_is_scrolled_into_view_wherever_it_is() {
 
     // hidden, or gone
     tree.ui().frame_mut(large).unwrap().visible = false;
-    tree.ui().scroll_to(large);
+    let _ = tree.ui().scroll_to(large);
     settle(&mut tree);
     assert_eq!(scroll(&mut tree, page), [0.0, 30.0]);
     tree.ui().remove_element(large);
-    assert!(!tree.ui().scroll_to(large));
+    assert!(tree.ui().scroll_to(large).is_err());
 }
 
 #[test]
@@ -1471,7 +1525,7 @@ fn the_scroll_to_a_node_is_known_without_scrolling() {
             assert_eq!(tree.ui().area(rows[0]), Some(shown));
         }
 
-        tree.ui().scroll_to(rows[row]);
+        let _ = tree.ui().scroll_to(rows[row]);
         while tree.nodes.is_dirty() {
             tree.prepare();
         }
@@ -1482,10 +1536,12 @@ fn the_scroll_to_a_node_is_known_without_scrolling() {
     // one that was only just added
     let mut added = NodeId::DEAD;
     tree.ui().child_of(page, |ui| {
-        added = ui.frame(Frame::new(Size::Px(10.0), Size::Px(50.0), BLACK));
+        added = ui
+            .frame(Frame::new(Size::Px(10.0), Size::Px(50.0), BLACK))
+            .into();
     });
     let to = tree.ui().scroll_offset_at(added);
-    tree.ui().scroll_to(added);
+    let _ = tree.ui().scroll_to(added);
     tree.prepare();
     assert_eq!(tree.ui().scroll_of(page), to);
 
@@ -1509,7 +1565,7 @@ fn a_wrapped_text_is_scrolled_to_where_it_ends_up() {
             ui.text(text)
         }));
     });
-    tree.ui().scroll_to(rows[30]);
+    let _ = tree.ui().scroll_to(rows[30]);
     for _ in 0..3 {
         tree.prepare();
     }
@@ -1548,15 +1604,15 @@ fn the_wheel_goes_to_the_highest_layer_first() {
         tree.ui()
             .frame(Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK)),
     );
-    targets(&mut tree, &[above, below]);
+    targets(&mut tree, &[above.into(), below.into()]);
     tree.scene.targets.clear();
     for (id, layer) in [(above, 5), (below, 0)] {
-        let geometry = tree.nodes.node_mut(id).element.geometry_mut();
+        let geometry = tree.nodes.node_mut(id.into()).element.geometry_mut();
         geometry.scrollable = true;
         geometry.content = Vec2::splat(500.0);
         let area = geometry.area().bounds();
         tree.scene.add_target(Target {
-            id,
+            id: id.into(),
             layer,
             clip: Bounds::EVERYTHING,
             transform: 0,
@@ -1569,7 +1625,7 @@ fn the_wheel_goes_to_the_highest_layer_first() {
     assert_eq!(scrolls(&mut tree), [30.0, 0.0]);
 
     // one that does not scroll, but blocks, keeps it from what is behind
-    let frame = frame_of(&mut tree, above);
+    let frame = frame_of(&mut tree, above.into());
     frame.geometry.scrollable = false;
     frame.blocks_input = true;
     tree.scroll(Vec2::splat(5.0), Vec2::new(0.0, 30.0));
@@ -1620,10 +1676,11 @@ fn every_kind_of_node_has_updates() {
     let (width, height) = (Size::Px(80.0), Size::Px(24.0));
     let mut ui = tree.ui();
     let nodes = [
-        ui.frame(Frame::new(width, height, BLACK)),
-        ui.text(RawText::new("0".into(), width, height, 16.0, BLACK)),
-        ui.stack(StackLayout::vertical(width, height), |_| {}),
-        ui.grid(GridLayout::new(width, height), |_| {}),
+        ui.frame(Frame::new(width, height, BLACK)).id,
+        ui.text(RawText::new("0".into(), width, height, 16.0, BLACK))
+            .id,
+        ui.stack(StackLayout::vertical(width, height), |_| {}).id,
+        ui.grid(GridLayout::new(width, height), |_| {}).id,
     ];
     let ran = Rc::new(RefCell::new(Vec::new()));
     for id in nodes {
@@ -1647,7 +1704,7 @@ fn an_id_is_stale_once_its_node_is_gone() {
     assert!(ui.is_stale(frames[0]) && !ui.is_stale(frames[1]));
     // a new node in the same slot does not bring the id back
     let next = ui.frame(clickable());
-    assert_eq!(next.index, frames[0].index);
+    assert_eq!(next.id.index, frames[0].index);
     assert!(ui.is_stale(frames[0]) && !ui.is_stale(next));
     // what was under a removed node goes too
     ui.remove_element(root);
@@ -1678,11 +1735,11 @@ fn scroller(tree: &mut RenderTree) -> NodeId {
     let id = tree
         .ui()
         .frame(Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK));
-    targets(tree, &[id]);
-    let geometry = tree.nodes.node_mut(id).element.geometry_mut();
+    targets(tree, &[id.into()]);
+    let geometry = tree.nodes.node_mut(id.into()).element.geometry_mut();
     geometry.scrollable = true;
     geometry.content = Vec2::new(10.0, 5000.0);
-    id
+    id.into()
 }
 
 /// Ten moves of `by`, 10 ms apart, and the fingers lifted `wait` after the last.
@@ -1801,7 +1858,7 @@ fn a_pinch_goes_down_until_it_is_used() {
             }
             used
         });
-        tree.ui().frame(frame)
+        tree.ui().frame(frame).id
     });
     targets(&mut tree, &ids);
     let at = Vec2::splat(5.0);
@@ -1824,7 +1881,7 @@ fn a_touchpad_gesture_stays_with_the_node_it_started_on() {
         frame.set_on_touchpad(move |_, _, event| {
             seen.borrow_mut().push((i, event.phase, event.kind));
         });
-        tree.ui().frame(frame)
+        tree.ui().frame(frame).id
     });
     let at = Vec2::splat(5.0);
     let rotate = TouchpadKind::Rotate { degrees: 5.0 };
@@ -1871,7 +1928,7 @@ fn a_corner_that_is_cut_off_gets_no_input() {
             ui.child_of(inner, |ui| {
                 let mut frame = Frame::new(side, side, Color::WHITE);
                 frame.set_on_click(|_, _| {});
-                button = Some(ui.frame(frame));
+                button = Some(ui.frame(frame).id);
             });
         });
         tree.prepare();
@@ -1895,7 +1952,7 @@ fn a_round_clip_keeps_its_border_free() {
     tree.ui().child_of(panel, |ui| {
         let mut frame = Frame::new(side, side, Color::WHITE);
         frame.set_on_click(|_, _| {});
-        button = Some(ui.frame(frame));
+        button = Some(ui.frame(frame).id);
     });
     tree.prepare();
     let at = |x, y| tree.top(Vec2::new(x, y), Interest::Click);
@@ -2049,7 +2106,7 @@ fn what_is_carried_reaches_the_target_under_the_pointer() {
     let mut card = Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK);
     card.set_on_drag(|ui, _, drag| {
         if drag.phase == crate::raw_elements::DragPhase::Start {
-            ui.set_drag_data(7_usize);
+            let _ = ui.set_drag_data(7_usize);
         }
     });
     let card = tree.ui().frame(card);
@@ -2057,18 +2114,34 @@ fn what_is_carried_reaches_the_target_under_the_pointer() {
         .ui()
         .frame(Frame::new(Size::Px(50.0), Size::Px(50.0), BLACK));
     let seen = log.clone();
-    assert!(tree.ui().on_drop(bin, move |_, _, event| {
-        seen.borrow_mut()
-            .push((event.phase, event.data::<usize>().copied()));
-    }));
+    assert!(
+        tree.ui()
+            .on_drop(bin, move |_, _, event| {
+                seen.borrow_mut()
+                    .push((event.phase, event.data::<usize>().copied()));
+            })
+            .is_ok()
+    );
     // what lies on the target blocks what is under it, but drops still reach the target
     let label = tree
         .ui()
         .frame(Frame::new(Size::Px(50.0), Size::Px(50.0), BLACK));
-    place(&mut tree, card, Vec2::ZERO, Vec2::splat(10.0), 0);
-    place(&mut tree, bin, Vec2::splat(100.0), Vec2::splat(50.0), 0);
-    tree.nodes.node_mut(label).parent = Some(bin);
-    place(&mut tree, label, Vec2::splat(100.0), Vec2::splat(50.0), 1);
+    place(&mut tree, card.into(), Vec2::ZERO, Vec2::splat(10.0), 0);
+    place(
+        &mut tree,
+        bin.into(),
+        Vec2::splat(100.0),
+        Vec2::splat(50.0),
+        0,
+    );
+    tree.nodes.node_mut(label.into()).parent = Some(bin.into());
+    place(
+        &mut tree,
+        label.into(),
+        Vec2::splat(100.0),
+        Vec2::splat(50.0),
+        1,
+    );
 
     let take = || std::mem::take(&mut *log.borrow_mut());
     tree.press(Vec2::splat(5.0));
@@ -2099,7 +2172,7 @@ fn what_is_carried_reaches_the_target_under_the_pointer() {
 fn takes_keys(tree: &mut RenderTree) -> NodeId {
     let mut frame = Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK);
     frame.set_on_key(|_, _, _| {});
-    tree.ui().frame(frame)
+    tree.ui().frame(frame).into()
 }
 
 #[test]
@@ -2116,14 +2189,14 @@ fn tab_goes_through_what_takes_keys_or_is_clicked_and_stays_in_a_modal() {
     let hidden = takes_keys(&mut tree);
     tree.ui().frame_mut(hidden).unwrap().visible = false;
     let skipped = takes_keys(&mut tree);
-    assert!(tree.ui().set_tab_stop(skipped, false));
+    assert!(tree.ui().set_tab_stop(skipped, false).is_ok());
     let size = tree.window.size();
-    for id in [first, button] {
+    for id in [first, button.into()] {
         tree.nodes.node_mut(id).element.geometry_mut().size = size - Vec2::splat(1.0);
     }
-    assert_eq!(tree.focus_order(), [first, button]);
+    assert_eq!(tree.focus_order(), [first, button.into()]);
 
-    for expected in [first, button, first] {
+    for expected in [first, button.into(), first] {
         assert!(tree.focus_step(false));
         assert_eq!(tree.input.focused, Some(expected));
         assert_eq!(tree.nodes.ring, Some(expected));
@@ -2132,7 +2205,7 @@ fn tab_goes_through_what_takes_keys_or_is_clicked_and_stays_in_a_modal() {
     assert!(!tree.activate());
     assert!(tree.focus_step(true));
     assert!(tree.activate());
-    assert_eq!((tree.input.focused, clicks.get()), (Some(button), 1));
+    assert_eq!((tree.input.focused, clicks.get()), (Some(button.id), 1));
 
     // a modal over everything, with what closes it
     let mut backdrop = Frame::new(Size::Fill, Size::Fill, BLACK).block_input(true);
@@ -2145,7 +2218,11 @@ fn tab_goes_through_what_takes_keys_or_is_clicked_and_stays_in_a_modal() {
         close.set_on_click(|_, _| {});
         inside = Some(ui.frame(close));
     });
-    tree.nodes.node_mut(backdrop).element.geometry_mut().size = size;
+    tree.nodes
+        .node_mut(backdrop.into())
+        .element
+        .geometry_mut()
+        .size = size;
     assert_eq!(tree.focus_order(), [inside.unwrap()]);
     // what had the focus is behind it now
     assert!(!tree.activate());
@@ -2162,13 +2239,13 @@ fn a_focus_ring_color_reaches_what_is_inside() {
         inner = Some(ui.frame(Frame::new(Size::Px(5.0), Size::Px(5.0), BLACK)));
     });
     let inner = inner.unwrap();
-    assert_eq!(tree.nodes.ring_color(inner), None);
-    assert!(tree.ui().set_focus_ring(outer, Color::WHITE));
-    assert_eq!(tree.nodes.ring_color(inner), Some(Color::WHITE));
-    assert!(tree.ui().set_focus_ring(inner, BLACK));
-    assert_eq!(tree.nodes.ring_color(inner), Some(BLACK));
-    assert!(tree.ui().set_focus_ring(inner, None));
-    assert_eq!(tree.nodes.ring_color(inner), Some(Color::WHITE));
+    assert_eq!(tree.nodes.ring_color(inner.into()), None);
+    assert!(tree.ui().set_focus_ring(outer, Color::WHITE).is_ok());
+    assert_eq!(tree.nodes.ring_color(inner.into()), Some(Color::WHITE));
+    assert!(tree.ui().set_focus_ring(inner, BLACK).is_ok());
+    assert_eq!(tree.nodes.ring_color(inner.into()), Some(BLACK));
+    assert!(tree.ui().set_focus_ring(inner, None).is_ok());
+    assert_eq!(tree.nodes.ring_color(inner.into()), Some(Color::WHITE));
 }
 
 #[test]
@@ -2182,7 +2259,7 @@ fn moves_wait_for_the_frame_that_is_on_its_way() {
     let count = raw.clone();
     card.set_on_mouse(move |_, _, _| count.set(count.get() + 1));
     let card = tree.ui().frame(card);
-    place(&mut tree, card, Vec2::ZERO, Vec2::splat(10.0), 0);
+    place(&mut tree, card.into(), Vec2::ZERO, Vec2::splat(10.0), 0);
 
     tree.pointer_moved(Vec2::splat(1.0));
     assert_eq!(moves.get(), 1);
@@ -2275,14 +2352,19 @@ fn a_screen_reader_is_told_the_tree_you_built_and_then_what_changed() {
         ..click
     };
     assert!(tree.access_action(&focus));
-    assert_eq!(tree.nodes.reveal, Some(button));
-    assert_eq!(tree.nodes.ring, Some(button));
+    assert_eq!(tree.nodes.reveal, Some(button.id));
+    assert_eq!(tree.nodes.ring, Some(button.id));
 
     // a label with a value reads both
     let total = Access::new(Role::Label).label("Total").value("42");
     tree.ui().access(panel, total);
     let update = tree.access_update(&mut told);
-    assert!(update.nodes.iter().any(|(_, n)| n.value() == Some("Total 42")));
+    assert!(
+        update
+            .nodes
+            .iter()
+            .any(|(_, n)| n.value() == Some("Total 42"))
+    );
 }
 
 #[cfg(feature = "headless")]
@@ -2313,7 +2395,9 @@ fn a_headless_ui_takes_input_and_time_passes_when_told() {
     let fired = Rc::new(Cell::new(0));
     let counter = fired.clone();
     app.setup(|ui| {
-        ui.timeout(Duration::from_millis(100), move |_| counter.set(counter.get() + 1));
+        ui.timeout(Duration::from_millis(100), move |_| {
+            counter.set(counter.get() + 1)
+        });
     });
     app.advance(Duration::from_millis(99));
     assert_eq!(fired.get(), 0);
@@ -2337,4 +2421,95 @@ fn the_debug_tree_says_what_is_cut_off() {
     assert!(!lines[0].ends_with("CUT") && !lines[0].ends_with("OUTSIDE"));
     assert!(lines[1].ends_with("CUT"));
     assert!(lines[2].ends_with("OUTSIDE"));
+}
+
+#[test]
+fn a_handle_reads_changes_and_goes_stale_with_its_node() {
+    let mut tree = RenderTree::new();
+    let mut ui = tree.ui();
+    let frame = ui.frame(Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK));
+    assert_eq!(NodeId::from(frame), frame.id);
+    assert!(frame == frame.id && frame.id == frame);
+
+    frame.get_mut(&mut ui).unwrap().visible = false;
+    assert!(!ui.is_shown(frame.id));
+
+    assert!(ui.remove_element(frame));
+    assert!(frame.get_mut(&mut ui).is_none());
+}
+
+#[test]
+fn a_handle_adds_hides_clears_and_removes() {
+    let mut tree = RenderTree::new();
+    let mut ui = tree.ui();
+    let frame = ui.frame(Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK));
+    let mut child = None;
+    frame.add(&mut ui, |ui| {
+        child = Some(ui.frame(Frame::new(Size::Px(5.0), Size::Px(5.0), BLACK)));
+    });
+    let child = child.unwrap();
+    assert_eq!(frame.children(&ui), [child.id]);
+
+    frame.get_mut(&mut ui).unwrap().visible = false;
+    assert!(!child.is_shown(&ui));
+
+    assert!(frame.clear(&mut ui));
+    assert!(child.is_stale(&ui) && frame.children(&ui).is_empty());
+
+    assert!(frame.remove(&mut ui));
+    assert!(frame.is_stale(&ui) && !frame.remove(&mut ui));
+}
+
+#[test]
+fn set_handlers_sets_several_and_is_none_once_removed() {
+    let mut tree = RenderTree::new();
+    let mut ui = tree.ui();
+    let frame = ui.frame(Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK));
+    assert_eq!(frame.focus(&mut ui), Err(UiError::NotFocusable));
+
+    frame
+        .set_handlers(&mut ui)
+        .unwrap()
+        .on_click(|_, _, _| {})
+        .on_key(|_, _, _| {});
+    assert_eq!(frame.focus(&mut ui), Ok(()));
+
+    frame.remove(&mut ui);
+    assert!(frame.set_handlers(&mut ui).is_none());
+}
+
+#[test]
+fn a_handle_gives_the_geometry_and_the_style() {
+    let mut tree = RenderTree::new();
+    let mut ui = tree.ui();
+    let frame = ui.frame(Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK));
+
+    frame.get_geometry(&mut ui).unwrap().offset = Vec2::new(3.0, 4.0);
+    frame.get_style(&mut ui).unwrap().border = 2.0;
+    let element = frame.get_mut(&mut ui).unwrap();
+    assert_eq!(element.geometry.offset.get(), [3.0, 4.0]);
+    assert_eq!(element.style.border, 2.0);
+
+    frame.remove(&mut ui);
+    assert!(frame.get_geometry(&mut ui).is_none() && frame.get_style(&mut ui).is_none());
+}
+
+#[test]
+fn what_cannot_be_done_says_why() {
+    let mut tree = RenderTree::new();
+    let mut ui = tree.ui();
+    let frame = ui.frame(Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK));
+    assert_eq!(frame.focus(&mut ui), Err(UiError::NotFocusable));
+    assert_eq!(frame.set_tab_stop(&mut ui, false), Err(UiError::NoHandlers));
+    assert_eq!(
+        ui.load_texture(frame, vec![0; 3], 1, 1),
+        Err(UiError::ImageSize {
+            width: 1,
+            height: 1
+        })
+    );
+
+    frame.remove(&mut ui);
+    assert_eq!(frame.focus(&mut ui), Err(UiError::NoNode));
+    assert_eq!(frame.scroll_to(&mut ui), Err(UiError::NoNode));
 }

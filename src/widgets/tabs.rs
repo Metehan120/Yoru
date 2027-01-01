@@ -2,8 +2,8 @@ use std::{cell::Cell, rc::Rc};
 
 use crate::widgets::theme::{Widget, WidgetColor};
 use crate::{
-    Ui,
-    raw_elements::{NodeId, frame::Frame, text},
+    FrameHandle, TextHandle, Ui,
+    raw_elements::{frame::Frame, text},
     utils::{Color, Cursor, Font, Size, TextAlign, Vec2},
     widgets::common::{Callback, LINE_HEIGHT, Placement, glass, line_height, part},
 };
@@ -46,9 +46,9 @@ impl Default for TabsStyle {
 
 type Content<'a> = Box<dyn FnOnce(&mut Ui) + 'a>;
 struct Parts {
-    heads: Vec<NodeId>,
-    labels: Vec<NodeId>,
-    pages: Vec<NodeId>,
+    heads: Vec<FrameHandle>,
+    labels: Vec<TextHandle>,
+    pages: Vec<FrameHandle>,
     width: f32,
     height: f32,
 }
@@ -56,7 +56,7 @@ struct Parts {
 /// Reads and changes built `Tabs`.
 #[derive(Clone)]
 pub struct TabsHandle {
-    pub root: NodeId,
+    pub root: FrameHandle,
     parts: Rc<Parts>,
     current: Rc<Cell<usize>>,
     style: Rc<Cell<TabsStyle>>,
@@ -83,7 +83,7 @@ impl TabsHandle {
     /// }
     /// # }
     /// ```
-    pub fn page(&self, index: usize) -> Option<NodeId> {
+    pub fn page(&self, index: usize) -> Option<FrameHandle> {
         self.parts.pages.get(index).copied()
     }
 
@@ -97,8 +97,8 @@ impl TabsHandle {
 
     pub fn set_label(&self, ui: &mut Ui, index: usize, text: &str) {
         if let Some(&label) = self.parts.labels.get(index) {
-            if let Some(mut l) = ui.text_mut(label) {
-                l.text = text.to_string().into();
+            if let Some(mut element) = label.get_mut(ui) {
+                element.text = text.to_string().into();
             }
         }
     }
@@ -110,7 +110,7 @@ impl TabsHandle {
 
     pub fn change_cursor(&self, ui: &mut Ui, cursor: Cursor) {
         for &head in &self.parts.heads {
-            ui.change_cursor(head, cursor);
+            let _ = head.set_cursor(ui, cursor);
         }
     }
 
@@ -144,14 +144,14 @@ impl TabsHandle {
 
         for n in 0..count {
             let on = n == self.current.get();
-            if let Some(mut f) = ui.frame_mut(heads[n]) {
+            if let Some(mut f) = heads[n].get_mut(ui) {
                 f.style.color = if on { style.active } else { style.idle };
                 f.style.radius = style.radius.into();
                 f.geometry.width = Size::Px(tab_w);
                 f.geometry.height = Size::Px(style.header_height);
                 f.geometry.offset = Vec2::new(n as f32 * (tab_w + style.gap), 0.0);
             }
-            if let Some(mut l) = ui.text_mut(labels[n]) {
+            if let Some(mut l) = labels[n].get_mut(ui) {
                 l.style.color = if on { style.active_text } else { style.text };
                 l.style.font_size = style.font_size;
                 l.style.line_height = LINE_HEIGHT;
@@ -161,7 +161,7 @@ impl TabsHandle {
                 l.geometry.height = Size::Px(line);
                 l.geometry.offset = Vec2::new(style.padding, (style.header_height - line) / 2.0);
             }
-            if let Some(mut f) = ui.frame_mut(pages[n]) {
+            if let Some(mut f) = pages[n].get_mut(ui) {
                 f.visible = on;
                 f.geometry.height = Size::Px(page_h);
                 f.geometry.offset = Vec2::new(0.0, style.header_height);
@@ -274,13 +274,13 @@ impl<'a> Tabs<'a> {
         } = self;
 
         let count = tabs.len();
-        let mut heads = Vec::with_capacity(count);
-        let mut labels = Vec::with_capacity(count);
-        let mut pages = Vec::with_capacity(count);
-        ui.child_of(root, |ui| {
+        let mut heads: Vec<FrameHandle> = Vec::with_capacity(count);
+        let mut labels: Vec<TextHandle> = Vec::with_capacity(count);
+        let mut pages: Vec<FrameHandle> = Vec::with_capacity(count);
+        root.add(ui, |ui| {
             for (label, content) in tabs {
                 let head = ui.frame(glass(part(style.idle), placement.backdrop));
-                ui.child_of(head, |ui| {
+                head.add(ui, |ui| {
                     labels.push(ui.text(text::RawText::new(
                         label,
                         Size::Px(0.0),
@@ -290,7 +290,7 @@ impl<'a> Tabs<'a> {
                     )));
                 });
                 if let Some(cursor) = placement.cursor {
-                    ui.change_cursor(head, cursor);
+                    let _ = head.set_cursor(ui, cursor);
                 }
                 heads.push(head);
 
@@ -299,13 +299,13 @@ impl<'a> Tabs<'a> {
                     Size::Px(0.0),
                     Color::TRANSPARENT,
                 ));
-                ui.child_of(page, content);
+                page.add(ui, content);
                 pages.push(page);
             }
         });
 
         let handle = TabsHandle {
-            root,
+            root: root,
             parts: Rc::new(Parts {
                 heads: heads.clone(),
                 labels,
@@ -327,7 +327,7 @@ impl<'a> Tabs<'a> {
 
         for (i, head) in heads.into_iter().enumerate() {
             let (hover, leave, click) = (handle.clone(), handle.clone(), handle.clone());
-            if let Some(mut f) = ui.frame_mut(head) {
+            if let Some(mut f) = head.get_mut(ui) {
                 f.set_on_hover(move |_, (mut s, _)| {
                     if hover.current.get() != i {
                         s.color = hover.style.get().hover;

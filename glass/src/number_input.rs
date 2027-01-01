@@ -3,11 +3,12 @@ use std::{
     rc::Rc,
 };
 use yoru::widgets::Widget;
+use yoru_core::UiError;
 
 use crate::common::{Callback, Place};
 use yoru::widgets::{TextInput, TextInputHandle};
 use yoru_core::{
-    NodeId, Ui,
+    FrameHandle, NodeId, Ui,
     input::{ElementState, Key, NamedKey},
     raw_elements::frame::Frame,
     utils::Vec2,
@@ -25,7 +26,7 @@ const GAP: f32 = 6.0;
 /// Reads and changes a built `GlassNumberInput`.
 #[derive(Clone)]
 pub struct GlassNumberInputHandle {
-    pub root: NodeId,
+    pub root: FrameHandle,
     input: TextInputHandle,
     value: Rc<Cell<f64>>,
     range: Rc<Cell<(f64, f64)>>,
@@ -52,13 +53,13 @@ impl GlassNumberInputHandle {
     }
 
     pub fn set_width(&self, ui: &mut Ui, width: f32) {
-        if let Some(mut root) = ui.frame_mut(self.root) {
+        if let Some(mut root) = self.root.get_mut(ui) {
             root.geometry.width = Size::Px(width);
         }
         let typed = (width - 2.0 * (HEIGHT + GAP)).max(0.0);
         self.input.set_width(ui, typed);
         // the two buttons come after the field
-        let buttons: Vec<NodeId> = ui.children(self.root).iter().skip(1).copied().collect();
+        let buttons: Vec<NodeId> = self.root.children(ui).iter().skip(1).copied().collect();
         for (i, button) in buttons.into_iter().enumerate() {
             if let Some(mut frame) = ui.frame_mut(button) {
                 frame.geometry.offset = Vec2::new(typed + GAP + i as f32 * (HEIGHT + GAP), 0.0);
@@ -71,7 +72,7 @@ impl GlassNumberInputHandle {
         restyle_field(ui, Widget::NumberInput, &self.input, style);
     }
 
-    pub fn focus(&self, ui: &mut Ui) -> bool {
+    pub fn focus(&self, ui: &mut Ui) -> Result<(), UiError> {
         self.input.focus(ui)
     }
 
@@ -181,7 +182,7 @@ impl GlassNumberInput {
     pub fn build(self, ui: &mut Ui) -> GlassNumberInputHandle {
         let area = Frame::new(Size::Px(self.width), Size::Px(HEIGHT), Color::TRANSPARENT);
         let root = ui.frame(area);
-        crate::colors::ringed(ui, root);
+        crate::colors::ringed(ui, root.into());
         self.place.outer(ui, root);
         let typed_width = (self.width - 2.0 * (HEIGHT + GAP)).max(0.0);
         let (mut input, mut buttons) = (None, Vec::new());
@@ -189,7 +190,7 @@ impl GlassNumberInput {
         let steps: Rc<OnceCell<GlassNumberInputHandle>> = Rc::default();
         let look = self.style;
         let glass = look.unwrap_or_else(|| field_glass(Widget::NumberInput));
-        ui.child_of(root, |ui| {
+        root.add(ui, |ui| {
             let (stepper, raw, step) = (steps.clone(), self.place.on_key.clone(), self.step);
             let built = self
                 .place
@@ -221,7 +222,7 @@ impl GlassNumberInput {
                 }
                 let button = button.build(ui);
                 // beside the field, not over it
-                if let Some(mut frame) = ui.frame_mut(button.root) {
+                if let Some(mut frame) = button.root.get_mut(ui) {
                     frame.geometry.layer = 0;
                 }
                 buttons.push(button);
@@ -230,7 +231,7 @@ impl GlassNumberInput {
         let input = input.expect("the field is built with its parent");
 
         let handle = GlassNumberInputHandle {
-            root,
+            root: root,
             input: input.clone(),
             value: Rc::default(),
             range: Rc::new(Cell::new(self.range)),
@@ -255,7 +256,7 @@ impl GlassNumberInput {
         // Enter puts what was taken in the field
         let done = handle.clone();
         input.set_on_submit(move |ui, _| done.change(ui, done.value(), true));
-        unhook(ui, handle.root, input, |_| {});
+        unhook(ui, handle.root.id, input, |_| {});
         handle
     }
 }

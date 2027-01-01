@@ -29,5 +29,4 @@ Retained GUIs have well-known problems. Here is what Yoru tries for each one.
 - A rounded clip follows rounded rectangles and circles. Other shapes, such as an ellipse or a star, are cut at their box.
 - Linux does not report whether the system is light or dark, so `Ui::system_theme` is `None` there.
 - All rows of a `Table` are the same height, and its columns do not stretch to fill it.
-- Tab does not move the focus.
 - A rotated element inside a clip inside another rotated element can draw slightly outside that clip.

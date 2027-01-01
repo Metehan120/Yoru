@@ -2,9 +2,10 @@ use crate::colors;
 use crate::common::{Callback, Place};
 use std::{cell::Cell, f32::consts::PI, rc::Rc, time::Duration};
 use yoru::widgets::Widget;
+use yoru_core::TextHandle;
 
 use yoru_core::{
-    NodeId, TaskId, Ui,
+    FrameHandle, TaskId, Ui,
     raw_elements::{frame::Frame, text::RawText},
     utils::{Color, Cursor, Ease, Size, TextAlign, Vec2},
 };
@@ -34,9 +35,10 @@ pub(crate) fn lens(from: (f32, f32), to: f32, tab: f32, bar: f32, t: f32) -> (f3
 /// Reads and changes a built `GlassTabBar`.
 #[derive(Clone)]
 pub struct GlassTabBarHandle {
-    pub root: NodeId,
-    lens: NodeId,
-    pub(crate) tabs: Rc<[NodeId]>,
+    pub root: FrameHandle,
+    lens: FrameHandle,
+    pub(crate) tabs: Rc<[FrameHandle]>,
+    labels: Rc<[TextHandle]>,
     tab_width: f32,
     selected: Rc<Cell<usize>>,
     task: Rc<Cell<Option<TaskId>>>,
@@ -60,13 +62,10 @@ impl GlassTabBarHandle {
 
     /// Renames a tab. One that is not there is ignored.
     pub fn set_label(&self, ui: &mut Ui, index: usize, label: &str) {
-        let Some(&tab) = self.tabs.get(index) else {
-            return;
-        };
-        if let Some(&text) = ui.children(tab).first()
-            && let Some(mut text) = ui.text_mut(text)
-        {
-            text.text = label.to_string().into();
+        if let Some(text) = self.labels.get(index) {
+            if let Some(mut element) = text.get_mut(ui) {
+                element.text = label.to_string().into();
+            }
         }
     }
 
@@ -78,7 +77,7 @@ impl GlassTabBarHandle {
         if let Some(task) = self.task.take() {
             ui.cancel(task);
         }
-        let Some(from) = ui.frame_mut(self.lens).map(|lens| {
+        let Some(from) = self.lens.get_mut(ui).map(|lens| {
             let Size::Px(width) = lens.geometry.width else {
                 return (0.0, self.tab_width);
             };
@@ -89,8 +88,9 @@ impl GlassTabBarHandle {
         let tab = self.tab_width;
         let to = PAD + (index as f32 + 0.5) * tab;
         let bar = tab * self.tabs.len() as f32 + 2.0 * PAD;
-        let task = ui.animate(self.lens, SLIDE, Ease::InOut, move |ui, id, t| {
-            if let Some(mut frame) = ui.frame_mut(id) {
+        let highlight = self.lens;
+        let task = self.lens.animate(ui, SLIDE, Ease::InOut, move |ui, _, t| {
+            if let Some(mut frame) = highlight.get_mut(ui) {
                 let (left, width) = lens(from, to, tab, bar, t);
                 frame.geometry.offset = Vec2::new(left, PAD);
                 frame.geometry.width = Size::Px(width);
@@ -158,7 +158,7 @@ impl GlassTabBar {
         };
         let bar = Size::Px(tab * count as f32 + 2.0 * PAD);
         let root = ui.frame(style.frame(bar, Size::Px(HEIGHT)));
-        crate::colors::ringed(ui, root);
+        crate::colors::ringed(ui, root.into());
         self.place.apply(ui, root);
 
         let inner = HEIGHT - 2.0 * PAD;
@@ -173,8 +173,9 @@ impl GlassTabBar {
 
         let line = FONT_SIZE * LINE_HEIGHT;
         let mut lens_id = root;
-        let mut tabs = Vec::with_capacity(count);
-        ui.child_of(root, |ui| {
+        let mut tabs: Vec<FrameHandle> = Vec::with_capacity(count);
+        let mut labels: Vec<TextHandle> = Vec::with_capacity(count);
+        root.add(ui, |ui| {
             // added first, so it is under the tabs
             lens_id = ui.frame(highlight);
             for (index, title) in self.titles.into_iter().enumerate() {
@@ -192,17 +193,18 @@ impl GlassTabBar {
                 .at(Vec2::new(0.0, (inner - line) / 2.0));
                 label.style.line_height = LINE_HEIGHT;
                 label.align = TextAlign::Center;
-                ui.child_of(id, |ui| {
-                    ui.text(label);
+                id.add(ui, |ui| {
+                    labels.push(ui.text(label));
                 });
                 tabs.push(id);
             }
         });
 
         let handle = GlassTabBarHandle {
-            root,
+            root: root,
             lens: lens_id,
             tabs: tabs.into(),
+            labels: labels.into(),
             tab_width: tab,
             selected: Rc::new(Cell::new(selected)),
             task: Rc::default(),
@@ -210,8 +212,8 @@ impl GlassTabBar {
         };
         for (index, &id) in handle.tabs.iter().enumerate() {
             let handle = handle.clone();
-            if let Some(mut frame) = ui.frame_mut(id) {
-                frame.set_on_click(move |ui, _| {
+            if let Some(mut element) = id.get_mut(ui) {
+                element.set_on_click(move |ui, _| {
                     if handle.selected() == index {
                         return;
                     }
@@ -232,9 +234,9 @@ const PAGE_GAP: f32 = 8.0;
 /// Reads and changes a built `GlassTabs`.
 #[derive(Clone)]
 pub struct GlassTabsHandle {
-    pub root: NodeId,
+    pub root: FrameHandle,
     pub(crate) bar: GlassTabBarHandle,
-    pages: Rc<[NodeId]>,
+    pages: Rc<[FrameHandle]>,
     on_change: Callback<usize>,
 }
 
@@ -244,7 +246,7 @@ impl GlassTabsHandle {
     }
 
     /// The frame that holds the content of a tab.
-    pub fn page(&self, index: usize) -> Option<NodeId> {
+    pub fn page(&self, index: usize) -> Option<FrameHandle> {
         self.pages.get(index).copied()
     }
 
@@ -270,8 +272,8 @@ impl GlassTabsHandle {
     /// Only the page of the selected tab is seen.
     fn show(&self, ui: &mut Ui) {
         for (index, &page) in self.pages.iter().enumerate() {
-            if let Some(mut frame) = ui.frame_mut(page) {
-                frame.visible = index == self.selected();
+            if let Some(mut element) = page.get_mut(ui) {
+                element.visible = index == self.selected();
             }
         }
     }
@@ -348,8 +350,8 @@ impl<'a> GlassTabs<'a> {
         self.place.apply(ui, root);
 
         let page_height = (self.height - HEIGHT - PAGE_GAP).max(0.0);
-        let (mut bar, mut pages) = (None, Vec::with_capacity(contents.len()));
-        ui.child_of(root, |ui| {
+        let (mut bar, mut pages) = (None, Vec::<FrameHandle>::with_capacity(contents.len()));
+        root.add(ui, |ui| {
             let mut built = GlassTabBar::new(titles, tab_width).selected(self.selected);
             if let Some(style) = self.style {
                 built = built.style(style);
@@ -364,13 +366,13 @@ impl<'a> GlassTabs<'a> {
                     )
                     .at(Vec2::new(0.0, HEIGHT + PAGE_GAP)),
                 );
-                ui.child_of(page, content);
+                page.add(ui, content);
                 pages.push(page);
             }
         });
 
         let handle = GlassTabsHandle {
-            root,
+            root: root,
             bar: bar.expect("the bar is built with its parent"),
             pages: pages.into(),
             on_change: Callback::new(self.on_change),

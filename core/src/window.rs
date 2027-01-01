@@ -2,7 +2,10 @@
 
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use winit::{icon::{Icon, RgbaIcon}, window::WindowLevel};
+use winit::{
+    icon::{Icon, RgbaIcon},
+    window::WindowLevel,
+};
 
 use crate::{Ui, dnd::DragOut, renderer::render_tree::RenderTree, utils::Font, utils::Vec2};
 

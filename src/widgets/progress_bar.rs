@@ -1,6 +1,6 @@
 use crate::widgets::theme::{Widget, WidgetColor};
 use crate::{
-    Ui,
+    FrameHandle, Ui,
     input::MouseEvent,
     raw_elements::MouseHandler,
     raw_elements::{NodeId, frame::Frame},
@@ -33,15 +33,15 @@ impl Default for ProgressBarStyle {
 /// Moves a built `ProgressBar`.
 #[derive(Clone, Copy)]
 pub struct ProgressHandle {
-    pub bar: NodeId,
-    fill: NodeId,
+    pub bar: FrameHandle,
+    fill: FrameHandle,
     width: f32,
 }
 
 impl ProgressHandle {
     /// From 0 (empty) to 1 (full).
     pub fn set(&self, ui: &mut Ui, value: f32) {
-        if let Some(mut f) = ui.frame_mut(self.fill) {
+        if let Some(mut f) = self.fill.get_mut(ui) {
             f.geometry.width = Size::Px(value.clamp(0.0, 1.0) * self.width);
         }
     }
@@ -148,13 +148,13 @@ impl ProgressBar {
         let bar = ui.frame(glass(track, backdrop));
 
         if on_mouse.is_some()
-            && let Some(mut frame) = ui.frame_mut(bar)
+            && let Some(mut frame) = bar.get_mut(ui)
         {
             frame.handlers.get_or_insert_default().input.mouse = on_mouse;
         }
 
         let mut fill = None;
-        ui.child_of(bar, |ui| {
+        bar.add(ui, |ui| {
             let mut frame = Frame::new(Size::Px(value * width), Size::Px(style.height), style.fill);
             if let Some(to) = style.fill_gradient {
                 frame = frame.gradient(to, 90.0);
@@ -163,7 +163,7 @@ impl ProgressBar {
         });
 
         ProgressHandle {
-            bar,
+            bar: bar,
             fill: fill.expect("child_of runs its closure"),
             width,
         }

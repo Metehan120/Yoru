@@ -94,7 +94,17 @@ app.screenshot()?.save_png("ui.png")?;
 
 ### Upgrading from 0.1.2
 
-Set the version to `0.2.0`. Code that uses the widgets and `Ui` builds without changes. These behave differently:
+Set the version to `0.2.0`. `MIGRATION.md` shows each change with code before and after.
+
+`Ui::frame`, `Ui::text`, `Ui::stack` and `Ui::grid` return a handle now (`FrameHandle`, `TextHandle`, `StackHandle`, `GridHandle`) instead of a `NodeId`. Passing one to `Ui` works as before. Where you keep it as a `NodeId`, use its `id`. Each handle also has `get_mut(ui)` for its own element, and the common `Ui` methods, such as `remove`, `add` and `animate`, and `set_handlers(ui)` for setting its handlers.
+
+The widgets that returned a `NodeId` do the same: `Text` gives a `TextHandle`, and `Panel`, `Image`, `Canvas`, `Spinner`, `HoverArea` and the shapes give a `FrameHandle`. The parts in widget handles, such as `ButtonHandle::root`, are handles too, and so is what `yoru-glass`, `Toast::show`, `Tabs` pages and the title bar buttons give. `Text::set_text(ui, id, ..)` and `Text::set_rich(ui, id, ..)` are now `handle.set_text(ui, ..)` and `handle.set_rich(ui, ..)`.
+
+`Ui::shrink_memory` frees only GPU memory now, and no longer shrinks the tree.
+
+What can fail, such as `focus`, `load_texture` and `drag_window`, returns `Result<(), UiError>` instead of `bool`.
+
+These behave differently:
 
 - Tab moves the focus now. A key handler that wants Tab for itself needs `ui.set_keeps_tab(id, true)`.
 - `on_mouse`, `on_mouse_event`, `on_move` and `on_drag` get one move per frame. A drawing app that needs every point uses `ui.disable_move_coalescing(true)`.

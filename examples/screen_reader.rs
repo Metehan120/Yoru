@@ -2,7 +2,7 @@
 //! `cargo run --example screen_reader --features accessibility`
 
 use yoru::{
-    App, NodeId, Ui,
+    App, TextHandle, Ui,
     access::{Access, Role},
     utils::Vec2,
     widgets::{Button, Text},
@@ -31,12 +31,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ui.access(title, Access::new(Role::Heading).label("Counter"));
         say_count(ui, count, 0);
         ui.access(add.root, Access::new(Role::Button).label("Add"));
-        ui.access_root([title, count, add.root]);
+        ui.access_root([title.id, count.id, add.root.id]);
     });
     app.run()
 }
 
 /// What is told of a node does not follow it by itself.
-fn say_count(ui: &mut Ui, count: NodeId, n: i32) {
+fn say_count(ui: &mut Ui, count: TextHandle, n: i32) {
     ui.access(count, Access::new(Role::Status).label(format!("Count {n}")));
 }

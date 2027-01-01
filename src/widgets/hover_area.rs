@@ -1,6 +1,6 @@
 use crate::widgets::theme::{Widget, WidgetColor};
 use crate::{
-    Ui,
+    FrameHandle, Ui,
     input::{KeyEvent, MouseEvent},
     raw_elements::{KeyHandler, MouseHandler},
     raw_elements::{NodeId, Pointer, frame::Frame},
@@ -203,7 +203,7 @@ impl HoverArea {
         self
     }
 
-    pub fn build(self, ui: &mut Ui, children: impl FnOnce(&mut Ui)) -> NodeId {
+    pub fn build(self, ui: &mut Ui, children: impl FnOnce(&mut Ui)) -> FrameHandle {
         let HoverArea {
             width,
             height,
@@ -231,25 +231,23 @@ impl HoverArea {
             .at(at);
         let area = ui.frame(glass(frame, backdrop));
         if let Some(cursor) = cursor {
-            ui.change_cursor(area, cursor);
+            let _ = area.set_cursor(ui, cursor);
         }
-        if on_mouse.is_some()
-            && let Some(mut frame) = ui.frame_mut(area)
-        {
-            frame.handlers.get_or_insert_default().input.mouse = on_mouse;
-        }
-        if let Some(mut frame) = ui.frame_mut(area) {
+        if let Some(mut frame) = area.get_mut(ui) {
+            if on_mouse.is_some() {
+                frame.handlers.get_or_insert_default().input.mouse = on_mouse;
+            }
             frame.focus_on_click = focus_on_click;
             frame.escape = !stay_focused_on_escape;
             if on_key.is_some() {
                 frame.handlers.get_or_insert_default().input.key = on_key;
             }
         }
-        ui.child_of(area, children);
+        area.add(ui, children);
 
         let mut marker = None;
         if style.show_marker {
-            ui.child_of(area, |ui| {
+            area.add(ui, |ui| {
                 let mut frame = Frame::new(
                     Size::Px(style.marker_size),
                     Size::Px(style.marker_size),
@@ -262,14 +260,14 @@ impl HoverArea {
             });
         }
 
-        let Some(mut frame) = ui.frame_mut(area) else {
+        let Some(mut frame) = area.get_mut(ui) else {
             return area;
         };
 
         let (background, highlight) = (style.background, style.highlight);
         frame.set_on_hover(move |ui, (mut s, _)| {
             s.color = highlight;
-            if let Some(mut m) = marker.and_then(|m| ui.frame_mut(m)) {
+            if let Some(mut m) = marker.and_then(|m| m.get_mut(ui)) {
                 m.visible = true;
             }
             if let Some(f) = on_enter.as_mut() {
@@ -278,7 +276,7 @@ impl HoverArea {
         });
         frame.set_on_leave(move |ui, (mut s, _)| {
             s.color = background;
-            if let Some(mut m) = marker.and_then(|m| ui.frame_mut(m)) {
+            if let Some(mut m) = marker.and_then(|m| m.get_mut(ui)) {
                 m.visible = false;
             }
             if let Some(f) = on_leave.as_mut() {
@@ -287,7 +285,7 @@ impl HoverArea {
         });
         let half = style.marker_size / 2.0;
         frame.set_on_move(move |ui, _, pointer| {
-            if let Some(mut m) = marker.and_then(|m| ui.frame_mut(m)) {
+            if let Some(mut m) = marker.and_then(|m| m.get_mut(ui)) {
                 m.geometry.offset = Vec2::new(pointer.local.x() - half, pointer.local.y() - half);
             }
             if let Some(f) = on_move.as_mut() {

@@ -13,7 +13,7 @@ use yoru_core::input::{MouseButton, MouseKind};
 
 use yoru::widgets::{GlobalWidgetTheme, ScrollArea, Text, Widget, WidgetColor, WidgetTheme};
 use yoru_core::{
-    App, NodeId, Ui, WindowOptions,
+    App, FrameHandle, TextHandle, Ui, WindowOptions,
     layout::{Align, GridLayout, Justify, StackLayout},
     raw_elements::{frame::Frame, text::RawText},
     utils::{Color, Size, TextAlign, Vec2, Weight},
@@ -37,7 +37,7 @@ const CARD_WIDTH: f32 = 330.0;
 const CARD_HEIGHT: f32 = 380.0;
 const GAP: f32 = 16.0;
 
-fn text(ui: &mut Ui, content: &str, size: f32, at: (f32, f32)) -> NodeId {
+fn text(ui: &mut Ui, content: &str, size: f32, at: (f32, f32)) -> TextHandle {
     let line = size * 1.6;
     let mut text = RawText::new(content.into(), Size::Px(282.0), Size::Px(line), size, TEXT)
         .at(Vec2::new(at.0, at.1));
@@ -45,7 +45,7 @@ fn text(ui: &mut Ui, content: &str, size: f32, at: (f32, f32)) -> NodeId {
     ui.text(text)
 }
 
-fn say(ui: &mut Ui, status: NodeId, what: String) {
+fn say(ui: &mut Ui, status: TextHandle, what: String) {
     if let Some(mut line) = ui.text_mut(status) {
         line.text = what.into();
     }
@@ -85,7 +85,7 @@ fn card(ui: &mut Ui, title: &str, children: impl FnOnce(&mut Ui)) {
     });
 }
 
-fn controls(ui: &mut Ui, status: NodeId, toasts: GlassToasts) {
+fn controls(ui: &mut Ui, status: TextHandle, toasts: GlassToasts) {
     let hover = GlassButton::new("Hover me", 135.0, 40.0)
         .at(Vec2::new(24.0, 54.0))
         .on_click(move |ui| say(ui, status, "Button clicked".into()))
@@ -108,7 +108,7 @@ fn controls(ui: &mut Ui, status: NodeId, toasts: GlassToasts) {
         .at(Vec2::new(24.0, 104.0))
         .build(ui);
     let context = menu.clone();
-    button.set_on_click(ui, move |ui| menu.open_below(ui, button.root));
+    button.set_on_click(ui, move |ui| menu.open_below(ui, button.root.id));
     // the same menu, at the pointer
     ui.on_mouse_event(move |ui, event| {
         if event.kind == MouseKind::Press(MouseButton::Right) {
@@ -150,7 +150,7 @@ fn controls(ui: &mut Ui, status: NodeId, toasts: GlassToasts) {
         .build(ui);
 }
 
-fn values(ui: &mut Ui, status: NodeId) {
+fn values(ui: &mut Ui, status: TextHandle) {
     let bar = GlassProgressBar::new(282.0)
         .value(0.4)
         .at(Vec2::new(24.0, 112.0))
@@ -200,7 +200,7 @@ fn pickers(ui: &mut Ui) {
     let button = GlassButton::new("Popover", 135.0, 40.0)
         .at(Vec2::new(24.0, 280.0))
         .build(ui);
-    button.set_on_click(ui, move |ui| popover.open_below(ui, button.root));
+    button.set_on_click(ui, move |ui| popover.open_below(ui, button.root.id));
 }
 
 fn table(ui: &mut Ui) {
@@ -237,7 +237,7 @@ fn loupe(ui: &mut Ui) {
 }
 
 /// The first page: as many cards beside each other as fit, and the rest below.
-fn widgets(ui: &mut Ui, status: NodeId, toasts: GlassToasts) {
+fn widgets(ui: &mut Ui, status: TextHandle, toasts: GlassToasts) {
     ScrollArea::new(Size::Fill, Size::Fill)
         .padding(GAP)
         .build(ui, |ui| {
@@ -285,7 +285,7 @@ struct Seen {
 /// - `gpu`: the graphics card running it.
 ///
 /// Waiting for the display, to get a frame and to show it, is in none of them.
-fn performance(ui: &mut Ui, line: NodeId, mut seen: Seen) {
+fn performance(ui: &mut Ui, line: TextHandle, mut seen: Seen) {
     let recordings = ui.get_recordings();
     let find = |name: &str| recordings.iter().find(|recording| recording.name == name);
     // of all frames so far: how often the first of the stages ran, and the time of all of them
@@ -324,7 +324,7 @@ fn performance(ui: &mut Ui, line: NodeId, mut seen: Seen) {
 }
 
 /// The two pages, returned for the tests.
-fn setup(ui: &mut Ui) -> [NodeId; 2] {
+fn setup(ui: &mut Ui) -> [FrameHandle; 2] {
     background(ui);
     let toasts = GlassToasts::new().duration(Duration::from_secs(2));
     let mut pages = None;

@@ -1,3 +1,4 @@
+use crate::UiError;
 use std::{
     cell::RefCell,
     fmt,
@@ -7,7 +8,7 @@ use std::{
 
 use crate::widgets::theme::Widget;
 use crate::{
-    NodeId, Ui,
+    FrameHandle, NodeId, TextHandle, Ui,
     input::{ElementState, Key, KeyEvent, NamedKey},
     raw_elements::frame::Frame,
     utils::{Backdrop, Color, Cursor, Direction, Font, Size, Vec2},
@@ -443,16 +444,16 @@ enum View {
 
 struct Open {
     popover: PopoverHandle,
-    title: NodeId,
+    title: TextHandle,
     /// What holds the days, and the months or years.
-    grids: [NodeId; 2],
+    grids: [FrameHandle; 2],
     /// The frame and the text of every month or year.
-    tiles: Vec<(NodeId, NodeId)>,
+    tiles: Vec<(FrameHandle, TextHandle)>,
     /// The buttons at the bottom.
-    today: NodeId,
-    clear: NodeId,
+    today: FrameHandle,
+    clear: FrameHandle,
     /// The frame and the text of every day.
-    cells: Vec<(NodeId, NodeId)>,
+    cells: Vec<(FrameHandle, TextHandle)>,
     /// What had the focus.
     before: Option<NodeId>,
 }
@@ -578,11 +579,11 @@ impl State {
 /// Reads and changes a built `DatePicker`.
 #[derive(Clone)]
 pub struct DatePickerHandle {
-    pub root: NodeId,
+    pub root: FrameHandle,
     pub(super) input: TextInputHandle,
     /// The button in the field, and the arrow in it.
-    button: NodeId,
-    arrow: NodeId,
+    button: FrameHandle,
+    arrow: FrameHandle,
     state: Rc<RefCell<State>>,
     on_change: Callback<Option<Date>>,
 }
@@ -591,7 +592,7 @@ handle_methods!(DatePickerHandle);
 
 impl DatePickerHandle {
     /// Puts the caret in the field, to type a date.
-    pub fn focus(&self, ui: &mut Ui) -> bool {
+    pub fn focus(&self, ui: &mut Ui) -> Result<(), UiError> {
         self.input.focus(ui)
     }
 
@@ -646,7 +647,7 @@ impl DatePickerHandle {
         self.input.set_trailing(ui, size.x());
         let at = Vec2::new(self.input.width() - size.x() - 4.0, 4.0);
         set_part(ui, self.button, at, size, Color::TRANSPARENT);
-        if let Some(mut frame) = ui.frame_mut(self.button) {
+        if let Some(mut frame) = self.button.get_mut(ui) {
             frame.style.radius = style.field.radius.saturating_sub(2).into();
         }
         set_part(ui, self.arrow, (size - arrow) * 0.5, arrow, style.arrow);
@@ -673,7 +674,7 @@ impl DatePickerHandle {
         self.state.borrow_mut().open = Some(open);
         self.paint(ui);
         popover.open_below(ui, self.root);
-        ui.focus(card);
+        let _ = card.focus(ui);
     }
 
     pub fn close(&self, ui: &mut Ui) {
@@ -681,7 +682,7 @@ impl DatePickerHandle {
         if let Some(open) = open {
             open.popover.remove(ui);
             if let Some(id) = open.before.filter(|&id| ui.is_shown(id)) {
-                ui.focus(id);
+                let _ = ui.focus(id);
             }
         }
     }
@@ -732,7 +733,9 @@ impl DatePickerHandle {
                 format!("{first} – {}", (first + TILES as i32 - 1).min(9999))
             }
         };
-        Text::set_text(ui, open.title, &title);
+        if let Some(mut element) = open.title.get_mut(ui) {
+            element.text = title.to_string().into();
+        }
         let days = state.view == View::Days;
         for (id, visible) in [
             (open.grids[0], days),
@@ -740,15 +743,15 @@ impl DatePickerHandle {
             (open.today, state.allows(state.today)),
             (open.clear, state.clearable && state.value.is_some()),
         ] {
-            if let Some(mut frame) = ui.frame_mut(id) {
-                frame.visible = visible;
+            if let Some(mut element) = id.get_mut(ui) {
+                element.visible = visible;
             }
         }
         if !days {
             for (i, &(cell, label)) in open.tiles.iter().enumerate() {
                 let tile = state.tile(i);
                 let allowed = state.allows_tile(tile);
-                if let Some(mut frame) = ui.frame_mut(cell) {
+                if let Some(mut frame) = cell.get_mut(ui) {
                     frame.style.color = state.tile_color(tile);
                     frame.style.border = if state.in_tile(tile, state.today) {
                         state.style.today_width
@@ -757,7 +760,7 @@ impl DatePickerHandle {
                     };
                     frame.cursor = allowed.then_some(Cursor::Click);
                 }
-                if let Some(mut text) = ui.text_mut(label) {
+                if let Some(mut text) = label.get_mut(ui) {
                     text.text = match state.view {
                         View::Years if tile.year > 9999 => String::new(),
                         View::Years => tile.year.to_string(),
@@ -777,7 +780,7 @@ impl DatePickerHandle {
         }
         for (i, &(cell, label)) in open.cells.iter().enumerate() {
             let date = state.day(i);
-            if let Some(mut frame) = ui.frame_mut(cell) {
+            if let Some(mut frame) = cell.get_mut(ui) {
                 frame.style.color = state.color(date);
                 frame.style.border = if date == state.today {
                     state.style.today_width
@@ -786,7 +789,7 @@ impl DatePickerHandle {
                 };
                 frame.cursor = state.allows(date).then_some(Cursor::Click);
             }
-            if let Some(mut text) = ui.text_mut(label) {
+            if let Some(mut text) = label.get_mut(ui) {
                 text.text = date.day.to_string().into();
                 text.style.color = state.text_color(date);
             }
@@ -899,7 +902,7 @@ impl DatePickerHandle {
         style: &DatePickerStyle,
         date: impl Fn(&State) -> (Option<Date>, Color) + Copy + 'static,
         click: impl Fn(&Self, &mut Ui, Date) + 'static,
-    ) -> (NodeId, NodeId) {
+    ) -> (FrameHandle, TextHandle) {
         let mut cell = self.button(size, style).at(at).border(0.0, style.today);
         let state = self.state.clone();
         cell.set_on_hover(move |_, (mut s, _)| {
@@ -921,12 +924,12 @@ impl DatePickerHandle {
         });
         let cell = ui.frame(cell);
         // the calendar takes the keys, not its days
-        ui.set_tab_stop(cell, false);
-        let mut label = cell;
-        ui.child_of(cell, |ui| {
-            label = centered("", size, style.font_size - 1.0, style.text, style).build(ui);
+        let _ = cell.set_tab_stop(ui, false);
+        let mut label = None;
+        cell.add(ui, |ui| {
+            label = Some(centered("", size, style.font_size - 1.0, style.text, style).build(ui));
         });
-        (cell, label)
+        (cell, label.expect("child_of runs its closure"))
     }
 
     /// The calendar without its days, which `paint` fills in.
@@ -954,13 +957,13 @@ impl DatePickerHandle {
         let popover = popover.on_close(move |ui| inner.close(ui));
 
         let small = style.small_font_size;
-        let (mut title, mut grids, mut footer) = (self.root, [self.root; 2], [self.root; 2]);
+        let (mut title, mut grids, mut footer) = (None, [None; 2], [None; 2]);
         let (mut cells, mut tiles) = (Vec::with_capacity(CELLS), Vec::with_capacity(TILES));
         let popover = popover.build(ui, |ui| {
             let across = Vec2::new(width - 2.0 * (inset + header), header);
             let place = Frame::new(Size::Px(width), Size::Px(header), Color::TRANSPARENT);
             let place = ui.frame(place.at((0.0, inset)));
-            ui.child_of(place, |ui| {
+            place.add(ui, |ui| {
                 let mut button = self.button(across, &style).at((inset + header, 0.0));
                 let inner = self.clone();
                 button.set_on_click(move |ui, _| {
@@ -974,8 +977,9 @@ impl DatePickerHandle {
                     inner.refocus(ui);
                 });
                 let button = ui.frame(button);
-                ui.child_of(button, |ui| {
-                    title = centered("", across, style.font_size, style.text, &style).build(ui);
+                button.add(ui, |ui| {
+                    title =
+                        Some(centered("", across, style.font_size, style.text, &style).build(ui));
                 });
                 for (forward, direction, x) in [
                     (false, Direction::Left, inset),
@@ -988,7 +992,7 @@ impl DatePickerHandle {
                         inner.refocus(ui);
                     });
                     let button = ui.frame(button);
-                    ui.child_of(button, |ui| {
+                    button.add(ui, |ui| {
                         let (w, h) = (6.0, 10.0);
                         let arrow = Frame::new(Size::Px(w), Size::Px(h), style.text);
                         let at = ((header - w) / 2.0, (header - h) / 2.0);
@@ -999,16 +1003,17 @@ impl DatePickerHandle {
 
             for id in &mut grids {
                 let place = Frame::new(Size::Px(grid.x()), Size::Px(grid.y()), Color::TRANSPARENT);
-                *id = ui.frame(place.at((inset, inset + header)));
+                *id = Some(ui.frame(place.at((inset, inset + header))));
             }
-            ui.child_of(grids[0], |ui| {
+            let [days, choices] = grids.map(|id| id.expect("just built"));
+            days.add(ui, |ui| {
                 for i in 0..7 {
                     let name = &state.weekdays[(i + if state.sunday_first { 6 } else { 0 }) % 7];
                     let size = Vec2::new(day.x(), style.weekdays());
                     let place =
                         Frame::new(Size::Px(size.x()), Size::Px(size.y()), Color::TRANSPARENT);
                     let place = ui.frame(place.at((i as f32 * day.x(), 0.0)));
-                    ui.child_of(place, |ui| {
+                    place.add(ui, |ui| {
                         centered(name, size, small, style.faded, &style).build(ui);
                     });
                 }
@@ -1022,7 +1027,7 @@ impl DatePickerHandle {
                     cells.push(self.cell(ui, place, &style, date, Self::pick));
                 }
             });
-            ui.child_of(grids[1], |ui| {
+            choices.add(ui, |ui| {
                 for i in 0..TILES {
                     let at = Vec2::new(
                         (i % 3) as f32 * tile_size.x(),
@@ -1063,13 +1068,14 @@ impl DatePickerHandle {
                     let today = inner.state.borrow().today;
                     inner.finish(ui, (i == 0).then_some(today));
                 });
-                footer[i] = ui.frame(button);
-                ui.child_of(footer[i], |ui| {
+                let button = ui.frame(button);
+                footer[i] = Some(button);
+                button.add(ui, |ui| {
                     centered(text, footer_size, small, style.text, &style).build(ui);
                 });
             }
         });
-        if let Some(mut card) = ui.frame_mut(popover.card) {
+        if let Some(mut card) = popover.card.get_mut(ui) {
             // Escape is for closing it
             card.escape = false;
             let inner = self.clone();
@@ -1082,25 +1088,25 @@ impl DatePickerHandle {
         }
         Open {
             popover,
-            title,
-            grids,
+            title: title.expect("child_of runs its closure"),
+            grids: grids.map(|id| id.expect("child_of runs its closure")),
             tiles,
-            today: footer[0],
-            clear: footer[1],
+            today: footer[0].expect("child_of runs its closure"),
+            clear: footer[1].expect("child_of runs its closure"),
             cells,
             before,
         }
     }
 
     /// The box of the open calendar.
-    pub(super) fn calendar(&self) -> Option<NodeId> {
+    pub(super) fn calendar(&self) -> Option<FrameHandle> {
         self.state.borrow().open.as_ref().map(|o| o.popover.card)
     }
 
     /// A click in the calendar takes the focus from it.
     fn refocus(&self, ui: &mut Ui) {
         if let Some(card) = self.calendar() {
-            ui.focus(card);
+            let _ = card.focus(ui);
         }
     }
 
@@ -1272,15 +1278,19 @@ impl DatePicker {
             .style(self.state.style.field)
             .placed(self.placement)
             .build(ui);
-        let (mut button, mut arrow) = (input.root, input.root);
-        ui.child_of(input.root, |ui| {
+        let mut parts = None;
+        input.root.add(ui, |ui| {
             let mut frame = part(Color::TRANSPARENT);
             frame.cursor = Some(Cursor::Click);
-            button = ui.frame(frame);
-            ui.child_of(button, |ui| {
-                arrow = ui.frame(part(Color::TRANSPARENT).triangle(Direction::Down));
+            let button = ui.frame(frame);
+            button.add(ui, |ui| {
+                parts = Some((
+                    button,
+                    ui.frame(part(Color::TRANSPARENT).triangle(Direction::Down)),
+                ));
             });
         });
+        let (button, arrow) = parts.expect("child_of runs its closure");
 
         let handle = DatePickerHandle {
             root: input.root,
@@ -1311,7 +1321,7 @@ impl DatePicker {
             }
         });
 
-        if let Some(mut frame) = ui.frame_mut(button) {
+        if let Some(mut frame) = button.get_mut(ui) {
             let state = handle.state.clone();
             frame.set_on_hover(move |_, (mut s, _)| s.color = state.borrow().style.arrow_hover);
             frame.set_on_leave(|_, (mut s, _)| s.color = Color::TRANSPARENT);

@@ -4,7 +4,7 @@ use std::{cell::Cell, rc::Rc, time::Duration};
 use yoru::widgets::Widget;
 
 use yoru_core::{
-    NodeId, TaskId, Ui,
+    FrameHandle, TaskId, Ui,
     raw_elements::frame::Frame,
     utils::{Ease, Size, Vec2},
 };
@@ -18,8 +18,8 @@ const MOVE: Duration = Duration::from_millis(350);
 /// Reads and changes a built `GlassProgressBar`.
 #[derive(Clone)]
 pub struct GlassProgressBarHandle {
-    pub root: NodeId,
-    pub(crate) fill: NodeId,
+    pub root: FrameHandle,
+    pub(crate) fill: FrameHandle,
     width: f32,
     value: Rc<Cell<f32>>,
     task: Rc<Cell<Option<TaskId>>>,
@@ -42,12 +42,13 @@ impl GlassProgressBarHandle {
         if let Some(task) = self.task.take() {
             ui.cancel(task);
         }
-        let Some(Size::Px(from)) = ui.frame_mut(self.fill).map(|fill| fill.geometry.width) else {
+        let Some(Size::Px(from)) = self.fill.get_mut(ui).map(|fill| fill.geometry.width) else {
             return;
         };
         let to = value * (self.width - 2.0 * INSET);
-        let task = ui.animate(self.fill, MOVE, Ease::Out, move |ui, id, t| {
-            if let Some(mut fill) = ui.frame_mut(id) {
+        let bar = self.fill;
+        let task = self.fill.animate(ui, MOVE, Ease::Out, move |ui, _, t| {
+            if let Some(mut fill) = bar.get_mut(ui) {
                 fill.geometry.width = Size::Px(from + (to - from) * t);
             }
         });
@@ -109,10 +110,10 @@ impl GlassProgressBar {
         .radius((inner / 2.0) as u32)
         .at(Vec2::splat(INSET));
         let mut fill = root;
-        ui.child_of(root, |ui| fill = ui.frame(bar));
+        root.add(ui, |ui| fill = ui.frame(bar));
         GlassProgressBarHandle {
-            root,
-            fill,
+            root: root,
+            fill: fill,
             width: self.width,
             value: Rc::new(Cell::new(self.value)),
             task: Rc::default(),

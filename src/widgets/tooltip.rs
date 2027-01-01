@@ -2,7 +2,7 @@ use std::{cell::RefCell, rc::Rc, time::Duration};
 
 use crate::widgets::theme::{Widget, WidgetColor};
 use crate::{
-    EventId, TaskId, Ui,
+    EventId, FrameHandle, TaskId, Ui,
     input::MouseKind,
     raw_elements::{
         NodeId,
@@ -63,7 +63,7 @@ struct State {
     side: Direction,
     /// Waiting for the delay to pass.
     waiting: Option<TaskId>,
-    shown: Option<NodeId>,
+    shown: Option<FrameHandle>,
     /// Hides it on a press or the wheel.
     listener: Option<EventId>,
 }
@@ -124,7 +124,7 @@ impl TooltipHandle {
     fn remove(&self, ui: &mut Ui) {
         let shown = self.state.borrow_mut().shown.take();
         if let Some(id) = shown {
-            ui.remove_element(id);
+            id.remove(ui);
         }
     }
 
@@ -169,12 +169,12 @@ impl TooltipHandle {
         // a root of its own, so no parent clips it
         let ui = &mut ui.at_root();
         let panel = ui.frame(panel);
-        ui.child_of(panel, |ui| {
+        panel.add(ui, |ui| {
             ui.text(label);
         });
         // a removed target never gets a leave
         let handle = self.clone();
-        ui.on_update(panel, move |ui, _| {
+        panel.on_update(ui, move |ui, _| {
             if ui.position_of(handle.target).is_none() {
                 handle.hide(ui);
             }

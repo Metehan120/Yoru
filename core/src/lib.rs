@@ -19,7 +19,7 @@
 //! # A first program
 //!
 //! `App::setup` builds the first window once. A `Frame` is a box and a `RawText` is shaped text;
-//! `ui.frame(..)` and `ui.text(..)` add them and return their [`NodeId`]. A handler is a closure
+//! `ui.frame(..)` and `ui.text(..)` add them and return a handle to each. A handler is a closure
 //! that gets `ui` again, so a click can change what is on screen. This is a counter with no
 //! widgets at all:
 //!
@@ -64,8 +64,8 @@
 //!
 //! # The tree
 //!
-//! `ui.frame(..)` gives back the [`NodeId`] of what it added. Keep it to change that element later
-//! through `ui`. If the element has been removed, its id simply finds nothing:
+//! `ui.frame(..)` gives back a [`FrameHandle`], the [`NodeId`] of what it added. Keep it to change
+//! that element later through `ui`. If the element has been removed, its id simply finds nothing:
 //!
 //! ```
 //! # use yoru_core::{raw_elements::frame::Frame, utils::{Color, Size}};
@@ -167,7 +167,11 @@ mod app;
 pub mod clipboard;
 mod dnd;
 pub use app::*;
+mod error;
 mod gpu;
+pub use error::UiError;
+mod handles;
+pub use handles::*;
 #[cfg(feature = "headless")]
 mod headless;
 #[cfg(feature = "headless")]
@@ -193,7 +197,10 @@ pub mod testing {
         Some(tree)
     }
 }
-#[cfg(all(feature = "accessibility", any(target_os = "linux", windows, target_os = "macos")))]
+#[cfg(all(
+    feature = "accessibility",
+    any(target_os = "linux", windows, target_os = "macos")
+))]
 mod screen_reader;
 mod ui;
 mod window;

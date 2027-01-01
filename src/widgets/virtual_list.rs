@@ -1,7 +1,7 @@
 use std::{cell::RefCell, collections::BTreeMap, rc::Rc, time::Duration};
 
 use crate::{
-    Ui,
+    FrameHandle, Ui,
     input::{KeyEvent, MouseEvent},
     mutable::FrameMut,
     raw_elements::{KeyHandler, MouseHandler},
@@ -64,13 +64,13 @@ impl Fenwick {
 }
 
 struct Row {
-    id: NodeId,
+    id: FrameHandle,
     y: f32,
 }
 
 struct State {
-    viewport: NodeId,
-    spacer: NodeId,
+    viewport: FrameHandle,
+    spacer: FrameHandle,
     width: f32,
     height: f32,
     /// The least width of the rows, which a `Table` scrolls sideways.
@@ -96,7 +96,7 @@ impl State {
         }
         self.width = size.x();
         self.height = size.y();
-        if let Some(mut frame) = ui.frame_mut(self.viewport) {
+        if let Some(mut frame) = self.viewport.get_mut(ui) {
             frame.geometry.width = Size::Px(size.x());
             frame.geometry.height = Size::Px(size.y());
         }
@@ -105,7 +105,7 @@ impl State {
 
     /// Makes the rows as wide as the list, or wider.
     fn widen(&self, ui: &mut Ui) {
-        if let Some(mut frame) = ui.frame_mut(self.spacer) {
+        if let Some(mut frame) = self.spacer.get_mut(ui) {
             frame.geometry.width = Size::Px(self.width.max(self.wide));
         }
     }
@@ -174,7 +174,7 @@ impl State {
     }
 
     fn reset(&mut self, ui: &mut Ui, count: usize) {
-        ui.clear_children(self.spacer);
+        self.spacer.clear(ui);
         self.rows.clear();
         self.range = None;
         self.count = count;
@@ -189,11 +189,11 @@ impl State {
         let build = &mut self.build;
 
         let mut row = None;
-        ui.child_of(spacer, |ui| {
+        spacer.add(ui, |ui| {
             let id = ui.frame(
                 Frame::new(Size::Fill, Size::Auto, Color::TRANSPARENT).at(Vec2::new(0.0, y)),
             );
-            ui.child_of(id, |ui| build(ui, i, handle));
+            id.add(ui, |ui| build(ui, i, handle));
             row = Some(id);
         });
         if let Some(id) = row {
@@ -209,7 +209,7 @@ impl State {
                 continue;
             };
             if (row.y - y).abs() > 0.01
-                && let Some(mut frame) = ui.frame_mut(row.id).map(FrameMut::no_relayout)
+                && let Some(mut frame) = row.id.get_mut(ui).map(FrameMut::no_relayout)
             {
                 row.y = y;
                 frame.geometry.offset = Vec2::new(0.0, y);
@@ -219,7 +219,7 @@ impl State {
 
         let total = self.total_height();
         if (total - self.total).abs() > 0.01
-            && let Some(mut spacer) = ui.frame_mut(self.spacer).map(FrameMut::no_relayout)
+            && let Some(mut spacer) = self.spacer.get_mut(ui).map(FrameMut::no_relayout)
         {
             self.total = total;
             spacer.geometry.height = Size::Px(total);
@@ -236,7 +236,7 @@ impl State {
     /// then, and that can move it.
     fn jump(&mut self, ui: &mut Ui, handle: &VirtualHandle, row: usize) {
         for _ in 0..SETTLE_PASSES {
-            let Some(at) = ui.scroll_of(self.viewport) else {
+            let Some(at) = self.viewport.scroll(ui) else {
                 return;
             };
             let last = (self.total_height() - self.height).max(0.0);
@@ -244,13 +244,13 @@ impl State {
             if self.rows.contains_key(&row) && (at.y() - y).abs() < 0.5 {
                 return;
             }
-            ui.set_scroll(self.viewport, Vec2::new(at.x(), y));
+            self.viewport.set_scroll(ui, Vec2::new(at.x(), y));
             self.sync(ui, handle);
         }
     }
 
     fn sync(&mut self, ui: &mut Ui, handle: &VirtualHandle) {
-        let Some(at) = ui.scroll_of(self.viewport) else {
+        let Some(at) = self.viewport.scroll(ui) else {
             return;
         };
         let mut scroll = at.y();
@@ -273,7 +273,7 @@ impl State {
                 .collect();
             for i in gone {
                 if let Some(row) = self.rows.remove(&i) {
-                    ui.remove_element(row.id);
+                    row.id.remove(ui);
                 }
             }
             for i in first..end {
@@ -281,7 +281,7 @@ impl State {
                     self.add_row(ui, handle, i);
                 }
                 // the ones already there too, a text only wraps in its first layout
-                if let Some(size) = self.rows.get(&i).and_then(|row| ui.wanted_size(row.id)) {
+                if let Some(size) = self.rows.get(&i).and_then(|row| row.id.wanted_size(ui)) {
                     self.measure(i, size.y());
                 }
             }
@@ -291,7 +291,7 @@ impl State {
             let shift = self.offset(anchor) - before;
             if shift.abs() > 0.01 {
                 scroll = (scroll + shift).max(0.0);
-                ui.set_scroll(self.viewport, Vec2::new(at.x(), scroll));
+                self.viewport.set_scroll(ui, Vec2::new(at.x(), scroll));
             }
         }
     }
@@ -300,7 +300,7 @@ impl State {
 /// Changes a built `VirtualList`.
 #[derive(Clone)]
 pub struct VirtualHandle {
-    pub list: NodeId,
+    pub list: FrameHandle,
     state: Rc<RefCell<State>>,
 }
 
@@ -308,7 +308,7 @@ impl VirtualHandle {
     /// Takes up what the last layout gave: the heights of the rows, and the size of the list, which
     /// a splitter or a `Fill` can change with the window staying as it is.
     fn follow(&self, ui: &mut Ui) {
-        let Some(size) = ui.area(self.list).map(|area| area.size) else {
+        let Some(size) = self.list.area(ui).map(|area| area.size) else {
             return;
         };
         {
@@ -408,12 +408,12 @@ impl VirtualHandle {
             state.jump(ui, self, row);
         }
         if let Some(row) = state.rows.get(&row) {
-            ui.scroll_to(row.id);
+            let _ = row.id.scroll_to(ui);
         }
     }
 
     /// The rows there are now, each a frame around what was built for it. None while one is built.
-    pub(crate) fn built(&self) -> Vec<(usize, NodeId)> {
+    pub(crate) fn built(&self) -> Vec<(usize, FrameHandle)> {
         self.state.try_borrow().map_or(Vec::new(), |state| {
             state.rows.iter().map(|(&i, row)| (i, row.id)).collect()
         })
@@ -650,12 +650,10 @@ impl VirtualList {
             .visible(visible)
             .at(at);
         let list = ui.frame(glass(frame, backdrop));
-        if on_mouse.is_some()
-            && let Some(mut frame) = ui.frame_mut(list)
-        {
-            frame.handlers.get_or_insert_default().input.mouse = on_mouse;
-        }
-        if let Some(mut frame) = ui.frame_mut(list) {
+        if let Some(mut frame) = list.get_mut(ui) {
+            if on_mouse.is_some() {
+                frame.handlers.get_or_insert_default().input.mouse = on_mouse;
+            }
             frame.focus_on_click = focus_on_click;
             frame.escape = !stay_focused_on_escape;
             if on_key.is_some() {
@@ -663,7 +661,7 @@ impl VirtualList {
             }
         }
         let mut spacer = None;
-        ui.child_of(list, |ui| {
+        list.add(ui, |ui| {
             spacer = Some(ui.frame(Frame::new(
                 Size::Px(width),
                 Size::Px(0.0),
@@ -694,7 +692,7 @@ impl VirtualList {
         handle.set_count(ui, count);
 
         let hook = handle.clone();
-        ui.on_update(list, move |ui, _| hook.sync(ui));
+        list.on_update(ui, move |ui, _| hook.sync(ui));
         // the size is only known after a layout, and `on_update` runs before it
         let laid_out = handle.clone();
         after_layout(ui, list, move |ui| laid_out.follow(ui));

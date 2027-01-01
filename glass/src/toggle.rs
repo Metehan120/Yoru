@@ -4,7 +4,7 @@ use std::{cell::Cell, rc::Rc, time::Duration};
 use yoru::widgets::Widget;
 
 use yoru_core::{
-    NodeId, TaskId, Ui,
+    FrameHandle, TaskId, Ui,
     raw_elements::frame::Frame,
     utils::{Color, Cursor, Ease, Size, Vec2},
 };
@@ -27,8 +27,8 @@ fn target(on: bool, style: GlassStyle) -> (Vec2, Color) {
 /// Reads and changes a built `GlassToggle`.
 #[derive(Clone)]
 pub struct GlassToggleHandle {
-    pub root: NodeId,
-    pub(crate) knob: NodeId,
+    pub root: FrameHandle,
+    pub(crate) knob: FrameHandle,
     on: Rc<Cell<bool>>,
     style: Rc<Cell<GlassStyle>>,
     tint: Rc<Cell<Color>>,
@@ -52,10 +52,10 @@ impl GlassToggleHandle {
         let (at, tint) = target(self.is_on(), style);
         self.tint.set(tint);
         style.restyle(ui, self.root);
-        if let Some(mut track) = ui.frame_mut(self.root) {
+        if let Some(mut track) = self.root.get_mut(ui) {
             style.paint(&mut track, tint);
         }
-        if let Some(mut knob) = ui.frame_mut(self.knob) {
+        if let Some(mut knob) = self.knob.get_mut(ui) {
             knob.geometry.offset = at;
         }
     }
@@ -76,7 +76,7 @@ impl GlassToggleHandle {
         if let Some(task) = self.task.take() {
             ui.cancel(task);
         }
-        let Some(from) = ui.frame_mut(self.knob).map(|knob| knob.geometry.offset) else {
+        let Some(from) = self.knob.get_mut(ui).map(|knob| knob.geometry.offset) else {
             return;
         };
         let style = self.style.get();
@@ -88,13 +88,14 @@ impl GlassToggleHandle {
         } else {
             Duration::ZERO
         };
-        let task = ui.animate(self.knob, time, Ease::Back, move |ui, knob, t| {
-            if let Some(mut knob) = ui.frame_mut(knob) {
+        let part = self.knob;
+        let task = self.knob.animate(ui, time, Ease::Back, move |ui, _, t| {
+            if let Some(mut knob) = part.get_mut(ui) {
                 knob.geometry.offset = from.lerp(to, t);
             }
             // the knob may swing past its end, the color must not
             tint.set(ui.mix(from_tint, to_tint, t.min(1.0)));
-            if let Some(mut track) = ui.frame_mut(root) {
+            if let Some(mut track) = root.get_mut(ui) {
                 style.paint(&mut track, tint.get());
             }
         });
@@ -167,7 +168,7 @@ impl GlassToggle {
         style.paint(&mut track, tint);
         track.cursor = Some(Cursor::Click);
         let root = ui.frame(track);
-        crate::colors::ringed(ui, root);
+        crate::colors::ringed(ui, root.into());
         self.place.apply(ui, root);
 
         let knob_frame = Frame::new(Size::Px(KNOB), Size::Px(KNOB), colors::knob(Widget::Toggle))
@@ -175,11 +176,11 @@ impl GlassToggle {
             .shadow(Vec2::new(0.0, 2.0), 6.0, Color::rgba(0, 0, 0, 90))
             .at(knob_at);
         let mut knob = root;
-        ui.child_of(root, |ui| knob = ui.frame(knob_frame));
+        root.add(ui, |ui| knob = ui.frame(knob_frame));
 
         let handle = GlassToggleHandle {
-            root,
-            knob,
+            root: root,
+            knob: knob,
             on: Rc::new(Cell::new(self.on)),
             style: Rc::new(Cell::new(style)),
             tint: Rc::new(Cell::new(tint)),
@@ -188,8 +189,8 @@ impl GlassToggle {
             animated: Rc::new(Cell::new(self.animated)),
         };
         let inner = handle.clone();
-        if let Some(mut frame) = ui.frame_mut(root) {
-            frame.set_on_click(move |ui, _| {
+        if let Some(mut element) = root.get_mut(ui) {
+            element.set_on_click(move |ui, _| {
                 let on = !inner.is_on();
                 inner.set_on(ui, on);
                 inner.on_change.call(ui, on);

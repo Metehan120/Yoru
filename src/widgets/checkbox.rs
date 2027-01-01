@@ -2,8 +2,8 @@ use std::{cell::Cell, rc::Rc};
 
 use crate::widgets::theme::{Widget, WidgetColor};
 use crate::{
-    Ui,
-    raw_elements::{NodeId, frame::Frame, text},
+    FrameHandle, TextHandle, Ui,
+    raw_elements::{frame::Frame, text},
     utils::{Color, Cursor, Font, Size, TextAlign, Vec2},
     widgets::common::{Callback, LINE_HEIGHT, Placement, line_height, part},
 };
@@ -53,10 +53,10 @@ impl Default for CheckboxStyle {
 /// Reads and changes a built `Checkbox`.
 #[derive(Clone)]
 pub struct CheckboxHandle {
-    pub root: NodeId,
-    outer: NodeId,
-    mark: NodeId,
-    label: NodeId,
+    pub root: FrameHandle,
+    outer: FrameHandle,
+    mark: FrameHandle,
+    label: TextHandle,
     checked: Rc<Cell<bool>>,
     style: Rc<Cell<CheckboxStyle>>,
     on_change: Callback<bool>,
@@ -76,8 +76,8 @@ impl CheckboxHandle {
     }
 
     pub fn set_text(&self, ui: &mut Ui, text: &str) {
-        if let Some(mut l) = ui.text_mut(self.label) {
-            l.text = text.to_string().into();
+        if let Some(mut element) = self.label.get_mut(ui) {
+            element.text = text.to_string().into();
         }
     }
 
@@ -87,7 +87,7 @@ impl CheckboxHandle {
     }
 
     pub fn change_cursor(&self, ui: &mut Ui, cursor: Cursor) {
-        ui.change_cursor(self.root, cursor);
+        let _ = self.root.set_cursor(ui, cursor);
     }
 
     /// ```
@@ -112,10 +112,10 @@ impl CheckboxHandle {
             (style.empty, style.edge)
         };
 
-        if let Some(mut f) = ui.frame_mut(self.root) {
+        if let Some(mut f) = self.root.get_mut(ui) {
             f.geometry.height = Size::Px(row_h);
         }
-        if let Some(mut f) = ui.frame_mut(self.outer) {
+        if let Some(mut f) = self.outer.get_mut(ui) {
             f.style.color = color;
             f.style.border_color = edge;
             f.style.border = style.edge_width;
@@ -124,7 +124,7 @@ impl CheckboxHandle {
             f.geometry.height = Size::Px(style.box_size);
             f.geometry.offset = Vec2::new(0.0, (row_h - style.box_size) / 2.0);
         }
-        if let Some(mut f) = ui.frame_mut(self.mark) {
+        if let Some(mut f) = self.mark.get_mut(ui) {
             f.visible = checked;
             f.style.color = style.mark;
             f.style.radius = style.mark_radius.into();
@@ -135,7 +135,7 @@ impl CheckboxHandle {
                 (row_h - style.mark_size) / 2.0,
             );
         }
-        if let Some(mut l) = ui.text_mut(self.label) {
+        if let Some(mut l) = self.label.get_mut(ui) {
             l.style.color = style.text;
             l.style.font_size = style.font_size;
             l.style.line_height = LINE_HEIGHT;
@@ -225,21 +225,23 @@ impl Checkbox {
             ..
         } = self;
 
-        let (mut outer, mut mark, mut text) = (root, root, root);
-        ui.child_of(root, |ui| {
-            outer = ui.frame(part(style.empty));
-            mark = ui.frame(part(style.mark));
-            text = ui.text(text::RawText::new(
+        let mut parts = None;
+        root.add(ui, |ui| {
+            let outer = ui.frame(part(style.empty));
+            let mark = ui.frame(part(style.mark));
+            let text = ui.text(text::RawText::new(
                 label,
                 Size::Fill,
                 Size::Px(0.0),
                 style.font_size,
                 style.text,
             ));
+            parts = Some((outer, mark, text));
         });
+        let (outer, mark, text) = parts.expect("child_of runs its closure");
 
         let handle = CheckboxHandle {
-            root,
+            root: root,
             outer,
             mark,
             label: text,
@@ -253,8 +255,8 @@ impl Checkbox {
         handle.apply(ui);
 
         let inner = handle.clone();
-        if let Some(mut frame) = ui.frame_mut(root) {
-            frame.set_on_click(move |ui, _| {
+        if let Some(mut element) = root.get_mut(ui) {
+            element.set_on_click(move |ui, _| {
                 inner.set_checked(ui, !inner.checked.get());
                 inner.on_change.call(ui, &inner.checked.get());
             });

@@ -7,7 +7,7 @@ use std::{
 use yoru::widgets::Widget;
 
 use yoru_core::{
-    NodeId, Ui,
+    FrameHandle, TextHandle, Ui,
     raw_elements::frame::Frame,
     utils::{Cursor, Direction, Size, Vec2},
 };
@@ -35,8 +35,8 @@ pub(crate) fn below(anchor: Vec2, button: f32, list: Vec2, window: Vec2) -> Vec2
 /// Reads and changes a built `GlassDropdown`.
 #[derive(Clone)]
 pub struct GlassDropdownHandle {
-    pub root: NodeId,
-    label: NodeId,
+    pub root: FrameHandle,
+    label: TextHandle,
     width: f32,
     options: Rc<RefCell<Vec<String>>>,
     placeholder: Rc<RefCell<String>>,
@@ -72,7 +72,7 @@ impl GlassDropdownHandle {
         let options = self.options.borrow();
         let index = index.filter(|&i| i < options.len());
         self.selected.set(index);
-        if let Some(mut label) = ui.text_mut(self.label) {
+        if let Some(mut label) = self.label.get_mut(ui) {
             let (text, color) = match index {
                 Some(index) => (options[index].clone(), colors::text(Widget::Dropdown)),
                 None => (
@@ -99,7 +99,7 @@ impl GlassDropdownHandle {
     }
 
     pub fn open(&self, ui: &mut Ui) {
-        let Some(button) = ui.area(self.root) else {
+        let Some(button) = self.root.area(ui) else {
             return;
         };
         let options = self.options.borrow();
@@ -192,17 +192,17 @@ impl GlassDropdown {
         let mut button = style.frame(Size::Px(self.width), Size::Px(HEIGHT));
         button.cursor = Some(Cursor::Click);
         let root = ui.frame(button);
-        crate::colors::ringed(ui, root);
+        crate::colors::ringed(ui, root.into());
         self.place.apply(ui, root);
 
-        let mut label = root;
-        ui.child_of(root, |ui| {
-            label = ui.text(popup::label(
+        let mut label = None;
+        root.add(ui, |ui| {
+            label = Some(ui.text(popup::label(
                 Widget::Dropdown,
                 String::new(),
                 self.width - 52.0,
                 HEIGHT,
-            ));
+            )));
             ui.frame(
                 Frame::new(
                     Size::Px(11.0),
@@ -215,8 +215,8 @@ impl GlassDropdown {
         });
 
         let handle = GlassDropdownHandle {
-            root,
-            label,
+            root: root,
+            label: label.expect("child_of runs its closure"),
             width: self.width,
             options: Rc::new(RefCell::new(self.options)),
             placeholder: Rc::new(RefCell::new(self.placeholder)),
@@ -229,8 +229,8 @@ impl GlassDropdown {
         // keys given by the app take the place of its own
         if self.place.on_key.is_none() {
             let inner = handle.clone();
-            if let Some(mut frame) = ui.frame_mut(root) {
-                frame.set_on_key(move |ui, _, event| {
+            if let Some(mut element) = root.get_mut(ui) {
+                element.set_on_key(move |ui, _, event| {
                     if popup::step(event, None, 1, |_| true).is_some() {
                         inner.open(ui);
                     }
@@ -239,8 +239,8 @@ impl GlassDropdown {
         }
 
         let inner = handle.clone();
-        if let Some(mut frame) = ui.frame_mut(root) {
-            frame.set_on_click(move |ui, _| inner.open(ui));
+        if let Some(mut element) = root.get_mut(ui) {
+            element.set_on_click(move |ui, _| inner.open(ui));
         }
         handle
     }

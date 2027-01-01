@@ -6,7 +6,7 @@ use std::{
 };
 
 use crate::{
-    EventId, NodeId, Ui,
+    EventId, FrameHandle, NodeId, Ui,
     input::{ElementState, Key, KeyEvent, MouseEvent, NamedKey},
     raw_elements::frame::Frame,
     utils::{Backdrop, Color, Cursor, Font, Size, TextAlign, Vec2},
@@ -120,8 +120,8 @@ pub(crate) fn row_color(list: Color, backdrop: Option<Backdrop>) -> Color {
 }
 
 /// Gives a part of a widget its place and color.
-pub(crate) fn set_part(ui: &mut Ui, id: NodeId, at: Vec2, size: Vec2, color: Color) {
-    if let Some(mut frame) = ui.frame_mut(id) {
+pub(crate) fn set_part(ui: &mut Ui, id: FrameHandle, at: Vec2, size: Vec2, color: Color) {
+    if let Some(mut frame) = id.get_mut(ui) {
         frame.geometry.offset = at;
         frame.geometry.set_px(size.x(), size.y());
         frame.style.color = color;
@@ -135,7 +135,12 @@ pub(crate) fn part(color: Color) -> Frame {
 
 /// Runs `f` after every layout for as long as `node` exists. For what depends on where the layout
 /// put something, as `on_update` runs before it.
-pub(crate) fn after_layout(ui: &mut Ui, node: NodeId, mut f: impl FnMut(&mut Ui) + 'static) {
+pub(crate) fn after_layout(
+    ui: &mut Ui,
+    node: impl Into<NodeId>,
+    mut f: impl FnMut(&mut Ui) + 'static,
+) {
+    let node = node.into();
     let own = Rc::new(Cell::new(None));
     let id = own.clone();
     own.set(Some(ui.add_on_layout(move |ui| {
@@ -204,7 +209,7 @@ pub(crate) fn step(
 
 /// A row of a `Popup`, with its colors.
 pub(crate) struct Row {
-    pub id: NodeId,
+    pub id: FrameHandle,
     pub rest: Color,
     pub active: Color,
     pub enabled: bool,
@@ -213,8 +218,8 @@ pub(crate) struct Row {
 /// An open list over the window, of a `Dropdown` or a `Menu`. The list has the focus while it is
 /// open, so keys do not also go to what had it before, which gets it back.
 pub(crate) struct Popup {
-    backdrop: NodeId,
-    pub list: NodeId,
+    backdrop: FrameHandle,
+    pub list: FrameHandle,
     escape: EventId,
     before: Option<NodeId>,
     rows: Vec<Row>,
@@ -226,8 +231,8 @@ impl Popup {
     /// `close` is called on Escape. The caller focuses `list` once it has stored the popup.
     pub fn new(
         ui: &mut Ui,
-        backdrop: NodeId,
-        list: NodeId,
+        backdrop: FrameHandle,
+        list: FrameHandle,
         rows: Vec<Row>,
         close: impl Fn(&mut Ui) + 'static,
     ) -> Self {
@@ -246,11 +251,15 @@ impl Popup {
         // a press on a row or the backdrop has taken the focus from the list already
         if ui.focused().is_none_or(|id| id == self.list) {
             match self.before.filter(|&id| ui.is_shown(id)) {
-                Some(id) => ui.focus(id),
-                None => ui.blur(),
-            };
+                Some(id) => {
+                    let _ = ui.focus(id);
+                }
+                None => {
+                    ui.blur();
+                }
+            }
         }
-        ui.remove_element(self.backdrop);
+        self.backdrop.remove(ui);
         ui.remove_event(self.escape);
     }
 
@@ -259,7 +268,7 @@ impl Popup {
         let old = std::mem::replace(&mut self.active, row);
         for (row, on) in [(old, false), (row, true)] {
             if let Some(row) = row.and_then(|i| self.rows.get(i))
-                && let Some(mut f) = ui.frame_mut(row.id)
+                && let Some(mut f) = row.id.get_mut(ui)
             {
                 f.style.color = if on { row.active } else { row.rest };
             }
@@ -382,21 +391,21 @@ macro_rules! handle_methods {
     ($handle:ident) => {
         impl From<$handle> for $crate::NodeId {
             fn from(handle: $handle) -> Self {
-                handle.root
+                handle.root.id
             }
         }
 
         impl $handle {
             /// Moves the widget.
             pub fn set_at(&self, ui: &mut $crate::Ui, offset: impl Into<$crate::utils::Vec2>) {
-                if let Some(mut f) = ui.frame_mut(self.root) {
+                if let Some(mut f) = self.root.get_mut(ui) {
                     f.geometry.offset = offset.into();
                 }
             }
 
             pub fn set_visible(&self, ui: &mut $crate::Ui, visible: bool) {
-                if let Some(mut f) = ui.frame_mut(self.root) {
-                    f.visible = visible;
+                if let Some(mut element) = self.root.get_mut(ui) {
+                    element.visible = visible;
                 }
             }
         }

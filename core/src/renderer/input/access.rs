@@ -127,7 +127,7 @@ impl RenderTree {
                 self.nodes.reveal = Some(id);
                 self.nodes.ring = Some(id);
                 self.nodes.repaint_mutator();
-                self.ui().focus(id)
+                self.ui().focus(id).is_ok()
             }
             _ => false,
         }

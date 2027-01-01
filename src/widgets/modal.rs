@@ -3,7 +3,7 @@ use crate::widgets::theme::{Widget, WidgetColor};
 use std::{cell::Cell, rc::Rc};
 
 use crate::{
-    EventId, NodeId, Ui,
+    EventId, FrameHandle, NodeId, Ui,
     layout::{Align, Axis, Justify, StackLayout},
     raw_elements::frame::Frame,
     utils::{Backdrop, Color, Size, Vec2},
@@ -50,16 +50,16 @@ struct State {
 #[derive(Clone)]
 pub struct ModalHandle {
     /// The shade over the window, a root of its own.
-    pub root: NodeId,
+    pub root: FrameHandle,
     /// The card in the middle, which holds the content.
-    pub card: NodeId,
+    pub card: FrameHandle,
     state: Rc<State>,
     on_close: Callback<()>,
 }
 
 impl From<ModalHandle> for NodeId {
     fn from(handle: ModalHandle) -> Self {
-        handle.root
+        handle.root.id
     }
 }
 
@@ -75,8 +75,8 @@ impl ModalHandle {
             return;
         }
         self.state.open.set(true);
-        if let Some(mut f) = ui.frame_mut(self.root) {
-            f.visible = true;
+        if let Some(mut element) = self.root.get_mut(ui) {
+            element.visible = true;
         }
         if self.state.close_on_escape {
             let handle = self.clone();
@@ -91,11 +91,11 @@ impl ModalHandle {
             return;
         }
         // or typing would go on in a field that cannot be seen
-        if ui.focused().and_then(|id| ui.root_of(id)) == Some(self.root) {
+        if ui.focused().and_then(|id| ui.root_of(id)) == Some(self.root.id) {
             ui.blur();
         }
-        if let Some(mut f) = ui.frame_mut(self.root) {
-            f.visible = false;
+        if let Some(mut element) = self.root.get_mut(ui) {
+            element.visible = false;
         }
         if let Some(escape) = self.state.escape.take() {
             ui.remove_event(escape);
@@ -113,7 +113,7 @@ impl ModalHandle {
     /// Closes it and removes it, with the content, from the window.
     pub fn remove(&self, ui: &mut Ui) {
         self.close(ui);
-        ui.remove_element(self.root);
+        self.root.remove(ui);
     }
 
     /// Replaces the handler, see `Modal::on_close`.
@@ -239,7 +239,7 @@ impl Modal {
         middle.justify = Justify::Center;
 
         let mut card = root;
-        ui.child_of(root, |ui| {
+        root.add(ui, |ui| {
             ui.stack(middle, |ui| {
                 // takes the input itself, so a click on it never reaches the shade
                 let frame = Frame::new(self.width, self.height, style.card)
@@ -248,13 +248,13 @@ impl Modal {
                     .shadow(Vec2::new(0.0, 12.0), 28.0, style.shadow)
                     .block_input(true);
                 card = ui.frame(glass(frame, self.backdrop));
-                ui.child_of(card, content);
+                card.add(ui, content);
             });
         });
 
         let handle = ModalHandle {
-            root,
-            card,
+            root: root,
+            card: card,
             state: Rc::new(State {
                 open: Cell::new(false),
                 escape: Cell::new(None),
@@ -268,8 +268,8 @@ impl Modal {
         }
 
         let inner = handle.clone();
-        if let Some(mut frame) = ui.frame_mut(root) {
-            frame.set_on_click(move |ui, _| {
+        if let Some(mut element) = root.get_mut(ui) {
+            element.set_on_click(move |ui, _| {
                 if inner.state.close_on_backdrop {
                     inner.dismiss(ui);
                 }

@@ -7,7 +7,7 @@ use std::{
 use yoru::widgets::Widget;
 
 use yoru_core::{
-    EventId, HookId, NodeId, TaskId, Ui,
+    EventId, FrameHandle, HookId, NodeId, TaskId, Ui,
     input::MouseKind,
     utils::{Direction, Font, Size, Vec2},
 };
@@ -27,7 +27,7 @@ struct State {
     side: Direction,
     style: Cell<Option<GlassStyle>>,
     waiting: Cell<Option<TaskId>>,
-    shown: Cell<Option<(NodeId, HookId)>>,
+    shown: Cell<Option<(FrameHandle, HookId)>>,
     /// Hides it on a press or the wheel.
     listener: Cell<Option<EventId>>,
 }
@@ -114,7 +114,7 @@ impl GlassTooltipHandle {
 
     fn remove(&self, ui: &mut Ui) {
         if let Some((tip, hook)) = self.state.shown.take() {
-            ui.remove_element(tip);
+            tip.remove(ui);
             ui.remove_on_layout(hook);
         }
     }
@@ -144,7 +144,7 @@ impl GlassTooltipHandle {
 
         let root = &mut ui.at_root();
         let tip = root.frame(frame);
-        root.child_of(tip, |ui| {
+        tip.add(root, |ui| {
             ui.text(popup::label(
                 Widget::Tooltip,
                 text.to_string(),

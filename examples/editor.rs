@@ -15,7 +15,7 @@ use std::{
 
 use yoru::unicode_segmentation::UnicodeSegmentation;
 use yoru::{
-    App, NodeId, TaskId, Ui, clipboard,
+    App, FrameHandle, NodeId, TaskId, Ui, clipboard,
     input::{DragPhase, Key, NamedKey, TextEvent},
     raw_elements::{frame::Frame, text},
     utils::{Color, Cursor, Font, Size, TextAlign, TextLayout, TextLine, Vec2},
@@ -390,8 +390,8 @@ struct Editor {
     per_row: usize,
     goal: Option<f32>,
     focused: bool,
-    view: Option<NodeId>,
-    caret: Option<NodeId>,
+    view: Option<FrameHandle>,
+    caret: Option<FrameHandle>,
     typed: Instant,
     word: (Pos, Pos),
     layouts: HashMap<String, Rc<TextLayout>>,
@@ -734,7 +734,7 @@ impl Editor {
                     .at(Vec2::new(width - BAR_W, 0.0));
                 track.geometry.layer = 4;
                 let track = ui.frame(track);
-                ui.change_cursor(track, Cursor::Normal);
+                let _ = ui.change_cursor(track, Cursor::Normal);
                 ui.child_of(track, |ui| {
                     let color = if self.grab.is_some() {
                         THUMB_HELD
@@ -970,7 +970,7 @@ fn show_dialog(ui: &mut Ui, state: &Shared, e: &mut Editor, root: NodeId, kind: 
 
 fn build(ui: &mut Ui, editor: Shared) {
     let root = ui.frame(Frame::new(Size::Fill, Size::Fill, BG).stay_focused_on_escape(true));
-    ui.change_cursor(root, Cursor::Select);
+    let _ = ui.change_cursor(root, Cursor::Select);
     ui.child_of(root, |ui| {
         let view = ui.frame(Frame::new(Size::Fill, Size::Fill, CLEAR));
         editor.borrow_mut().view = Some(view);
@@ -1234,7 +1234,7 @@ fn build(ui: &mut Ui, editor: Shared) {
         e.draw(ui);
     });
 
-    ui.focus(root);
+    let _ = ui.focus(root);
 
     let state = editor.clone();
     ui.every(root, BLINK, move |ui, _| {

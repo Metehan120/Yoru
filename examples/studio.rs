@@ -11,7 +11,7 @@ mod highlight;
 
 use std::time::Duration;
 use yoru::{
-    App, NodeId, Ui,
+    App, FrameHandle, TextHandle, Ui,
     layout::{Align, GridLayout, Justify, StackLayout},
     raw_elements::frame::Frame,
     utils::{Color, Size, TextAlign},
@@ -36,8 +36,8 @@ const CARD: Color = WidgetColor::Card.of(Widget::Modal, Color::hex(0x181A20));
 const EDGE: Color = WidgetColor::Border.of(Widget::Modal, Color::hex(0x2E313B));
 const FAINT: Color = WidgetColor::Faint.of(Widget::Text, Color::hex(0x9A9DAA));
 
-fn say(ui: &mut Ui, status: NodeId, said: impl AsRef<str>) {
-    Text::set_text(ui, status, said.as_ref());
+fn say(ui: &mut Ui, status: TextHandle, said: impl AsRef<str>) {
+    status.set_text(ui, said.as_ref());
 }
 
 fn caption(ui: &mut Ui, text: &str) {
@@ -84,7 +84,7 @@ fn page(ui: &mut Ui, text: &str) {
     });
 }
 
-fn choices(ui: &mut Ui, status: NodeId) {
+fn choices(ui: &mut Ui, status: TextHandle) {
     pairs(ui, |ui| {
         let button = small("Button")
             .on_click(move |ui| say(ui, status, "clicked"))
@@ -132,7 +132,7 @@ fn choices(ui: &mut Ui, status: NodeId) {
         .build(ui);
 }
 
-fn inputs(ui: &mut Ui, status: NodeId) {
+fn inputs(ui: &mut Ui, status: TextHandle) {
     TextInput::new(WIDTH)
         .placeholder("Text, then Enter")
         .on_submit(move |ui, text| say(ui, status, format!("text: {text}")))
@@ -157,7 +157,7 @@ fn inputs(ui: &mut Ui, status: NodeId) {
     DatePicker::new(WIDTH).build(ui);
 }
 
-fn popups(ui: &mut Ui, status: NodeId) {
+fn popups(ui: &mut Ui, status: TextHandle) {
     ColorPicker::new(WIDTH)
         .value(Color::hex(0xFFB454))
         .build(ui);
@@ -185,7 +185,7 @@ fn popups(ui: &mut Ui, status: NodeId) {
             .on_select(move |ui, i| say(ui, status, format!("menu: {i}")))
             .build();
         let button = small("Menu").build(ui);
-        button.set_on_click(ui, move |ui| menu.open_below(ui, button.root));
+        button.set_on_click(ui, move |ui| menu.open_below(ui, button.root.id));
     });
 
     Collapsible::new("Collapsible", Size::Px(WIDTH)).build(ui, |ui| {
@@ -193,7 +193,7 @@ fn popups(ui: &mut Ui, status: NodeId) {
     });
 }
 
-fn data(ui: &mut Ui, status: NodeId) {
+fn data(ui: &mut Ui, status: TextHandle) {
     Table::new(Size::Px(WIDTH), Size::Px(220.0))
         .column("Name", (WIDTH - 12.0) / 2.0)
         .column("Number", (WIDTH - 12.0) / 2.0)
@@ -238,7 +238,7 @@ fn data(ui: &mut Ui, status: NodeId) {
 }
 
 /// The first page: as many cards beside each other as fit, and the rest below.
-fn widgets(ui: &mut Ui, status: NodeId) {
+fn widgets(ui: &mut Ui, status: TextHandle) {
     ScrollArea::new(Size::Fill, Size::Fill)
         .padding(GAP)
         .build(ui, |ui| {
@@ -269,7 +269,7 @@ struct Seen {
 /// - `gpu`: the graphics card running it.
 ///
 /// Waiting for the display, to get a frame and to show it, is in none of them.
-fn performance(ui: &mut Ui, line: NodeId, mut seen: Seen) {
+fn performance(ui: &mut Ui, line: TextHandle, mut seen: Seen) {
     let recordings = ui.get_recordings();
     let find = |name: &str| recordings.iter().find(|recording| recording.name == name);
     // of all frames so far: how often the first of the stages ran, and the time of all of them
@@ -308,7 +308,7 @@ fn performance(ui: &mut Ui, line: NodeId, mut seen: Seen) {
 }
 
 /// The two pages, returned for the tests.
-fn setup(ui: &mut Ui) -> [NodeId; 2] {
+fn setup(ui: &mut Ui) -> [FrameHandle; 2] {
     let mut pages = None;
     // see-through, so the window's color of the theme shows
     let window = StackLayout::vertical(Size::Fill, Size::Fill);

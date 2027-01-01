@@ -85,6 +85,12 @@ macro_rules! element_mut {
                 self.element
             }
 
+            /// `borrow_mut_geometry`, for as long as the `Ui` is borrowed.
+            pub(crate) fn into_geometry(mut self) -> &'a mut Geometry {
+                self.mark(Change::Layout);
+                &mut self.element.geometry
+            }
+
             /// Only the geometry to change, which asks for a layout.
             #[inline(always)]
             pub fn borrow_mut_geometry(&mut self) -> &mut Geometry {
@@ -113,7 +119,13 @@ macro_rules! element_mut {
     ($name:ident, $element:ty, $style:ty, $asks:expr) => {
         element_mut!($name, $element);
 
-        impl $name<'_> {
+        impl<'a> $name<'a> {
+            /// `borrow_mut_style`, for as long as the `Ui` is borrowed.
+            pub(crate) fn into_style(mut self) -> &'a mut $style {
+                self.mark($asks);
+                &mut self.element.style
+            }
+
             /// Only the style to change. A frame's asks for a repaint, which keeps the cached sizes,
             /// and a text's for a layout, since its size can change.
             #[inline(always)]

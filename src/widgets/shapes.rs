@@ -1,5 +1,5 @@
 use crate::{
-    Ui,
+    FrameHandle, Ui,
     raw_elements::{NodeId, frame::Frame},
     utils::{Color, Direction, Shape, Size},
 };
@@ -35,7 +35,7 @@ impl Rect {
         self
     }
 
-    pub fn build(self, ui: &mut Ui) -> NodeId {
+    pub fn build(self, ui: &mut Ui) -> FrameHandle {
         ui.frame(self.frame)
     }
 }
@@ -54,7 +54,7 @@ impl Circle {
 
     frame_methods!();
 
-    pub fn build(self, ui: &mut Ui) -> NodeId {
+    pub fn build(self, ui: &mut Ui) -> FrameHandle {
         ui.frame(self.frame)
     }
 }
@@ -73,7 +73,7 @@ impl Triangle {
 
     frame_methods!();
 
-    pub fn build(self, ui: &mut Ui) -> NodeId {
+    pub fn build(self, ui: &mut Ui) -> FrameHandle {
         ui.frame(self.frame)
     }
 }
@@ -92,7 +92,7 @@ impl Ellipse {
 
     frame_methods!();
 
-    pub fn build(self, ui: &mut Ui) -> NodeId {
+    pub fn build(self, ui: &mut Ui) -> FrameHandle {
         ui.frame(self.frame)
     }
 }
@@ -112,7 +112,7 @@ impl Polygon {
 
     frame_methods!();
 
-    pub fn build(self, ui: &mut Ui) -> NodeId {
+    pub fn build(self, ui: &mut Ui) -> FrameHandle {
         ui.frame(self.frame)
     }
 }
@@ -147,7 +147,7 @@ impl Star {
 
     frame_methods!();
 
-    pub fn build(self, ui: &mut Ui) -> NodeId {
+    pub fn build(self, ui: &mut Ui) -> FrameHandle {
         ui.frame(self.frame)
     }
 }
@@ -194,7 +194,8 @@ impl Ring {
     /// });
     /// # }
     /// ```
-    pub fn set_sweep(ui: &mut Ui, id: NodeId, start: f32, sweep: f32) {
+    pub fn set_sweep(ui: &mut Ui, id: impl Into<NodeId>, start: f32, sweep: f32) {
+        let id = id.into();
         if let Some(mut f) = ui.frame_mut(id) {
             set_arc(&mut f.borrow_mut_style().shape, start, sweep);
         }
@@ -202,7 +203,7 @@ impl Ring {
 
     frame_methods!();
 
-    pub fn build(self, ui: &mut Ui) -> NodeId {
+    pub fn build(self, ui: &mut Ui) -> FrameHandle {
         ui.frame(self.frame)
     }
 }

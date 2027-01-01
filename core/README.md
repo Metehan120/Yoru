@@ -24,7 +24,7 @@ A window is a tree of these, and so is every widget in `yoru`, which uses only w
 
 ## A button from scratch
 
-Adding an element returns its id, and any handler can use that id to change it later:
+Adding an element returns a handle, which is its id with its kind (`FrameHandle`, `TextHandle`, ..), and any handler can use it to change the element later:
 
 ```rust,no_run
 use yoru_core::{

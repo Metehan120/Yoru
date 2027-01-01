@@ -38,7 +38,7 @@ let status = Text::new("waiting").build(ui);
 ui.open_window(WindowOptions::new("Settings").size(320.0, 200.0), move |ui| {
     Button::new("Done", 120.0, 36.0)
         .on_click(move |ui| {
-            ui.in_window(WindowId::MAIN, move |ui| Text::set_text(ui, status, "done"));
+            ui.in_window(WindowId::MAIN, move |ui| status.set_text(ui, "done"));
             ui.close();
         })
         .build(ui);
@@ -81,7 +81,7 @@ Turn the `decorations` off and call `ui.drag_window()` on the press:
 Button::new("Player", 400.0, 32.0)
     .on_mouse(|ui, _, event| {
         if event.kind == MouseKind::Press(MouseButton::Left) {
-            ui.drag_window();
+            let _ = ui.drag_window();
         }
     })
     .build(ui);
@@ -119,7 +119,7 @@ For an overlay that shows each node's box and what input goes where, see [Debugg
 
 ## Memory
 
-Removing elements frees their space in the tree for reuse. `ui.shrink_memory()` gives back the unused end of it after removing a lot.
+Removing elements frees their space in the tree for reuse.
 
 ## Reaching winit
 

@@ -2,8 +2,8 @@
 use crate::utils::{Icon, Span};
 use crate::widgets::theme::Widget;
 use crate::{
-    Ui,
-    raw_elements::{NodeId, frame::Frame, text},
+    FrameHandle, TextHandle, Ui,
+    raw_elements::{frame::Frame, text},
     utils::{Color, Cursor, Font, Size, TextAlign, Vec2},
     widgets::common::{LINE_HEIGHT, Placement, line_height},
 };
@@ -53,8 +53,8 @@ impl Default for ButtonStyle {
 /// ```
 #[derive(Clone, Copy)]
 pub struct ButtonHandle {
-    pub root: NodeId,
-    label: NodeId,
+    pub root: FrameHandle,
+    label: TextHandle,
     width: f32,
     height: f32,
 }
@@ -64,7 +64,7 @@ handle_methods!(ButtonHandle);
 impl ButtonHandle {
     /// Keeps the icon, if there is one.
     pub fn set_text(&self, ui: &mut Ui, text: &str) {
-        if let Some(mut l) = ui.text_mut(self.label) {
+        if let Some(mut l) = self.label.get_mut(ui) {
             #[cfg(feature = "icons")]
             if let Some((icon, _)) = split_icon(&l.text) {
                 l.set_spans(with_icon(icon, text));
@@ -85,7 +85,7 @@ impl ButtonHandle {
     /// ```
     #[cfg(feature = "icons")]
     pub fn set_icon(&self, ui: &mut Ui, icon: Icon) {
-        if let Some(mut l) = ui.text_mut(self.label) {
+        if let Some(mut l) = self.label.get_mut(ui) {
             let text = l.text.clone();
             let text = split_icon(&text).map_or(text.as_str(), |(_, text)| text);
             l.set_spans(with_icon(icon, text));
@@ -93,7 +93,7 @@ impl ButtonHandle {
     }
 
     pub fn set_style(&self, ui: &mut Ui, style: ButtonStyle) {
-        if let Some(mut frame) = ui.frame_mut(self.root) {
+        if let Some(mut frame) = self.root.get_mut(ui) {
             frame.style.color = style.background;
             frame.style.radius = style.radius.into();
             frame.style.border = style.border_width;
@@ -105,7 +105,7 @@ impl ButtonHandle {
 
     /// Resizes it. The handle keeps the old size, so a later `set_style` centers the label by that.
     pub fn set_size(&self, ui: &mut Ui, width: f32, height: f32, style: ButtonStyle) {
-        if let Some(mut frame) = ui.frame_mut(self.root) {
+        if let Some(mut frame) = self.root.get_mut(ui) {
             frame.geometry.width = Size::Px(width);
             frame.geometry.height = Size::Px(height);
         }
@@ -118,7 +118,7 @@ impl ButtonHandle {
     }
 
     pub fn change_cursor(&self, ui: &mut Ui, cursor: Cursor) {
-        ui.change_cursor(self.root, cursor);
+        let _ = self.root.set_cursor(ui, cursor);
     }
 
     /// ```
@@ -129,14 +129,14 @@ impl ButtonHandle {
     /// # }
     /// ```
     pub fn set_on_click<F: FnMut(&mut Ui) + 'static>(&self, ui: &mut Ui, mut f: F) {
-        if let Some(mut frame) = ui.frame_mut(self.root) {
-            frame.set_on_click(move |ui, _| f(ui));
+        if let Some(mut element) = self.root.get_mut(ui) {
+            element.set_on_click(move |ui, _| f(ui));
         }
     }
 
     fn layout_label(&self, ui: &mut Ui, style: ButtonStyle) {
         let line = line_height(style.font_size);
-        if let Some(mut l) = ui.text_mut(self.label) {
+        if let Some(mut l) = self.label.get_mut(ui) {
             l.style.color = style.text;
             l.style.font_size = style.font_size;
             l.style.line_height = LINE_HEIGHT;
@@ -243,7 +243,7 @@ impl Button {
     /// Button::new("Click me", 120.0, 36.0)
     ///     .on_click(move |ui| {
     ///         clicks += 1;
-    ///         Text::set_text(ui, status, &format!("clicked {clicks} times"));
+    ///         status.set_text(ui, &format!("clicked {clicks} times"));
     ///     })
     ///     .build(ui);
     /// # }
@@ -277,7 +277,7 @@ impl Button {
             ..
         } = self;
 
-        if let Some(mut frame) = ui.frame_mut(root) {
+        if let Some(mut frame) = root.get_mut(ui) {
             hover_colors(&mut frame, style);
             frame.set_on_click(move |ui, _| {
                 if let Some(f) = on_click.as_mut() {
@@ -286,19 +286,19 @@ impl Button {
             });
         }
 
-        let mut label_id = root;
-        ui.child_of(root, |ui| {
-            label_id = ui.text(text::RawText::new(
+        let mut label_id = None;
+        root.add(ui, |ui| {
+            label_id = Some(ui.text(text::RawText::new(
                 label,
                 Size::Px(0.0),
                 Size::Px(0.0),
                 style.font_size,
                 style.text,
-            ));
+            )));
         });
         let handle = ButtonHandle {
-            root,
-            label: label_id,
+            root: root,
+            label: label_id.expect("child_of runs its closure"),
             width,
             height,
         };

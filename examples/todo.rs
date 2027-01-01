@@ -5,7 +5,7 @@ use std::{
 };
 
 use yoru::{
-    App, NodeId, Ui,
+    App, FrameHandle, NodeId, StackHandle, TextHandle, Ui,
     layout::StackLayout,
     utils::{Color, Size, Vec2},
     widgets::{
@@ -36,8 +36,8 @@ struct State {
     filter: Cell<usize>,
     view: RefCell<Vec<usize>>,
     list: RefCell<Option<VirtualHandle>>,
-    column: Cell<Option<NodeId>>,
-    counter: NodeId,
+    column: Cell<Option<StackHandle>>,
+    counter: TextHandle,
 }
 
 type Cx = Rc<State>;
@@ -139,7 +139,7 @@ fn render(ui: &mut Ui, cx: &Cx) {
     }
 }
 
-fn row(ui: &mut Ui, cx: &Cx, i: usize, todo: &Todo) -> NodeId {
+fn row(ui: &mut Ui, cx: &Cx, i: usize, todo: &Todo) -> FrameHandle {
     let (toggle, delete) = (cx.clone(), cx.clone());
 
     Panel::new(Size::Px(WIDTH), Size::Px(ROW_H), CARD)
@@ -184,7 +184,7 @@ fn center(ui: &mut Ui, id: NodeId, x: f32) {
     }
 }
 
-fn plain_list(ui: &mut Ui, cx: &Cx) -> NodeId {
+fn plain_list(ui: &mut Ui, cx: &Cx) -> FrameHandle {
     Panel::new(Size::Px(WIDTH), Size::Px(LIST_H), CLEAR)
         .scrollable(true)
         .at(Vec2::new(40.0, 210.0))
@@ -197,7 +197,7 @@ fn plain_list(ui: &mut Ui, cx: &Cx) -> NodeId {
         })
 }
 
-fn virtual_list(ui: &mut Ui, cx: &Cx) -> NodeId {
+fn virtual_list(ui: &mut Ui, cx: &Cx) -> FrameHandle {
     let rows = cx.clone();
     let list = VirtualList::new(WIDTH, LIST_H)
         .at(Vec2::new(40.0, 210.0))
@@ -281,7 +281,13 @@ fn build(ui: &mut Ui, count: Option<usize>, plain: bool) {
 
         ui.on_resize(move |ui, window| {
             let x = ((window.x() - WIDTH) / 2.0).max(0.0);
-            for id in [title, counter, input.root, tabs.root, list_id] {
+            for id in [
+                title.id,
+                counter.id,
+                input.root.id,
+                tabs.root.id,
+                list_id.id,
+            ] {
                 center(ui, id, x);
             }
             if plain && let Some(mut f) = ui.frame_mut(list_id) {

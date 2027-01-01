@@ -5,8 +5,8 @@ use std::{error::Error, sync::Arc, time::Instant};
 use winit::window::Window;
 
 use crate::{
-    dnd::DragEnd,
     app::Waker,
+    dnd::DragEnd,
     gpu::{Gpu, Shared},
     gpu_config::WgpuConfig,
     raw_elements::{Element, NodeId},

@@ -4,7 +4,7 @@ use std::{cell::Cell, rc::Rc, time::Duration};
 
 use yoru::widgets::{ScrollArea, ScrollAreaHandle, Widget, WidgetColor};
 use yoru_core::{
-    NodeId, Ui, clipboard,
+    FrameHandle, StackHandle, TextHandle, Ui, clipboard,
     layout::{Align, Justify, StackLayout},
     raw_elements::{frame::Frame, text::RawText},
     utils::{Color, Cursor, Font, Size, Vec2, Weight, Wrap},
@@ -53,10 +53,10 @@ fn copy_on_click(
 struct View {
     picked: Rc<Cell<usize>>,
     /// The scroll area of each, the room over it that centers it, and the example itself.
-    previews: Rc<[(NodeId, NodeId, NodeId)]>,
-    title: NodeId,
-    about: NodeId,
-    source: NodeId,
+    previews: Rc<[(FrameHandle, FrameHandle, StackHandle)]>,
+    title: TextHandle,
+    about: TextHandle,
+    source: TextHandle,
     scroll: ScrollAreaHandle,
 }
 
@@ -93,19 +93,21 @@ fn line(content: &str, size: f32, color: Color, width: Size) -> RawText {
 }
 
 /// A row of the list, filled while its example is picked.
-fn row(ui: &mut Ui, title: &str) -> (NodeId, NodeId) {
+fn row(ui: &mut Ui, title: &str) -> (FrameHandle, TextHandle) {
     let mut frame = Frame::new(Size::Fill, Size::Px(30.0), Color::TRANSPARENT).radius(8);
     frame.cursor = Some(Cursor::Click);
     let row = ui.frame(frame);
-    let mut label = row;
+    let mut label = None;
     ui.child_of(row, |ui| {
-        label = ui.text(
-            line(title, 14.0, TEXT, Size::Fill)
-                .at(Vec2::new(10.0, 4.5))
-                .selectable(false),
+        label = Some(
+            ui.text(
+                line(title, 14.0, TEXT, Size::Fill)
+                    .at(Vec2::new(10.0, 4.5))
+                    .selectable(false),
+            ),
         );
     });
-    (row, label)
+    (row, label.expect("built with its row"))
 }
 
 /// The list, with a heading over each group.
@@ -292,7 +294,11 @@ pub fn page(ui: &mut Ui) {
 }
 
 /// An example in the middle of a scroll area of its own.
-fn preview(ui: &mut Ui, build: fn(&mut Ui), shown: bool) -> (NodeId, NodeId, NodeId) {
+fn preview(
+    ui: &mut Ui,
+    build: fn(&mut Ui),
+    shown: bool,
+) -> (FrameHandle, FrameHandle, StackHandle) {
     let mut parts = None;
     let area = ScrollArea::new(Size::Fill, Size::Fill).build(ui, |ui| {
         let room = ui.frame(Frame::new(Size::Fill, Size::Px(0.0), Color::TRANSPARENT));

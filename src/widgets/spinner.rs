@@ -3,7 +3,7 @@ use std::{cell::Cell, rc::Rc, time::Duration};
 use crate::widgets::Ring;
 use crate::widgets::theme::Widget;
 use crate::{
-    NodeId, Ui,
+    FrameHandle, NodeId, Ui,
     utils::{Color, Ease, Vec2},
 };
 
@@ -76,13 +76,14 @@ impl Spinner {
     }
 
     /// Hides or shows a built one.
-    pub fn set_visible(ui: &mut Ui, id: NodeId, visible: bool) {
+    pub fn set_visible(ui: &mut Ui, id: impl Into<NodeId>, visible: bool) {
+        let id = id.into();
         if let Some(mut f) = ui.frame_mut(id) {
             f.visible = visible;
         }
     }
 
-    pub fn build(self, ui: &mut Ui) -> NodeId {
+    pub fn build(self, ui: &mut Ui) -> FrameHandle {
         let SpinnerStyle {
             color,
             thickness,
@@ -97,13 +98,13 @@ impl Spinner {
         // an update runs after the animations of the same frame, so the next turn follows at once,
         // and showing it draws a frame, which starts it again
         let turning = Rc::new(Cell::new(false));
-        ui.on_update(root, move |ui, id| {
-            if turning.get() || !ui.is_shown(id) {
+        root.on_update(ui, move |ui, id| {
+            if turning.get() || !id.is_shown(ui) {
                 return;
             }
             turning.set(true);
             let turning = turning.clone();
-            ui.animate(id, turn, Ease::Linear, move |ui, id, t| {
+            id.animate(ui, turn, Ease::Linear, move |ui, id, t| {
                 Ring::set_sweep(ui, id, 360.0 * t, SWEEP);
                 turning.set(t < 1.0);
             });

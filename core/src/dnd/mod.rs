@@ -74,7 +74,9 @@ impl DragOut {
                 .with_type(TypeHint::Plaintext, |text, _| Some(text.clone()))
                 .build(),
             Carried::Files(uris) => DataTransferSendBuilder::new(uris)
-                .with_type(TypeHint::UriList, |uris, _| Some(SendData::Uris(uris.clone())))
+                .with_type(TypeHint::UriList, |uris, _| {
+                    Some(SendData::Uris(uris.clone()))
+                })
                 .build(),
         }
     }

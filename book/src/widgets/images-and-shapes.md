@@ -50,7 +50,7 @@ You control that space yourself: `ui.unload_texture(id)` frees it, and `ui.load_
 ```rust,ignore
 let photo = Image::new(Arc::new(vec![0u8; 4]), 1, 1).build(ui);
 ui.unload_texture(photo);
-ui.load_texture(photo, vec![255u8; 4], 1, 1);
+ui.load_texture(photo, vec![255u8; 4], 1, 1)?;
 ```
 
 For textures made on the GPU, including ones larger than the atlas, see [Drawing with the GPU](../gpu-drawing.md).

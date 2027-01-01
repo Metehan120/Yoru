@@ -5,7 +5,7 @@ let search = TextInput::new(240.0).placeholder("Search").build(ui);
 let hint = Text::new("").at(Vec2::new(0.0, 48.0)).build(ui);
 
 search.set_on_change(move |ui, text| {
-    Text::set_text(ui, hint, &format!("looking for {text}"));
+    hint.set_text(ui, &format!("looking for {text}"));
 });
 search.set_on_submit(|_, text| println!("run {text}"));
 ```

@@ -23,9 +23,9 @@
 //!     .build(ui);
 //! save.set_text(ui, "Saved");
 //!
-//! // a plain `Text` and a few others return the `NodeId` itself
+//! // a plain `Text` returns the `TextHandle` of its element
 //! let label = Text::new("hello").build(ui);
-//! Text::set_text(ui, label, "bye");
+//! label.set_text(ui, "bye");
 //! # }
 //! ```
 //!
@@ -418,7 +418,6 @@ mod virtual_list;
 pub use markdown::{Markdown, MarkdownHandle, MarkdownStyle};
 pub use {
     button::*,
-    title_bar::*,
     canvas::*,
     checkbox::*,
     collapsible::{Collapsible, CollapsibleHandle, CollapsibleStyle},
@@ -445,9 +444,8 @@ pub use {
     tabs::*,
     text::*,
     text_input::*,
-    theme::{
-        ACCENT, ACCENT_HOVER, GlobalWidgetTheme, ON_ACCENT, Widget, WidgetColor, WidgetTheme,
-    },
+    theme::{ACCENT, ACCENT_HOVER, GlobalWidgetTheme, ON_ACCENT, Widget, WidgetColor, WidgetTheme},
+    title_bar::*,
     toast::{Toast, ToastHandle, ToastStyle},
     toggle::*,
     tooltip::{Tooltip, TooltipHandle, TooltipStyle},

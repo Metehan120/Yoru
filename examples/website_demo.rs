@@ -26,7 +26,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 .at(Vec2::new(20.0, 60.0))
                 .on_click(move |ui| {
                     clicks += 1;
-                    Text::set_text(ui, status, &format!("clicked {clicks} times"));
+                    status.set_text(ui, &format!("clicked {clicks} times"));
                 })
                 .build(ui);
         });
@@ -34,7 +34,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         let mut frame = 0;
         let mut save = |app: &mut Headless| -> Result<(), Box<dyn Error>> {
             app.advance(Duration::from_millis(400));
-            app.screenshot()?.save_png(format!("website/img/demo/{name}-{frame}.png"))?;
+            app.screenshot()?
+                .save_png(format!("website/img/demo/{name}-{frame}.png"))?;
             frame += 1;
             Ok(())
         };

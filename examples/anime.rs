@@ -14,7 +14,7 @@ use std::{
 use serde_json::{Value, json};
 
 use yoru::{
-    NodeId, Ui,
+    FrameHandle, GridHandle, TextHandle, Ui,
     layout::{GridLayout, StackLayout},
     utils::{Color, Size, TextAlign, Vec2},
     widgets::{Button, ButtonHandle, ButtonStyle, Image, Panel, Rect, Text, TextInput},
@@ -222,22 +222,22 @@ fn worker(requests: Receiver<Req>, out: Sender<Msg>, waker: Waker) {
 // ------------------------------------------------------------ UI state
 
 struct Card {
-    cover: NodeId,
+    cover: FrameHandle,
     show: u32,
 }
 
 struct Grid {
-    frame: NodeId,
+    frame: GridHandle,
     cards: Vec<Card>,
 }
 
 #[derive(Clone, Copy)]
 struct Detail {
-    panel: NodeId,
-    title: NodeId,
-    meta: NodeId,
-    genres: NodeId,
-    text: NodeId,
+    panel: FrameHandle,
+    title: TextHandle,
+    meta: TextHandle,
+    genres: TextHandle,
+    text: TextHandle,
     fav: ButtonHandle,
     close: ButtonHandle,
 }
@@ -245,18 +245,18 @@ struct Detail {
 #[derive(Default)]
 struct Built {
     nav: Vec<ButtonHandle>,
-    pages: Vec<NodeId>,
+    pages: Vec<FrameHandle>,
     grids: Vec<Rc<RefCell<Grid>>>,
-    status: Option<NodeId>,
+    status: Option<TextHandle>,
     detail: Option<Detail>,
 }
 
 struct State {
     waker: Waker,
     nav: Vec<ButtonHandle>,
-    pages: Vec<NodeId>,
+    pages: Vec<FrameHandle>,
     grids: Vec<Rc<RefCell<Grid>>>,
-    status: NodeId,
+    status: TextHandle,
     detail: Detail,
     covers: RefCell<HashMap<u32, (u32, u32, Arc<Vec<u8>>)>>,
     favorites: RefCell<Vec<Show>>,
@@ -428,10 +428,10 @@ fn select(ui: &mut Ui, cx: &Cx, show: &Show) {
         meta.push(format!("{s}% score"));
     }
 
-    Text::set_text(ui, d.title, &show.title);
-    Text::set_text(ui, d.meta, &meta.join("  ·  "));
-    Text::set_text(ui, d.genres, &show.genres.join(" · "));
-    Text::set_text(ui, d.text, &show.description);
+    d.title.set_text(ui, &show.title);
+    d.meta.set_text(ui, &meta.join("  ·  "));
+    d.genres.set_text(ui, &show.genres.join(" · "));
+    d.text.set_text(ui, &show.description);
     refresh_fav(ui, cx, show.id);
     cx.waker.request_redraw();
 }
@@ -595,7 +595,7 @@ fn build(ui: &mut Ui, requests: Sender<Req>) -> Built {
                         .on_submit(move |ui, text| {
                             let query = text.trim().to_string();
                             if !query.is_empty() {
-                                Text::set_text(ui, status, "Searching...");
+                                status.set_text(ui, "Searching...");
                                 let _ = requests.send(Req {
                                     dest: Dest::Search,
                                     search: Some(query),
@@ -642,11 +642,11 @@ fn wire(ui: &mut Ui, cx: &Cx, messages: Receiver<Msg>) {
                     } else {
                         String::new()
                     };
-                    Text::set_text(ui, cx2.status, &status);
+                    cx2.status.set_text(ui, &status);
                     cx2.waker.request_redraw();
                 }
                 Msg::Failed(error) => {
-                    Text::set_text(ui, cx2.status, &format!("Could not load: {error}"));
+                    cx2.status.set_text(ui, &format!("Could not load: {error}"));
                 }
                 Msg::Cover {
                     id,

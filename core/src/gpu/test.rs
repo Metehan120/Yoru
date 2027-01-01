@@ -1173,7 +1173,10 @@ fn a_backdrop_only_reaches_around_its_glass() {
     // a sharp one reads the window as it is
     assert_eq!(of(glass(500.0, Backdrop::CLEAR)).unwrap().first, 0);
     // kept inside the window, and nothing for one that is far outside
-    assert_eq!(of(glass(0.0, Backdrop::blur(16.0))).unwrap().areas()[0][0], 0);
+    assert_eq!(
+        of(glass(0.0, Backdrop::blur(16.0))).unwrap().areas()[0][0],
+        0
+    );
     assert_eq!(of(glass(5000.0, Backdrop::blur(16.0))), None);
     // nor for one with no size, or with all of it clipped away
     let mut empty = glass(500.0, Backdrop::blur(16.0));
@@ -1194,7 +1197,12 @@ fn a_backdrop_only_reaches_around_its_glass() {
     };
     assert_eq!(row(&[100.0, 150.0]).areas().len(), 1);
     assert_eq!(row(&[100.0, 900.0]).areas().len(), 2);
-    assert_eq!(row(&[0.0, 300.0, 600.0, 900.0, 1200.0, 1500.0]).areas().len(), 4);
+    assert_eq!(
+        row(&[0.0, 300.0, 600.0, 900.0, 1200.0, 1500.0])
+            .areas()
+            .len(),
+        4
+    );
 }
 
 #[test]

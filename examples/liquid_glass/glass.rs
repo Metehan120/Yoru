@@ -2,7 +2,7 @@
 //! edge.
 
 use yoru::{
-    NodeId, Ui,
+    FrameHandle, Ui,
     raw_elements::frame::{Frame, Shadow},
     utils::{Backdrop, Color, Corners, Size, Vec2},
 };
@@ -45,10 +45,10 @@ pub struct Optics {
 }
 
 pub struct Glass {
-    rim: NodeId,
-    body: NodeId,
+    rim: FrameHandle,
+    body: FrameHandle,
     /// The light on the surface.
-    sheen: NodeId,
+    sheen: FrameHandle,
 }
 
 fn alpha(color: Color, alpha: f32) -> Color {
@@ -84,7 +84,7 @@ impl Glass {
     }
 
     pub fn place(&self, ui: &mut Ui, shape: Shape, optics: Optics) {
-        let put = |ui: &mut Ui, id: NodeId, grown: f32, [near, middle, far]: [Color; 3]| {
+        let put = |ui: &mut Ui, id: FrameHandle, grown: f32, [near, middle, far]: [Color; 3]| {
             let Some(mut frame) = ui.frame_mut(id) else {
                 return;
             };

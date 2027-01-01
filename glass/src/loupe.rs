@@ -1,5 +1,6 @@
+use yoru_core::FrameHandle;
 use yoru_core::{
-    NodeId, Ui,
+    Ui,
     utils::{Backdrop, Color, Cursor, Size, Vec2},
 };
 
@@ -39,7 +40,7 @@ impl GlassLoupe {
         self
     }
 
-    pub fn build(self, ui: &mut Ui) -> NodeId {
+    pub fn build(self, ui: &mut Ui) -> FrameHandle {
         let style = GlassStyle {
             tint: Color::rgba(255, 255, 255, 10),
             sheen: 0.05,

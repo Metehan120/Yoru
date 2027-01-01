@@ -163,7 +163,7 @@ impl MenuHandle {
         let popup = self.build_list(ui, at);
         let list = popup.list;
         self.state.borrow_mut().open = Some(popup);
-        ui.focus(list);
+        let _ = list.focus(ui);
     }
 
     fn pick(&self, ui: &mut Ui, index: usize) {
@@ -189,7 +189,7 @@ impl MenuHandle {
 
         let mut list = backdrop;
         let mut rows = Vec::with_capacity(state.entries.len());
-        ui.child_of(backdrop, |ui| {
+        backdrop.add(ui, |ui| {
             let mut frame = Frame::new(Size::Px(size.x()), Size::Px(size.y()), style.background)
                 .at(at)
                 .radius(style.radius)
@@ -202,7 +202,7 @@ impl MenuHandle {
             let handle = self.clone();
             frame.set_on_key(move |ui, _, event| handle.key(ui, event));
             list = ui.frame(frame);
-            ui.child_of(list, |ui| {
+            list.add(ui, |ui| {
                 let (mut y, mut index) = (INSET, 0);
                 for entry in &state.entries {
                     match entry {
@@ -221,7 +221,7 @@ impl MenuHandle {
                                 active: style.hover,
                                 enabled: *enabled,
                             });
-                            ui.child_of(row, |ui| {
+                            row.add(ui, |ui| {
                                 ui.text(line(label.clone(), *enabled, width, &style));
                             });
                             y += style.item_height;

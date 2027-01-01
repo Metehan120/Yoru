@@ -6,10 +6,11 @@ use std::{
     time::Duration,
 };
 use yoru::widgets::Widget;
+use yoru_core::UiError;
 
 use yoru::widgets::{TextInput, TextInputHandle};
 use yoru_core::{
-    NodeId, Ui,
+    FrameHandle, Ui,
     input::{ElementState, Key, NamedKey},
     raw_elements::frame::Frame,
     utils::{Color, Cursor, Direction, Size, Vec2},
@@ -35,9 +36,9 @@ pub(crate) fn matching(options: &[String], typed: &str) -> Vec<usize> {
 /// Reads and changes a built `GlassComboBox`.
 #[derive(Clone)]
 pub struct GlassComboBoxHandle {
-    pub root: NodeId,
+    pub root: FrameHandle,
     input: TextInputHandle,
-    arrow: NodeId,
+    arrow: FrameHandle,
     width: Rc<Cell<f32>>,
     options: Rc<RefCell<Vec<String>>>,
     selected: Rc<Cell<Option<usize>>>,
@@ -84,16 +85,16 @@ impl GlassComboBoxHandle {
     pub fn set_width(&self, ui: &mut Ui, width: f32) {
         self.popup.close(ui);
         self.width.set(width);
-        if let Some(mut root) = ui.frame_mut(self.root) {
+        if let Some(mut root) = self.root.get_mut(ui) {
             root.geometry.width = Size::Px(width);
         }
         self.input.set_width(ui, width);
-        if let Some(mut arrow) = ui.frame_mut(self.arrow) {
+        if let Some(mut arrow) = self.arrow.get_mut(ui) {
             arrow.geometry.offset = Vec2::new(width - HEIGHT, 0.0);
         }
     }
 
-    pub fn focus(&self, ui: &mut Ui) -> bool {
+    pub fn focus(&self, ui: &mut Ui) -> Result<(), UiError> {
         self.input.focus(ui)
     }
 
@@ -109,7 +110,7 @@ impl GlassComboBoxHandle {
     pub(crate) fn show(&self, ui: &mut Ui, typed: &str) {
         let options = self.options.borrow();
         let found = matching(&options, typed);
-        let Some(area) = ui.area(self.root).filter(|_| !found.is_empty()) else {
+        let Some(area) = self.root.area(ui).filter(|_| !found.is_empty()) else {
             self.popup.close(ui);
             return;
         };
@@ -200,13 +201,13 @@ impl GlassComboBox {
     pub fn build(self, ui: &mut Ui) -> GlassComboBoxHandle {
         let area = Frame::new(Size::Px(self.width), Size::Px(HEIGHT), Color::TRANSPARENT);
         let root = ui.frame(area);
-        crate::colors::ringed(ui, root);
+        crate::colors::ringed(ui, root.into());
         self.place.outer(ui, root);
         let (mut input, mut arrow) = (None, root);
         // the field is built before what its keys reach
         let opens: Rc<OnceCell<GlassComboBoxHandle>> = Rc::default();
         let glass = self.style.unwrap_or_else(|| field_glass(Widget::ComboBox));
-        ui.child_of(root, |ui| {
+        root.add(ui, |ui| {
             let (opener, raw) = (opens.clone(), self.place.on_key.clone());
             let built = self
                 .place
@@ -243,7 +244,7 @@ impl GlassComboBox {
             hit.geometry.layer = 1;
             hit.cursor = Some(Cursor::Click);
             arrow = ui.frame(hit);
-            ui.child_of(arrow, |ui| {
+            arrow.add(ui, |ui| {
                 ui.frame(
                     Frame::new(
                         Size::Px(11.0),
@@ -258,9 +259,9 @@ impl GlassComboBox {
         let input = input.expect("the field is built with its parent");
 
         let handle = GlassComboBoxHandle {
-            root,
+            root: root,
             input: input.clone(),
-            arrow,
+            arrow: arrow,
             width: Rc::new(Cell::new(self.width)),
             options: Rc::new(RefCell::new(self.options)),
             selected: Rc::default(),
@@ -275,7 +276,7 @@ impl GlassComboBox {
                 // not now, or the click on an option that took the focus would find no list
                 let handle = leaving.clone();
                 ui.timeout(Duration::ZERO, move |ui| {
-                    if ui.focused() != Some(handle.input.root) {
+                    if ui.focused() != Some(handle.input.root.id) {
                         handle.close(ui);
                     }
                 });
@@ -283,12 +284,12 @@ impl GlassComboBox {
         });
         let typing = handle.clone();
         input.set_on_change(move |ui, typed| typing.show(ui, typed));
-        unhook(ui, handle.root, input, |_| {});
+        unhook(ui, handle.root.id, input, |_| {});
         let all = handle.clone();
-        if let Some(mut frame) = ui.frame_mut(arrow) {
-            frame.set_on_click(move |ui, _| {
+        if let Some(mut element) = arrow.get_mut(ui) {
+            element.set_on_click(move |ui, _| {
                 // or it would close as for a field that was left
-                all.focus(ui);
+                let _ = all.focus(ui);
                 all.show(ui, "");
             });
         }

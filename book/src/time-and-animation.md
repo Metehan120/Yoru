@@ -82,8 +82,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     app.setup(|ui| {
         let status = Text::new("loading").build(ui);
         let mailbox = ui.on_message(move |ui, message: Loaded| match message {
-            Loaded::Done(text) => Text::set_text(ui, status, &text),
-            Loaded::Failed(error) => Text::set_text(ui, status, &error),
+            Loaded::Done(text) => status.set_text(ui, &text),
+            Loaded::Failed(error) => status.set_text(ui, &error),
         });
         std::thread::spawn(move || {
             mailbox.send(Loaded::Done("loaded".to_string())).ok();
@@ -113,7 +113,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let status = Text::new("loading").build(ui);
         ui.add_on_draw(move |ui| {
             if let Ok(message) = receive.try_recv() {
-                Text::set_text(ui, status, &message);
+                status.set_text(ui, &message);
             }
         });
     });

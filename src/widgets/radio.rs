@@ -3,7 +3,7 @@ use crate::widgets::theme::{Widget, WidgetColor};
 use std::{cell::Cell, rc::Rc};
 
 use crate::{
-    NodeId, Ui,
+    FrameHandle, TextHandle, Ui,
     raw_elements::{frame::Frame, text},
     utils::{Color, Cursor, Font, Size, Vec2},
 };
@@ -63,16 +63,16 @@ impl RadioStyle {
 /// The nodes of one option.
 #[derive(Clone, Copy)]
 struct Choice {
-    row: NodeId,
-    outer: NodeId,
-    dot: NodeId,
-    label: NodeId,
+    row: FrameHandle,
+    outer: FrameHandle,
+    dot: FrameHandle,
+    label: TextHandle,
 }
 
 /// Reads and changes a built `RadioGroup`.
 #[derive(Clone)]
 pub struct RadioGroupHandle {
-    pub root: NodeId,
+    pub root: FrameHandle,
     options: Rc<[Choice]>,
     selected: Rc<Cell<Option<usize>>>,
     style: Rc<Cell<RadioStyle>>,
@@ -95,10 +95,10 @@ impl RadioGroupHandle {
 
     /// Changes the label of one option. An index out of range does nothing.
     pub fn set_text(&self, ui: &mut Ui, index: usize, text: &str) {
-        if let Some(option) = self.options.get(index)
-            && let Some(mut l) = ui.text_mut(option.label)
-        {
-            l.text = text.to_string().into();
+        if let Some(option) = self.options.get(index) {
+            if let Some(mut element) = option.label.get_mut(ui) {
+                element.text = text.to_string().into();
+            }
         }
     }
 
@@ -132,16 +132,16 @@ impl RadioGroupHandle {
         let selected = self.selected.get();
         let (row_h, line) = (style.row_height(), line_height(style.font_size));
 
-        if let Some(mut f) = ui.frame_mut(self.root) {
+        if let Some(mut f) = self.root.get_mut(ui) {
             f.geometry.height = Size::Px(style.height(self.options.len()));
         }
         for (i, option) in self.options.iter().enumerate() {
             let on = selected == Some(i);
-            if let Some(mut f) = ui.frame_mut(option.row) {
+            if let Some(mut f) = option.row.get_mut(ui) {
                 f.geometry.height = Size::Px(row_h);
                 f.geometry.offset = Vec2::new(0.0, i as f32 * (row_h + style.spacing));
             }
-            if let Some(mut f) = ui.frame_mut(option.outer) {
+            if let Some(mut f) = option.outer.get_mut(ui) {
                 f.style.color = style.empty;
                 f.style.border = style.edge_width;
                 f.style.border_color = if on { style.selected_edge } else { style.edge };
@@ -149,7 +149,7 @@ impl RadioGroupHandle {
                 f.geometry.height = Size::Px(style.size);
                 f.geometry.offset = Vec2::new(0.0, (row_h - style.size) / 2.0);
             }
-            if let Some(mut f) = ui.frame_mut(option.dot) {
+            if let Some(mut f) = option.dot.get_mut(ui) {
                 f.visible = on;
                 f.style.color = style.dot;
                 f.geometry.width = Size::Px(style.dot_size);
@@ -159,7 +159,7 @@ impl RadioGroupHandle {
                     (row_h - style.dot_size) / 2.0,
                 );
             }
-            if let Some(mut l) = ui.text_mut(option.label) {
+            if let Some(mut l) = option.label.get_mut(ui) {
                 l.style.color = style.text;
                 l.style.font_size = style.font_size;
                 l.style.line_height = LINE_HEIGHT;
@@ -251,7 +251,7 @@ impl RadioGroup {
         let root = ui.frame(group);
 
         let mut options = Vec::with_capacity(self.labels.len());
-        ui.child_of(root, |ui| {
+        root.add(ui, |ui| {
             for label in self.labels {
                 let mut row = Frame::new(
                     Size::Px(self.width),
@@ -260,18 +260,20 @@ impl RadioGroup {
                 );
                 row.cursor = Some(Cursor::Click);
                 let row = ui.frame(row);
-                let (mut outer, mut dot, mut text) = (row, row, row);
-                ui.child_of(row, |ui| {
-                    outer = ui.frame(part(style.empty).circle());
-                    dot = ui.frame(part(style.dot).circle());
-                    text = ui.text(text::RawText::new(
+                let mut parts = None;
+                row.add(ui, |ui| {
+                    let outer = ui.frame(part(style.empty).circle());
+                    let dot = ui.frame(part(style.dot).circle());
+                    let text = ui.text(text::RawText::new(
                         label,
                         Size::Fill,
                         Size::Px(0.0),
                         style.font_size,
                         style.text,
                     ));
+                    parts = Some((outer, dot, text));
                 });
+                let (outer, dot, text) = parts.expect("child_of runs its closure");
                 options.push(Choice {
                     row,
                     outer,
@@ -282,7 +284,7 @@ impl RadioGroup {
         });
 
         let handle = RadioGroupHandle {
-            root,
+            root: root,
             selected: Rc::new(Cell::new(self.selected.filter(|&i| i < options.len()))),
             options: options.into(),
             style: Rc::new(Cell::new(style)),
@@ -295,24 +297,24 @@ impl RadioGroup {
 
         for (i, option) in handle.options.iter().enumerate() {
             let inner = handle.clone();
-            if let Some(mut frame) = ui.frame_mut(option.row) {
-                frame.set_on_click(move |ui, _| {
+            if let Some(mut element) = option.row.get_mut(ui) {
+                element.set_on_click(move |ui, _| {
                     // the option is what was clicked, but the group is what takes the keys
                     if click_focuses {
-                        ui.focus(inner.root);
+                        let _ = inner.root.focus(ui);
                     }
                     inner.pick(ui, i);
                 });
             }
             // as in a browser, Tab stops at the group and the arrows move in it
             if keys {
-                ui.set_tab_stop(option.row, false);
+                let _ = option.row.set_tab_stop(ui, false);
             }
         }
         if keys {
             let inner = handle.clone();
-            if let Some(mut frame) = ui.frame_mut(root) {
-                frame.set_on_key(move |ui, _, event| {
+            if let Some(mut element) = root.get_mut(ui) {
+                element.set_on_key(move |ui, _, event| {
                     let count = inner.options.len();
                     if let Some(to) = step(event, inner.selected(), count, |_| true) {
                         inner.pick(ui, to);

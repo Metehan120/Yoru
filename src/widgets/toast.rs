@@ -1,8 +1,9 @@
+use crate::StackHandle;
 use std::time::Duration;
 
 use crate::widgets::theme::{Widget, WidgetColor};
 use crate::{
-    NodeId, Ui,
+    FrameHandle, Ui,
     layout::{Align, Justify, StackLayout},
     raw_elements::{frame::Frame, text},
     utils::{Backdrop, Color, Cursor, Font, Size, Vec2},
@@ -50,7 +51,7 @@ impl Default for ToastStyle {
 #[derive(Clone, Copy)]
 pub struct ToastHandle {
     /// The column of the messages, a root of its own.
-    pub root: NodeId,
+    pub root: StackHandle,
     duration: Duration,
     style: ToastStyle,
     backdrop: Option<Backdrop>,
@@ -59,7 +60,7 @@ pub struct ToastHandle {
 impl ToastHandle {
     /// Adds a message after those already shown. A click takes it away early, and so does
     /// `ui.remove_element` with the id returned.
-    pub fn show(&self, ui: &mut Ui, text: impl Into<String>) -> NodeId {
+    pub fn show(&self, ui: &mut Ui, text: impl Into<String>) -> FrameHandle {
         self.show_styled(ui, text, self.style)
     }
 
@@ -73,7 +74,12 @@ impl ToastHandle {
     /// toast.show_styled(ui, "Could not save", error);
     /// # }
     /// ```
-    pub fn show_styled(&self, ui: &mut Ui, text: impl Into<String>, style: ToastStyle) -> NodeId {
+    pub fn show_styled(
+        &self,
+        ui: &mut Ui,
+        text: impl Into<String>,
+        style: ToastStyle,
+    ) -> FrameHandle {
         let text = text.into();
         let size = text_box(ui, &text, style.font_size, style.font, style.max_width);
         let outer = size + style.padding * 2.0;
@@ -85,10 +91,11 @@ impl ToastHandle {
         card = glass(card, self.backdrop);
         card.cursor = Some(Cursor::Click);
 
-        let mut id = self.root;
-        ui.child_of(self.root, |ui| {
-            id = ui.frame(card);
-            ui.child_of(id, |ui| {
+        let mut shown = None;
+        self.root.add(ui, |ui| {
+            let id = ui.frame(card);
+            shown = Some(id);
+            id.add(ui, |ui| {
                 ui.text(
                     text::RawText::new(
                         text,
@@ -101,21 +108,21 @@ impl ToastHandle {
                     .at(style.padding),
                 );
             });
-            if let Some(mut card) = ui.frame_mut(id) {
-                card.set_on_click(move |ui, _| {
-                    ui.remove_element(id);
+            if let Some(mut element) = id.get_mut(ui) {
+                element.set_on_click(move |ui, _| {
+                    id.remove(ui);
                 });
             }
-            ui.after(id, self.duration, |ui, id| {
-                ui.remove_element(id);
+            id.after(ui, self.duration, |ui, id| {
+                id.remove(ui);
             });
         });
-        id
+        shown.expect("child_of runs its closure")
     }
 
     /// Takes away every message.
     pub fn clear(&self, ui: &mut Ui) {
-        ui.clear_children(self.root);
+        self.root.clear(ui);
     }
 }
 

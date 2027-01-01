@@ -1,4 +1,5 @@
 use crate::common::Place;
+use yoru_core::FrameHandle;
 use yoru_core::{
     NodeId, Ui,
     utils::{Color, Size},
@@ -95,7 +96,7 @@ impl GlassPanel {
 
     /// Gives a built panel another look. One built with `hover` goes back to its first look when
     /// the mouse leaves.
-    pub fn set_style(ui: &mut Ui, id: NodeId, style: GlassStyle) {
+    pub fn set_style(ui: &mut Ui, id: FrameHandle, style: GlassStyle) {
         style.restyle(ui, id);
     }
 
@@ -112,7 +113,7 @@ impl GlassPanel {
         self
     }
 
-    pub fn build(self, ui: &mut Ui, children: impl FnOnce(&mut Ui)) -> NodeId {
+    pub fn build(self, ui: &mut Ui, children: impl FnOnce(&mut Ui)) -> FrameHandle {
         let mut frame = self.style.frame(self.width, self.height);
         frame.geometry.layer = self.layer;
         if self.scrollable {
@@ -135,25 +136,25 @@ impl GlassPanel {
             Some(false) => {}
         }
         let id = ui.frame(frame);
-        crate::colors::ringed(ui, id);
+        crate::colors::ringed(ui, id.into());
         self.place.apply(ui, id);
         if let Some(tint) = self.hover
-            && let Some(mut frame) = ui.frame_mut(id)
+            && let Some(mut frame) = id.get_mut(ui)
         {
             let style = self.style;
             frame.add_on_hover(move |ui, _| {
-                if let Some(mut frame) = ui.frame_mut(id) {
+                if let Some(mut frame) = id.get_mut(ui) {
                     style.paint(&mut frame, tint);
                 }
             });
             frame.add_on_leave(move |ui, _| {
-                if let Some(mut frame) = ui.frame_mut(id) {
+                if let Some(mut frame) = id.get_mut(ui) {
                     style.paint(&mut frame, style.tint);
                 }
             });
         }
-        ui.child_of(id, children);
-        flatten(ui, id);
+        id.add(ui, children);
+        flatten(ui, id.into());
         id
     }
 }

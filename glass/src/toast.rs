@@ -1,9 +1,10 @@
 use crate::colors;
 use std::{cell::Cell, rc::Rc, time::Duration};
 use yoru::widgets::Widget;
+use yoru_core::StackHandle;
 
 use yoru_core::{
-    NodeId, Ui,
+    FrameHandle, Ui,
     layout::{Align, Justify, StackLayout},
     utils::{Cursor, Size},
 };
@@ -26,7 +27,7 @@ const LAYER: u16 = 95;
 /// ```
 #[derive(Clone)]
 pub struct GlassToasts {
-    pub(crate) stack: Rc<Cell<Option<NodeId>>>,
+    pub(crate) stack: Rc<Cell<Option<StackHandle>>>,
     duration: Duration,
     align: Align,
     top: bool,
@@ -68,7 +69,7 @@ impl GlassToasts {
 
     /// Adds a message after those already shown. A click takes it away early, and so does
     /// `ui.remove_element` with the id returned.
-    pub fn show(&self, ui: &mut Ui, text: impl Into<String>) -> NodeId {
+    pub fn show(&self, ui: &mut Ui, text: impl Into<String>) -> FrameHandle {
         let style = GlassStyle {
             radius: (HEIGHT / 2.0) as u32,
             tint: colors::tint(Widget::Toast, 120),
@@ -78,10 +79,15 @@ impl GlassToasts {
     }
 
     /// `show` with another look, for example for an error.
-    pub fn show_styled(&self, ui: &mut Ui, text: impl Into<String>, style: GlassStyle) -> NodeId {
+    pub fn show_styled(
+        &self,
+        ui: &mut Ui,
+        text: impl Into<String>,
+        style: GlassStyle,
+    ) -> FrameHandle {
         let ui = &mut ui.at_root();
         // made at the first message
-        let stack = match self.stack.get().filter(|&id| !ui.is_stale(id)) {
+        let stack = match self.stack.get().filter(|&id| !id.is_stale(ui)) {
             Some(id) => id,
             None => {
                 let mut layout = StackLayout::vertical(Size::Fill, Size::Fill)
@@ -100,30 +106,32 @@ impl GlassToasts {
             }
         };
         let text = text.into();
-        let mut toast = stack;
-        ui.child_of(stack, |ui| {
+        let mut toast = None;
+        stack.add(ui, |ui| {
             let mut frame = style.frame(Size::Px(WIDTH), Size::Px(HEIGHT));
             frame.cursor = Some(Cursor::Click);
-            toast = ui.frame(frame);
-            ui.child_of(toast, |ui| {
+            let shown = ui.frame(frame);
+            toast = Some(shown);
+            shown.add(ui, |ui| {
                 ui.text(popup::label(Widget::Toast, text, WIDTH - 28.0, HEIGHT));
             });
         });
-        if let Some(mut frame) = ui.frame_mut(toast) {
-            frame.set_on_click(move |ui, _| {
-                ui.remove_element(toast);
+        let toast = toast.expect("child_of runs its closure");
+        if let Some(mut element) = toast.get_mut(ui) {
+            element.set_on_click(move |ui, _| {
+                toast.remove(ui);
             });
         }
-        ui.after(toast, self.duration, |ui, id| {
-            ui.remove_element(id);
+        toast.after(ui, self.duration, |ui, id| {
+            id.remove(ui);
         });
         toast
     }
 
     /// Takes away every message.
     pub fn clear(&self, ui: &mut Ui) {
-        if let Some(stack) = self.stack.get().filter(|&id| !ui.is_stale(id)) {
-            ui.clear_children(stack);
+        if let Some(stack) = self.stack.get().filter(|&id| !id.is_stale(ui)) {
+            stack.clear(ui);
         }
     }
 }

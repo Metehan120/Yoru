@@ -256,7 +256,7 @@ pub fn menu(ui: &mut Ui) {
         .on_select(|_, index| println!("{index}"))
         .build();
     let button = Button::new("Open menu", 140.0, 36.0).build(ui);
-    button.set_on_click(ui, move |ui| menu.open_below(ui, button.root));
+    button.set_on_click(ui, move |ui| menu.open_below(ui, button.root.id));
 }
 
 pub fn modal(ui: &mut Ui) {

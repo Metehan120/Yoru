@@ -50,7 +50,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .at(Vec2::new(20.0, 60.0))
             .on_click(move |ui| {
                 clicks += 1;
-                Text::set_text(ui, status, &format!("clicked {clicks} times"));
+                status.set_text(ui, &format!("clicked {clicks} times"));
             })
             .build(ui);
     });
@@ -138,7 +138,7 @@ app.setup(|ui| {
             .on_click(move |ui| {
                 let mut todos = todos.borrow_mut();
                 todos.push("milk".to_string());
-                Text::set_text(ui, count, &format!("{} to do", todos.len()));
+                count.set_text(ui, &format!("{} to do", todos.len()));
             })
             .build(ui);
     });

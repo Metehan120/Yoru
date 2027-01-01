@@ -96,7 +96,7 @@ impl GlassTextInput {
             .style(field(Widget::TextInput, &glass))
             .backdrop(glass.backdrop)
             .build(ui);
-        crate::colors::ringed(ui, handle.root);
+        crate::colors::ringed(ui, handle.root.id);
         raise(ui, handle.root);
         handle
     }

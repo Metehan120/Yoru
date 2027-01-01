@@ -4,7 +4,7 @@ use std::{cell::Cell, rc::Rc, time::Duration};
 use yoru::widgets::Widget;
 
 use yoru_core::{
-    NodeId, TaskId, Ui,
+    FrameHandle, TaskId, TextHandle, Ui,
     input::{MouseButton, MouseKind},
     raw_elements::text::RawText,
     utils::{Color, Cursor, Ease, Size, TextAlign, Vec2},
@@ -25,14 +25,14 @@ const FLASH: f32 = 0.45;
 /// Changes a built `GlassButton`.
 #[derive(Clone, Copy)]
 pub struct GlassButtonHandle {
-    pub root: NodeId,
-    label: NodeId,
+    pub root: FrameHandle,
+    label: TextHandle,
 }
 
 impl GlassButtonHandle {
     /// The icon stays.
     pub fn set_text(&self, ui: &mut Ui, text: &str) {
-        if let Some(mut label) = ui.text_mut(self.label) {
+        if let Some(mut label) = self.label.get_mut(ui) {
             #[cfg(feature = "icons")]
             if let Some(icon) = label.text.chars().next().and_then(Icon::from_char) {
                 label.set_spans(with_icon(icon, text));
@@ -45,14 +45,14 @@ impl GlassButtonHandle {
     /// Puts an icon before the text, or in place of the one there.
     #[cfg(feature = "icons")]
     pub fn set_icon(&self, ui: &mut Ui, icon: Icon) {
-        if let Some(mut label) = ui.text_mut(self.label) {
+        if let Some(mut label) = self.label.get_mut(ui) {
             let text = label.text.to_string();
             label.set_spans(with_icon(icon, without_icon(&text)));
         }
     }
 
     pub fn set_size(&self, ui: &mut Ui, width: f32, height: f32) {
-        if let Some(mut frame) = ui.frame_mut(self.root) {
+        if let Some(mut frame) = self.root.get_mut(ui) {
             // a pill stays one, and a radius that was asked for stays as it is
             if let Size::Px(old) = frame.geometry.height
                 && frame.style.radius == ((old / 2.0) as u32).into()
@@ -61,7 +61,7 @@ impl GlassButtonHandle {
             }
             frame.geometry.set_px(width, height);
         }
-        if let Some(mut label) = ui.text_mut(self.label) {
+        if let Some(mut label) = self.label.get_mut(ui) {
             let line = FONT_SIZE * LINE_HEIGHT;
             label.geometry.set_px(width, line);
             label.geometry.offset = Vec2::new(0.0, (height - line) / 2.0);
@@ -69,8 +69,8 @@ impl GlassButtonHandle {
     }
 
     pub fn set_on_click(&self, ui: &mut Ui, mut f: impl FnMut(&mut Ui) + 'static) {
-        if let Some(mut frame) = ui.frame_mut(self.root) {
-            frame.set_on_click(move |ui, _| f(ui));
+        if let Some(mut element) = self.root.get_mut(ui) {
+            element.set_on_click(move |ui, _| f(ui));
         }
     }
 }
@@ -104,20 +104,21 @@ struct Fade {
 }
 
 impl Fade {
-    fn press(&self, ui: &mut Ui, root: NodeId, style: GlassStyle) {
+    fn press(&self, ui: &mut Ui, root: FrameHandle, style: GlassStyle) {
         self.tint.set(style.tint.lighten(FLASH));
         self.to(ui, root, style, style.tint.lighten(HOVER));
     }
 
-    fn to(&self, ui: &mut Ui, root: NodeId, style: GlassStyle, to: Color) {
+    fn to(&self, ui: &mut Ui, root: FrameHandle, style: GlassStyle, to: Color) {
         if let Some(task) = self.task.take() {
             ui.cancel(task);
         }
         let from = self.tint.get();
         let tint = self.tint.clone();
-        let task = ui.animate(root, FADE, Ease::Out, move |ui, id, t| {
+        let surface = root;
+        let task = root.animate(ui, FADE, Ease::Out, move |ui, _, t| {
             tint.set(ui.mix(from, to, t));
-            if let Some(mut frame) = ui.frame_mut(id) {
+            if let Some(mut frame) = surface.get_mut(ui) {
                 style.paint(&mut frame, tint.get());
             }
         });
@@ -186,7 +187,7 @@ impl GlassButton {
         let mut frame = style.frame(Size::Px(self.width), Size::Px(self.height));
         frame.cursor = Some(Cursor::Click);
         let root = ui.frame(frame);
-        crate::colors::ringed(ui, root);
+        crate::colors::ringed(ui, root.into());
         self.place.apply(ui, root);
 
         let line = FONT_SIZE * LINE_HEIGHT;
@@ -200,12 +201,13 @@ impl GlassButton {
         .at(Vec2::new(0.0, (self.height - line) / 2.0));
         label.style.line_height = LINE_HEIGHT;
         label.align = TextAlign::Center;
-        let mut label_id = root;
-        ui.child_of(root, |ui| label_id = ui.text(label));
+        let mut label_id = None;
+        root.add(ui, |ui| label_id = Some(ui.text(label)));
+        let label_id = label_id.expect("child_of runs its closure");
         #[cfg(feature = "icons")]
         if let Some(icon) = self.icon {
             let handle = GlassButtonHandle {
-                root,
+                root: root,
                 label: label_id,
             };
             handle.set_icon(ui, icon);
@@ -216,7 +218,7 @@ impl GlassButton {
             task: Rc::default(),
         };
         let mut on_click = self.on_click;
-        if let Some(mut frame) = ui.frame_mut(root) {
+        if let Some(mut frame) = root.get_mut(ui) {
             let enter = fade.clone();
             frame.set_on_hover(move |ui, _| {
                 let lit = style.tint.lighten(HOVER);
@@ -241,7 +243,7 @@ impl GlassButton {
             });
         }
         GlassButtonHandle {
-            root,
+            root: root,
             label: label_id,
         }
     }

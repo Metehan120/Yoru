@@ -28,7 +28,7 @@ Give a drag something to carry with `ui.set_drag_data`, and make a frame or a te
 let mut card = Frame::new(Size::Px(80.0), Size::Px(40.0), Color::hex(0xFFB454));
 card.set_on_drag(|ui, _, drag| {
     if drag.phase == DragPhase::Start {
-        ui.set_drag_data(7_usize);
+        let _ = ui.set_drag_data(7_usize);
     }
 });
 ui.frame(card);
@@ -52,7 +52,7 @@ The target hears `Enter`, `Over`, `Leave` and `Drop`. A node that follows the po
 let mut file = Frame::new(Size::Px(80.0), Size::Px(40.0), Color::hex(0xFFB454));
 file.set_on_drag(|ui, _, drag| {
     if drag.phase == DragPhase::Move && drag.total.abs().max_element() > 4.0 {
-        ui.start_drag(DragOut::files(["report.pdf"]).on_end(|_, dropped| {
+        let _ = ui.start_drag(DragOut::files(["report.pdf"]).on_end(|_, dropped| {
             println!("dropped: {dropped}");
         }));
     }

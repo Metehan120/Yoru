@@ -7,7 +7,7 @@ let title = Text::new("Merhaba, 世界 👋")
     .color(Color::WHITE)
     .build(ui);
 
-Text::set_text(ui, title, "Changed");
+title.set_text(ui, "Changed");
 ```
 
 Text is shaped with cosmic-text, so Turkish, CJK, emoji and right-to-left scripts work.
@@ -47,7 +47,7 @@ let line = Text::rich([
 ])
 .build(ui);
 
-Text::set_rich(ui, line, [Span::new("fixed")]);
+line.set_rich(ui, [Span::new("fixed")]);
 ```
 
 ### Links

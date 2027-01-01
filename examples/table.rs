@@ -92,7 +92,7 @@ fn build(ui: &mut Ui) {
             .on_select(move |ui, row| {
                 let file = &files.borrow()[row];
                 let text = format!("file {:06}, row {row}", file.number);
-                Text::set_text(ui, status, &text);
+                status.set_text(ui, &text);
             })
             .build(ui);
 

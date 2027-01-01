@@ -2,8 +2,9 @@
 
 use std::{cell::Cell, f32::consts::PI, rc::Rc, time::Duration};
 use yoru::widgets::{Circle, Ring, Widget};
+use yoru_core::FrameHandle;
 use yoru_core::{
-    NodeId, Ui,
+    Ui,
     utils::{Ease, Vec2},
 };
 
@@ -63,7 +64,7 @@ impl GlassSpinner {
         self
     }
 
-    pub fn build(self, ui: &mut Ui) -> NodeId {
+    pub fn build(self, ui: &mut Ui) -> FrameHandle {
         let diameter = self.diameter;
         let thickness = (diameter / 9.0).max(2.5);
         let color = colors::accent(Widget::Spinner);
@@ -74,7 +75,7 @@ impl GlassSpinner {
             .build(ui);
 
         let mut parts = None;
-        ui.child_of(root, |ui| {
+        root.add(ui, |ui| {
             let ring = Ring::new(diameter, thickness, color)
                 .sweep(0.0, SHORT)
                 .build(ui);
@@ -92,7 +93,7 @@ impl GlassSpinner {
             for (end, degrees) in ends.into_iter().zip([start, start + sweep]) {
                 // degrees go clockwise from the top
                 let (sin, cos) = degrees.to_radians().sin_cos();
-                if let Some(mut end) = ui.frame_mut(end) {
+                if let Some(mut end) = end.get_mut(ui) {
                     end.geometry.offset = Vec2::splat(radius) + Vec2::new(sin, -cos) * radius;
                 }
             }
@@ -103,13 +104,13 @@ impl GlassSpinner {
         // once, and showing it draws a frame, which starts it again
         let turning = Rc::new(Cell::new(false));
         let from = Rc::new(Cell::new(0.0));
-        ui.on_update(root, move |ui, id| {
-            if turning.get() || !ui.is_shown(id) {
+        root.on_update(ui, move |ui, id| {
+            if turning.get() || !id.is_shown(ui) {
                 return;
             }
             turning.set(true);
             let (turning, from) = (turning.clone(), from.clone());
-            ui.animate(id, CYCLE, Ease::Linear, move |ui, _, t| {
+            id.animate(ui, CYCLE, Ease::Linear, move |ui, _, t| {
                 let (start, sweep) = arc(from.get(), t);
                 place(ui, start, sweep);
                 if t >= 1.0 {

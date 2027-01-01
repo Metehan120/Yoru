@@ -2,6 +2,7 @@
 
 [Introduction](introduction.md)
 [Updates](updates.md)
+[Migrating to 0.2](migration.md)
 
 # Using Yoru
 

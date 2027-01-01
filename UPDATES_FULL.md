@@ -111,9 +111,30 @@ Widgets on glass: see-through, blurred, bent and animated.
 - Selecting text in an input no longer lags with fonts that are slow to shape: the last text layout is kept.
 - `GlassLoupe` no longer folds what is near its rim back over itself.
 
+### Typed handles
+
+- `Ui::frame`, `Ui::text`, `Ui::stack` and `Ui::grid` return `FrameHandle`, `TextHandle`, `StackHandle` and `GridHandle`, each the `NodeId` with its kind in the type. This breaks code that keeps the result as a `NodeId`: use its `id`.
+- The widgets that returned a `NodeId` return a handle too: `Text` a `TextHandle`; `Panel`, `Image`, `Canvas`, `Spinner`, `HoverArea` and the shapes a `FrameHandle`.
+- `Text::set_text(ui, id, ..)` and `Text::set_rich(ui, id, ..)` are gone: call `set_text` and `set_rich` on the `TextHandle`.
+- The parts in widget handles (`ButtonHandle::root`, `ScrollAreaHandle::content`, `SplitterHandle::first` and the like) are handles of their kind, and so is what `Toast::show`, `TabsHandle::page` and `TitleBarHandle::buttons` give.
+- In `yoru-glass`, the builds that returned a `NodeId`, such as `GlassPanel` and `GlassSpinner`, return a handle.
+- `get_mut(ui)` on a handle reads or changes its element, and gives `None` once it is removed.
+- Handles have the common `Ui` methods on them: `remove`, `focus`, `add`, `clear`, `animate`, `after` and more. Their callbacks are given the handle.
+- `get_geometry(ui)` on any handle, and `get_style(ui)` on a `FrameHandle` or `TextHandle`, give only that part to change.
+- `set_handlers(ui)` on a `FrameHandle` or `TextHandle` sets any number of handlers with one lookup: `on_click`, `on_hover`, `on_drag`, `on_key` and the rest, each given the handle.
+- `Ui` methods take a handle or a `NodeId`.
+
+### Errors
+
+- `focus`, `on_drop`, `set_focus_ring`, `set_tab_stop`, `set_keeps_tab`, `change_cursor`, `load_texture`, `scroll_to`, `set_drag_data`, `start_drag` and `drag_window` return `Result<(), UiError>` instead of `bool`, on `Ui` and on the handles. The error says why: the node was removed, it cannot be focused, the pixels do not match the size and so on. Code that ignored the `bool` gets a warning: write `let _ = ..`, or handle it.
+
+### Changed memory behaviour
+
+- `Ui::shrink_memory` frees only GPU memory, the empty image pages. It no longer shrinks the tree.
+
 ### Upgrading from 0.1.2
 
-Set the version to `0.2.0`. Code that uses the widgets and `Ui` builds without changes. These behave differently:
+Set the version to `0.2.0`; `MIGRATION.md` shows each change with code before and after. Code that keeps what `Ui` or a plain widget returns as a `NodeId`, or calls `Text::set_text` or `Text::set_rich`, needs the changes under "Typed handles". These behave differently:
 
 - `on_mouse`, `on_mouse_event`, `on_move` and `on_drag` get one move per frame while frames are being drawn, and a drag has the whole way moved in `delta`. Where every point counts, as in a drawing app, use `ui.disable_move_coalescing(true)`.
 - Tab moves the focus. A key handler that wants Tab for itself needs `ui.set_keeps_tab(id, true)`, and `ui.disable_tab_focus(true)` turns it off for a window.

@@ -2,9 +2,9 @@ use std::{cell::Cell, rc::Rc};
 
 use crate::widgets::theme::{Widget, WidgetColor};
 use crate::{
-    Ui,
+    FrameHandle, Ui,
     input::{ElementState, Key, KeyEvent, NamedKey},
-    raw_elements::{NodeId, frame::Frame},
+    raw_elements::frame::Frame,
     utils::{Color, Cursor, Shape, Size, Vec2},
     widgets::common::{Callback, Placement, glass, part},
 };
@@ -45,10 +45,10 @@ impl Default for SliderStyle {
 /// Reads and changes a built `Slider`.
 #[derive(Clone)]
 pub struct SliderHandle {
-    pub root: NodeId,
-    track: NodeId,
-    fill: NodeId,
-    thumb: NodeId,
+    pub root: FrameHandle,
+    track: FrameHandle,
+    fill: FrameHandle,
+    thumb: FrameHandle,
     value: Rc<Cell<f32>>,
     width: Rc<Cell<f32>>,
     style: Rc<Cell<SliderStyle>>,
@@ -90,7 +90,7 @@ impl SliderHandle {
     }
 
     pub fn change_cursor(&self, ui: &mut Ui, cursor: Cursor) {
-        ui.change_cursor(self.root, cursor);
+        let _ = self.root.set_cursor(ui, cursor);
     }
 
     /// Replaces the handler:
@@ -134,25 +134,25 @@ impl SliderHandle {
         let height = knob.max(style.track_height);
         let at = Vec2::new(knob / 2.0, (height - style.track_height) / 2.0);
 
-        if let Some(mut f) = ui.frame_mut(self.root) {
+        if let Some(mut f) = self.root.get_mut(ui) {
             f.geometry.width = Size::Px(width + knob);
             f.geometry.height = Size::Px(height);
         }
-        if let Some(mut f) = ui.frame_mut(self.track) {
+        if let Some(mut f) = self.track.get_mut(ui) {
             f.style.color = style.track;
             f.style.radius = style.track_radius.into();
             f.geometry.width = Size::Px(width);
             f.geometry.height = Size::Px(style.track_height);
             f.geometry.offset = at;
         }
-        if let Some(mut f) = ui.frame_mut(self.fill) {
+        if let Some(mut f) = self.fill.get_mut(ui) {
             f.style.color = style.fill;
             f.style.radius = style.track_radius.into();
             f.geometry.width = Size::Px(t * width);
             f.geometry.height = Size::Px(style.track_height);
             f.geometry.offset = at;
         }
-        if let Some(mut k) = ui.frame_mut(self.thumb) {
+        if let Some(mut k) = self.thumb.get_mut(ui) {
             k.style.color = style.knob;
             k.style.border = style.knob_border_width;
             k.style.border_color = style.knob_border_color;
@@ -181,7 +181,7 @@ impl SliderHandle {
 /// Slider::new(240.0)
 ///     .value(0.5)
 ///     .on_change(move |ui, value| {
-///         Text::set_text(ui, label, &format!("{:.0}%", value * 100.0));
+///         label.set_text(ui, &format!("{:.0}%", value * 100.0));
 ///     })
 ///     .build(ui);
 /// # }
@@ -260,17 +260,17 @@ impl Slider {
         } = self;
 
         let (mut track, mut fill, mut thumb) = (root, root, root);
-        ui.child_of(root, |ui| {
+        root.add(ui, |ui| {
             track = ui.frame(glass(part(style.track), backdrop));
             fill = ui.frame(part(style.fill));
             thumb = ui.frame(part(style.knob));
         });
 
         let handle = SliderHandle {
-            root,
-            track,
-            fill,
-            thumb,
+            root: root,
+            track: track,
+            fill: fill,
+            thumb: thumb,
             value: Rc::new(Cell::new(value)),
             width: Rc::new(Cell::new(width)),
             style: Rc::new(Cell::new(style)),
@@ -282,7 +282,7 @@ impl Slider {
         handle.apply(ui);
 
         let inner = handle.clone();
-        if let Some(mut frame) = ui.frame_mut(root) {
+        if let Some(mut frame) = root.get_mut(ui) {
             frame.set_on_drag(move |ui, (_, geometry), drag| {
                 let knob = inner.style.get().knob_size;
                 let width = inner.width.get();

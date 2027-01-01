@@ -3,9 +3,9 @@ use std::{cell::RefCell, rc::Rc};
 use crate::widgets::TextInputStyle;
 use crate::widgets::theme::{Widget, WidgetColor};
 use crate::{
-    Ui,
+    FrameHandle, TextHandle, Ui,
     input::KeyEvent,
-    raw_elements::{NodeId, frame::Frame, text},
+    raw_elements::{frame::Frame, text},
     utils::{Area, Backdrop, Color, Cursor, Direction, Font, Size, Vec2},
     widgets::common::{
         Callback, LINE_HEIGHT, Placement, Popup, Row, confirms, glass, line_height, row_color, step,
@@ -100,9 +100,9 @@ struct State {
 /// Reads and changes a built `Dropdown`.
 #[derive(Clone)]
 pub struct DropdownHandle {
-    pub root: NodeId,
-    label: NodeId,
-    chevron: NodeId,
+    pub root: FrameHandle,
+    label: TextHandle,
+    chevron: FrameHandle,
     state: Rc<RefCell<State>>,
     on_change: Callback<usize>,
 }
@@ -148,7 +148,7 @@ impl DropdownHandle {
     }
 
     pub fn change_cursor(&self, ui: &mut Ui, cursor: Cursor) {
-        ui.change_cursor(self.root, cursor);
+        let _ = self.root.set_cursor(ui, cursor);
     }
 
     /// Replaces the handler:
@@ -175,14 +175,14 @@ impl DropdownHandle {
         if self.is_open() || self.state.borrow().options.is_empty() {
             return;
         }
-        let Some(button) = ui.area(self.root) else {
+        let Some(button) = self.root.area(ui) else {
             return;
         };
         let mut popup = self.build_list(ui, button);
         popup.active = self.selected();
         let list = popup.list;
         self.state.borrow_mut().open = Some(popup);
-        ui.focus(list);
+        let _ = list.focus(ui);
     }
 
     pub fn close(&self, ui: &mut Ui) {
@@ -204,8 +204,10 @@ impl DropdownHandle {
             if count > VISIBLE {
                 let top = to as f32 * row;
                 let room = (VISIBLE - 1) as f32 * row;
-                let scroll = ui.scroll_of(popup.list).map_or(0.0, |s| s.y());
-                ui.set_scroll(popup.list, Vec2::new(0.0, scroll.clamp(top - room, top)));
+                let scroll = popup.list.scroll(ui).map_or(0.0, |s| s.y());
+                popup
+                    .list
+                    .set_scroll(ui, Vec2::new(0.0, scroll.clamp(top - room, top)));
             }
         } else if let Some(index) = popup.active.filter(|_| confirms(event)) {
             drop(state);
@@ -227,7 +229,7 @@ impl DropdownHandle {
             let state = self.state.borrow();
             (state.style, state.width)
         };
-        if let Some(mut f) = ui.frame_mut(self.root) {
+        if let Some(mut f) = self.root.get_mut(ui) {
             f.geometry.height = Size::Px(style.height);
             f.style.color = style.background;
             f.style.radius = style.radius.into();
@@ -236,14 +238,14 @@ impl DropdownHandle {
             f.set_on_hover(move |_, (mut s, _)| s.color = style.hover);
             f.set_on_leave(move |_, (mut s, _)| s.color = style.background);
         }
-        if let Some(mut l) = ui.text_mut(self.label) {
+        if let Some(mut l) = self.label.get_mut(ui) {
             let line = line_height(style.font_size);
             l.style.font_size = style.font_size;
             l.style.font = style.font;
             l.geometry.height = Size::Px(line);
             l.geometry.offset = Vec2::new(PADDING, (style.height - line) / 2.0);
         }
-        if let Some(mut f) = ui.frame_mut(self.chevron) {
+        if let Some(mut f) = self.chevron.get_mut(ui) {
             f.style.color = style.placeholder;
             f.geometry.offset = Vec2::new(
                 width - PADDING - CHEVRON,
@@ -259,7 +261,7 @@ impl DropdownHandle {
             Some(i) => (&state.options[i], state.style.text),
             None => (&state.placeholder, state.style.placeholder),
         };
-        if let Some(mut l) = ui.text_mut(self.label) {
+        if let Some(mut l) = self.label.get_mut(ui) {
             l.text = label.clone().into();
             l.style.color = color;
         }
@@ -300,7 +302,7 @@ impl DropdownHandle {
         let backdrop = ui.frame(backdrop);
         let mut list = backdrop;
         let mut rows = Vec::with_capacity(state.options.len());
-        ui.child_of(backdrop, |ui| {
+        backdrop.add(ui, |ui| {
             let mut frame = Frame::new(Size::Px(width), Size::Px(height), style.list)
                 .at(at)
                 .radius(style.radius)
@@ -315,7 +317,7 @@ impl DropdownHandle {
             let handle = self.clone();
             frame.set_on_key(move |ui, _, event| handle.key(ui, event));
             list = ui.frame(frame);
-            ui.child_of(list, |ui| {
+            list.add(ui, |ui| {
                 for (i, option) in state.options.iter().enumerate() {
                     let selected = state.selected == Some(i);
                     // the selected row keeps its color under the pointer, its text is for that one
@@ -349,7 +351,7 @@ impl DropdownHandle {
                         active,
                         enabled: true,
                     });
-                    ui.child_of(item, |ui| {
+                    item.add(ui, |ui| {
                         let mut label = line(option.clone(), width - 2.0 * PADDING, &style);
                         if selected {
                             label.style.color = style.selected_text;
@@ -362,7 +364,7 @@ impl DropdownHandle {
             // does not for a list that cannot scroll, which would only be shifted
             if let Some(i) = state.selected.filter(|_| state.options.len() > VISIBLE) {
                 let above = (VISIBLE / 2) as f32;
-                ui.set_scroll(list, Vec2::new(0.0, (i as f32 - above) * row));
+                list.set_scroll(ui, Vec2::new(0.0, (i as f32 - above) * row));
             }
         });
         let handle = self.clone();
@@ -477,16 +479,18 @@ impl Dropdown {
             style.background,
         ));
 
-        let (mut label, mut chevron) = (root, root);
-        ui.child_of(root, |ui| {
-            label = ui.text(line(String::new(), width - 3.0 * PADDING - CHEVRON, &style));
+        let mut parts = None;
+        root.add(ui, |ui| {
+            let label = ui.text(line(String::new(), width - 3.0 * PADDING - CHEVRON, &style));
             let size = (Size::Px(CHEVRON), Size::Px(CHEVRON * 0.6));
-            chevron =
+            let chevron =
                 ui.frame(Frame::new(size.0, size.1, style.placeholder).triangle(Direction::Down));
+            parts = Some((label, chevron));
         });
+        let (label, chevron) = parts.expect("child_of runs its closure");
 
         let handle = DropdownHandle {
-            root,
+            root: root,
             label,
             chevron,
             state: Rc::new(RefCell::new(State {
@@ -506,7 +510,7 @@ impl Dropdown {
         handle.apply(ui);
 
         let inner = handle.clone();
-        if let Some(mut frame) = ui.frame_mut(root) {
+        if let Some(mut frame) = root.get_mut(ui) {
             frame.set_on_click(move |ui, _| inner.open(ui));
             if keys {
                 let inner = handle.clone();

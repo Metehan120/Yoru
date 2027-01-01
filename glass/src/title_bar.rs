@@ -2,7 +2,7 @@ use crate::{GlassButton, GlassButtonHandle, GlassStyle, colors, panel::flatten, 
 use std::{cell::RefCell, rc::Rc};
 use yoru::widgets::Widget;
 use yoru_core::{
-    NodeId, Ui,
+    FrameHandle, TextHandle, Ui,
     layout::{Align, Justify, StackLayout},
     raw_elements::frame::Frame,
     utils::{Color, Size, Vec2},
@@ -15,16 +15,16 @@ const ICON: f32 = 10.0;
 /// Changes a built `GlassTitleBar`.
 #[derive(Clone)]
 pub struct GlassTitleBarHandle {
-    pub root: NodeId,
-    label: NodeId,
+    pub root: FrameHandle,
+    label: TextHandle,
     buttons: Rc<[GlassButtonHandle]>,
 }
 
 impl GlassTitleBarHandle {
     /// The text in the bar. `Ui::set_title` names the window for the desktop.
     pub fn set_text(&self, ui: &mut Ui, title: &str) {
-        if let Some(mut label) = ui.text_mut(self.label) {
-            label.text = title.to_string().into();
+        if let Some(mut element) = self.label.get_mut(ui) {
+            element.text = title.to_string().into();
         }
     }
 
@@ -99,18 +99,18 @@ impl GlassTitleBar {
             ..GlassStyle::of(Widget::Text)
         });
         let root = ui.frame(style.frame(Size::Fill, Size::Px(HEIGHT)));
-        colors::ringed(ui, root);
+        colors::ringed(ui, root.into());
 
         let maximize = self.maximize;
-        let (mut label, mut buttons) = (root, Vec::new());
-        ui.child_of(root, |ui| {
-            label = ui.text(popup::label(
+        let (mut label, mut buttons) = (None, Vec::new());
+        root.add(ui, |ui| {
+            label = Some(ui.text(popup::label(
                 Widget::Text,
                 self.title,
                 // the buttons are over its end
                 320.0,
                 HEIGHT,
-            ));
+            )));
             let mut row = StackLayout::horizontal(Size::Fill, Size::Fill)
                 .gap(6.0)
                 .padding(7.0);
@@ -145,23 +145,23 @@ impl GlassTitleBar {
                 buttons.push(close);
             });
         });
-        flatten(ui, root);
+        flatten(ui, root.into());
 
-        if let Some(mut frame) = ui.frame_mut(root) {
-            frame.set_on_click(move |ui, _| {
+        if let Some(mut element) = root.get_mut(ui) {
+            element.set_on_click(move |ui, _| {
                 if maximize && ui.clicks() == 2 {
                     let maximized = ui.is_maximized();
                     ui.set_maximized(!maximized);
                 } else {
-                    ui.drag_window();
+                    let _ = ui.drag_window();
                 }
             });
         }
         // Tab is for what is in the window
-        ui.set_tab_stop(root, false);
+        let _ = root.set_tab_stop(ui, false);
         GlassTitleBarHandle {
-            root,
-            label,
+            root: root,
+            label: label.expect("child_of runs its closure"),
             buttons: buttons.into(),
         }
     }
@@ -170,7 +170,7 @@ impl GlassTitleBar {
 handle_methods!(GlassTitleBarHandle);
 
 /// A stroke, or with a `border` a square, in the middle of a button.
-fn icon(ui: &mut Ui, button: NodeId, size: Vec2, degrees: f32, border: f32) {
+fn icon(ui: &mut Ui, button: FrameHandle, size: Vec2, degrees: f32, border: f32) {
     let color = colors::text(Widget::Button);
     let fill = if border > 0.0 {
         Color::TRANSPARENT
@@ -181,7 +181,7 @@ fn icon(ui: &mut Ui, button: NodeId, size: Vec2, degrees: f32, border: f32) {
         .border(border, color)
         .at((Vec2::splat(BUTTON) - size) * 0.5);
     frame.geometry.rotation = degrees;
-    ui.child_of(button, |ui| {
+    button.add(ui, |ui| {
         ui.frame(frame);
     });
 }

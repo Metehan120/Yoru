@@ -9,7 +9,7 @@ use std::{
 use yoru::widgets::Widget;
 
 use yoru_core::{
-    EventId, NodeId, Ui,
+    EventId, FrameHandle, NodeId, Ui,
     input::{ElementState, Key, KeyEvent, NamedKey},
     raw_elements::{frame::Frame, text::RawText},
     utils::{Color, Cursor, Ease, Size, Vec2},
@@ -31,7 +31,7 @@ const SHUT: Duration = Duration::from_millis(130);
 /// An open list, if there is one. The copies share it.
 #[derive(Clone, Default)]
 pub(crate) struct Popup(
-    pub(crate) Rc<Cell<Option<(NodeId, EventId)>>>,
+    pub(crate) Rc<Cell<Option<(FrameHandle, EventId)>>>,
     Rc<RefCell<Keys>>,
 );
 
@@ -40,7 +40,7 @@ type Pick = Rc<dyn Fn(&mut Ui, usize)>;
 /// What the keys need of an open list.
 #[derive(Default)]
 struct Keys {
-    list: Option<NodeId>,
+    list: Option<FrameHandle>,
     /// The items, without the separators.
     items: Vec<Line>,
     /// The item under the pointer or reached with the keys.
@@ -51,7 +51,7 @@ struct Keys {
 }
 
 struct Line {
-    id: NodeId,
+    id: FrameHandle,
     rest: Color,
     lit: Color,
     top: f32,
@@ -153,12 +153,18 @@ impl Popup {
             };
             // a press on a row or the backdrop has taken the focus from the list already
             if let Some(before) = before
-                && ui.focused().is_none_or(|id| Some(id) == list)
+                && ui
+                    .focused()
+                    .is_none_or(|id| list.is_some_and(|list| list == id))
             {
                 match before.filter(|&id| ui.is_shown(id)) {
-                    Some(id) => ui.focus(id),
-                    None => ui.blur(),
-                };
+                    Some(id) => {
+                        let _ = ui.focus(id);
+                    }
+                    None => {
+                        ui.blur();
+                    }
+                }
             }
         }
     }
@@ -173,7 +179,7 @@ impl Popup {
             keys.before = Some(ui.focused());
         }
         drop(keys);
-        ui.focus(list);
+        let _ = list.focus(ui);
     }
 
     /// Moves the highlight.
@@ -182,7 +188,7 @@ impl Popup {
         let old = std::mem::replace(&mut keys.active, item);
         for (item, on) in [(old, false), (item, true)] {
             if let Some(line) = item.and_then(|i| keys.items.get(i))
-                && let Some(mut frame) = ui.frame_mut(line.id)
+                && let Some(mut frame) = line.id.get_mut(ui)
             {
                 frame.style.color = if on { line.lit } else { line.rest };
             }
@@ -207,9 +213,9 @@ impl Popup {
             let view = VISIBLE as f32 * ROW + 2.0 * PAD;
             // a list that cannot scroll would only be shifted
             if let Some(list) = list.filter(|_| all > view) {
-                let scroll = ui.scroll_of(list).map_or(0.0, |s| s.y());
+                let scroll = list.scroll(ui).map_or(0.0, |s| s.y());
                 let scroll = scroll.clamp(top + ROW + PAD - view, top - PAD);
-                ui.set_scroll(list, Vec2::new(0.0, scroll));
+                list.set_scroll(ui, Vec2::new(0.0, scroll));
             }
             return;
         }
@@ -241,7 +247,7 @@ impl Popup {
         let fresh = !self.is_open();
         if let Some((backdrop, escape)) = self.0.take() {
             ui.remove_event(escape);
-            ui.remove_element(backdrop);
+            backdrop.remove(ui);
         }
         let height = height(rows);
         let scrolls = rows.iter().map(Row::height).sum::<f32>() > VISIBLE as f32 * ROW;
@@ -272,11 +278,11 @@ impl Popup {
         let mut items = Vec::new();
         let root = &mut ui.at_root();
         let backdrop = root.frame(backdrop);
-        crate::colors::ringed(root, backdrop);
+        crate::colors::ringed(root, backdrop.into());
         let mut list_id = backdrop;
-        root.child_of(backdrop, |ui| {
+        backdrop.add(root, |ui| {
             list_id = ui.frame(list);
-            ui.child_of(list_id, |ui| {
+            list_id.add(ui, |ui| {
                 let (mut index, mut y) = (0, PAD);
                 for row in rows {
                     let top = y;
@@ -328,7 +334,7 @@ impl Popup {
                     }
                     let frame = ui.frame(frame);
                     // the list takes the keys, not its rows
-                    ui.set_tab_stop(frame, false);
+                    let _ = frame.set_tab_stop(ui, false);
                     let lit = if chosen == Some(number) { 80 } else { 35 };
                     items.push(Line {
                         id: frame,
@@ -337,7 +343,7 @@ impl Popup {
                         top,
                         enabled,
                     });
-                    ui.child_of(frame, |ui| {
+                    frame.add(ui, |ui| {
                         let mut label =
                             label(kind, text.to_string(), width - 2.0 * PAD - 28.0, ROW);
                         if !enabled {
@@ -351,8 +357,9 @@ impl Popup {
 
         // it drops into place
         let time = if fresh { POP } else { Duration::ZERO };
-        root.animate(list_id, time, Ease::Back, move |ui, id, t| {
-            if let Some(mut list) = ui.frame_mut(id) {
+        let list = list_id;
+        list_id.animate(root, time, Ease::Back, move |ui, _, t| {
+            if let Some(mut list) = list.get_mut(ui) {
                 list.geometry.offset = at - Vec2::new(0.0, (1.0 - t) * 10.0);
                 list.geometry.height = Size::Px(height * (0.7 + 0.3 * t));
             }
@@ -374,16 +381,16 @@ impl Popup {
 
 /// Lets a list, popover or the like that is closing shrink away before it goes. `shade` is what is
 /// over the window under it, which stops taking input at once.
-pub(crate) fn shut(ui: &mut Ui, shade: NodeId) {
-    if let Some(mut frame) = ui.frame_mut(shade) {
+pub(crate) fn shut(ui: &mut Ui, shade: FrameHandle) {
+    if let Some(mut frame) = shade.get_mut(ui) {
         frame.blocks_input = false;
         frame.handlers = None;
     }
-    if let Some(&card) = ui.children(shade).first() {
+    if let Some(&card) = shade.children(ui).first() {
         shrink(ui, card, SHUT);
     }
     ui.timeout(SHUT, move |ui| {
-        ui.remove_element(shade);
+        shade.remove(ui);
     });
 }
 

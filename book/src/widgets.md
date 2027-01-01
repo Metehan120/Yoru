@@ -13,7 +13,7 @@ Button::new("Mute", 120.0, 36.0)
 
 ## Handles and ids
 
-Widgets with moving parts return a **handle**. It holds the ids of the widget's parts, and has methods to change the widget later, such as `set_text`, `set_value` or `set_on_change`, without knowing what it is made of. Simple ones, such as `Text`, `Panel`, `Image` and the shapes, return the `NodeId` itself.
+Widgets with moving parts return a **handle**. It holds the handles of the widget's parts, and has methods to change the widget later, such as `set_text`, `set_value` or `set_on_change`, without knowing what it is made of. Simple ones return the handle of their one element: `TextHandle` for `Text`, and `FrameHandle` for `Panel`, `Image` and the shapes. A handle is a `NodeId` with its kind in the type: every `Ui` method takes it, and `get_mut(ui)` changes its element.
 
 ## Options
 

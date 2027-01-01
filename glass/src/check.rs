@@ -4,9 +4,10 @@ use crate::colors;
 use crate::common::{Callback, Place};
 use std::{cell::Cell, rc::Rc, time::Duration};
 use yoru::widgets::Widget;
+use yoru_core::TextHandle;
 
 use yoru_core::{
-    NodeId, TaskId, Ui,
+    FrameHandle, TaskId, Ui,
     raw_elements::frame::Frame,
     utils::{Color, Cursor, Ease, Size, Vec2},
 };
@@ -21,7 +22,9 @@ const POP: Duration = Duration::from_millis(220);
 /// The filled middle of a box or circle, `size` of the way to full.
 #[derive(Clone)]
 struct Mark {
-    dot: NodeId,
+    glass: FrameHandle,
+    dot: FrameHandle,
+    label: TextHandle,
     shown: Rc<Cell<f32>>,
     task: Rc<Cell<Option<TaskId>>>,
 }
@@ -29,11 +32,17 @@ struct Mark {
 impl Mark {
     fn place(&self, ui: &mut Ui, shown: f32) {
         self.shown.set(shown);
-        if let Some(mut dot) = ui.frame_mut(self.dot) {
+        if let Some(mut dot) = self.dot.get_mut(ui) {
             let size = (DOT * shown).max(0.0);
             dot.geometry.width = Size::Px(size);
             dot.geometry.height = Size::Px(size);
             dot.geometry.offset = Vec2::splat((BOX - size) / 2.0);
+        }
+    }
+
+    fn rename(&self, ui: &mut Ui, text: &str) {
+        if let Some(mut element) = self.label.get_mut(ui) {
+            element.text = text.to_string().into();
         }
     }
 
@@ -43,7 +52,7 @@ impl Mark {
         }
         let (from, to) = (self.shown.get(), if on { 1.0 } else { 0.0 });
         let mark = self.clone();
-        let task = ui.animate(self.dot, POP, Ease::Back, move |ui, _, t| {
+        let task = self.dot.animate(ui, POP, Ease::Back, move |ui, _, t| {
             mark.place(ui, from + (to - from) * t);
         });
         self.task.set(Some(task));
@@ -59,7 +68,7 @@ fn row(
     y: f32,
     on: bool,
     look: Option<GlassStyle>,
-) -> (NodeId, Mark) {
+) -> (FrameHandle, Mark) {
     // a box for a checkbox, a circle for an option of a radio group
     let radius = if kind == Widget::Radio {
         (BOX / 2.0) as u32
@@ -70,7 +79,7 @@ fn row(
         Frame::new(Size::Px(width), Size::Px(ROW), Color::TRANSPARENT).at(Vec2::new(0.0, y));
     frame.cursor = Some(Cursor::Click);
     let id = ui.frame(frame);
-    crate::colors::ringed(ui, id);
+    crate::colors::ringed(ui, id.into());
 
     let style = look.unwrap_or_else(|| GlassStyle {
         radius,
@@ -78,24 +87,29 @@ fn row(
         ..GlassStyle::of(kind)
     });
     let mut dot_id = id;
-    ui.child_of(id, |ui| {
+    let mut surface = id;
+    let mut name = None;
+    id.add(ui, |ui| {
         let mut glass = style
             .frame(Size::Px(BOX), Size::Px(BOX))
             .at(Vec2::new(0.0, (ROW - BOX) / 2.0));
         // blur hardly shows on a box this small, and would cost a layer of its own
         glass.backdrop = None;
         let glass = ui.frame(glass);
-        ui.child_of(glass, |ui| {
+        surface = glass;
+        glass.add(ui, |ui| {
             let dot = Frame::new(Size::Px(0.0), Size::Px(0.0), colors::accent(kind))
                 .radius(radius.saturating_sub(3));
             dot_id = ui.frame(dot);
         });
         let mut label = popup::label(kind, text, width - BOX - 10.0, ROW);
         label.geometry.offset = Vec2::new(BOX + 10.0, label.geometry.offset.y());
-        ui.text(label);
+        name = Some(ui.text(label));
     });
     let mark = Mark {
+        glass: surface,
         dot: dot_id,
+        label: name.expect("child_of runs its closure"),
         shown: Rc::default(),
         task: Rc::default(),
     };
@@ -103,26 +117,10 @@ fn row(
     (id, mark)
 }
 
-/// The label comes after the box of a row.
-fn label_of(ui: &mut Ui, row: NodeId, text: &str) {
-    if let Some(&label) = ui.children(row).get(1)
-        && let Some(mut label) = ui.text_mut(label)
-    {
-        label.text = text.to_string().into();
-    }
-}
-
-/// The glass of a row is its box.
-fn restyle(ui: &mut Ui, row: NodeId, style: GlassStyle) {
-    if let Some(&glass) = ui.children(row).first() {
-        style.restyle(ui, glass);
-    }
-}
-
 /// Reads and changes a built `GlassCheckbox`.
 #[derive(Clone)]
 pub struct GlassCheckboxHandle {
-    pub root: NodeId,
+    pub root: FrameHandle,
     mark: Option<Mark>,
     checked: Rc<Cell<bool>>,
     on_change: Callback<bool>,
@@ -131,7 +129,9 @@ pub struct GlassCheckboxHandle {
 impl GlassCheckboxHandle {
     /// The look of the box.
     pub fn set_style(&self, ui: &mut Ui, style: GlassStyle) {
-        restyle(ui, self.root, style);
+        if let Some(mark) = &self.mark {
+            style.restyle(ui, mark.glass);
+        }
     }
 
     pub fn is_checked(&self) -> bool {
@@ -139,7 +139,9 @@ impl GlassCheckboxHandle {
     }
 
     pub fn set_text(&self, ui: &mut Ui, text: &str) {
-        label_of(ui, self.root, text);
+        if let Some(mark) = &self.mark {
+            mark.rename(ui, text);
+        }
     }
 
     pub fn set_on_change(&self, f: impl FnMut(&mut Ui, bool) + 'static) {
@@ -221,8 +223,8 @@ impl GlassCheckbox {
             on_change: Callback::new(self.on_change),
         };
         let inner = handle.clone();
-        if let Some(mut frame) = ui.frame_mut(root) {
-            frame.set_on_click(move |ui, _| {
+        if let Some(mut element) = root.get_mut(ui) {
+            element.set_on_click(move |ui, _| {
                 let checked = !inner.is_checked();
                 inner.set_checked(ui, checked);
                 inner.on_change.call(ui, checked);
@@ -235,8 +237,8 @@ impl GlassCheckbox {
 /// Reads and changes a built `GlassRadioGroup`.
 #[derive(Clone)]
 pub struct GlassRadioGroupHandle {
-    pub root: NodeId,
-    pub(crate) rows: Rc<[NodeId]>,
+    pub root: FrameHandle,
+    pub(crate) rows: Rc<[FrameHandle]>,
     marks: Rc<[Mark]>,
     selected: Rc<Cell<Option<usize>>>,
     on_change: Callback<usize>,
@@ -249,15 +251,15 @@ impl GlassRadioGroupHandle {
 
     /// The look of the circles.
     pub fn set_style(&self, ui: &mut Ui, style: GlassStyle) {
-        for &row in self.rows.iter() {
-            restyle(ui, row, style);
+        for mark in self.marks.iter() {
+            style.restyle(ui, mark.glass);
         }
     }
 
     /// Renames one option. One that is not there is ignored.
     pub fn set_text(&self, ui: &mut Ui, index: usize, text: &str) {
-        if let Some(&row) = self.rows.get(index) {
-            label_of(ui, row, text);
+        if let Some(mark) = self.marks.get(index) {
+            mark.rename(ui, text);
         }
     }
 
@@ -345,10 +347,10 @@ impl GlassRadioGroup {
         // it is a target for its keys, and the room between the options stays open
         area.block_under = false;
         let root = ui.frame(area);
-        crate::colors::ringed(ui, root);
+        crate::colors::ringed(ui, root.into());
         self.place.apply(ui, root);
         let (mut rows, mut marks) = (Vec::new(), Vec::new());
-        ui.child_of(root, |ui| {
+        root.add(ui, |ui| {
             for (index, text) in self.options.into_iter().enumerate() {
                 let y = index as f32 * ROW;
                 let on = index == selected;
@@ -358,7 +360,7 @@ impl GlassRadioGroup {
             }
         });
         let handle = GlassRadioGroupHandle {
-            root,
+            root: root,
             rows: rows.into(),
             marks: marks.into(),
             selected: Rc::new(Cell::new((count > 0).then_some(selected))),
@@ -369,24 +371,24 @@ impl GlassRadioGroup {
         let click_focuses = keys && self.place.focus_on_click;
         for (index, &id) in handle.rows.iter().enumerate() {
             let inner = handle.clone();
-            if let Some(mut frame) = ui.frame_mut(id) {
-                frame.set_on_click(move |ui, _| {
+            if let Some(mut element) = id.get_mut(ui) {
+                element.set_on_click(move |ui, _| {
                     // the option is what was clicked, but the group is what takes the keys
                     if click_focuses {
-                        ui.focus(inner.root);
+                        let _ = inner.root.focus(ui);
                     }
                     inner.pick(ui, index);
                 });
             }
             // as in a browser, Tab stops at the group and the arrows move in it
             if keys {
-                ui.set_tab_stop(id, false);
+                let _ = id.set_tab_stop(ui, false);
             }
         }
         if keys {
             let inner = handle.clone();
-            if let Some(mut frame) = ui.frame_mut(root) {
-                frame.set_on_key(move |ui, _, event| {
+            if let Some(mut element) = root.get_mut(ui) {
+                element.set_on_key(move |ui, _, event| {
                     let count = inner.rows.len();
                     if let Some(to) = popup::step(event, inner.selected(), count, |_| true) {
                         inner.pick(ui, to);

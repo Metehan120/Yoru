@@ -9,7 +9,7 @@ use std::{
 };
 
 use yoru::{
-    App, NodeId, Ui,
+    App, FrameHandle, TextHandle, Ui,
     layout::StackLayout,
     raw_elements::frame::{Frame, Texture},
     utils::{Color, Size, Vec2},
@@ -31,7 +31,7 @@ const WIDTH: f32 = 230.0;
 const HEIGHT: f32 = 160.0;
 
 /// Every frame with a round clip, for the toggle.
-type Clips = Rc<RefCell<Vec<NodeId>>>;
+type Clips = Rc<RefCell<Vec<FrameHandle>>>;
 
 /// Puts one case after the other into a grid.
 struct Cases {
@@ -61,7 +61,7 @@ impl Cases {
         name: &str,
         look: impl FnOnce(Frame) -> Frame,
         fill: impl FnOnce(&mut Ui),
-    ) -> NodeId {
+    ) -> FrameHandle {
         let at = self.place(ui, name);
         let frame = Frame::new(Size::Px(WIDTH), Size::Px(HEIGHT), CARD);
         let id = ui.frame(look(frame.radius(28).at(at)).round_clip(true));
@@ -239,12 +239,12 @@ fn cases(ui: &mut Ui, clips: &Clips) {
             let mut label = None;
             button.set_on_hover(|_, (mut style, _)| style.color = ACCENT);
             button.set_on_leave(|_, (mut style, _)| style.color = BLUE);
-            let shown = Rc::new(Cell::new(None));
+            let shown = Rc::new(Cell::new(None::<TextHandle>));
             let text = shown.clone();
             button.set_on_click(move |ui, _| {
                 clicks.set(clicks.get() + 1);
                 if let Some(id) = text.get() {
-                    Text::set_text(ui, id, &format!("{} clicks", clicks.get()));
+                    id.set_text(ui, &format!("{} clicks", clicks.get()));
                 }
             });
             let button = ui.frame(button);

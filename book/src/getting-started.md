@@ -41,7 +41,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .at(Vec2::new(20.0, 60.0))
             .on_click(move |ui| {
                 count += 1;
-                Text::set_text(ui, label, &count.to_string());
+                label.set_text(ui, &count.to_string());
             })
             .build(ui);
     });
@@ -54,7 +54,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 - `App::new()` makes the app, and `app.run()` opens the window and runs until it is closed. A missing display or GPU is an `Err` from `run`, not a panic.
 - `app.setup` runs **once** and builds the first window. `ui` is how you add and change what is in it.
-- `Text::new("0")` only describes a text. `.at(..)` puts it at a position, and `.build(ui)` adds it and returns its **id**, a `NodeId`. The code that runs later keeps the id.
+- `Text::new("0")` only describes a text. `.at(..)` puts it at a position, and `.build(ui)` adds it and returns its **handle**, a `TextHandle`, which is the id of the element. The code that runs later keeps the handle.
 - `Button::new(..)` is the same two steps. `.on_click(..)` takes a closure that runs on every click.
 - The closure gets `ui` again. It uses the label's id to change the text, and Yoru draws a new frame because something changed.
 

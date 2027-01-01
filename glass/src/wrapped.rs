@@ -4,6 +4,8 @@
 use crate::colors;
 use std::{cell::Cell, rc::Rc};
 use yoru::widgets::Widget;
+use yoru_core::FrameHandle;
+use yoru_core::TextHandle;
 
 use yoru::widgets::{
     ColorPicker, ColorPickerHandle, ColorPickerStyle, PasswordInput, ScrollArea, ScrollAreaHandle,
@@ -45,7 +47,7 @@ pub(crate) fn field_glass(kind: Widget) -> GlassStyle {
 /// Gives a built field another look.
 pub(crate) fn restyle_field(ui: &mut Ui, kind: Widget, input: &TextInputHandle, glass: GlassStyle) {
     input.set_style(ui, field(kind, &glass));
-    if let Some(mut frame) = ui.frame_mut(input.root)
+    if let Some(mut frame) = input.root.get_mut(ui)
         && frame.backdrop.is_some()
     {
         frame.backdrop = Some(Box::new(glass.backdrop));
@@ -95,8 +97,8 @@ pub(crate) fn unhook(
 }
 
 /// Glass sees only what is in lower layers.
-pub(crate) fn raise(ui: &mut Ui, id: NodeId) {
-    if let Some(mut frame) = ui.frame_mut(id) {
+pub(crate) fn raise(ui: &mut Ui, id: FrameHandle) {
+    if let Some(mut frame) = id.get_mut(ui) {
         frame.geometry.layer = 1;
     }
 }
@@ -148,7 +150,7 @@ impl GlassPasswordInput {
             .backdrop(glass.backdrop)
             .build(ui);
         raise(ui, handle.root);
-        colors::ringed(ui, handle.root);
+        colors::ringed(ui, handle.root.id);
         handle
     }
 }
@@ -214,7 +216,7 @@ impl GlassTable {
         };
         let handle = self.table.style(style).backdrop(glass.backdrop).build(ui);
         raise(ui, handle.root);
-        colors::ringed(ui, handle.root);
+        colors::ringed(ui, handle.root.id);
         handle
     }
 }
@@ -385,7 +387,7 @@ impl GlassText {
         on_click(f: impl FnMut(&mut Ui) + 'static);
     }
 
-    pub fn build(self, ui: &mut Ui) -> NodeId {
+    pub fn build(self, ui: &mut Ui) -> TextHandle {
         self.text.build(ui)
     }
 }
@@ -438,12 +440,12 @@ impl GlassMarkdown {
 }
 
 /// Gives a scrolling frame of `yoru` the look of a `GlassPanel`.
-fn glaze(ui: &mut Ui, id: NodeId, kind: Widget) {
-    if let Some(mut frame) = ui.frame_mut(id) {
+fn glaze(ui: &mut Ui, id: FrameHandle, kind: Widget) {
+    if let Some(mut frame) = id.get_mut(ui) {
         GlassStyle::of(kind).apply(&mut frame);
         frame.geometry.layer = 1;
     }
-    colors::ringed(ui, id);
+    colors::ringed(ui, id.id);
 }
 
 /// A `ScrollArea` of `yoru` on glass. What is in it is tinted only, as in a `GlassPanel`.
@@ -484,7 +486,7 @@ impl GlassScrollArea {
     pub fn build(self, ui: &mut Ui, children: impl FnOnce(&mut Ui)) -> ScrollAreaHandle {
         let handle = self.area.round_clip(true).build(ui, children);
         glaze(ui, handle.root, Widget::ScrollArea);
-        flatten(ui, handle.root);
+        flatten(ui, handle.root.id);
         handle
     }
 }

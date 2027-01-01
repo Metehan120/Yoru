@@ -6,7 +6,7 @@ A handler is a closure stored on an element: `on_click`, `on_hover`, `on_change`
 
 That works because Yoru takes the handler out of the tree while it runs, and puts it back afterwards. Nothing is shared between widgets.
 
-## Ids
+## Ids and handles
 
 Every element has a `NodeId`. It is small and `Copy`, so a closure can capture it freely. If the element is removed, the id finds nothing: calls on it do nothing, and they cannot reach something new that reused its place.
 
@@ -22,6 +22,58 @@ assert!(ui.text_mut(title).is_none());
 ```
 
 `ui.frame_mut(id)`, `ui.text_mut(id)`, `ui.stack_mut(id)` and `ui.grid_mut(id)` give you the element itself to read or change.
+
+What adds an element gives back a **handle**: the `NodeId` with the kind of the element in its type.
+
+| Added with | Handle |
+|---|---|
+| `ui.frame(..)`, `Panel`, `Image`, `Canvas`, `Spinner`, `HoverArea`, the shapes | `FrameHandle` |
+| `ui.text(..)`, `Text` | `TextHandle` |
+| `ui.stack(..)` | `StackHandle` |
+| `ui.grid(..)` | `GridHandle` |
+
+Every `Ui` method that takes a `NodeId` takes a handle too, and the common ones are on the handle itself:
+
+| On a handle | Does |
+|---|---|
+| `get_mut(ui)` | The element, to read or change |
+| `get_geometry(ui)`, `get_style(ui)` | Only its geometry or its style, to change. `get_style` is on frames and texts |
+| `remove`, `is_stale`, `is_shown` | Takes it away, and whether it is there and shown |
+| `area`, `position`, `wanted_size`, `scroll_to` | Where it is |
+| `focus`, `set_tab_stop`, `set_keeps_tab`, `set_focus_ring`, `set_cursor` | Focus and cursor |
+| `after`, `every`, `animate`, `on_update`, `on_drop` | Timers and callbacks, which are given the handle |
+| `add`, `clear`, `children`, `scroll`, `set_scroll` | Children, on frames, stacks and grids |
+| `set_handlers(ui)` | All the handlers, on frames and texts |
+| `set_text`, `set_rich` | On texts |
+
+`set_handlers` looks the element up once for as many handlers as you set. Each is given the handle, and the ones of clicks, hover, focus, moves and drags also the element's style and geometry:
+
+```rust,ignore
+if let Some(mut handlers) = card.set_handlers(ui) {
+    handlers
+        .on_hover(|_, _, (mut style, _)| style.color = Color::hex(0x2E313B))
+        .on_leave(|_, _, (mut style, _)| style.color = Color::hex(0x181A20))
+        .on_click(|ui, card, _| {
+            card.remove(ui);
+        });
+}
+```
+
+What can fail, such as `focus` or `set_tab_stop`, returns `Result<(), UiError>`, which says why. Where it does not matter, write `let _ = ..`.
+
+To keep different kinds in one list, use their `id`:
+
+```rust,ignore
+let title = Text::new("Hello").build(ui);
+let card = Rect::new(Size::Px(100.0), Size::Px(40.0), Color::hex(0x181A20)).build(ui);
+
+title.set_text(ui, "Welcome");
+if let Some(mut frame) = card.get_mut(ui) {
+    frame.style.color = Color::hex(0x2E313B);
+}
+
+let all = [title.id, card.id];
+```
 
 ## Changing the tree later
 
@@ -69,7 +121,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .on_click(move |ui| {
                 let mut items = items.borrow_mut();
                 items.push("milk".to_string());
-                Text::set_text(ui, shown, &format!("{} items", items.len()));
+                shown.set_text(ui, &format!("{} items", items.len()));
             })
             .build(ui);
     });
@@ -107,4 +159,4 @@ button.set_on_click(move |ui, _| {
 
 ## Connecting data to the UI
 
-Yoru does not derive the UI from your data. For a label, the connecting line is `Text::set_text`. For a long list it is `list.set_count`, and otherwise `ui.clear_children(id)` and building the rows again. You decide what changes and when, and nothing runs behind your back.
+Yoru does not derive the UI from your data. For a label, the connecting line is `status.set_text`. For a long list it is `list.set_count`, and otherwise `ui.clear_children(id)` and building the rows again. You decide what changes and when, and nothing runs behind your back.

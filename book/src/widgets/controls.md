@@ -14,7 +14,7 @@ Some controls can be used with the keyboard:
 
 An open list takes the focus by itself and gives it back when it closes. The others are given it by a click if you build them with `.focus_on_click(true)`, or by `ui.focus(handle.root)` after that. An `on_key` of your own replaces these keys.
 
-The rest is up to your app, and Tab does not move the focus: handle keys with `on_key` on what has the focus, or for the whole window with `ui.on_keyboard_event`. See [Input](../input.md).
+Tab and Shift+Tab move the focus. Other keys are up to your app: handle them with `on_key` on what has the focus, or for the whole window with `ui.on_keyboard_event`. See [Input](../input.md).
 
 ## Button
 

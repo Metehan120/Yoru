@@ -3,7 +3,7 @@ use std::{cell::Cell, rc::Rc, time::Duration};
 use yoru::widgets::Widget;
 
 use yoru_core::{
-    EventId, NodeId, TaskId, Ui,
+    EventId, FrameHandle, NodeId, TaskId, Ui,
     layout::{Align, Justify, StackLayout},
     raw_elements::frame::Frame,
     utils::{Color, Ease, Size},
@@ -21,8 +21,8 @@ const POP: Duration = Duration::from_millis(260);
 #[derive(Clone)]
 pub struct GlassModalHandle {
     /// The shade over the window.
-    pub root: NodeId,
-    pub card: NodeId,
+    pub root: FrameHandle,
+    pub card: FrameHandle,
     height: f32,
     open: Rc<Cell<bool>>,
     escape: Rc<Cell<Option<EventId>>>,
@@ -34,7 +34,7 @@ pub struct GlassModalHandle {
 
 impl From<GlassModalHandle> for NodeId {
     fn from(handle: GlassModalHandle) -> Self {
-        handle.root
+        handle.root.id
     }
 }
 
@@ -50,12 +50,13 @@ impl GlassModalHandle {
         if let Some(task) = self.hiding.take() {
             ui.cancel(task);
         }
-        if let Some(mut shade) = ui.frame_mut(self.root) {
-            shade.visible = true;
+        if let Some(mut element) = self.root.get_mut(ui) {
+            element.visible = true;
         }
         let height = self.height;
-        ui.animate(self.card, POP, Ease::Back, move |ui, card, t| {
-            if let Some(mut card) = ui.frame_mut(card) {
+        let surface = self.card;
+        self.card.animate(ui, POP, Ease::Back, move |ui, _, t| {
+            if let Some(mut card) = surface.get_mut(ui) {
                 card.geometry.height = Size::Px(height * (0.85 + 0.15 * t));
             }
         });
@@ -85,7 +86,7 @@ impl GlassModalHandle {
         if let Some(task) = self.hiding.take() {
             ui.cancel(task);
         }
-        ui.remove_element(self.root);
+        self.root.remove(ui);
     }
 
     /// Replaces the handler, see `GlassModal::on_close`.
@@ -107,19 +108,20 @@ impl GlassModalHandle {
             return;
         }
         // or typing would go on in a field that cannot be seen
-        if ui.focused().and_then(|id| ui.root_of(id)) == Some(self.root) {
+        if ui.focused().and_then(|id| ui.root_of(id)) == Some(self.root.id) {
             ui.blur();
         }
         let height = self.height;
-        ui.animate(self.card, SHUT, Ease::In, move |ui, card, t| {
-            if let Some(mut card) = ui.frame_mut(card) {
+        let surface = self.card;
+        self.card.animate(ui, SHUT, Ease::In, move |ui, _, t| {
+            if let Some(mut card) = surface.get_mut(ui) {
                 card.geometry.height = Size::Px(height * (1.0 - 0.3 * t));
             }
         });
         let root = self.root;
         let task = ui.timeout(SHUT, move |ui| {
-            if let Some(mut shade) = ui.frame_mut(root) {
-                shade.visible = false;
+            if let Some(mut element) = root.get_mut(ui) {
+                element.visible = false;
             }
         });
         self.hiding.set(Some(task));
@@ -207,7 +209,7 @@ impl GlassModal {
             .visible(false);
         shade.geometry.layer = self.layer;
         let root = ui.frame(shade);
-        crate::colors::ringed(ui, root);
+        crate::colors::ringed(ui, root.into());
 
         let mut middle = StackLayout::horizontal(Size::Fill, Size::Fill);
         middle.align = Align::Center;
@@ -218,7 +220,7 @@ impl GlassModal {
             ..GlassStyle::of(Widget::Modal)
         });
         let mut card = root;
-        ui.child_of(root, |ui| {
+        root.add(ui, |ui| {
             ui.stack(middle, |ui| {
                 // takes the input itself, so a click on it never reaches the shade
                 let frame = style
@@ -226,14 +228,14 @@ impl GlassModal {
                     .block_input(true)
                     .round_clip(true);
                 card = ui.frame(frame);
-                ui.child_of(card, content);
-                flatten(ui, card);
+                card.add(ui, content);
+                flatten(ui, card.into());
             });
         });
 
         let handle = GlassModalHandle {
-            root,
-            card,
+            root: root,
+            card: card,
             height: self.height,
             open: Rc::default(),
             escape: Rc::default(),
@@ -246,8 +248,8 @@ impl GlassModal {
             handle.set_on_close(f);
         }
         let modal = handle.clone();
-        if let Some(mut shade) = ui.frame_mut(root) {
-            shade.set_on_click(move |ui, _| {
+        if let Some(mut element) = root.get_mut(ui) {
+            element.set_on_click(move |ui, _| {
                 if modal.close_on_backdrop {
                     modal.dismiss(ui);
                 }

@@ -6,10 +6,11 @@ use std::{
     time::Duration,
 };
 use yoru::widgets::Widget;
+use yoru_core::UiError;
 
 use yoru::widgets::{Date, TextInput, TextInputHandle};
 use yoru_core::{
-    NodeId, TaskId, Ui,
+    FrameHandle, NodeId, TaskId, TextHandle, Ui,
     input::{ElementState, Key, KeyEvent, NamedKey},
     raw_elements::{frame::Frame, text::RawText},
     utils::{Color, Cursor, Direction, Ease, Size, TextAlign, Vec2},
@@ -200,8 +201,8 @@ impl State {
 /// A day, month or year in the calendar.
 #[derive(Clone)]
 struct Tile {
-    frame: NodeId,
-    label: NodeId,
+    frame: FrameHandle,
+    label: TextHandle,
     fade: Rc<Cell<Option<TaskId>>>,
 }
 
@@ -210,7 +211,7 @@ impl Tile {
         if let Some(task) = self.fade.take() {
             ui.cancel(task);
         }
-        if let Some(mut frame) = ui.frame_mut(self.frame) {
+        if let Some(mut frame) = self.frame.get_mut(ui) {
             frame.style.color = color;
         }
     }
@@ -219,12 +220,13 @@ impl Tile {
         if let Some(task) = self.fade.take() {
             ui.cancel(task);
         }
-        let Some(from) = ui.frame_mut(self.frame).map(|frame| frame.style.color) else {
+        let Some(from) = self.frame.get_mut(ui).map(|frame| frame.style.color) else {
             return;
         };
-        let task = ui.animate(self.frame, FADE, Ease::Out, move |ui, id, t| {
+        let surface = self.frame;
+        let task = self.frame.animate(ui, FADE, Ease::Out, move |ui, _, t| {
             let color = ui.mix(from, to, t);
-            if let Some(mut frame) = ui.frame_mut(id) {
+            if let Some(mut frame) = surface.get_mut(ui) {
                 frame.style.color = color;
             }
         });
@@ -237,9 +239,9 @@ impl Tile {
 struct Calendar {
     title: GlassButtonHandle,
     /// What holds the days with their names, and the months or years.
-    grids: [NodeId; 2],
+    grids: [FrameHandle; 2],
     /// The days alone, which slide under their names.
-    days: NodeId,
+    days: FrameHandle,
     cells: Rc<[Tile]>,
     tiles: Rc<[Tile]>,
     today: GlassButtonHandle,
@@ -250,9 +252,9 @@ struct Calendar {
 /// Reads and changes a built `GlassDatePicker`.
 #[derive(Clone)]
 pub struct GlassDatePickerHandle {
-    pub root: NodeId,
+    pub root: FrameHandle,
     pub(crate) input: TextInputHandle,
-    arrow: NodeId,
+    arrow: FrameHandle,
     popover: GlassPopoverHandle,
     calendar: Calendar,
     state: Rc<RefCell<State>>,
@@ -263,7 +265,7 @@ pub struct GlassDatePickerHandle {
 
 impl GlassDatePickerHandle {
     /// Puts the caret in the field, to type a date.
-    pub fn focus(&self, ui: &mut Ui) -> bool {
+    pub fn focus(&self, ui: &mut Ui) -> Result<(), UiError> {
         self.input.focus(ui)
     }
 
@@ -299,11 +301,11 @@ impl GlassDatePickerHandle {
     }
 
     pub fn set_width(&self, ui: &mut Ui, width: f32) {
-        if let Some(mut root) = ui.frame_mut(self.root) {
+        if let Some(mut root) = self.root.get_mut(ui) {
             root.geometry.width = Size::Px(width);
         }
         self.input.set_width(ui, width);
-        if let Some(mut arrow) = ui.frame_mut(self.arrow) {
+        if let Some(mut arrow) = self.arrow.get_mut(ui) {
             arrow.geometry.offset = Vec2::new(width - FIELD, 0.0);
         }
     }
@@ -326,8 +328,8 @@ impl GlassDatePickerHandle {
         }
         self.rest_grids(ui);
         self.paint(ui);
-        self.popover.open_below(ui, self.root);
-        ui.focus(self.popover.card);
+        self.popover.open_below(ui, self.root.id);
+        let _ = self.popover.card.focus(ui);
     }
 
     pub fn close(&self, ui: &mut Ui) {
@@ -336,18 +338,18 @@ impl GlassDatePickerHandle {
         }
         self.popover.close(ui);
         if let Some(id) = self.before.take().filter(|&id| ui.is_shown(id)) {
-            ui.focus(id);
+            let _ = ui.focus(id);
         }
     }
 
     #[cfg(test)]
     pub(crate) fn title(&self) -> NodeId {
-        self.calendar.title.root
+        self.calendar.title.root.id
     }
 
     #[cfg(test)]
     pub(crate) fn card(&self) -> NodeId {
-        self.popover.card
+        self.popover.card.id
     }
 
     pub(crate) fn view(&self) -> View {
@@ -398,8 +400,8 @@ impl GlassDatePickerHandle {
                 state.clearable && state.value.is_some(),
             ),
         ] {
-            if let Some(mut frame) = ui.frame_mut(id) {
-                frame.visible = visible;
+            if let Some(mut element) = id.get_mut(ui) {
+                element.visible = visible;
             }
         }
         let tiles = if days {
@@ -427,11 +429,11 @@ impl GlassDatePickerHandle {
                 state.same_tile(date, state.today)
             };
             let allowed = state.can_click(i);
-            if let Some(mut frame) = ui.frame_mut(tile.frame) {
+            if let Some(mut frame) = tile.frame.get_mut(ui) {
                 frame.style.border = if today { 1.5 } else { 0.0 };
                 frame.cursor = allowed.then_some(Cursor::Click);
             }
-            if let Some(mut label) = ui.text_mut(tile.label) {
+            if let Some(mut label) = tile.label.get_mut(ui) {
                 label.text = text.into();
                 let alpha = match (allowed, faded) {
                     (false, _) => 45,
@@ -459,17 +461,18 @@ impl GlassDatePickerHandle {
             (grids[1], Vec2::ZERO),
             (days, Vec2::new(0.0, WEEKDAYS)),
         ] {
-            if let Some(mut frame) = ui.frame_mut(id) {
+            if let Some(mut frame) = id.get_mut(ui) {
                 frame.geometry.offset = at;
             }
         }
     }
 
     /// Lets `id` come to its place at `to` from `from` away.
-    fn slide(&self, ui: &mut Ui, id: NodeId, to: Vec2, from: Vec2) {
+    fn slide(&self, ui: &mut Ui, id: FrameHandle, to: Vec2, from: Vec2) {
         self.rest_grids(ui);
-        let task = ui.animate(id, SLIDE, Ease::Out, move |ui, id, t| {
-            if let Some(mut frame) = ui.frame_mut(id) {
+        let page = id;
+        let task = id.animate(ui, SLIDE, Ease::Out, move |ui, _, t| {
+            if let Some(mut frame) = page.get_mut(ui) {
                 frame.geometry.offset = to + from * (1.0 - t);
             }
         });
@@ -621,7 +624,7 @@ impl GlassDatePickerHandle {
     /// A click in the calendar takes the focus from it.
     fn refocus(&self, ui: &mut Ui) {
         if self.is_open() {
-            ui.focus(self.popover.card);
+            let _ = self.popover.card.focus(ui);
         }
     }
 }
@@ -748,13 +751,15 @@ impl GlassDatePicker {
 
     pub fn build(self, ui: &mut Ui) -> GlassDatePickerHandle {
         let root = ui.frame(area(self.width, FIELD));
-        crate::colors::ringed(ui, root);
+        crate::colors::ringed(ui, root.into());
         self.place.outer(ui, root);
         // the field is built before what its keys reach
         let opens: Rc<OnceCell<GlassDatePickerHandle>> = Rc::default();
         let (mut input, mut arrow) = (None, root);
-        let glass = self.style.unwrap_or_else(|| field_glass(Widget::DatePicker));
-        ui.child_of(root, |ui| {
+        let glass = self
+            .style
+            .unwrap_or_else(|| field_glass(Widget::DatePicker));
+        root.add(ui, |ui| {
             let opener = opens.clone();
             let raw = self.place.on_key.clone();
             let built = self
@@ -781,7 +786,7 @@ impl GlassDatePicker {
             hit.geometry.layer = 1;
             hit.cursor = Some(Cursor::Click);
             arrow = ui.frame(hit);
-            ui.child_of(arrow, |ui| {
+            arrow.add(ui, |ui| {
                 ui.frame(
                     Frame::new(
                         Size::Px(11.0),
@@ -799,7 +804,7 @@ impl GlassDatePicker {
         let sunday_first = self.state.sunday_first;
         let (mut title, mut today, mut clear) = (None, None, None);
         let mut arrows = Vec::with_capacity(2);
-        let (mut grids, mut days) = ([root; 2], root);
+        let (mut grids, mut days) = (None, None);
         let (mut cells, mut tiles) = (Vec::with_capacity(42), Vec::with_capacity(TILES));
         let popover = GlassPopover::new(WIDTH, HEIGHT).build(ui, |ui| {
             for (text, x) in [("‹", PAD), ("›", WIDTH - PAD - CELL)] {
@@ -813,9 +818,10 @@ impl GlassDatePicker {
             );
 
             let body = ui.frame(area(GRID, BODY).at(Vec2::new(PAD, BODY_Y)).clip(true));
-            ui.child_of(body, |ui| {
-                grids = [(); 2].map(|_| ui.frame(area(GRID, BODY)));
-                ui.child_of(grids[0], |ui| {
+            body.add(ui, |ui| {
+                let pages = [(); 2].map(|_| ui.frame(area(GRID, BODY)));
+                grids = Some(pages);
+                pages[0].add(ui, |ui| {
                     for i in 0..7 {
                         let name = &weekdays[(i + if sunday_first { 6 } else { 0 }) % 7];
                         let faint = colors::faint(Widget::DatePicker, 140);
@@ -823,8 +829,9 @@ impl GlassDatePicker {
                         name.geometry.offset += Vec2::new(i as f32 * CELL, 0.0);
                         ui.text(name);
                     }
-                    days = ui.frame(area(GRID, 6.0 * CELL).at(Vec2::new(0.0, WEEKDAYS)));
-                    ui.child_of(days, |ui| {
+                    let frame = ui.frame(area(GRID, 6.0 * CELL).at(Vec2::new(0.0, WEEKDAYS)));
+                    days = Some(frame);
+                    frame.add(ui, |ui| {
                         for i in 0..42 {
                             let at = Vec2::new((i % 7) as f32 * CELL, (i / 7) as f32 * CELL);
                             cells.push(tile(ui, at, Vec2::splat(CELL), 13.0));
@@ -832,7 +839,7 @@ impl GlassDatePicker {
                     });
                 });
                 let size = Vec2::new(GRID / 3.0, BODY / 4.0);
-                ui.child_of(grids[1], |ui| {
+                pages[1].add(ui, |ui| {
                     for i in 0..TILES {
                         let at = Vec2::new((i % 3) as f32 * size.x(), (i / 3) as f32 * size.y());
                         tiles.push(tile(ui, at, size, 13.0));
@@ -856,8 +863,8 @@ impl GlassDatePicker {
         let built = "the popover builds what is in it at once";
         let calendar = Calendar {
             title: title.expect(built),
-            grids,
-            days,
+            grids: grids.expect("child_of runs its closure"),
+            days: days.expect("child_of runs its closure"),
             cells: cells.into(),
             tiles: tiles.into(),
             today: today.expect(built),
@@ -866,9 +873,9 @@ impl GlassDatePicker {
         };
         let value = self.state.value;
         let handle = GlassDatePickerHandle {
-            root,
+            root: root,
             input: input.clone(),
-            arrow,
+            arrow: arrow,
             popover,
             calendar,
             state: Rc::new(RefCell::new(self.state)),
@@ -887,12 +894,12 @@ impl GlassDatePicker {
             }
         });
         let popover = handle.popover.clone();
-        unhook(ui, root, input, move |ui| popover.remove(ui));
+        unhook(ui, root.into(), input, move |ui| popover.remove(ui));
         // Escape and a click outside go through the popover, and not through `close`
         let before = handle.before.clone();
         handle.popover.set_on_close(move |ui| {
             if let Some(id) = before.take().filter(|&id| ui.is_shown(id)) {
-                ui.focus(id);
+                let _ = ui.focus(id);
             }
         });
         handle.listen(ui, &arrows);
@@ -907,14 +914,14 @@ fn tile(ui: &mut Ui, at: Vec2, size: Vec2, font_size: f32) -> Tile {
         .border(0.0, ACCENT)
         .at(at);
     let frame = ui.frame(frame);
-    let mut label = frame;
-    ui.child_of(frame, |ui| {
+    let mut label = None;
+    frame.add(ui, |ui| {
         let color = colors::text(Widget::DatePicker);
-        label = ui.text(centered("", size.x(), size.y(), font_size, color));
+        label = Some(ui.text(centered("", size.x(), size.y(), font_size, color)));
     });
     Tile {
-        frame,
-        label,
+        frame: frame,
+        label: label.expect("child_of runs its closure"),
         fade: Rc::default(),
     }
 }
@@ -923,8 +930,8 @@ impl GlassDatePickerHandle {
     /// What the mouse and the keys do.
     fn listen(&self, ui: &mut Ui, arrows: &[GlassButtonHandle]) {
         let opener = self.clone();
-        if let Some(mut arrow) = ui.frame_mut(self.arrow) {
-            arrow.set_on_click(move |ui, _| opener.open(ui));
+        if let Some(mut element) = self.arrow.get_mut(ui) {
+            element.set_on_click(move |ui, _| opener.open(ui));
         }
         for (arrow, forward) in arrows.iter().zip([false, true]) {
             let handle = self.clone();
@@ -959,7 +966,7 @@ impl GlassDatePickerHandle {
             for (i, tile) in tiles.iter().enumerate() {
                 let (enter, leave, click) = (self.clone(), self.clone(), self.clone());
                 let (lit, unlit) = (tile.clone(), tile.clone());
-                let Some(mut frame) = ui.frame_mut(tile.frame) else {
+                let Some(mut frame) = tile.frame.get_mut(ui) else {
                     continue;
                 };
                 frame.set_on_hover(move |ui, _| {
@@ -979,12 +986,12 @@ impl GlassDatePickerHandle {
                 });
                 drop(frame);
                 // the calendar takes the keys, not its days
-                ui.set_tab_stop(tile.frame, false);
+                let _ = tile.frame.set_tab_stop(ui, false);
             }
         }
 
         let (keys, wheel) = (self.clone(), self.clone());
-        if let Some(mut card) = ui.frame_mut(self.popover.card) {
+        if let Some(mut card) = self.popover.card.get_mut(ui) {
             card.set_on_key(move |ui, _, event| keys.key(ui, event));
             card.set_on_wheel(move |ui, dy| {
                 wheel.wheel(ui, dy);

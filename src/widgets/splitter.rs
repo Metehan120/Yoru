@@ -1,9 +1,10 @@
+use crate::StackHandle;
 use crate::widgets::common::{Callback, after_layout};
 use crate::widgets::theme::{Widget, WidgetColor};
 use std::{cell::Cell, rc::Rc};
 
 use crate::{
-    NodeId, Ui,
+    FrameHandle, NodeId, Ui,
     input::DragPhase,
     layout::{Axis, StackLayout},
     raw_elements::frame::Frame,
@@ -59,19 +60,19 @@ impl State {
 /// Reads and changes a built `Splitter`.
 #[derive(Clone)]
 pub struct SplitterHandle {
-    pub root: NodeId,
+    pub root: StackHandle,
     /// The left pane, or the top one.
-    pub first: NodeId,
-    pub divider: NodeId,
+    pub first: FrameHandle,
+    pub divider: FrameHandle,
     /// The right pane, or the bottom one.
-    pub second: NodeId,
+    pub second: FrameHandle,
     state: Rc<State>,
     on_resize: Callback<f32>,
 }
 
 impl From<SplitterHandle> for NodeId {
     fn from(handle: SplitterHandle) -> Self {
-        handle.root
+        handle.root.id
     }
 }
 
@@ -99,14 +100,14 @@ impl SplitterHandle {
     }
 
     pub fn set_at(&self, ui: &mut Ui, offset: impl Into<Vec2>) {
-        if let Some(mut s) = ui.stack_mut(self.root) {
+        if let Some(mut s) = self.root.get_mut(ui) {
             s.geometry.offset = offset.into();
         }
     }
 
     pub fn set_visible(&self, ui: &mut Ui, visible: bool) {
-        if let Some(mut s) = ui.stack_mut(self.root) {
-            s.visible = visible;
+        if let Some(mut element) = self.root.get_mut(ui) {
+            element.visible = visible;
         }
     }
 
@@ -119,15 +120,16 @@ impl SplitterHandle {
 
     fn fit(&self, ui: &mut Ui, wanted: f32) -> bool {
         let state = &self.state;
-        let total = ui
-            .area(self.root)
+        let total = self
+            .root
+            .area(ui)
             .map_or(0.0, |area| state.axis.main(area.size));
         let size = state.clamp(wanted, total);
         if size == state.size.get() {
             return false;
         }
         state.size.set(size);
-        if let Some(mut pane) = ui.frame_mut(self.first) {
+        if let Some(mut pane) = self.first.get_mut(ui) {
             match state.axis {
                 Axis::Horizontal => pane.geometry.width = Size::Px(size),
                 Axis::Vertical => pane.geometry.height = Size::Px(size),
@@ -269,11 +271,11 @@ impl Splitter {
             Axis::Vertical => (across, size),
         };
 
-        let (mut pane1, mut bar, mut pane2) = (NodeId::DEAD, NodeId::DEAD, NodeId::DEAD);
+        let mut parts = None;
         let root = ui.stack(layout, |ui| {
             let (w, h) = along(Size::Px(state.size.get()));
-            pane1 = ui.frame(Frame::new(w, h, clear).clip(true));
-            ui.child_of(pane1, first);
+            let pane1 = ui.frame(Frame::new(w, h, clear).clip(true));
+            pane1.add(ui, first);
 
             let (w, h) = along(Size::Px(style.thickness));
             let mut divider = Frame::new(w, h, style.divider);
@@ -281,12 +283,14 @@ impl Splitter {
                 Axis::Horizontal => Cursor::ResizeHorizontal,
                 Axis::Vertical => Cursor::ResizeVertical,
             });
-            bar = ui.frame(divider);
+            let bar = ui.frame(divider);
 
             let (w, h) = along(Size::Fill);
-            pane2 = ui.frame(Frame::new(w, h, clear).clip(true));
-            ui.child_of(pane2, second);
+            let pane2 = ui.frame(Frame::new(w, h, clear).clip(true));
+            pane2.add(ui, second);
+            parts = Some((pane1, bar, pane2));
         });
+        let (pane1, bar, pane2) = parts.expect("stack runs its closure");
 
         let handle = SplitterHandle {
             root,
@@ -307,7 +311,7 @@ impl Splitter {
         });
 
         let inner = handle.clone();
-        if let Some(mut frame) = ui.frame_mut(bar) {
+        if let Some(mut frame) = bar.get_mut(ui) {
             let (rest, hover) = (style.divider, style.hover);
             frame.set_on_hover(move |_, (mut s, _)| s.color = hover);
             frame.set_on_leave(move |_, (mut s, _)| s.color = rest);

@@ -65,12 +65,12 @@ fn clicks_reach_the_button_and_the_toggle() {
         .build(&mut tree.ui());
     tree.prepare();
 
-    let at = center(&mut tree, button.root);
+    let at = center(&mut tree, button.root.id);
     tree.click(at);
     assert_eq!(clicks.get(), 1);
 
     // the knob is inside the track, and a press on it has to count too
-    let at = center(&mut tree, toggle.knob);
+    let at = center(&mut tree, toggle.knob.id);
     tree.click(at);
     assert_eq!(seen.get(), Some(true));
     assert!(toggle.is_on());
@@ -105,12 +105,12 @@ fn clicks_set_the_slider_and_choose_a_tab() {
         .build(&mut tree.ui());
     tree.prepare();
 
-    let at = center(&mut tree, slider.root);
+    let at = center(&mut tree, slider.root.id);
     tree.press(at);
     assert!((slider.value() - 0.5).abs() < 0.01);
     assert_eq!(value.get(), slider.value());
 
-    let at = center(&mut tree, tabs.tabs[2]);
+    let at = center(&mut tree, tabs.tabs[2].id);
     tree.click(at);
     assert_eq!((tabs.selected(), tab.get()), (2, 2));
 }
@@ -144,12 +144,12 @@ fn a_dropdown_and_a_menu_pick_the_clicked_row_and_close() {
         .build(&mut tree.ui());
     tree.prepare();
 
-    let at = center(&mut tree, dropdown.root);
+    let at = center(&mut tree, dropdown.root.id);
     tree.click(at);
     assert!(dropdown.is_open());
     tree.prepare();
     let (backdrop, _) = dropdown.popup.0.get().unwrap();
-    let at = row(&mut tree, backdrop, 1);
+    let at = row(&mut tree, backdrop.id, 1);
     tree.click(at);
     assert_eq!((dropdown.selected(), picked.get()), (Some(1), Some(1)));
     assert!(!dropdown.is_open());
@@ -167,7 +167,7 @@ fn a_dropdown_and_a_menu_pick_the_clicked_row_and_close() {
     menu.open_at(&mut tree.ui(), Vec2::new(200.0, 200.0));
     tree.prepare();
     let (backdrop, _) = menu.popup.0.get().unwrap();
-    let at = row(&mut tree, backdrop, 0);
+    let at = row(&mut tree, backdrop.id, 0);
     tree.click(at);
     assert_eq!(item.get(), Some(0));
     assert!(!menu.is_open());
@@ -177,7 +177,7 @@ fn a_dropdown_and_a_menu_pick_the_clicked_row_and_close() {
         .at(Vec2::new(0.0, 350.0))
         .build(&mut tree.ui());
     tree.prepare();
-    menu.open_below(&mut tree.ui(), button.root);
+    menu.open_below(&mut tree.ui(), button.root.id);
     tree.run_animations(Instant::now());
     tree.run_animations(Instant::now() + Duration::from_secs(1));
     tree.prepare();
@@ -194,11 +194,11 @@ fn a_loupe_follows_a_drag() {
     };
     let loupe = GlassLoupe::new(100.0).build(&mut tree.ui());
     tree.prepare();
-    let from = center(&mut tree, loupe);
+    let from = center(&mut tree, loupe.id);
     tree.press(from);
     tree.drag(from + Vec2::new(30.0, 20.0));
     tree.prepare();
-    assert_eq!(center(&mut tree, loupe), from + Vec2::new(30.0, 20.0));
+    assert_eq!(center(&mut tree, loupe.id), from + Vec2::new(30.0, 20.0));
 }
 
 #[test]
@@ -212,10 +212,10 @@ fn a_checkbox_and_a_radio_group_are_chosen_by_clicks() {
         .build(&mut tree.ui());
     tree.prepare();
 
-    let at = center(&mut tree, checked.root);
+    let at = center(&mut tree, checked.root.id);
     tree.click(at);
     assert!(checked.is_checked());
-    let at = center(&mut tree, radio.rows[1]);
+    let at = center(&mut tree, radio.rows[1].id);
     tree.click(at);
     assert_eq!(radio.selected(), Some(1));
 }
@@ -240,7 +240,7 @@ fn a_modal_stays_open_for_a_click_on_it_and_closes_for_one_outside() {
     let modal = GlassModal::new(200.0, 100.0).build(&mut tree.ui(), |_| {});
     modal.open(&mut tree.ui());
     tree.prepare();
-    let at = center(&mut tree, modal.card);
+    let at = center(&mut tree, modal.card.id);
     assert!((at - Vec2::new(200.0, 200.0)).x().abs() < 1.0);
     tree.click(at);
     assert!(modal.is_open());
@@ -270,7 +270,7 @@ fn a_tooltip_shows_after_a_moment_and_goes_when_the_mouse_leaves() {
     tree.prepare();
     let roots = tree.nodes.roots.len();
 
-    let at = center(&mut tree, button.root);
+    let at = center(&mut tree, button.root.id);
     tree.hover(at);
     tree.run_tasks(Instant::now() + Duration::from_secs(1));
     assert_eq!(tree.nodes.roots.len(), roots + 1);
@@ -291,7 +291,7 @@ fn a_slider_knob_is_only_glass_while_it_is_held() {
         |tree: &mut RenderTree| tree.ui().frame_mut(slider.knob).unwrap().backdrop.is_some();
     assert!(!glass(&mut tree));
 
-    let at = center(&mut tree, slider.root);
+    let at = center(&mut tree, slider.root.id);
     tree.press(at);
     tree.run_animations(Instant::now());
     tree.run_animations(Instant::now() + Duration::from_secs(1));
@@ -327,7 +327,7 @@ fn a_collapsible_is_opened_and_closed_by_its_title() {
         tree.ui().area(section.root).unwrap().size.y()
     };
     assert_eq!(height(&mut tree), 40.0);
-    let at = center(&mut tree, section.header);
+    let at = center(&mut tree, section.header.id);
     tree.click(at);
     assert!(section.is_open());
     finish(&mut tree);
@@ -342,7 +342,7 @@ fn a_popover_opens_by_its_anchor_and_closes_for_a_click_outside() {
     let popover = GlassPopover::new(100.0, 60.0).build(&mut tree.ui(), |_| {});
     let button = GlassButton::new("a", 80.0, 30.0).build(&mut tree.ui());
     tree.prepare();
-    popover.open_below(&mut tree.ui(), button.root);
+    popover.open_below(&mut tree.ui(), button.root.id);
     finish(&mut tree);
     let card = tree.ui().area(popover.card).unwrap();
     assert_eq!(card.pos, Vec2::new(0.0, 36.0));
@@ -380,7 +380,7 @@ fn a_combo_box_lists_what_fits_and_picks_it() {
     combo.show(&mut tree.ui(), "ap");
     finish(&mut tree);
     let (backdrop, _) = combo.popup.0.get().unwrap();
-    let at = row(&mut tree, backdrop, 1);
+    let at = row(&mut tree, backdrop.id, 1);
     tree.click(at);
     assert_eq!(combo.selected(), Some(2));
     assert!(!combo.popup.is_open());
@@ -644,7 +644,7 @@ fn glass_tabs_show_the_page_of_the_selected_tab() {
     let (first, second) = (tabs.page(0).unwrap(), tabs.page(1).unwrap());
     assert!(tree.ui().is_shown(first) && !tree.ui().is_shown(second));
 
-    let at = center(&mut tree, tabs.bar.tabs[1]);
+    let at = center(&mut tree, tabs.bar.tabs[1].id);
     tree.click(at);
     tree.prepare();
     assert_eq!((tabs.selected(), picked.get()), (1, Some(1)));
@@ -763,13 +763,13 @@ fn a_dropdown_and_a_menu_are_used_with_the_keys() {
     let dropdown = GlassDropdown::new(["a", "b", "c"], 100.0)
         .selected(1)
         .build(&mut tree.ui());
-    assert!(tree.ui().focus(dropdown.root));
+    assert!(tree.ui().focus(dropdown.root).is_ok());
     press(&mut tree, ArrowDown);
     assert!(dropdown.is_open());
     press(&mut tree, ArrowDown);
     press(&mut tree, Enter);
     assert_eq!((dropdown.is_open(), dropdown.selected()), (false, Some(2)));
-    assert_eq!(tree.ui().focused(), Some(dropdown.root));
+    assert_eq!(tree.ui().focused(), Some(dropdown.root.id));
 
     let picked = Rc::new(Cell::new(None));
     let seen = picked.clone();
@@ -799,21 +799,21 @@ fn a_slider_a_radio_group_and_a_number_move_with_the_keys() {
     use NamedKey::{ArrowDown, ArrowUp, End};
     let mut tree = RenderTree::new();
     let slider = GlassSlider::new(100.0).value(0.5).build(&mut tree.ui());
-    assert!(tree.ui().focus(slider.root));
+    assert!(tree.ui().focus(slider.root).is_ok());
     press(&mut tree, ArrowUp);
     assert!((slider.value() - 0.55).abs() < 1e-5);
     press(&mut tree, End);
     assert_eq!(slider.value(), 1.0);
 
     let group = GlassRadioGroup::new(["a", "b", "c"], 100.0).build(&mut tree.ui());
-    assert!(tree.ui().focus(group.root));
+    assert!(tree.ui().focus(group.root).is_ok());
     press(&mut tree, ArrowUp);
     assert_eq!(group.selected(), Some(2));
     press(&mut tree, ArrowDown);
     assert_eq!(group.selected(), Some(0));
 
     let number = GlassNumberInput::new(160.0).step(2.0).build(&mut tree.ui());
-    assert!(number.focus(&mut tree.ui()));
+    assert!(number.focus(&mut tree.ui()).is_ok());
     press(&mut tree, ArrowUp);
     press(&mut tree, ArrowUp);
     press(&mut tree, ArrowDown);
@@ -829,7 +829,7 @@ fn a_combo_box_is_opened_and_picked_from_with_the_keys() {
     };
     let combo = crate::GlassComboBox::new(["a", "b"], 200.0).build(&mut tree.ui());
     tree.prepare();
-    assert!(combo.focus(&mut tree.ui()));
+    assert!(combo.focus(&mut tree.ui()).is_ok());
     press(&mut tree, ArrowDown);
     assert!(combo.is_open());
     press(&mut tree, ArrowDown);
@@ -869,7 +869,10 @@ fn a_built_widget_takes_another_look() {
 
     let toggle = GlassToggle::new().on(true).build(&mut ui);
     toggle.set_style(&mut ui, look);
-    assert_eq!(ui.frame_mut(toggle.root).unwrap().style.radius, 3_u32.into());
+    assert_eq!(
+        ui.frame_mut(toggle.root).unwrap().style.radius,
+        3_u32.into()
+    );
 
     let slider = GlassSlider::new(100.0).build(&mut ui);
     slider.set_style(&mut ui, look);

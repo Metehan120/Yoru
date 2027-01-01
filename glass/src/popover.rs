@@ -3,7 +3,7 @@ use std::{cell::Cell, rc::Rc, time::Duration};
 use yoru::widgets::Widget;
 
 use yoru_core::{
-    EventId, NodeId, TaskId, Ui,
+    EventId, FrameHandle, NodeId, TaskId, Ui,
     raw_elements::frame::Frame,
     utils::{Color, Ease, Size, Vec2},
 };
@@ -18,8 +18,8 @@ const SHUT: Duration = Duration::from_millis(130);
 /// Opens and closes a built `GlassPopover`.
 #[derive(Clone)]
 pub struct GlassPopoverHandle {
-    root: NodeId,
-    pub card: NodeId,
+    root: FrameHandle,
+    pub card: FrameHandle,
     size: Vec2,
     escape: Rc<Cell<Option<EventId>>>,
     /// Hides it once it has shrunk away.
@@ -42,15 +42,16 @@ impl GlassPopoverHandle {
         if let Some(task) = self.hiding.take() {
             ui.cancel(task);
         }
-        if let Some(mut shade) = ui.frame_mut(self.root) {
+        if let Some(mut shade) = self.root.get_mut(ui) {
             shade.visible = true;
             shade.blocks_input = true;
         }
         self.listen(ui);
         let size = self.size;
         // it drops into place and grows
-        ui.animate(self.card, POP, Ease::Back, move |ui, id, t| {
-            if let Some(mut card) = ui.frame_mut(id) {
+        let surface = self.card;
+        self.card.animate(ui, POP, Ease::Back, move |ui, _, t| {
+            if let Some(mut card) = surface.get_mut(ui) {
                 card.geometry.offset = at - Vec2::new(0.0, (1.0 - t) * 10.0);
                 card.geometry.height = Size::Px(size.y() * (0.7 + 0.3 * t));
             }
@@ -84,7 +85,7 @@ impl GlassPopoverHandle {
         if let Some(task) = self.hiding.take() {
             ui.cancel(task);
         }
-        ui.remove_element(self.root);
+        self.root.remove(ui);
     }
 
     /// The content is kept for the next time it opens.
@@ -94,15 +95,15 @@ impl GlassPopoverHandle {
         };
         ui.remove_event(escape);
         // what is behind can be used while it shrinks away
-        if let Some(mut shade) = ui.frame_mut(self.root) {
+        if let Some(mut shade) = self.root.get_mut(ui) {
             shade.blocks_input = false;
             shade.handlers = None;
         }
-        popup::shrink(ui, self.card, SHUT);
+        popup::shrink(ui, self.card.id, SHUT);
         let root = self.root;
         let task = ui.timeout(SHUT, move |ui| {
-            if let Some(mut shade) = ui.frame_mut(root) {
-                shade.visible = false;
+            if let Some(mut element) = root.get_mut(ui) {
+                element.visible = false;
             }
         });
         self.hiding.set(Some(task));
@@ -111,8 +112,8 @@ impl GlassPopoverHandle {
     /// A click on the shade closes it, which `close` takes away while it shrinks.
     fn listen(&self, ui: &mut Ui) {
         let popover = self.clone();
-        if let Some(mut shade) = ui.frame_mut(self.root) {
-            shade.set_on_click(move |ui, _| popover.dismiss(ui));
+        if let Some(mut element) = self.root.get_mut(ui) {
+            element.set_on_click(move |ui, _| popover.dismiss(ui));
         }
     }
 }
@@ -164,7 +165,7 @@ impl GlassPopover {
             .visible(false);
         shade.geometry.layer = LAYER;
         let root = ui.frame(shade);
-        crate::colors::ringed(ui, root);
+        crate::colors::ringed(ui, root.into());
 
         let style = self.style.unwrap_or_else(|| GlassStyle {
             radius: 16,
@@ -172,19 +173,19 @@ impl GlassPopover {
             ..GlassStyle::of(Widget::Popover)
         });
         let mut card = root;
-        ui.child_of(root, |ui| {
+        root.add(ui, |ui| {
             let frame = style
                 .frame(Size::Px(self.width), Size::Px(self.height))
                 .block_input(true)
                 .round_clip(true);
             card = ui.frame(frame);
-            ui.child_of(card, content);
-            flatten(ui, card);
+            card.add(ui, content);
+            flatten(ui, card.into());
         });
 
         let handle = GlassPopoverHandle {
-            root,
-            card,
+            root: root,
+            card: card,
             size: Vec2::new(self.width, self.height),
             escape: Rc::default(),
             hiding: Rc::default(),

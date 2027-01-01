@@ -225,10 +225,9 @@ impl RenderTree {
         let mut out = String::new();
         let window = Bounds::new(Vec2::ZERO, self.window.size());
         // the clip around each node, or `None` under a hidden one
-        let mut stack: Vec<(NodeId, usize, Option<Bounds>)> =
-            (self.nodes.roots.iter().rev())
-                .map(|&id| (id, 0, Some(window)))
-                .collect();
+        let mut stack: Vec<(NodeId, usize, Option<Bounds>)> = (self.nodes.roots.iter().rev())
+            .map(|&id| (id, 0, Some(window)))
+            .collect();
         while let Some((id, depth, mut clip)) = stack.pop() {
             write!(out, "{}{}", "  ".repeat(depth), self.describe(id)).ok();
             if let Some(node) = self.nodes.get(id) {
@@ -240,9 +239,7 @@ impl RenderTree {
                 if geometry.scrolls() || geometry.clip {
                     clip = clip.map(|clip| clip.intersect(geometry.area().bounds()));
                 }
-                stack.extend(
-                    (node.children.iter().rev()).map(|&child| (child, depth + 1, clip)),
-                );
+                stack.extend((node.children.iter().rev()).map(|&child| (child, depth + 1, clip)));
             }
             out.push('\n');
         }

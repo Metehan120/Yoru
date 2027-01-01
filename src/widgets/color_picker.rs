@@ -2,7 +2,7 @@ use std::{cell::Cell, rc::Rc, sync::Arc};
 
 use crate::widgets::theme::{Widget, WidgetColor};
 use crate::{
-    NodeId, Ui,
+    FrameHandle, Ui,
     raw_elements::frame::Frame,
     utils::{Color, Cursor, Size, Vec2},
     widgets::{
@@ -126,11 +126,11 @@ fn square(hue: f32) -> Arc<Vec<u8>> {
 /// Reads and changes a built `ColorPicker`.
 #[derive(Clone)]
 pub struct ColorPickerHandle {
-    pub root: NodeId,
-    square: NodeId,
-    square_knob: NodeId,
-    bar_knob: NodeId,
-    preview: NodeId,
+    pub root: FrameHandle,
+    square: FrameHandle,
+    square_knob: FrameHandle,
+    bar_knob: FrameHandle,
+    preview: FrameHandle,
     input: TextInputHandle,
     width: f32,
     style: ColorPickerStyle,
@@ -195,12 +195,12 @@ impl ColorPickerHandle {
             (self.square_knob, on_square, value.color()),
             (self.bar_knob, on_bar, Hsv(hue, 1.0, 1.0).color()),
         ] {
-            if let Some(mut f) = ui.frame_mut(knob) {
+            if let Some(mut f) = knob.get_mut(ui) {
                 f.geometry.offset = at - Vec2::splat(style.knob_size / 2.0);
                 f.style.color = color;
             }
         }
-        if let Some(mut f) = ui.frame_mut(self.preview) {
+        if let Some(mut f) = self.preview.get_mut(ui) {
             f.style.color = value.color();
         }
     }
@@ -296,21 +296,20 @@ impl ColorPicker {
                 .visible(self.visible),
         );
 
-        let (mut area, mut bar, mut preview) = (root, root, root);
-        let mut input = None;
-        ui.child_of(root, |ui| {
-            area = Image::new(square(value.0), SQUARE as u32, SQUARE as u32)
+        let mut parts = None;
+        root.add(ui, |ui| {
+            let area = Image::new(square(value.0), SQUARE as u32, SQUARE as u32)
                 .size(Size::Px(width), Size::Px(style.square_height))
                 .radius(style.radius)
                 .change_cursor(Cursor::Click)
                 .build(ui);
-            bar = Image::new(pixels(BAR, 1, |x, _| Hsv(x, 1.0, 1.0)), BAR as u32, 1)
+            let bar = Image::new(pixels(BAR, 1, |x, _| Hsv(x, 1.0, 1.0)), BAR as u32, 1)
                 .size(Size::Px(width), Size::Px(style.bar_height))
                 .circle()
                 .at((0.0, bar_y))
                 .change_cursor(Cursor::Click)
                 .build(ui);
-            preview = ui.frame(
+            let preview = ui.frame(
                 Frame::new(Size::Px(row), Size::Px(row), value.color())
                     .radius(style.input.radius)
                     .at((0.0, row_y)),
@@ -318,10 +317,12 @@ impl ColorPicker {
             let field = TextInput::new((width - row - style.gap).max(0.0))
                 .style(style.input)
                 .at((row + style.gap, row_y));
-            input = Some(field.build(ui));
+            parts = Some((area, bar, preview, field.build(ui)));
         });
 
-        let knob = |ui: &mut Ui, parent: NodeId| {
+        let (area, bar, preview, input) = parts.expect("child_of runs its closure");
+
+        let knob = |ui: &mut Ui, parent: FrameHandle| {
             let mut knob = part(value.color())
                 .circle()
                 .border(style.knob_border_width, style.knob_border_color)
@@ -330,13 +331,12 @@ impl ColorPicker {
             knob.geometry.height = Size::Px(style.knob_size);
             // images are drawn over the frames of their layer
             knob.geometry.layer = 1;
-            let mut id = parent;
-            ui.child_of(parent, |ui| id = ui.frame(knob));
-            id
+            let mut id = None;
+            parent.add(ui, |ui| id = Some(ui.frame(knob)));
+            id.expect("child_of runs its closure")
         };
-        let input = input.expect("child_of runs its closure");
         let handle = ColorPickerHandle {
-            root,
+            root: root,
             square: area,
             square_knob: knob(ui, area),
             bar_knob: knob(ui, bar),
@@ -354,7 +354,7 @@ impl ColorPicker {
         handle.write_code(ui);
 
         let inner = handle.clone();
-        if let Some(mut frame) = ui.frame_mut(area) {
+        if let Some(mut frame) = area.get_mut(ui) {
             frame.set_on_drag(move |ui, (_, geometry), drag| {
                 let at = drag.cursor - geometry.pos;
                 let x = (at.x() / inner.width).clamp(0.0, 1.0);
@@ -364,7 +364,7 @@ impl ColorPicker {
             });
         }
         let inner = handle.clone();
-        if let Some(mut frame) = ui.frame_mut(bar) {
+        if let Some(mut frame) = bar.get_mut(ui) {
             frame.set_on_drag(move |ui, (_, geometry), drag| {
                 let hue = ((drag.cursor.x() - geometry.pos.x()) / inner.width).clamp(0.0, 1.0);
                 let Hsv(_, saturation, brightness) = inner.value.get();

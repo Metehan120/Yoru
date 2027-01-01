@@ -42,7 +42,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 })
                                 .on_click(move |ui| {
                                     let label = Span::new(format!("  Icon::{icon:?}"));
-                                    Text::set_rich(ui, name, [Span::icon(icon), label]);
+                                    name.set_rich(ui, [Span::icon(icon), label]);
                                 })
                                 .build(ui);
                         }

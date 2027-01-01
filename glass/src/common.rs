@@ -4,6 +4,7 @@ use std::{
     cell::{Cell, RefCell},
     rc::Rc,
 };
+use yoru_core::FrameHandle;
 
 use yoru::widgets::TextInput;
 use yoru_core::{
@@ -43,16 +44,16 @@ impl Default for Place {
 
 impl Place {
     /// Where it is and whether it shows, for a widget whose input goes to a part of it.
-    pub fn outer(&self, ui: &mut Ui, id: NodeId) {
-        if let Some(mut frame) = ui.frame_mut(id) {
+    pub fn outer(&self, ui: &mut Ui, id: FrameHandle) {
+        if let Some(mut frame) = id.get_mut(ui) {
             frame.geometry.offset = self.at;
             frame.visible = self.visible;
         }
     }
 
-    pub fn apply(&self, ui: &mut Ui, id: NodeId) {
+    pub fn apply(&self, ui: &mut Ui, id: FrameHandle) {
         self.outer(ui, id);
-        let Some(mut frame) = ui.frame_mut(id) else {
+        let Some(mut frame) = id.get_mut(ui) else {
             return;
         };
         if self.cursor.is_some() {
@@ -186,7 +187,7 @@ macro_rules! handle_methods {
     ($handle:ident) => {
         impl From<$handle> for yoru_core::NodeId {
             fn from(handle: $handle) -> Self {
-                handle.root
+                handle.root.id
             }
         }
 
@@ -197,19 +198,23 @@ macro_rules! handle_methods {
                 ui: &mut yoru_core::Ui,
                 offset: impl Into<yoru_core::utils::Vec2>,
             ) {
-                if let Some(mut frame) = ui.frame_mut(self.root) {
+                if let Some(mut frame) = self.root.get_mut(ui) {
                     frame.geometry.offset = offset.into();
                 }
             }
 
             pub fn set_visible(&self, ui: &mut yoru_core::Ui, visible: bool) {
-                if let Some(mut frame) = ui.frame_mut(self.root) {
-                    frame.visible = visible;
+                if let Some(mut element) = self.root.get_mut(ui) {
+                    element.visible = visible;
                 }
             }
 
-            pub fn change_cursor(&self, ui: &mut yoru_core::Ui, cursor: yoru_core::utils::Cursor) {
-                ui.change_cursor(self.root, cursor);
+            pub fn change_cursor(
+                &self,
+                ui: &mut yoru_core::Ui,
+                cursor: yoru_core::utils::Cursor,
+            ) -> Result<(), yoru_core::UiError> {
+                self.root.set_cursor(ui, cursor)
             }
         }
     };

@@ -3,8 +3,8 @@
 
 use yoru::widgets::Widget;
 use yoru_core::{
-    NodeId, Ui,
     __private::{BUILTIN_IDS, GLASS_IDS, color as builtin_color, color_id},
+    NodeId, Ui,
     utils::{Color, ColorId},
 };
 
@@ -120,5 +120,5 @@ pub(crate) fn ringed(ui: &mut Ui, root: NodeId) {
     // every widget of glass comes by here, and a window of glass scrolls smoothly
     ui.default_smooth_scrolling();
     let ring = builtin_color(GlassColor::FocusRing.id(), Color::WHITE);
-    ui.set_focus_ring(root, ring);
+    let _ = ui.set_focus_ring(root, ring);
 }

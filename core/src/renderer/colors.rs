@@ -6,9 +6,7 @@ use std::sync::{
     atomic::{AtomicU32, Ordering},
 };
 
-use crate::utils::{
-    BUILTIN_IDS, Color, ColorId, GENERATIONS, INDEX_BITS, toward_white,
-};
+use crate::utils::{BUILTIN_IDS, Color, ColorId, GENERATIONS, INDEX_BITS, toward_white};
 
 #[derive(Default, Clone, Copy)]
 struct Slot {

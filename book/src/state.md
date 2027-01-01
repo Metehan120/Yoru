@@ -28,12 +28,12 @@ When the UI is built from a collection, put the line that connects the two in a 
 
 ```rust,ignore
 use yoru::{
-    App, NodeId, Ui,
+    App, FrameHandle, Ui,
     utils::{Color, Size},
     widgets::{Panel, Text, TextInput},
 };
 
-fn show(ui: &mut Ui, list: NodeId, todos: &[String]) {
+fn show(ui: &mut Ui, list: FrameHandle, todos: &[String]) {
     ui.clear_children(list);
     ui.child_of(list, |ui| {
         for todo in todos {
@@ -56,7 +56,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let mut todos = todos.borrow_mut();
                 todos.push(text.to_string());
                 show(ui, list, &todos);
-                Text::set_text(ui, count, &format!("{} todos", todos.len()));
+                count.set_text(ui, &format!("{} todos", todos.len()));
             })
             .build(ui);
     });
@@ -72,9 +72,9 @@ For a list that can get long, rebuilding every row is the wrong tool. `VirtualLi
 
 Rebuilding is simple, and it is fine for a few dozen elements. For more, change the element that is affected and leave the rest:
 
-- A label: `Text::set_text(ui, id, "..")`.
+- A label: `id.set_text(ui, "..")`.
 - A color or a size: `ui.frame_mut(id)` or `ui.text_mut(id)`, and write the field. Yoru notices what you wrote.
-- One row of a list: keep the row's `NodeId` next to the item in your data, and change that node.
+- One row of a list: keep the row's handle next to the item in your data, and change that node.
 
 Writing to an element marks the window for a new frame by itself. Reading marks nothing. See [State and handlers](state-and-handlers.md#intelligent-mutables).
 
@@ -125,12 +125,12 @@ enum Loaded {
 
 let todos = ui.add_state(Vec::<String>::new());
 let mailbox = ui.on_message(move |ui, message: Loaded| match message {
-    Loaded::Progress(done) => Text::set_text(ui, status, &format!("{:.0}%", done * 100.0)),
+    Loaded::Progress(done) => status.set_text(ui, &format!("{:.0}%", done * 100.0)),
     Loaded::Done(items) => {
         *todos.borrow_mut() = items;
         show(ui, list, &todos.borrow());
     }
-    Loaded::Failed(error) => Text::set_text(ui, status, &error),
+    Loaded::Failed(error) => status.set_text(ui, &error),
 });
 
 std::thread::spawn(move || {

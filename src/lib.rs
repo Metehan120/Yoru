@@ -41,7 +41,7 @@
 //!             .at(Vec2::new(20.0, 60.0))
 //!             .on_click(move |ui| {
 //!                 count += 1;
-//!                 Text::set_text(ui, label, &count.to_string());
+//!                 label.set_text(ui, &count.to_string());
 //!             })
 //!             .build(ui);
 //!     });
@@ -54,9 +54,10 @@
 //!
 //! A widget is made in two steps: `Widget::new(..)` describes it and `.build(ui)` adds it. What
 //! `build` returns is a **handle** for a widget with moving parts (`set_value`, `set_text`,
-//! `set_on_change`, ...), or the [`NodeId`] itself for a plain one such as `Text` or `Panel`. A
-//! `NodeId` is `Copy` and finds nothing once its element is removed, so a handler can keep it
-//! without keeping the element alive.
+//! `set_on_change`, ...). A plain one gives the handle of its element: [`TextHandle`] for `Text`, and
+//! [`FrameHandle`] for `Panel`, `Image` and the shapes. Each is a [`NodeId`]
+//! with its kind, which is `Copy` and finds nothing once its element is removed, so a handler can
+//! keep it without keeping the element alive.
 //!
 //! ```
 //! # use yoru::widgets::{Button, Slider, Text};
@@ -105,7 +106,7 @@
 //!         .on_click(move |ui| {
 //!             let mut items = items.borrow_mut();
 //!             items.push("milk".to_string());
-//!             Text::set_text(ui, shown, &format!("{} items", items.len()));
+//!             shown.set_text(ui, &format!("{} items", items.len()));
 //!         })
 //!         .build(ui);
 //! });
@@ -128,7 +129,7 @@
 //!         .on_click(move |ui| {
 //!             let mut items = items.borrow_mut();
 //!             items.push("milk".to_string());
-//!             Text::set_text(ui, shown, &format!("{} items", items.len()));
+//!             shown.set_text(ui, &format!("{} items", items.len()));
 //!         })
 //!         .build(ui);
 //! });

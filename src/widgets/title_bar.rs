@@ -2,9 +2,9 @@ use std::{cell::RefCell, rc::Rc};
 
 use crate::widgets::theme::{Widget, WidgetColor};
 use crate::{
-    Ui,
+    FrameHandle, TextHandle, Ui,
     layout::{Align, Justify, StackLayout},
-    raw_elements::{NodeId, frame::Frame, text},
+    raw_elements::{frame::Frame, text},
     utils::{Color, Cursor, Size, Vec2},
     widgets::common::{LINE_HEIGHT, line_height},
 };
@@ -42,32 +42,32 @@ impl Default for TitleBarStyle {
 /// Changes a built `TitleBar`.
 #[derive(Clone, Copy)]
 pub struct TitleBarHandle {
-    pub root: NodeId,
-    label: NodeId,
+    pub root: FrameHandle,
+    label: TextHandle,
     /// Minimize, maximize and close.
-    buttons: [Option<NodeId>; 3],
+    buttons: [Option<FrameHandle>; 3],
 }
 
 impl TitleBarHandle {
     /// The text in the bar. `Ui::set_title` names the window for the desktop.
     pub fn set_text(&self, ui: &mut Ui, title: &str) {
-        if let Some(mut label) = ui.text_mut(self.label) {
-            label.text = title.to_string().into();
+        if let Some(mut element) = self.label.get_mut(ui) {
+            element.text = title.to_string().into();
         }
     }
 
     /// The buttons from the left, those that are there.
-    pub fn buttons(&self) -> impl Iterator<Item = NodeId> {
+    pub fn buttons(&self) -> impl Iterator<Item = FrameHandle> {
         self.buttons.into_iter().flatten()
     }
 
     pub fn set_style(&self, ui: &mut Ui, style: TitleBarStyle) {
         let line = line_height(style.font_size);
-        if let Some(mut frame) = ui.frame_mut(self.root) {
+        if let Some(mut frame) = self.root.get_mut(ui) {
             frame.geometry.height = Size::Px(style.height);
             frame.style.color = style.background;
         }
-        if let Some(mut label) = ui.text_mut(self.label) {
+        if let Some(mut label) = self.label.get_mut(ui) {
             label.style.color = style.text;
             label.style.font_size = style.font_size;
             label.geometry.height = Size::Px(line);
@@ -82,11 +82,11 @@ impl TitleBarHandle {
             } else {
                 style.hover
             };
-            if let Some(mut frame) = ui.frame_mut(button) {
+            if let Some(mut frame) = button.get_mut(ui) {
                 frame.set_on_hover(move |_, (mut s, _)| s.color = hover);
                 frame.set_on_leave(move |_, (mut s, _)| s.color = Color::TRANSPARENT);
             }
-            for icon in ui.children(button).to_vec() {
+            for icon in button.children(ui).to_vec() {
                 if let Some(mut icon) = ui.frame_mut(icon) {
                     // the square of maximize is only its border
                     if icon.style.border > 0.0 {
@@ -163,8 +163,8 @@ impl TitleBar {
         ));
 
         let maximize = self.maximize;
-        let (mut label, mut buttons) = (root, [None; 3]);
-        ui.child_of(root, |ui| {
+        let (mut label, mut buttons) = (None, [None; 3]);
+        root.add(ui, |ui| {
             let mut title = text::RawText::new(
                 self.title,
                 Size::Fill,
@@ -173,7 +173,7 @@ impl TitleBar {
                 style.text,
             );
             title.style.line_height = LINE_HEIGHT;
-            label = ui.text(title);
+            label = Some(ui.text(title));
 
             let mut row = StackLayout::horizontal(Size::Fill, Size::Fill)
                 .gap(4.0)
@@ -215,14 +215,14 @@ impl TitleBar {
                 let maximized = ui.is_maximized();
                 ui.set_maximized(!maximized);
             } else {
-                ui.drag_window();
+                let _ = ui.drag_window();
             }
         });
         // Tab is for what is in the window
-        ui.set_tab_stop(root, false);
+        let _ = root.set_tab_stop(ui, false);
         let handle = TitleBarHandle {
-            root,
-            label,
+            root: root,
+            label: label.expect("child_of runs its closure"),
             buttons,
         };
         handle.set_style(ui, style);
@@ -232,20 +232,20 @@ impl TitleBar {
 
 handle_methods!(TitleBarHandle);
 
-fn button(ui: &mut Ui) -> NodeId {
+fn button(ui: &mut Ui) -> FrameHandle {
     let mut frame = Frame::new(Size::Px(BUTTON), Size::Px(BUTTON), Color::TRANSPARENT).radius(8);
     frame.cursor = Some(Cursor::Click);
     ui.frame(frame)
 }
 
-fn on_click(ui: &mut Ui, id: NodeId, mut f: impl FnMut(&mut Ui) + 'static) {
-    if let Some(mut frame) = ui.frame_mut(id) {
-        frame.set_on_click(move |ui, _| f(ui));
+fn on_click(ui: &mut Ui, id: FrameHandle, mut f: impl FnMut(&mut Ui) + 'static) {
+    if let Some(mut element) = id.get_mut(ui) {
+        element.set_on_click(move |ui, _| f(ui));
     }
 }
 
 /// A stroke, or with a `border` a square, in the middle of a button.
-fn icon(ui: &mut Ui, button: NodeId, size: Vec2, degrees: f32, border: f32, color: Color) {
+fn icon(ui: &mut Ui, button: FrameHandle, size: Vec2, degrees: f32, border: f32, color: Color) {
     let fill = if border > 0.0 {
         Color::TRANSPARENT
     } else {
@@ -255,7 +255,7 @@ fn icon(ui: &mut Ui, button: NodeId, size: Vec2, degrees: f32, border: f32, colo
         .border(border, color)
         .at((Vec2::splat(BUTTON) - size) * 0.5);
     frame.geometry.rotation = degrees;
-    ui.child_of(button, |ui| {
+    button.add(ui, |ui| {
         ui.frame(frame);
     });
 }

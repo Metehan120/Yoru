@@ -23,6 +23,7 @@ etagere = "=0.3"
 unicode-segmentation = "1"
 arboard = { version = "3", default-features = false }
 enum_dispatch = "0.3"
+thiserror = "2"
 accesskit = { version = "0.25", optional = true }
 png = { version = "0.18", optional = true }
 

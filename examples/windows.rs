@@ -29,7 +29,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     app.run()
 }
 
-fn open(ui: &mut Ui, number: u32, readout: yoru::NodeId) {
+fn open(ui: &mut Ui, number: u32, readout: yoru::TextHandle) {
     let options = WindowOptions::new(format!("window {number}")).size(320.0, 200.0);
     ui.open_window(options, |ui| {
         Panel::new(Size::Fill, Size::Fill, BG).build(ui, |ui| {
@@ -37,7 +37,7 @@ fn open(ui: &mut Ui, number: u32, readout: yoru::NodeId) {
                 .at(Vec2::new(24.0, 24.0))
                 .on_click(move |ui| {
                     ui.in_window(WindowId::MAIN, move |ui| {
-                        Text::set_text(ui, readout, &format!("Hello from window {number}"));
+                        readout.set_text(ui, &format!("Hello from window {number}"));
                     });
                 })
                 .build(ui);

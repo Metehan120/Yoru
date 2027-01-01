@@ -14,7 +14,7 @@ pub struct Arena {
     slots: Vec<Slot>,
     /// Slots without a node, reused before the vec grows.
     free: Vec<u32>,
-    /// The generation new slots start at, past every generation of the slots `shrink` cut off.
+    /// The generation new slots start at.
     floor: u32,
 }
 
@@ -91,29 +91,5 @@ impl Arena {
             self.free.push(id.index);
         }
         Some(node)
-    }
-
-    /// Cuts off the empty slots at the end and returns how many bytes that gave back. Live nodes
-    /// cannot move, as their ids hold their index, so a node in the last slot keeps everything
-    /// before it.
-    pub fn shrink(&mut self) -> usize {
-        let before = self.allocated();
-        // retired slots stay, or their index could be handed out again
-        while let Some(slot) = self
-            .slots
-            .pop_if(|slot| slot.node.is_none() && slot.generation < u32::MAX)
-        {
-            self.floor = self.floor.max(slot.generation);
-        }
-        let len = self.slots.len();
-        self.free.retain(|&index| (index as usize) < len);
-        self.slots.shrink_to_fit();
-        self.free.shrink_to_fit();
-        before - self.allocated()
-    }
-
-    /// Bytes held by the arena itself, not counting what the nodes own on the heap.
-    fn allocated(&self) -> usize {
-        self.slots.capacity() * size_of::<Slot>() + self.free.capacity() * size_of::<u32>()
     }
 }

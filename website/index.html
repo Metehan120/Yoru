@@ -59,7 +59,7 @@
 <span class="ran" data-fires="setup">            .at(Vec2::new(20.0, 60.0))</span>
 <span class="ran" data-fires="click">            .on_click(<span class="k">move</span> |ui| {</span>
 <span class="ran" data-fires="click">                clicks += 1;</span>
-<span class="ran" data-fires="click">                Text::set_text(ui, status,</span>
+<span class="ran" data-fires="click">                status.set_text(ui,</span>
 <span class="ran" data-fires="click">                    &amp;format!(<span class="s">"clicked {clicks} times"</span>));</span>
 <span class="ran" data-fires="click">            })</span>
 <span class="ran" data-fires="setup">            .build(ui);</span>
@@ -145,7 +145,7 @@
           <div><h3>Changed from anywhere</h3><p>Any callback can reach any element by a <code>Copy</code> id, with no <code>Rc&lt;RefCell&gt;</code> between widgets.</p></div>
           <div class="code snip"><pre><span class="k">let</span> status = Text::new(<span class="s">"idle"</span>).build(ui);
 <span class="c">// later, in any callback</span>
-Text::set_text(ui, status, <span class="s">"done"</span>);</pre></div>
+status.set_text(ui, <span class="s">"done"</span>);</pre></div>
         </div>
         <div class="item">
           <div><h3>Idle costs nothing</h3><p>A frame is drawn only when something changed. Sizes are cached, off-screen elements are skipped, and an unchanged tree redraws what the GPU already has.</p></div>

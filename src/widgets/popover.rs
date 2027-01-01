@@ -1,6 +1,6 @@
 use crate::widgets::theme::{Widget, WidgetColor};
 use crate::{
-    NodeId, Ui,
+    FrameHandle, NodeId, Ui,
     layout::{Align, Justify},
     utils::{Backdrop, Color, Size, Vec2},
     widgets::{Modal, ModalHandle, ModalStyle, dropdown::place, menu::fit},
@@ -36,7 +36,7 @@ impl Default for PopoverStyle {
 #[derive(Clone)]
 pub struct PopoverHandle {
     /// The box that holds the content.
-    pub card: NodeId,
+    pub card: FrameHandle,
     /// What the card is in, which is moved to where it opens.
     holder: NodeId,
     modal: ModalHandle,
@@ -53,7 +53,7 @@ impl PopoverHandle {
             return;
         };
         let window = ui.window_size();
-        let size = ui.wanted_size(self.card).unwrap_or(Vec2::ZERO);
+        let size = self.card.wanted_size(ui).unwrap_or(Vec2::ZERO);
         let at = place(anchor.pos, anchor.size.y(), size, window);
         if let Some(mut holder) = ui.stack_mut(self.holder) {
             holder.geometry.offset = fit(at, size, window);
@@ -139,7 +139,7 @@ impl Popover {
                 shadow: style.shadow,
             })
             .build(ui, content);
-        let holder = ui.children(modal.root)[0];
+        let holder = modal.root.children(ui)[0];
         if let Some(mut stack) = ui.stack_mut(holder) {
             stack.align = Align::Start;
             stack.justify = Justify::Start;

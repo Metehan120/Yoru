@@ -1,16 +1,17 @@
+use crate::StackHandle;
 use crate::{
-    Ui,
+    FrameHandle, Ui,
     layout::{Padding, StackLayout},
-    raw_elements::{NodeId, frame::Frame},
+    raw_elements::frame::Frame,
     utils::{Color, Size, Vec2},
 };
 
 /// Fills and scrolls a built `ScrollArea`.
 #[derive(Clone, Copy)]
 pub struct ScrollAreaHandle {
-    pub root: NodeId,
+    pub root: FrameHandle,
     /// The row or column the children are in.
-    pub content: NodeId,
+    pub content: StackHandle,
 }
 
 handle_methods!(ScrollAreaHandle);
@@ -18,17 +19,17 @@ handle_methods!(ScrollAreaHandle);
 impl ScrollAreaHandle {
     /// Adds more children after the ones already there.
     pub fn add(&self, ui: &mut Ui, children: impl FnOnce(&mut Ui)) {
-        ui.child_of(self.content, children);
+        self.content.add(ui, children);
     }
 
     /// Removes all children.
     pub fn clear(&self, ui: &mut Ui) {
-        ui.clear_children(self.content);
+        self.content.clear(ui);
     }
 
     /// How far it is scrolled.
     pub fn scroll(&self, ui: &Ui) -> Vec2 {
-        ui.scroll_of(self.root).unwrap_or(Vec2::ZERO)
+        self.root.scroll(ui).unwrap_or(Vec2::ZERO)
     }
 
     /// Kept inside the content by the next frame.
@@ -41,7 +42,7 @@ impl ScrollAreaHandle {
     /// # }
     /// ```
     pub fn scroll_to(&self, ui: &mut Ui, scroll: impl Into<Vec2>) {
-        if let Some(mut f) = ui.frame_mut(self.root) {
+        if let Some(mut f) = self.root.get_mut(ui) {
             f.geometry.scroll = scroll.into();
         }
     }
@@ -127,7 +128,7 @@ impl ScrollArea {
         };
         let root = ui.frame(frame);
         let mut content = None;
-        ui.child_of(root, |ui| {
+        root.add(ui, |ui| {
             let layout = layout.gap(self.gap).padding(self.padding);
             content = Some(ui.stack(layout, children));
         });

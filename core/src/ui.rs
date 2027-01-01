@@ -1,10 +1,11 @@
 //! `Ui`, the only way to read or change a window's tree. Handlers get one, and so does `App::setup`.
 
+use crate::UiError;
 use crate::{
-    dnd::DragOut,
-    input::MouseButton,
     Theme,
     app::Mailbox,
+    dnd::DragOut,
+    input::MouseButton,
     raw_elements::ElementKind,
     states::{SharedState, State, StateId},
     utils::{Color, ColorId},
@@ -22,6 +23,7 @@ pub use crate::renderer::profile::Recording;
 pub use crate::renderer::{hooks::HookId, input::EventId, tasks::TaskId};
 
 use crate::{
+    FrameHandle, GridHandle, StackHandle, TextHandle,
     mutable::{ElementMut, FrameMut, GridMut, StackMut, TextMut},
     raw_elements::{
         DropEvent, Element, FileDrop, MouseEvent, NodeId,
@@ -88,8 +90,10 @@ impl Ui<'_> {
     /// let card = ui.frame(Frame::new(Size::Px(200.0), Size::Px(120.0), Color::hex(0x181A20)));
     /// # }
     /// ```
-    pub fn frame(&mut self, frame: Frame) -> NodeId {
-        self.add(Element::Frame(frame))
+    pub fn frame(&mut self, frame: Frame) -> FrameHandle {
+        FrameHandle {
+            id: self.add(Element::Frame(frame)),
+        }
     }
 
     /// Adds a text under the current parent.
@@ -101,8 +105,10 @@ impl Ui<'_> {
     /// let label = ui.text(label);
     /// # }
     /// ```
-    pub fn text(&mut self, text: RawText) -> NodeId {
-        self.add(Element::Text(text))
+    pub fn text(&mut self, text: RawText) -> TextHandle {
+        TextHandle {
+            id: self.add(Element::Text(text)),
+        }
     }
 
     /// Under a parent that was removed nothing is added, and the id returned finds nothing, like
@@ -128,7 +134,8 @@ impl Ui<'_> {
 
     /// Where `id` was placed by the last layout, in window coordinates, or `None` if there is no
     /// such node.
-    pub fn area(&self, id: NodeId) -> Option<Area> {
+    pub fn area(&self, id: impl Into<NodeId>) -> Option<Area> {
+        let id = id.into();
         self.tree
             .nodes
             .get(id)
@@ -146,7 +153,8 @@ impl Ui<'_> {
     /// });
     /// # }
     /// ```
-    pub fn child_of(&mut self, id: NodeId, f: impl FnOnce(&mut Ui)) {
+    pub fn child_of(&mut self, id: impl Into<NodeId>, f: impl FnOnce(&mut Ui)) {
+        let id = id.into();
         f(&mut Ui {
             tree: self.tree.reborrow(),
             parent: Some(id),
@@ -155,13 +163,15 @@ impl Ui<'_> {
     }
 
     /// The top level node `id` is under, or `id` itself if it is one.
-    pub fn root_of(&self, id: NodeId) -> Option<NodeId> {
+    pub fn root_of(&self, id: impl Into<NodeId>) -> Option<NodeId> {
+        let id = id.into();
         self.tree.nodes.root_of(id)
     }
 
     /// Whether a node exists, and neither it nor a parent is hidden. It may still be scrolled out of
     /// view.
-    pub fn is_shown(&self, id: NodeId) -> bool {
+    pub fn is_shown(&self, id: impl Into<NodeId>) -> bool {
+        let id = id.into();
         self.tree.nodes.is_shown(id)
     }
 
@@ -250,7 +260,8 @@ impl Ui<'_> {
     }
 
     /// Where the last layout put a node, in window coordinates.
-    pub fn position_of(&self, id: NodeId) -> Option<Vec2> {
+    pub fn position_of(&self, id: impl Into<NodeId>) -> Option<Vec2> {
+        let id = id.into();
         Some(self.tree.nodes.get(id)?.element.geometry().pos)
     }
 
@@ -371,7 +382,7 @@ impl Ui<'_> {
     }
 
     /// Moves the window with the pointer until the button is let go, for a title bar of the app's
-    /// own. Call it on the press. False if the desktop would not.
+    /// own. Call it on the press.
     ///
     /// ```
     /// # use yoru::{input::{MouseButton, MouseKind}, widgets::Button};
@@ -385,24 +396,25 @@ impl Ui<'_> {
     ///     .build(ui);
     /// # }
     /// ```
-    pub fn drag_window(&mut self) -> bool {
+    pub fn drag_window(&mut self) -> Result<(), UiError> {
         let moving = self
             .tree
             .window
             .handle
             .as_ref()
             .is_some_and(|w| w.drag_window().is_ok());
-        if moving {
-            // the release goes to the desktop
-            self.tree.input.held.clear();
-            self.tree.input.captured = None;
-            self.tree.input.dragging = None;
+        if !moving {
+            return Err(UiError::WindowNotMoved);
         }
-        moving
+        // the release goes to the desktop
+        self.tree.input.held.clear();
+        self.tree.input.captured = None;
+        self.tree.input.dragging = None;
+        Ok(())
     }
 
-    /// Gives a node the focus, which key events go to. False if it does not exist or has neither
-    /// a key nor a click handler. Enter and Space click a focused node that has no key handler.
+    /// Gives a node the focus, which key events go to. It has to have a key or a click
+    /// handler. Enter and Space click a focused node that has no key handler.
     ///
     /// Keys go to the focused element:
     ///
@@ -418,24 +430,28 @@ impl Ui<'_> {
     /// ui.blur();
     /// # }
     /// ```
-    pub fn focus(&mut self, id: NodeId) -> bool {
+    pub fn focus(&mut self, id: impl Into<NodeId>) -> Result<(), UiError> {
+        let id = id.into();
         if self.tree.input.focused == Some(id) {
-            return self.tree.nodes.contains(id);
+            return match self.tree.nodes.contains(id) {
+                true => Ok(()),
+                false => Err(UiError::NoNode),
+            };
         }
-        let node = self.tree.nodes.get(id);
+        let node = self.tree.nodes.get(id).ok_or(UiError::NoNode)?;
         let takes = |n: &crate::renderer::nodes::Node| {
             n.element.listens(Interest::Focus) || n.element.listens(Interest::Activate)
         };
-        if !node.is_some_and(takes) {
-            return false;
+        if !takes(node) {
+            return Err(UiError::NotFocusable);
         }
         self.tree.set_focus(Some(id));
-        true
+        Ok(())
     }
 
     /// Makes a frame or a text a drop target, told of what `set_drag_data` gave a drag. A node
     /// that follows the pointer while dragged needs `block_under(false)`, or to be inside the
-    /// dragged one, so it does not hide the targets. False for a layout or a removed node.
+    /// dragged one, so it does not hide the targets. Layouts cannot be targets.
     ///
     /// ```
     /// # use yoru::{input::{DragPhase, DropPhase}, raw_elements::frame::Frame, utils::{Color, Size}};
@@ -458,34 +474,36 @@ impl Ui<'_> {
     /// });
     /// # }
     /// ```
-    pub fn on_drop<F>(&mut self, id: NodeId, f: F) -> bool
+    pub fn on_drop<F>(&mut self, id: impl Into<NodeId>, f: F) -> Result<(), UiError>
     where
         F: FnMut(&mut Ui, NodeId, &DropEvent) + 'static,
     {
+        let id = id.into();
         match self.tree.element_mut(id) {
             Some(Element::Frame(frame)) => frame.set_on_drop(f),
             Some(Element::Text(text)) => text.set_on_drop(f),
-            _ => return false,
+            Some(_) => return Err(UiError::Layout),
+            None => return Err(UiError::NoNode),
         }
         // it has to be found under the cursor from now on
         self.tree.nodes.repaint_mutator();
-        true
+        Ok(())
     }
 
     /// What the drag going on carries to drop targets, usually given in its `DragPhase::Start`.
-    /// False when no frame is being dragged.
-    pub fn set_drag_data<T: 'static>(&mut self, data: T) -> bool {
+    pub fn set_drag_data<T: 'static>(&mut self, data: T) -> Result<(), UiError> {
         let dragging = matches!(self.tree.input.dragging, Some(Dragging::Frame { .. }));
-        if dragging {
-            self.tree.input.carried = Some(Rc::new(data));
+        if !dragging {
+            return Err(UiError::NotDragging);
         }
-        dragging
+        self.tree.input.carried = Some(Rc::new(data));
+        Ok(())
     }
 
     /// Drags text or files out to another app. Call it with the left button down, usually from
     /// `on_drag` once the pointer has moved a little. The desktop takes over the pointer, so that
-    /// drag ends there and then, along with what it carried to drop targets. False if the button
-    /// is not down.
+    /// drag ends there and then, along with what it carried to drop targets. The button
+    /// has to be down.
     ///
     /// It takes Wayland, Windows or macOS: on X11 `DragOut::on_end` hears false at once. Files
     /// dropped back on a window of the app arrive at `on_file_drop`.
@@ -504,12 +522,13 @@ impl Ui<'_> {
     /// ui.frame(file);
     /// # }
     /// ```
-    pub fn start_drag(&mut self, drag: DragOut) -> bool {
+    pub fn start_drag(&mut self, drag: DragOut) -> Result<(), UiError> {
         let held = self.tree.input.held.contains(&MouseButton::Left);
-        if held {
-            self.tree.requests.push(Request::Drag(drag));
+        if !held {
+            return Err(UiError::ButtonUp);
         }
-        held
+        self.tree.requests.push(Request::Drag(drag));
+        Ok(())
     }
 
     /// Focuses the next node in line, as Tab does. False if there is none.
@@ -523,7 +542,7 @@ impl Ui<'_> {
     }
 
     /// Gives the focus ring a color of its own on this node and everything inside it, in place of
-    /// `WindowColor::FocusRing`. `None` takes it back. False for a layout or a removed node.
+    /// `WindowColor::FocusRing`. `None` takes it back. Layouts have no ring of their own.
     ///
     /// ```
     /// # use yoru::{raw_elements::frame::Frame, utils::{Color, Size}};
@@ -532,29 +551,41 @@ impl Ui<'_> {
     /// ui.set_focus_ring(card, Color::WHITE);
     /// # }
     /// ```
-    pub fn set_focus_ring(&mut self, id: NodeId, color: impl Into<Option<Color>>) -> bool {
+    pub fn set_focus_ring(
+        &mut self,
+        id: impl Into<NodeId>,
+        color: impl Into<Option<Color>>,
+    ) -> Result<(), UiError> {
+        let id = id.into();
         let color = color.into();
         match self.tree.element_mut(id) {
             Some(Element::Frame(frame)) => frame.handlers_mut().input.ring = color,
             Some(Element::Text(text)) => text.handlers_mut().input.ring = color,
-            _ => return false,
+            Some(_) => return Err(UiError::Layout),
+            None => return Err(UiError::NoNode),
         }
         self.tree.nodes.repaint_mutator();
-        true
+        Ok(())
     }
 
     /// Whether Tab stops at a node that takes keys or is clicked, which it does unless told not
-    /// to here. False for a node without handlers.
-    pub fn set_tab_stop(&mut self, id: NodeId, stops: bool) -> bool {
-        let input = self.tree.element_mut(id).and_then(|e| e.input_mut());
-        input.map(|input| input.skip_tab = !stops).is_some()
+    /// to here. The node has to have handlers.
+    pub fn set_tab_stop(&mut self, id: impl Into<NodeId>, stops: bool) -> Result<(), UiError> {
+        let id = id.into();
+        let element = self.tree.element_mut(id).ok_or(UiError::NoNode)?;
+        let input = element.input_mut().ok_or(UiError::NoHandlers)?;
+        input.skip_tab = !stops;
+        Ok(())
     }
 
     /// Gives Tab to the node's key handler instead of moving the focus on, for what types it,
-    /// such as a code editor. False for a node without handlers.
-    pub fn set_keeps_tab(&mut self, id: NodeId, keeps: bool) -> bool {
-        let input = self.tree.element_mut(id).and_then(|e| e.input_mut());
-        input.map(|input| input.keeps_tab = keeps).is_some()
+    /// such as a code editor. The node has to have handlers.
+    pub fn set_keeps_tab(&mut self, id: impl Into<NodeId>, keeps: bool) -> Result<(), UiError> {
+        let id = id.into();
+        let element = self.tree.element_mut(id).ok_or(UiError::NoNode)?;
+        let input = element.input_mut().ok_or(UiError::NoHandlers)?;
+        input.keeps_tab = keeps;
+        Ok(())
     }
 
     /// Takes the focus away from whatever has it.
@@ -650,14 +681,16 @@ impl Ui<'_> {
     /// ui.change_cursor(save.root, Cursor::Normal);
     /// # }
     /// ```
-    pub fn change_cursor(&mut self, id: NodeId, cursor: Cursor) -> bool {
+    pub fn change_cursor(&mut self, id: impl Into<NodeId>, cursor: Cursor) -> Result<(), UiError> {
+        let id = id.into();
         self.tree.nodes.relayout(id);
         match self.tree.element_mut(id) {
             Some(Element::Frame(f)) => f.cursor = Some(cursor),
             Some(Element::Text(l)) => l.cursor = Some(cursor),
-            _ => return false,
+            Some(_) => return Err(UiError::Layout),
+            None => return Err(UiError::NoNode),
         }
-        true
+        Ok(())
     }
 
     /// Asks the input method to treat typing as a password: no suggestions, no history.
@@ -745,10 +778,10 @@ impl Ui<'_> {
     /// );
     /// # }
     /// ```
-    pub fn stack(&mut self, layout: StackLayout, f: impl FnOnce(&mut Ui)) -> NodeId {
+    pub fn stack(&mut self, layout: StackLayout, f: impl FnOnce(&mut Ui)) -> StackHandle {
         let id = self.add(Element::Stack(layout));
         self.child_of(id, f);
-        id
+        StackHandle { id }
     }
 
     /// Adds a grid, with the children `f` adds.
@@ -768,10 +801,10 @@ impl Ui<'_> {
     /// );
     /// # }
     /// ```
-    pub fn grid(&mut self, layout: GridLayout, f: impl FnOnce(&mut Ui)) -> NodeId {
+    pub fn grid(&mut self, layout: GridLayout, f: impl FnOnce(&mut Ui)) -> GridHandle {
         let id = self.add(Element::Grid(layout));
         self.child_of(id, f);
-        id
+        GridHandle { id }
     }
 
     /// A frame to read or change. Writing to it marks the tree to be laid out and drawn again.
@@ -787,7 +820,8 @@ impl Ui<'_> {
     /// }
     /// # }
     /// ```
-    pub fn frame_mut(&mut self, id: NodeId) -> Option<FrameMut<'_>> {
+    pub fn frame_mut(&mut self, id: impl Into<NodeId>) -> Option<FrameMut<'_>> {
+        let id = id.into();
         let tree = self.tree.get_mut();
         match self.tree.element_mut(id)? {
             Element::Frame(f) => Some(FrameMut::new(f, unsafe { &mut *tree })),
@@ -806,7 +840,8 @@ impl Ui<'_> {
     /// }
     /// # }
     /// ```
-    pub fn text_mut(&mut self, id: NodeId) -> Option<TextMut<'_>> {
+    pub fn text_mut(&mut self, id: impl Into<NodeId>) -> Option<TextMut<'_>> {
+        let id = id.into();
         let tree = self.tree.get_mut();
         match self.tree.element_mut(id)? {
             Element::Text(t) => Some(TextMut::new(t, unsafe { &mut *tree })),
@@ -825,7 +860,8 @@ impl Ui<'_> {
     /// }
     /// # }
     /// ```
-    pub fn stack_mut(&mut self, id: NodeId) -> Option<StackMut<'_>> {
+    pub fn stack_mut(&mut self, id: impl Into<NodeId>) -> Option<StackMut<'_>> {
+        let id = id.into();
         let tree: *mut RenderTree = self.tree.get_mut();
         match self.tree.element_mut(id)? {
             Element::Stack(s) => Some(StackMut::new(s, unsafe { &mut *tree })),
@@ -834,7 +870,8 @@ impl Ui<'_> {
     }
 
     /// `frame_mut` for a grid.
-    pub fn grid_mut(&mut self, id: NodeId) -> Option<GridMut<'_>> {
+    pub fn grid_mut(&mut self, id: impl Into<NodeId>) -> Option<GridMut<'_>> {
+        let id = id.into();
         let tree: *mut RenderTree = self.tree.get_mut();
         match self.tree.element_mut(id)? {
             Element::Grid(g) => Some(GridMut::new(g, unsafe { &mut *tree })),
@@ -843,7 +880,8 @@ impl Ui<'_> {
     }
 
     /// The children of a node, in the order they were added. Empty if there is no such node.
-    pub fn children(&self, id: NodeId) -> &[NodeId] {
+    pub fn children(&self, id: impl Into<NodeId>) -> &[NodeId] {
+        let id = id.into();
         self.tree.nodes.get(id).map_or(&[], |node| &node.children)
     }
 
@@ -862,7 +900,8 @@ impl Ui<'_> {
     /// }
     /// # }
     /// ```
-    pub fn child_mut(&mut self, id: NodeId, index: usize) -> Option<ElementMut<'_>> {
+    pub fn child_mut(&mut self, id: impl Into<NodeId>, index: usize) -> Option<ElementMut<'_>> {
+        let id = id.into();
         let child = *self.children(id).get(index)?;
         self.any_mut(child)
     }
@@ -905,13 +944,13 @@ impl Ui<'_> {
     }
 
     /// Removes a frame's image. False if there was none.
-    pub fn unload_texture(&mut self, id: NodeId) -> bool {
+    pub fn unload_texture(&mut self, id: impl Into<NodeId>) -> bool {
+        let id = id.into();
         self.frame_mut(id)
             .is_some_and(|mut f| f.borrow_mut().unload_texture())
     }
 
-    /// Gives a frame an image of RGBA pixels, replacing any it had. False if the length does not match
-    /// the size.
+    /// Gives a frame an image of RGBA pixels, replacing any it had. The length has to match the size.
     ///
     /// ```
     /// # use yoru::{raw_elements::frame::Frame, utils::{Color, Size}};
@@ -922,9 +961,25 @@ impl Ui<'_> {
     /// ui.unload_texture(frame);
     /// # }
     /// ```
-    pub fn load_texture(&mut self, id: NodeId, rgba: Vec<u8>, width: u32, height: u32) -> bool {
-        self.frame_mut(id)
-            .is_some_and(|mut f| f.borrow_mut().load_texture(Arc::new(rgba), width, height))
+    pub fn load_texture(
+        &mut self,
+        id: impl Into<NodeId>,
+        rgba: Vec<u8>,
+        width: u32,
+        height: u32,
+    ) -> Result<(), UiError> {
+        let id = id.into();
+        if !self.tree.nodes.contains(id) {
+            return Err(UiError::NoNode);
+        }
+        let mut frame = self.frame_mut(id).ok_or(UiError::NotFrame)?;
+        match frame
+            .borrow_mut()
+            .load_texture(Arc::new(rgba), width, height)
+        {
+            true => Ok(()),
+            false => Err(UiError::ImageSize { width, height }),
+        }
     }
 
     /// Runs `f` before every frame that is drawn. It does not cause frames: for continuous motion,
@@ -976,7 +1031,8 @@ impl Ui<'_> {
     /// });
     /// # }
     /// ```
-    pub fn remove_element(&mut self, id: NodeId) -> bool {
+    pub fn remove_element(&mut self, id: impl Into<NodeId>) -> bool {
+        let id = id.into();
         self.tree.remove_element(id)
     }
 
@@ -992,7 +1048,8 @@ impl Ui<'_> {
     /// notes.retain(|&id| !ui.is_stale(id));
     /// # }
     /// ```
-    pub fn is_stale(&self, id: NodeId) -> bool {
+    pub fn is_stale(&self, id: impl Into<NodeId>) -> bool {
+        let id = id.into();
         !self.tree.nodes.contains(id)
     }
 
@@ -1020,9 +1077,10 @@ impl Ui<'_> {
     /// ```
     pub fn on_update<F: FnMut(&mut Ui, NodeId) + 'static>(
         &mut self,
-        id: NodeId,
+        id: impl Into<NodeId>,
         f: F,
     ) -> Option<HookId> {
+        let id = id.into();
         self.tree.nodes.get(id)?;
         Some(self.tree.hooks.add_update(id, Rc::new(RefCell::new(f))))
     }
@@ -1045,10 +1103,11 @@ impl Ui<'_> {
     /// ```
     pub fn after<F: FnOnce(&mut Ui, NodeId) + 'static>(
         &mut self,
-        id: NodeId,
+        id: impl Into<NodeId>,
         delay: Duration,
         f: F,
     ) -> TaskId {
+        let id = id.into();
         let mut f = Some(f);
         let once = move |ui: &mut Ui| {
             if let Some(f) = f.take() {
@@ -1075,10 +1134,11 @@ impl Ui<'_> {
     /// ```
     pub fn every<F: FnMut(&mut Ui, NodeId) + 'static>(
         &mut self,
-        id: NodeId,
+        id: impl Into<NodeId>,
         period: Duration,
         f: F,
     ) -> TaskId {
+        let id = id.into();
         let mut f = f;
         let tree = &mut *self.tree;
         let now = tree.clock.now();
@@ -1147,11 +1207,12 @@ impl Ui<'_> {
     /// ```
     pub fn animate<F: FnMut(&mut Ui, NodeId, f32) + 'static>(
         &mut self,
-        id: NodeId,
+        id: impl Into<NodeId>,
         duration: Duration,
         ease: Ease,
         f: F,
     ) -> TaskId {
+        let id = id.into();
         let start = self.tree.window.handle.is_some().then(Instant::now);
         let tree = &mut *self.tree;
         tree.animations
@@ -1318,7 +1379,7 @@ impl Ui<'_> {
     /// ui.open_window(WindowOptions::new("Settings").size(320.0, 200.0), move |ui| {
     ///     Button::new("Done", 120.0, 36.0)
     ///         .on_click(move |ui| {
-    ///             ui.in_window(WindowId::MAIN, move |ui| Text::set_text(ui, status, "done"));
+    ///             ui.in_window(WindowId::MAIN, move |ui| status.set_text(ui, "done"));
     ///             ui.close();
     ///         })
     ///         .build(ui);
@@ -1691,13 +1752,15 @@ impl Ui<'_> {
     }
 
     /// How far a node's content is scrolled.
-    pub fn scroll_of(&self, id: NodeId) -> Option<Vec2> {
+    pub fn scroll_of(&self, id: impl Into<NodeId>) -> Option<Vec2> {
+        let id = id.into();
         Some(self.tree.nodes.get(id)?.element.geometry().scroll)
     }
 
     /// The size a node would take if nothing constrained it, as `Size::Auto` uses. Text is
     /// measured once the window exists, and is empty before.
-    pub fn wanted_size(&mut self, id: NodeId) -> Option<Vec2> {
+    pub fn wanted_size(&mut self, id: impl Into<NodeId>) -> Option<Vec2> {
+        let id = id.into();
         let tree = &mut *self.tree;
         let node = tree.nodes.get(id)?;
         Some(tree.nodes.wanted_of(node, tree.gpu.as_mut()))
@@ -1720,7 +1783,8 @@ impl Ui<'_> {
     /// ui.set_scroll(page, (0.0, f32::MAX));
     /// # }
     /// ```
-    pub fn set_scroll(&mut self, id: NodeId, scroll: impl Into<Vec2>) {
+    pub fn set_scroll(&mut self, id: impl Into<NodeId>, scroll: impl Into<Vec2>) {
+        let id = id.into();
         let Some(node) = self.tree.nodes.get_mut(id) else {
             return;
         };
@@ -1731,7 +1795,7 @@ impl Ui<'_> {
     /// Scrolls everything a node is in just far enough to show it. The next layout does it, so it
     /// also works for a node that was only just added. What is larger than the view is shown from
     /// its start, and a hidden node is not scrolled to. Of several calls before a frame the last
-    /// one counts. False if there is no such node.
+    /// one counts.
     ///
     /// ```
     /// # use yoru::{widgets::{ScrollArea, Text}, utils::Size};
@@ -1744,13 +1808,14 @@ impl Ui<'_> {
     /// });
     /// # }
     /// ```
-    pub fn scroll_to(&mut self, id: NodeId) -> bool {
+    pub fn scroll_to(&mut self, id: impl Into<NodeId>) -> Result<(), UiError> {
+        let id = id.into();
         if self.is_stale(id) {
-            return false;
+            return Err(UiError::NoNode);
         }
         self.tree.nodes.reveal = Some(id);
         self.tree.nodes.repaint(id);
-        true
+        Ok(())
     }
 
     /// Where `scroll_to` would scroll the nearest scrolling node around `id`, without doing it: what
@@ -1770,7 +1835,8 @@ impl Ui<'_> {
     /// }
     /// # }
     /// ```
-    pub fn scroll_offset_at(&mut self, id: NodeId) -> Option<Vec2> {
+    pub fn scroll_offset_at(&mut self, id: impl Into<NodeId>) -> Option<Vec2> {
+        let id = id.into();
         if !self.is_shown(id) {
             return None;
         }
@@ -1778,12 +1844,10 @@ impl Ui<'_> {
         scroll_for(&mut tree.nodes, tree.gpu.as_mut()?, id)
     }
 
-    /// Gives back memory kept for removed nodes and returns how many bytes. A live node keeps the room
-    /// before its slot. The image atlas goes too while no image is loaded, and is made again with
-    /// the next one.
+    /// Frees the GPU pages that hold no image now, without waiting for them to time out, and
+    /// returns how many bytes that gave back.
     pub fn shrink_memory(&mut self) -> usize {
-        let atlas = self.tree.gpu.as_mut().map_or(0, |gpu| gpu.shrink_images());
-        self.tree.nodes.arena.shrink() + atlas
+        self.tree.gpu.as_mut().map_or(0, |gpu| gpu.shrink_images())
     }
 
     /// Removes everything under a node.
@@ -1803,13 +1867,15 @@ impl Ui<'_> {
     /// });
     /// # }
     /// ```
-    pub fn clear_children(&mut self, id: NodeId) -> bool {
+    pub fn clear_children(&mut self, id: impl Into<NodeId>) -> bool {
+        let id = id.into();
         self.tree.clear_children(id)
     }
 
     /// Draws again on the next frame, for a change nothing is told about, such as what a `Canvas`
     /// shows. It does not lay out again.
-    pub fn repaint(&mut self, id: NodeId) {
+    pub fn repaint(&mut self, id: impl Into<NodeId>) {
+        let id = id.into();
         self.tree.nodes.repaint(id);
     }
 

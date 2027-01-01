@@ -2,9 +2,10 @@ use crate::colors;
 use crate::common::{Callback, Place};
 use std::{cell::Cell, rc::Rc, time::Duration};
 use yoru::widgets::Widget;
+use yoru_core::TextHandle;
 
 use yoru_core::{
-    NodeId, TaskId, Ui,
+    FrameHandle, TaskId, Ui,
     layout::StackLayout,
     raw_elements::frame::Frame,
     utils::{Color, Cursor, Direction, Ease, Size, Vec2},
@@ -18,11 +19,12 @@ const SLIDE: Duration = Duration::from_millis(220);
 /// Opens and closes a built `GlassCollapsible`.
 #[derive(Clone)]
 pub struct GlassCollapsibleHandle {
-    pub root: NodeId,
+    pub root: FrameHandle,
     /// The title row, which opens and closes it.
-    pub header: NodeId,
-    body: NodeId,
-    arrow: NodeId,
+    pub header: FrameHandle,
+    body: FrameHandle,
+    arrow: FrameHandle,
+    label: TextHandle,
     open: Rc<Cell<bool>>,
     height: f32,
     /// How much of the content shows, from 0 to 1.
@@ -54,10 +56,8 @@ impl GlassCollapsibleHandle {
 
     /// The title.
     pub fn set_text(&self, ui: &mut Ui, text: &str) {
-        if let Some(&label) = ui.children(self.header).get(1)
-            && let Some(mut label) = ui.text_mut(label)
-        {
-            label.text = text.to_string().into();
+        if let Some(mut element) = self.label.get_mut(ui) {
+            element.text = text.to_string().into();
         }
     }
 
@@ -70,19 +70,19 @@ impl GlassCollapsibleHandle {
             ui.cancel(slide);
             ui.cancel(hide);
         }
-        if let Some(mut body) = ui.frame_mut(self.body) {
-            body.visible = true;
+        if let Some(mut element) = self.body.get_mut(ui) {
+            element.visible = true;
         }
         let (from, to) = (self.shown.get(), if open { 1.0 } else { 0.0 });
         let section = self.clone();
-        let slide = ui.animate(self.body, SLIDE, Ease::Out, move |ui, _, t| {
+        let slide = self.body.animate(ui, SLIDE, Ease::Out, move |ui, _, t| {
             section.place(ui, from + (to - from) * t);
         });
         let (body, open) = (self.body, self.open.clone());
         // or what cannot be seen would keep the focus
         let hide = ui.timeout(SLIDE, move |ui| {
             if !open.get()
-                && let Some(mut body) = ui.frame_mut(body)
+                && let Some(mut body) = body.get_mut(ui)
             {
                 body.visible = false;
             }
@@ -92,11 +92,11 @@ impl GlassCollapsibleHandle {
 
     fn place(&self, ui: &mut Ui, shown: f32) {
         self.shown.set(shown);
-        if let Some(mut body) = ui.frame_mut(self.body) {
+        if let Some(mut body) = self.body.get_mut(ui) {
             body.geometry.height = Size::Px(self.height * shown);
         }
         // the arrow turns from the side to down
-        if let Some(mut arrow) = ui.frame_mut(self.arrow) {
+        if let Some(mut arrow) = self.arrow.get_mut(ui) {
             arrow.geometry.rotation = 90.0 * (shown - 1.0);
         }
     }
@@ -161,10 +161,11 @@ impl GlassCollapsible {
         });
         let surface = style.frame(Size::Px(self.width), Size::Auto);
         let root = ui.frame(surface);
-        crate::colors::ringed(ui, root);
+        crate::colors::ringed(ui, root.into());
         self.place.apply(ui, root);
         let (mut header, mut body, mut arrow) = (root, root, root);
-        ui.child_of(root, |ui| {
+        let mut text = None;
+        root.add(ui, |ui| {
             ui.stack(
                 StackLayout::vertical(Size::Px(self.width), Size::Auto),
                 |ui| {
@@ -172,7 +173,7 @@ impl GlassCollapsible {
                         Frame::new(Size::Px(self.width), Size::Px(HEADER), Color::TRANSPARENT);
                     title.cursor = Some(Cursor::Click);
                     header = ui.frame(title);
-                    ui.child_of(header, |ui| {
+                    header.add(ui, |ui| {
                         arrow = ui.frame(
                             Frame::new(
                                 Size::Px(9.0),
@@ -189,7 +190,7 @@ impl GlassCollapsible {
                             HEADER,
                         );
                         label.geometry.offset = Vec2::new(34.0, label.geometry.offset.y());
-                        ui.text(label);
+                        text = Some(ui.text(label));
                     });
                     let cut = Frame::new(
                         Size::Px(self.width),
@@ -198,17 +199,18 @@ impl GlassCollapsible {
                     );
                     // the content stays where it is, and is cut off as this gets shorter
                     body = ui.frame(cut.clip(true));
-                    ui.child_of(body, content);
+                    body.add(ui, content);
                 },
             );
         });
-        flatten(ui, root);
+        flatten(ui, root.into());
 
         let handle = GlassCollapsibleHandle {
-            root,
-            header,
-            body,
+            root: root,
+            header: header,
+            body: body,
             arrow,
+            label: text.expect("child_of runs its closure"),
             open: Rc::new(Cell::new(self.open)),
             height: self.height,
             shown: Rc::default(),
@@ -216,12 +218,12 @@ impl GlassCollapsible {
             on_change: Callback::new(self.on_change),
         };
         handle.place(ui, if self.open { 1.0 } else { 0.0 });
-        if let Some(mut body) = ui.frame_mut(body) {
-            body.visible = self.open;
+        if let Some(mut element) = body.get_mut(ui) {
+            element.visible = self.open;
         }
         let inner = handle.clone();
-        if let Some(mut title) = ui.frame_mut(header) {
-            title.set_on_click(move |ui, _| inner.toggle(ui));
+        if let Some(mut element) = header.get_mut(ui) {
+            element.set_on_click(move |ui, _| inner.toggle(ui));
         }
         handle
     }

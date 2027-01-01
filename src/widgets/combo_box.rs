@@ -1,8 +1,9 @@
+use crate::UiError;
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
 use crate::widgets::theme::Widget;
 use crate::{
-    EventId, NodeId, Ui,
+    EventId, FrameHandle, Ui,
     input::{Key, KeyEvent, NamedKey},
     raw_elements::{
         frame::{Frame, Shadow},
@@ -149,9 +150,9 @@ fn to_options<S: Into<String>>(options: impl IntoIterator<Item = S>) -> Vec<Comb
 /// Reads and changes a built `ComboBox`.
 #[derive(Clone)]
 pub struct ComboBoxHandle {
-    pub root: NodeId,
+    pub root: FrameHandle,
     input: TextInputHandle,
-    arrow: NodeId,
+    arrow: FrameHandle,
     state: Rc<RefCell<State>>,
     on_change: Callback<usize>,
 }
@@ -160,7 +161,7 @@ handle_methods!(ComboBoxHandle);
 
 impl ComboBoxHandle {
     /// Gives it the focus, which opens the list.
-    pub fn focus(&self, ui: &mut Ui) -> bool {
+    pub fn focus(&self, ui: &mut Ui) -> Result<(), UiError> {
         self.input.focus(ui)
     }
 
@@ -242,7 +243,7 @@ impl ComboBoxHandle {
             // not now, or the click on an option that took the focus would find no list
             let handle = self.clone();
             ui.timeout(Duration::ZERO, move |ui| {
-                if ui.focused() != Some(handle.root) {
+                if ui.focused() != Some(handle.root.id) {
                     handle.close(ui);
                 }
             });
@@ -266,7 +267,7 @@ impl ComboBoxHandle {
         let (style, backdrop) = (state.style, state.backdrop);
         let (open, active) = (state.open.clone(), state.active);
         drop(state);
-        let Some(field) = ui.area(self.root).filter(|_| count > 0) else {
+        let Some(field) = self.root.area(ui).filter(|_| count > 0) else {
             self.close(ui);
             return;
         };
@@ -282,9 +283,9 @@ impl ComboBoxHandle {
             style.row_height * count.min(style.visible_rows.max(1)) as f32,
         );
         let at = place(field.pos, field.size.y(), size, ui.window_size());
-        let list = match open.filter(|list| !ui.is_stale(list.list)) {
+        let list = match open.filter(|list| !list.list.is_stale(ui)) {
             Some(list) => {
-                if let Some(mut frame) = ui.frame_mut(list.list) {
+                if let Some(mut frame) = list.list.get_mut(ui) {
                     frame.geometry.offset = at;
                     frame.geometry.height = Size::Px(size.y());
                 }
@@ -296,7 +297,7 @@ impl ComboBoxHandle {
                 let handle = self.clone();
                 let escape = ui.on_escape(move |ui| {
                     // a field that is left closes its list
-                    if ui.focused() == Some(handle.root) {
+                    if ui.focused() == Some(handle.root.id) {
                         ui.blur();
                     }
                     handle.close(ui);
@@ -307,7 +308,7 @@ impl ComboBoxHandle {
                 list
             }
         };
-        ui.set_scroll(list.list, Vec2::ZERO);
+        list.list.set_scroll(ui, Vec2::ZERO);
         if let Some(row) = active {
             list.scroll_to_row(ui, row);
         }
@@ -340,7 +341,7 @@ impl ComboBoxHandle {
             list = list.backdrop(backdrop);
         }
         let list = list.build(ui);
-        if let Some(mut frame) = ui.frame_mut(list.list) {
+        if let Some(mut frame) = list.list.get_mut(ui) {
             frame.geometry.layer = LAYER;
             frame.style.border = style.border_width;
             frame.style.border_color = style.border_color;
@@ -352,19 +353,19 @@ impl ComboBoxHandle {
         }
         // it is not inside of the field, so it has to follow when that is removed or hidden
         let handle = self.clone();
-        ui.on_update(list.list, move |ui, _| {
-            if !ui.is_shown(handle.root) {
+        list.list.on_update(ui, move |ui, _| {
+            if !handle.root.is_shown(ui) {
                 handle.close(ui);
             }
         });
         // and when that moves, by scrolling or with the window
         let (handle, id) = (self.clone(), list.list);
         after_layout(ui, id, move |ui| {
-            let (Some(field), Some(list)) = (ui.area(handle.root), ui.area(id)) else {
+            let (Some(field), Some(list)) = (handle.root.area(ui), id.area(ui)) else {
                 return;
             };
             let to = place(field.pos, field.size.y(), list.size, ui.window_size());
-            if let Some(mut frame) = ui.frame_mut(id)
+            if let Some(mut frame) = id.get_mut(ui)
                 && frame.geometry.offset != to
             {
                 frame.geometry.offset = to;
@@ -386,7 +387,7 @@ impl ComboBoxHandle {
         let handle = self.clone();
         frame.set_on_click(move |ui, _| handle.pick(ui, row));
         let frame = ui.frame(frame);
-        ui.child_of(frame, |ui| {
+        frame.add(ui, |ui| {
             let text = state.options[option].text.clone();
             let color = if state.selected == Some(option) {
                 style.selected_text
@@ -412,7 +413,7 @@ impl ComboBoxHandle {
         let mut state = self.state.borrow_mut();
         state.active = Some(row);
         for (i, id) in state.open.iter().flat_map(VirtualHandle::built) {
-            if let Some(&id) = ui.children(id).first()
+            if let Some(&id) = id.children(ui).first()
                 && let Some(mut frame) = ui.frame_mut(id)
             {
                 frame.style.color = state.color(i);
@@ -441,7 +442,7 @@ impl ComboBoxHandle {
         };
         let changed = state.selected.replace(option) != Some(option);
         drop(state);
-        if ui.focused() == Some(self.root) {
+        if ui.focused() == Some(self.root.id) {
             ui.blur();
         }
         self.close(ui);
@@ -459,7 +460,7 @@ impl ComboBoxHandle {
             ui.remove_event(escape);
         }
         if let Some(list) = open {
-            ui.remove_element(list.list);
+            list.list.remove(ui);
         }
     }
 }
@@ -537,7 +538,7 @@ impl ComboBox {
             .placed(self.placement)
             .build(ui);
         let mut arrow = input.root;
-        ui.child_of(input.root, |ui| {
+        input.root.add(ui, |ui| {
             arrow = ui.frame(part(style.arrow).triangle(Direction::Down));
         });
 

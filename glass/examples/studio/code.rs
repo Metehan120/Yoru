@@ -262,7 +262,7 @@ pub fn menu(ui: &mut Ui) {
         .on_select(|_, index| println!("{index}"))
         .build();
     let button = GlassButton::new("Open menu", 140.0, 40.0).build(ui);
-    button.set_on_click(ui, move |ui| menu.open_below(ui, button.root));
+    button.set_on_click(ui, move |ui| menu.open_below(ui, button.root.id));
 }
 
 pub fn modal(ui: &mut Ui) {
@@ -289,7 +289,7 @@ pub fn popover(ui: &mut Ui) {
         Text::new("A glass popover").at((16.0, 28.0)).build(ui);
     });
     let button = GlassButton::new("Open popover", 140.0, 40.0).build(ui);
-    button.set_on_click(ui, move |ui| popover.open_below(ui, button.root));
+    button.set_on_click(ui, move |ui| popover.open_below(ui, button.root.id));
 }
 
 pub fn toast(ui: &mut Ui) {

@@ -29,7 +29,7 @@ ui.access_root([panel]);
 
 The tree is yours: it does not have to follow how the nodes are nested on screen, and children are read in the order you give them. A node is in it only if it has an `Access` and is listed in `access_root` or in the children of a node that is in it. What is hidden or removed is left out, with all that you put under it.
 
-For a built-in widget, use the id in its handle, such as `button.root`. `Text` gives its id directly.
+For a built-in widget, use the id in its handle, such as `button.root`. `Text` gives a `TextHandle`, whose `id` is the node.
 
 ## What can be said
 
