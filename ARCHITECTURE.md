@@ -109,7 +109,7 @@ Hit targets go into a grid of 64 pixel squares, so an event only looks at what i
 
 - **Rects** are instanced quads. Corners, borders, shadows and shapes are signed distance fields in the shader.
 - **Rounded clips** travel with the transform a rect, image or glyph already points to, and the same shaders cut to them. They add no pass and no texture.
-- **Backdrops** read what the lower layers drew, so a layer with one starts a new render pass, but only when something below it changed. Otherwise the blurred texture of an earlier frame is used again. Only the area around the glass is shrunk for blurring, and it is copied only for glass that is sharp or blurred less than 4 pixels.
+- **Backdrops** read what the lower layers drew, so a layer with one starts a new render pass, but only when something below it changed. Otherwise the blurred texture of an earlier frame is used again. Only the areas around the glass, up to 4 where it is far apart, are shrunk for blurring, and they are copied only for glass that is sharp or blurred less than 4 pixels.
 - **Text** is shaped by cosmic-text and drawn from a glyph atlas. Shaped texts are kept between frames.
 - **Images** share atlas pages. With the `thread-pool` feature, one worker thread makes the pages and writes the pixels, in the order asked for. The UI thread reserves the space.
 - **Canvas** lends its closure an encoder and a texture. **In-place textures** are bound as they are, with no copy.

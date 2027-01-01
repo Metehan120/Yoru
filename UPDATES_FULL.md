@@ -83,7 +83,7 @@ Widgets on glass: see-through, blurred, bent and animated.
 - What is behind a piece of glass is only looked at again when something below it changed.
 - A frame is one render pass, and one more for each layer of glass with something new behind it.
 - Glass reads the window itself where the system allows it, and a canvas of the renderer's own elsewhere.
-- Only the area and the sizes a blur can read are made, two sizes in one pass where possible.
+- Only the areas and the sizes a blur can read are made, two sizes in one pass where possible. Glass that is far apart, such as a toolbar and a tab bar, is looked behind apart, in up to 4 areas of the same pass.
 - The pipelines share the screen and transform bindings (`gpu/pipeline.rs`) and their common shader code (`wgsl/common.wgsl`).
 - Blurred and bent glass looks less pixelated.
 - A wide blur is done once on the small versions and kept with them, so a pixel of glass takes 4 samples of it instead of 25. It costs a texture of a third of the window for each layer with glass.

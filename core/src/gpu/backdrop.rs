@@ -22,12 +22,18 @@ const MOST_LEVELS: u32 = 8;
 const MOST_BELOW: usize = 1024;
 /// The furthest `glass` in `frame.wgsl` bends what it shows, in logical pixels.
 const MOST_BEND: f32 = 44.0;
+/// The most separate parts of the window that are made for one layer.
+const MOST_AREAS: usize = 4;
+
+/// `[left, top, right, bottom]` in physical pixels, inside the window.
+type Area = [u32; 4];
 
 /// What one layer's backdrops can read.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Reach {
-    /// `[left, top, right, bottom]` in physical pixels, inside the window.
-    pub area: [u32; 4],
+    /// Where its glass looks, apart where it is far apart. The first `used` are in use.
+    areas: [Area; MOST_AREAS],
+    used: usize,
     /// How many smaller levels the widest blur needs.
     pub levels: usize,
     /// The first level one of them reads, 0 being the window at its full size. A blur of 4 pixels
@@ -38,13 +44,47 @@ pub struct Reach {
 }
 
 impl Reach {
+    pub fn areas(&self) -> &[Area] {
+        &self.areas[..self.used]
+    }
+
+    /// Adds what one glass looks at. It joins the areas it saves nothing to keep apart from, and
+    /// when there is no room for one more, the one that grows the least by it.
+    fn add(&mut self, mut new: Area) {
+        let size = |a: Area| u64::from(a[2] - a[0]) * u64::from(a[3] - a[1]);
+        let both = |a: Area, b: Area| {
+            [
+                a[0].min(b[0]),
+                a[1].min(b[1]),
+                a[2].max(b[2]),
+                a[3].max(b[3]),
+            ]
+        };
+        loop {
+            let grows = |a: Area| size(both(a, new)).saturating_sub(size(a) + size(new));
+            let closest = (0..self.used).min_by_key(|&n| grows(self.areas[n]));
+            match closest {
+                Some(n) if grows(self.areas[n]) == 0 || self.used == MOST_AREAS => {
+                    // bigger now, so it may reach others
+                    new = both(self.areas[n], new);
+                    self.used -= 1;
+                    self.areas[n] = self.areas[self.used];
+                    self.areas[self.used] = [0; 4];
+                }
+                _ => break,
+            }
+        }
+        self.areas[self.used] = new;
+        self.used += 1;
+    }
+
     /// Whether what was made for this is enough for `other` too.
     fn covers(&self, other: &Self) -> bool {
-        let ([left, top, right, bottom], own) = (other.area, self.area);
-        own[0] <= left
-            && own[1] <= top
-            && own[2] >= right
-            && own[3] >= bottom
+        let inside = |&[left, top, right, bottom]: &Area| {
+            let mut own = self.areas().iter();
+            own.any(|own| own[0] <= left && own[1] <= top && own[2] >= right && own[3] >= bottom)
+        };
+        other.areas().iter().all(inside)
             && self.first <= other.first
             && self.levels >= other.levels
             && self.soft & other.soft == other.soft
@@ -96,7 +136,14 @@ pub fn reach(
     // the blur's samples, and what the smaller levels average around each of them
     let around = widest + 4.0 * (1u32 << levels) as f32 + 2.0;
 
-    let mut area = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
+    let mut reach = Reach {
+        areas: [[0; 4]; MOST_AREAS],
+        used: 0,
+        levels,
+        first: first.min(levels),
+        soft,
+    };
+    let (width, height) = (size.0 as f32, size.1 as f32);
     for rect in glass() {
         // as `glass` in `frame.wgsl` unpacks them
         let bend = (rect.stops >> 16) as f32 / 65535.0;
@@ -110,27 +157,17 @@ pub fn reach(
         let shown = transform.map_or(own, |t| t.bounds(own));
         let [left, top] = shown.start().get();
         let [right, bottom] = shown.end().get();
-        area = [
-            area[0].min(left * scale - grow),
-            area[1].min(top * scale - grow),
-            area[2].max(right * scale + grow),
-            area[3].max(bottom * scale + grow),
+        let area = [
+            (left * scale - grow).floor().clamp(0.0, width) as u32,
+            (top * scale - grow).floor().clamp(0.0, height) as u32,
+            (right * scale + grow).ceil().clamp(0.0, width) as u32,
+            (bottom * scale + grow).ceil().clamp(0.0, height) as u32,
         ];
+        if area[0] < area[2] && area[1] < area[3] {
+            reach.add(area);
+        }
     }
-
-    let (width, height) = (size.0 as f32, size.1 as f32);
-    let area = [
-        area[0].floor().clamp(0.0, width) as u32,
-        area[1].floor().clamp(0.0, height) as u32,
-        area[2].ceil().clamp(0.0, width) as u32,
-        area[3].ceil().clamp(0.0, height) as u32,
-    ];
-    (area[0] < area[2] && area[1] < area[3]).then_some(Reach {
-        area,
-        levels,
-        first: first.min(levels),
-        soft,
-    })
+    (reach.used > 0).then_some(reach)
 }
 
 /// `area` of the window as the pixels of a level of this size, rounded outwards.
@@ -463,23 +500,24 @@ impl Backdrops {
         let last = reach.levels.min(levels.len() - 1);
         let first = reach.first.min(last);
         if first == 0 {
-            let [x, y, right, bottom] = reach.area;
-            let origin = wgpu::Origin3d { x, y, z: 0 };
-            encoder.copy_texture_to_texture(
-                wgpu::TexelCopyTextureInfo {
-                    origin,
-                    ..drawn.texture.as_image_copy()
-                },
-                wgpu::TexelCopyTextureInfo {
-                    origin,
-                    ..texture.as_image_copy()
-                },
-                wgpu::Extent3d {
-                    width: right - x,
-                    height: bottom - y,
-                    depth_or_array_layers: 1,
-                },
-            );
+            for &[x, y, right, bottom] in reach.areas() {
+                let origin = wgpu::Origin3d { x, y, z: 0 };
+                encoder.copy_texture_to_texture(
+                    wgpu::TexelCopyTextureInfo {
+                        origin,
+                        ..drawn.texture.as_image_copy()
+                    },
+                    wgpu::TexelCopyTextureInfo {
+                        origin,
+                        ..texture.as_image_copy()
+                    },
+                    wgpu::Extent3d {
+                        width: right - x,
+                        height: bottom - y,
+                        depth_or_array_layers: 1,
+                    },
+                );
+            }
         }
         // the levels before `first` are read by no glass, so they are left out two at a time
         let mut level = 0;
@@ -495,8 +533,11 @@ impl Backdrops {
             level += by;
             let side = |v: u32| (v >> level).max(1);
             let size = (side(self.size.0), side(self.size.1));
-            let area = on_level(reach.area, self.size, size);
-            draw_over(encoder, pipeline, from, &levels[level].1, Some(area));
+            let areas = reach
+                .areas()
+                .iter()
+                .map(|&area| on_level(area, self.size, size));
+            draw_over(encoder, pipeline, from, &levels[level].1, areas);
         }
         for level in 1..=last {
             // a window too small for some of them reads the last one in their place
@@ -504,9 +545,12 @@ impl Backdrops {
             if wanted {
                 let side = |v: u32| (v >> level).max(1);
                 let size = (side(self.size.0), side(self.size.1));
-                let area = on_level(reach.area, self.size, size);
+                let areas = reach
+                    .areas()
+                    .iter()
+                    .map(|&area| on_level(area, self.size, size));
                 let (from, to) = (&levels[level].0, &soft[level - 1]);
-                draw_over(encoder, &self.blur, from, to, Some(area));
+                draw_over(encoder, &self.blur, from, to, areas);
             }
         }
     }
@@ -514,7 +558,8 @@ impl Backdrops {
     /// Shows a frame that was drawn into the canvas in the window.
     pub fn show(&self, encoder: &mut wgpu::CommandEncoder, window: &wgpu::TextureView) {
         if let Some(canvas) = &self.canvas {
-            draw_over(encoder, &self.copy, &canvas.read, window, None);
+            let whole = [0, 0, self.size.0, self.size.1];
+            draw_over(encoder, &self.copy, &canvas.read, window, [whole]);
         }
     }
 }
@@ -524,7 +569,8 @@ fn draw_over(
     pipeline: &wgpu::RenderPipeline,
     from: &wgpu::BindGroup,
     to: &wgpu::TextureView,
-    only: Option<[u32; 4]>,
+    // `[x, y, width, height]`, all drawn in one pass
+    only: impl IntoIterator<Item = [u32; 4]>,
 ) {
     let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
         color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -537,8 +583,8 @@ fn draw_over(
     });
     pass.set_pipeline(pipeline);
     pass.set_bind_group(0, from, &[]);
-    if let Some([x, y, width, height]) = only {
+    for [x, y, width, height] in only {
         pass.set_scissor_rect(x, y, width, height);
+        pass.draw(0..3, 0..1);
     }
-    pass.draw(0..3, 0..1);
 }

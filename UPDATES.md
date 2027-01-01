@@ -68,6 +68,7 @@ A role can be one of `Role` or any string. A click from the screen reader runs t
 
 - The GPU renderer was reworked, so a frame has less to record.
 - What is behind a piece of glass is only looked at again when something there changed, and a wide blur takes far fewer samples.
+- Glass that is far apart, such as a toolbar and a tab bar, no longer pays for the window between them.
 - Mouse moves are handled at most once per frame, however often the mouse reports.
 - A color change only paints again.
 
