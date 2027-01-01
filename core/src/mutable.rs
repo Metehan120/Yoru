@@ -120,6 +120,14 @@ macro_rules! element_mut {
         element_mut!($name, $element);
 
         impl<'a> $name<'a> {
+            /// To set handlers through: they change no size, so this only asks for a repaint,
+            /// which finds the node under the cursor from then on.
+            #[inline]
+            pub(crate) fn for_handlers(&mut self) -> &mut $element {
+                self.mark(Change::Paint);
+                self.element
+            }
+
             /// `borrow_mut_style`, for as long as the `Ui` is borrowed.
             pub(crate) fn into_style(mut self) -> &'a mut $style {
                 self.mark($asks);

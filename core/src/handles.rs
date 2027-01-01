@@ -270,7 +270,7 @@ macro_rules! input {
                 mut f: impl FnMut(&mut Ui, $handle, (StyleMut<'_, $style>, GeometryMut<'_>)) + 'static,
             ) -> &mut Self {
                 let handle = self.handle;
-                self.element.set_on_click(move |ui, element| f(ui, handle, element));
+                self.element.for_handlers().set_on_click(move |ui, element| f(ui, handle, element));
                 self
             }
 
@@ -280,7 +280,7 @@ macro_rules! input {
                 mut f: impl FnMut(&mut Ui, $handle, (StyleMut<'_, $style>, GeometryMut<'_>)) + 'static,
             ) -> &mut Self {
                 let handle = self.handle;
-                self.element.set_on_hover(move |ui, element| f(ui, handle, element));
+                self.element.for_handlers().set_on_hover(move |ui, element| f(ui, handle, element));
                 self
             }
 
@@ -290,7 +290,7 @@ macro_rules! input {
                 mut f: impl FnMut(&mut Ui, $handle, (StyleMut<'_, $style>, GeometryMut<'_>)) + 'static,
             ) -> &mut Self {
                 let handle = self.handle;
-                self.element.set_on_leave(move |ui, element| f(ui, handle, element));
+                self.element.for_handlers().set_on_leave(move |ui, element| f(ui, handle, element));
                 self
             }
 
@@ -300,7 +300,7 @@ macro_rules! input {
                 mut f: impl FnMut(&mut Ui, $handle, (StyleMut<'_, $style>, GeometryMut<'_>)) + 'static,
             ) -> &mut Self {
                 let handle = self.handle;
-                self.element.set_on_focus(move |ui, element| f(ui, handle, element));
+                self.element.for_handlers().set_on_focus(move |ui, element| f(ui, handle, element));
                 self
             }
 
@@ -310,7 +310,7 @@ macro_rules! input {
                 mut f: impl FnMut(&mut Ui, $handle, (StyleMut<'_, $style>, GeometryMut<'_>)) + 'static,
             ) -> &mut Self {
                 let handle = self.handle;
-                self.element.set_on_blur(move |ui, element| f(ui, handle, element));
+                self.element.for_handlers().set_on_blur(move |ui, element| f(ui, handle, element));
                 self
             }
 
@@ -321,6 +321,7 @@ macro_rules! input {
             ) -> &mut Self {
                 let handle = self.handle;
                 self.element
+                    .for_handlers()
                     .set_on_move(move |ui, element, event| f(ui, handle, element, event));
                 self
             }
@@ -332,6 +333,7 @@ macro_rules! input {
             ) -> &mut Self {
                 let handle = self.handle;
                 self.element
+                    .for_handlers()
                     .set_on_drag(move |ui, element, event| f(ui, handle, element, event));
                 self
             }
@@ -343,6 +345,7 @@ macro_rules! input {
             ) -> &mut Self {
                 let handle = self.handle;
                 self.element
+                    .for_handlers()
                     .set_on_key(move |ui, _, event| f(ui, handle, event));
                 self
             }
@@ -354,6 +357,7 @@ macro_rules! input {
             ) -> &mut Self {
                 let handle = self.handle;
                 self.element
+                    .for_handlers()
                     .set_on_mouse(move |ui, _, event| f(ui, handle, event));
                 self
             }
@@ -365,6 +369,7 @@ macro_rules! input {
             ) -> &mut Self {
                 let handle = self.handle;
                 self.element
+                    .for_handlers()
                     .set_on_drop(move |ui, _, event| f(ui, handle, event));
                 self
             }
@@ -376,6 +381,7 @@ macro_rules! input {
             ) -> &mut Self {
                 let handle = self.handle;
                 self.element
+                    .for_handlers()
                     .set_on_touchpad(move |ui, _, event| f(ui, handle, event));
                 self
             }
@@ -387,6 +393,7 @@ macro_rules! input {
             ) -> &mut Self {
                 let handle = self.handle;
                 self.element
+                    .for_handlers()
                     .set_on_pinch(move |ui, _, event| f(ui, handle, event));
                 self
             }
@@ -397,7 +404,7 @@ macro_rules! input {
                 mut f: impl FnMut(&mut Ui, $handle, f32) -> bool + 'static,
             ) -> &mut Self {
                 let handle = self.handle;
-                self.element.set_on_wheel(move |ui, dy| f(ui, handle, dy));
+                self.element.for_handlers().set_on_wheel(move |ui, dy| f(ui, handle, dy));
                 self
             }
         }
@@ -441,6 +448,7 @@ impl SetHandlers<FrameMut<'_>, FrameHandle> {
     ) -> &mut Self {
         let handle = self.handle;
         self.element
+            .for_handlers()
             .set_on_text(move |ui, event| f(ui, handle, event));
         self
     }
@@ -451,6 +459,7 @@ impl SetHandlers<TextMut<'_>, TextHandle> {
     pub fn on_link(&mut self, mut f: impl FnMut(&mut Ui, TextHandle, &str) + 'static) -> &mut Self {
         let handle = self.handle;
         self.element
+            .for_handlers()
             .set_on_link(move |ui, link| f(ui, handle, link));
         self
     }
