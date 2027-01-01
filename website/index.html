@@ -51,21 +51,21 @@
 <span class="k">fn</span> main() -&gt; Result&lt;(), Box&lt;<span class="k">dyn</span> std::error::Error&gt;&gt; {
     <span class="k">let mut</span> app = App::new();
 
-    app.setup(|ui| {
-        <span class="k">let</span> status = Text::new(<span class="s">"idle"</span>).at(Vec2::new(20.0, 20.0)).build(ui);
+<span class="ran" data-fires="setup">    app.setup(|ui| {</span>
+<span class="ran" data-fires="setup">        <span class="k">let</span> status = Text::new(<span class="s">"idle"</span>).at(Vec2::new(20.0, 20.0)).build(ui);</span>
 
-        <span class="k">let mut</span> clicks = 0;
-        Button::new(<span class="s">"Click me"</span>, 200.0, 48.0)
-            .at(Vec2::new(20.0, 60.0))
-            .on_click(<span class="k">move</span> |ui| {
-                clicks += 1;
-<span class="ran">                Text::set_text(ui, status,
-                    &amp;format!(<span class="s">"clicked {clicks} times"</span>));</span>
-            })
-            .build(ui);
-    });
+<span class="ran" data-fires="setup">        <span class="k">let mut</span> clicks = 0;</span>
+<span class="ran" data-fires="setup">        Button::new(<span class="s">"Click me"</span>, 200.0, 48.0)</span>
+<span class="ran" data-fires="setup">            .at(Vec2::new(20.0, 60.0))</span>
+<span class="ran" data-fires="click">            .on_click(<span class="k">move</span> |ui| {</span>
+<span class="ran" data-fires="click">                clicks += 1;</span>
+<span class="ran" data-fires="click">                Text::set_text(ui, status,</span>
+<span class="ran" data-fires="click">                    &amp;format!(<span class="s">"clicked {clicks} times"</span>));</span>
+<span class="ran" data-fires="click">            })</span>
+<span class="ran" data-fires="setup">            .build(ui);</span>
+<span class="ran" data-fires="setup">    });</span>
 
-    app.run()
+<span class="ran" data-fires="run">    app.run()</span>
 }</pre>
       </div>
       <figure class="live">

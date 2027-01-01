@@ -68,24 +68,29 @@ theme(document.documentElement.dataset.theme);
 
 // the demo next to the example: plays by itself until the visitor takes over
 const demo = $(".stage"), button = $("#demo-button"), status = $("#demo-status");
-const pointer = $("#pointer"), caption = $("#caption"), ran = $(".ran");
+const pointer = $("#pointer"), caption = $("#caption");
 let count = 0, timer, lit;
+// lights the lines of the example that are running: setup, click or run
+const light = (part, ms) => {
+  clearTimeout(lit);
+  $$(".ran").forEach((line) => line.classList.toggle("lit", line.dataset.fires === part));
+  if (ms) lit = setTimeout(() => light("run"), ms);
+};
 const write = () => { status.textContent = count ? `clicked ${count} times` : "idle"; };
 const click = () => {
   count++;
   write();
-  ran.classList.add("lit");
-  clearTimeout(lit);
-  lit = setTimeout(() => ran.classList.remove("lit"), 700);
-  caption.textContent = "on_click changes the text by its id. Nothing else is rebuilt.";
+  light("click", 900);
+  caption.textContent = "on_click runs: it counts, then changes the text by its id. setup does not run again.";
 };
 // [what happens, how long it stays]
 const press = () => button.classList.add("pressed");
 const release = () => { button.classList.remove("pressed"); click(); };
 const steps = [
-  [() => { count = 0; write(); button.classList.remove("over"); pointer.classList.remove("over");
+  [() => { count = 0; write(); button.classList.remove("over"); pointer.classList.remove("over"); light("setup", 1400);
     caption.textContent = "setup runs once and builds the text and the button. Try it."; }, 1600],
-  [() => { button.classList.add("over"); pointer.classList.add("over"); }, 1000],
+  [() => { button.classList.add("over"); pointer.classList.add("over"); light("run");
+    caption.textContent = "app.run waits for input. Hovering runs none of your code."; }, 1400],
   [press, 250], [release, 1600], [press, 250], [release, 2200],
 ];
 let step = 0;
