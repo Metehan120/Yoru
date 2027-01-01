@@ -21,7 +21,7 @@ Boxes come from the tree after each layout, so the layout records nothing. A rot
 
 ## Without a window
 
-With the `headless` feature, `Headless` runs a UI that is never shown and draws it into an image. It needs a GPU, but no display and no event loop, so it works on any thread. It is for screenshot tests, pictures for docs, and for anything that writes UI code without a screen to look at, such as a script or an AI.
+With the `headless` feature, which is on by default, `Headless` runs a UI that is never shown and draws it into an image. It needs a GPU, but no display and no event loop, so it works on any thread. It is for screenshot tests, pictures for docs, and for anything that writes UI code without a screen to look at, such as a script or an AI.
 
 ```rust,ignore
 use std::time::Duration;
@@ -59,7 +59,7 @@ A screenshot shows what the renderer draws, not what a desktop does with it: a s
 The studio of `yoru-glass` takes these as arguments, in order:
 
 ```sh
-cargo run -p yoru-glass --example studio --features profile,headless -- \
+cargo run -p yoru-glass --example studio --features profile -- \
     --click 81,84 --wait 600 --screenshot studio.png --tree tree.txt
 ```
 

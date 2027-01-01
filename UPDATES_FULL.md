@@ -63,7 +63,7 @@ Widgets on glass: see-through, blurred, bent and animated.
 
 ### Without a window
 
-- The `headless` feature, off by default, in `yoru-core`, `yoru` and `yoru-glass`.
+- The `headless` feature, on by default, in `yoru-core`, `yoru` and `yoru-glass`.
 - `Headless::new(width, height, scale)` builds a UI with no window, which needs a GPU but no display. `setup` builds it.
 - Input: `move_to`, `click`, `mouse_down`, `mouse_up`, `scroll`, `key`, `type_text` and `set_modifiers`.
 - Time only passes with `advance`, for animations, timers and multi-clicks.

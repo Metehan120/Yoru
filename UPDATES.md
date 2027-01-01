@@ -59,7 +59,7 @@ A role can be one of `Role` or any string. A click from the screen reader runs t
 
 ### Without a window
 
-With the `headless` feature, `Headless` runs a UI that is never shown. It takes clicks, the wheel and keys, lets time pass when told to, and saves a screenshot or prints the tree. Good for screenshot tests, and for tools and AI that write UI code and cannot see it. A normal build has none of it.
+With the `headless` feature, on by default, `Headless` runs a UI that is never shown. It takes clicks, the wheel and keys, lets time pass when told to, and saves a screenshot or prints the tree. Good for screenshot tests, and for tools and AI that write UI code and cannot see it. Turn off the default features to leave it out.
 
 ```rust,ignore
 let mut app = Headless::new(800.0, 600.0, 1.0)?;

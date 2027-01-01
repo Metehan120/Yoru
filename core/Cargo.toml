@@ -27,7 +27,7 @@ accesskit = { version = "0.25", optional = true }
 png = { version = "0.18", optional = true }
 
 [features]
-default = ["clipboard-image", "icons"]
+default = ["clipboard-image", "headless", "icons"]
 clipboard-image = ["arboard/image-data"]
 # the `Icon` enum and its font
 icons = []
