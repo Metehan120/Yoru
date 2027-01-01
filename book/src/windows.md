@@ -87,7 +87,13 @@ Button::new("Player", 400.0, 32.0)
     .build(ui);
 ```
 
-With [`yoru-glass`](https://crates.io/crates/yoru-glass), `GlassTitleBar` is one ready made.
+`TitleBar` is one ready made, with buttons to minimize, maximize and close, and `GlassTitleBar` of [`yoru-glass`](https://crates.io/crates/yoru-glass) is the same on glass:
+
+```rust,ignore
+TitleBar::new("Player").build(ui);
+```
+
+Neither resizes the window from its edges.
 
 ## Window controls
 

@@ -155,7 +155,7 @@ The design has a name, **F.R.A.M.E.**:
 
 ## Features
 
-- **Widgets:** buttons, checkboxes, toggles, radio groups, dropdowns, searchable combo boxes, date pickers, number fields, sliders, color pickers, progress bars, spinners, tabs, tooltips, toasts, menus, popovers, modals, collapsibles, splitters, tables and scroll areas
+- **Widgets:** buttons, checkboxes, toggles, radio groups, dropdowns, searchable combo boxes, date pickers, number fields, sliders, color pickers, progress bars, spinners, tabs, tooltips, toasts, menus, popovers, modals, collapsibles, splitters, tables, scroll areas and a title bar
 - **Text input:** single and multi-line, passwords, selection, clipboard, undo and redo, and input methods for CJK
 - **Text:** wrapping, rich spans, links, right-to-left and mixed scripts, emoji, custom fonts, and selection across several texts
 - **Long lists:** `VirtualList` builds only the rows near the view, and rows can differ in height. `Table` adds columns to sort and resize

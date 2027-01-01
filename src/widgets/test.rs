@@ -2062,3 +2062,16 @@ fn tabs_without_a_tab_can_be_restyled() {
     let tabs = Tabs::new(100.0, 100.0).build(&mut tree.ui());
     tabs.set_style(&mut tree.ui(), Default::default());
 }
+
+#[test]
+fn a_title_bar_has_the_buttons_asked_for() {
+    let mut tree = crate::testing::RenderTree::new();
+    let mut ui = tree.ui();
+    let all = crate::widgets::TitleBar::new("a").build(&mut ui);
+    assert_eq!(all.buttons().count(), 3);
+    let close = crate::widgets::TitleBar::new("b")
+        .minimize(false)
+        .maximize(false)
+        .build(&mut ui);
+    assert_eq!(close.buttons().count(), 1);
+}

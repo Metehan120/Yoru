@@ -63,6 +63,7 @@ Widgets on glass: see-through, blurred, bent and animated.
 
 ### Windows
 
+- `TitleBar`, for a window without decorations, with `TitleBarStyle`.
 - `WindowOptions` has `max_size`, `decorations`, `transparent`, `blur`, `position`, `maximized`, `fullscreen`, `level` and `icon`, and `App::set_window_options` gives them to the main window.
 - `Ui::set_window_level`, `set_min_window_size`, `set_max_window_size`, `request_window_size`, `focus_window` and `drag_window`.
 - `transparent` windows show what is behind them where `WindowColor::Background` is see-through. Not with DirectX on Windows.

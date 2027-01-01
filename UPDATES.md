@@ -42,7 +42,7 @@ The new `studio` example shows every widget, with a live example and its source 
 ### Windows
 
 - Windows can be see-through and blurred, drop their decorations, stay on top or at the bottom, open maximized or fullscreen, and have an icon, a position and a maximum size. `App::set_window_options` gives all of that to the main window.
-- `ui.drag_window()` moves it for a title bar of your own.
+- `TitleBar` is a title bar for a window without decorations, and `ui.drag_window()` moves it for one of your own.
 - `Ui` also changes the level and size limits, asks for a size and focuses the window.
 
 ### A tree for screen readers

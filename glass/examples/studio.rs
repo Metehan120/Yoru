@@ -13,7 +13,7 @@ use yoru_core::input::{MouseButton, MouseKind};
 
 use yoru::widgets::{GlobalWidgetTheme, ScrollArea, Text, Widget, WidgetColor, WidgetTheme};
 use yoru_core::{
-    App, NodeId, Ui,
+    App, NodeId, Ui, WindowOptions,
     layout::{Align, GridLayout, Justify, StackLayout},
     raw_elements::{frame::Frame, text::RawText},
     utils::{Color, Size, TextAlign, Vec2, Weight},
@@ -22,7 +22,7 @@ use yoru_glass::{
     GlassButton, GlassCheckbox, GlassCollapsible, GlassColorPicker, GlassComboBox, GlassDatePicker,
     GlassDropdown, GlassLoupe, GlassMenu, GlassModal, GlassNumberInput, GlassPanel,
     GlassPasswordInput, GlassPopover, GlassProgressBar, GlassRadioGroup, GlassSlider, GlassTabBar,
-    GlassTable, GlassTextInput, GlassTheme, GlassToasts, GlassToggle, GlassTooltip,
+    GlassTable, GlassTextInput, GlassTheme, GlassTitleBar, GlassToasts, GlassToggle, GlassTooltip,
     GlobalGlassTheme,
 };
 
@@ -330,18 +330,16 @@ fn setup(ui: &mut Ui) -> [NodeId; 2] {
     let mut pages = None;
     let window = StackLayout::vertical(Size::Fill, Size::Fill);
     ui.stack(window, |ui| {
-        let mut header = StackLayout::horizontal(Size::Fill, Size::Px(72.0)).padding(GAP);
+        // the window has no decorations, so this is what moves and closes it
+        let bar = StackLayout::vertical(Size::Fill, Size::Px(52.0)).padding(8.0);
+        ui.stack(bar, |ui| {
+            GlassTitleBar::new("yoru-glass studio").build(ui);
+        });
+        let mut header = StackLayout::horizontal(Size::Fill, Size::Px(64.0)).padding(GAP);
         header.align = Align::Center;
         header.justify = Justify::SpaceBetween;
         let mut tabs = None;
         ui.stack(header, |ui| {
-            let title = StackLayout::horizontal(Size::Px(140.0), Size::Px(28.0));
-            ui.stack(title, |ui| {
-                let name = text(ui, "yoru-glass", 19.0, (0.0, 0.0));
-                if let Some(mut name) = ui.text_mut(name) {
-                    name.style.weight = Weight::BOLD;
-                }
-            });
             let bar = GlassTabBar::new(["Widgets", "Code"], 120.0).selected(1);
             tabs = Some(bar.build(ui));
             theme_button(ui);
@@ -389,10 +387,11 @@ fn setup(ui: &mut Ui) -> [NodeId; 2] {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let mut app = App::new()
-        .set_app_title("yoru-glass studio")
-        .set_window_size(1200.0, 780.0)
-        .set_min_window_size(900.0, 640.0);
+    let window = WindowOptions::new("yoru-glass studio")
+        .size(1200.0, 780.0)
+        .min_size(900.0, 640.0)
+        .decorations(false);
+    let mut app = App::new().set_window_options(window);
 
     app.setup(|ui| {
         setup(ui);

@@ -43,7 +43,7 @@
 //! `HoverArea`, `Collapsible` for content under a header that hides it, `Splitter` for two panes with a
 //! draggable divider, and `VirtualList`, for long lists, which only builds the rows that are on
 //! screen, and `Table`, the same with columns to sort and resize. Over the rest: `Modal` for a card that takes all the input, `Popover` for any content under a button, and `Menu` for a list that
-//! opens at the pointer or under a node.
+//! opens at the pointer or under a node. `TitleBar` is for a window without decorations.
 
 macro_rules! frame_methods {
     () => {
@@ -409,6 +409,7 @@ mod test;
 mod text;
 mod text_input;
 mod theme;
+mod title_bar;
 mod toast;
 mod toggle;
 pub(crate) mod tooltip;
@@ -417,6 +418,7 @@ mod virtual_list;
 pub use markdown::{Markdown, MarkdownHandle, MarkdownStyle};
 pub use {
     button::*,
+    title_bar::*,
     canvas::*,
     checkbox::*,
     collapsible::{Collapsible, CollapsibleHandle, CollapsibleStyle},
