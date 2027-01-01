@@ -1,6 +1,8 @@
 //! `Ui`, the only way to read or change a window's tree. Handlers get one, and so does `App::setup`.
 
 use crate::{
+    dnd::DragOut,
+    input::MouseButton,
     Theme,
     app::Mailbox,
     raw_elements::ElementKind,
@@ -331,6 +333,66 @@ impl Ui<'_> {
         }
     }
 
+    /// Keeps the window over or under the others, which Wayland has no way to ask for.
+    pub fn set_window_level(&mut self, level: winit::window::WindowLevel) {
+        if let Some(w) = &self.tree.window.handle {
+            w.set_window_level(level);
+        }
+    }
+
+    /// The smallest the window can be made, in logical pixels. `None` takes the limit away.
+    pub fn set_min_window_size(&mut self, size: Option<Vec2>) {
+        if let Some(w) = &self.tree.window.handle {
+            w.set_min_surface_size(size.map(logical));
+        }
+    }
+
+    /// The biggest the window can be made, in logical pixels. `None` takes the limit away.
+    pub fn set_max_window_size(&mut self, size: Option<Vec2>) {
+        if let Some(w) = &self.tree.window.handle {
+            w.set_max_surface_size(size.map(logical));
+        }
+    }
+
+    /// Asks the desktop for another window size, in logical pixels. It may say no, and what it
+    /// gives is reported back as a resize.
+    pub fn request_window_size(&mut self, size: Vec2) {
+        if let Some(w) = &self.tree.window.handle {
+            // an answer at once comes as an event too
+            let _ = w.request_surface_size(logical(size));
+        }
+    }
+
+    /// Brings the window to the front with the keyboard, where the desktop allows it.
+    pub fn focus_window(&mut self) {
+        if let Some(w) = &self.tree.window.handle {
+            w.focus_window();
+        }
+    }
+
+    /// Moves the window with the pointer until the button is let go, for a title bar of the app's
+    /// own. Call it on the press. False if the desktop would not.
+    ///
+    /// ```
+    /// # use yoru::{input::{MouseButton, MouseKind}, widgets::Button};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// Button::new("My title bar", 400.0, 32.0)
+    ///     .on_mouse(|ui, _, event| {
+    ///         if event.kind == MouseKind::Press(MouseButton::Left) {
+    ///             ui.drag_window();
+    ///         }
+    ///     })
+    ///     .build(ui);
+    /// # }
+    /// ```
+    pub fn drag_window(&mut self) -> bool {
+        self.tree
+            .window
+            .handle
+            .as_ref()
+            .is_some_and(|w| w.drag_window().is_ok())
+    }
+
     /// Gives a node the focus, which key events go to. False if it does not exist or has neither
     /// a key nor a click handler. Enter and Space click a focused node that has no key handler.
     ///
@@ -410,6 +472,36 @@ impl Ui<'_> {
             self.tree.input.carried = Some(Rc::new(data));
         }
         dragging
+    }
+
+    /// Drags text or files out to another app. Call it with the left button down, usually from
+    /// `on_drag` once the pointer has moved a little. The desktop takes over the pointer, so that
+    /// drag ends there and then, along with what it carried to drop targets. False if the button
+    /// is not down.
+    ///
+    /// It takes Wayland, Windows or macOS: on X11 `DragOut::on_end` hears false at once. Files
+    /// dropped back on a window of the app arrive at `on_file_drop`.
+    ///
+    /// ```
+    /// # use yoru::{input::{DragOut, DragPhase}, raw_elements::frame::Frame, utils::{Color, Size}};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let mut file = Frame::new(Size::Px(80.0), Size::Px(40.0), Color::hex(0xFFB454));
+    /// file.set_on_drag(|ui, _, drag| {
+    ///     if drag.phase == DragPhase::Move && drag.total.abs().max_element() > 4.0 {
+    ///         ui.start_drag(DragOut::files(["report.pdf"]).on_end(|_, dropped| {
+    ///             println!("dropped: {dropped}");
+    ///         }));
+    ///     }
+    /// });
+    /// ui.frame(file);
+    /// # }
+    /// ```
+    pub fn start_drag(&mut self, drag: DragOut) -> bool {
+        let held = self.tree.input.held.contains(&MouseButton::Left);
+        if held {
+            self.tree.requests.push(Request::Drag(drag));
+        }
+        held
     }
 
     /// Focuses the next node in line, as Tab does. False if there is none.
@@ -1762,4 +1854,9 @@ impl Ui<'_> {
     pub fn remove_state(&mut self, id: StateId) -> bool {
         self.tree.remove_state(id)
     }
+}
+
+/// A size of ours as winit takes it.
+fn logical(size: Vec2) -> winit::dpi::Size {
+    winit::dpi::LogicalSize::new(size.x(), size.y()).into()
 }

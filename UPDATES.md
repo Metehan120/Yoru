@@ -2,33 +2,46 @@
 
 ## 0.2.0 (not released yet)
 
-Glass widgets, themes, and a faster way to draw.
+The big one: a second widget library made of glass, themes, keyboard focus, drag and drop, screen readers, window controls and a reworked renderer.
 
 ### `yoru-glass`
 
-A new crate with widgets on glass: see-through, blurred, bent and animated. Buttons, toggles, sliders, checkboxes, radio groups, tab bars, tabs with pages, dropdowns, combo boxes, menus, text and number inputs, a date picker, progress bars, popovers, modals, collapsibles, toasts, tooltips, panels and a magnifying loupe. They all work from the keyboard.
+A new crate with widgets on glass: see-through, blurred, bent and animated. All of them work from the keyboard.
 
-`GlassPanel` and `GlassModal` hold other widgets, and `GlassTable`, `GlassColorPicker`, `GlassPasswordInput`, `GlassSpinner`, `GlassSplitter`, `GlassText`, `GlassMarkdown`, `GlassScrollArea` and `GlassVirtualList` put those of `yoru` on glass.
+- **Controls:** buttons, toggles, sliders, checkboxes, radio groups, tab bars and tabs with pages.
+- **Pickers and inputs:** dropdowns, combo boxes, menus, text and number inputs, and a date picker.
+- **Surfaces and feedback:** panels, modals, popovers, collapsibles, toasts, tooltips and progress bars.
+- **`GlassLoupe`:** a magnifying glass you can drag around.
+- **The rest of `yoru`:** table, color picker, password input, spinner, splitter, text, Markdown, scroll area and virtual list, all on glass. Shapes, images and canvases are there under `Plain` names.
+- **Its own theme:** light by default, with `GlassTheme::dark()`, `frosted()` and `clear()`, or your own colors, opacity, blur, shine, rim and shadow.
 
-Glass has a theme of its own, `GlobalGlassTheme::set_theme`, apart from the one of `yoru`: light by default, with `GlassTheme::dark()`, `frosted()` and `clear()`, or your own colors, opacity, blur, shine, rim and shadow. `GlassColor` names its colors.
+The new `studio` example shows every widget, with a live example and its source for each. `yoru` has one too.
 
 ### Themes
 
-- `ui.add_color(color)` adds a color a window can change. `ui.set_color(id, color)` changes everything that has it, at any time. Nothing is measured again, it is only painted again.
-- `.alpha(..)` and `.lighten(..)` make a color more see-through or lighter, and a variable stays one.
-- The default styles are made of such colors. `WidgetColor::Accent` colors all widgets, and `WidgetColor::Accent.on(Widget::Slider)` one kind of them.
-- `GlobalWidgetTheme::set_theme` colors every window. `WidgetTheme::light()` is a white theme, and you can make your own.
-- `WindowColor::Background` and `WindowColor::ScrollBar` are the window behind everything and the scrollbar thumbs.
-- `ui.add_color(..)` and `ui.remove_color(..)` make and drop colors while the app runs.
-- `ui.color(..)` reads a variable, and `ui.mix(..)` animates between two.
-- `set_global_colors` gives colors to every window, for crates with widgets of their own.
+- `WidgetTheme::light()` is a white theme, and `GlobalWidgetTheme::set_theme` colors every window. You can make your own.
+- `WidgetColor::Accent` colors all widgets, and `WidgetColor::Accent.on(Widget::Slider)` one kind of them. `WidgetTheme::change_all` does it for every kind at once.
+- `ui.add_color(color)` makes a color of your own, and `ui.set_color(id, color)` changes everything that has it while the app runs. Nothing is measured again, it is only painted again.
+- `.alpha(..)` and `.lighten(..)` make variants that follow their color, `ui.color(..)` reads one, and `ui.mix(..)` animates between two.
+- The window behind everything, the scrollbar thumbs and the focus ring have colors too.
 
-### Faster
+### Keyboard focus
 
-- What is behind a piece of glass is only looked at again when something there changed.
-- The GPU renderer was reworked, so a frame has less to record.
-- Selecting text in an input no longer lags with fonts that are slow to shape.
-- Mouse moves are handled at most once per frame, however often the mouse reports. `ui.disable_move_coalescing(true)` gives every one.
+- Tab and Shift+Tab move through what takes keys or is clicked, in the order it was built, and scroll to it. Enter and Space click.
+- A ring shows where the keyboard is, and a mouse click hides it.
+- A modal keeps the focus inside, and Escape closes only what was opened last.
+- `ui.set_tab_stop`, `ui.set_keeps_tab`, `ui.set_focus_ring` and `ui.disable_tab_focus` change how it behaves.
+
+### Drag and drop
+
+- `ui.on_drop(id, ..)` makes a node a target for what `ui.set_drag_data(..)` gives a drag.
+- `ui.start_drag(..)` drags text or files out to other apps, on Wayland, Windows and macOS.
+
+### Windows
+
+- Windows can be see-through and blurred, drop their decorations, stay on top or at the bottom, open maximized or fullscreen, and have an icon, a position and a maximum size. `App::set_window_options` gives all of that to the main window.
+- `ui.drag_window()` moves it for a title bar of your own.
+- `Ui` also changes the level and size limits, asks for a size and focuses the window.
 
 ### A tree for screen readers
 
@@ -44,23 +57,41 @@ A role can be one of `Role` or any string. A click from the screen reader runs t
 
 ### Also new
 
-- Tab and Shift+Tab move the focus as in a browser: through what takes keys or is clicked, in the order it was built, and inside a modal while one is open. Enter and Space click, and a ring shows where the focus is (`WindowColor::FocusRing`, or per node with `ui.set_focus_ring`; black on glass, white on dark glass, `GlassColor::FocusRing`). `ui.set_tab_stop`, `ui.set_keeps_tab`, `ui.disable_tab_focus`, `ui.focus_next` and `ui.focus_previous` change this.
-- `ui.on_drop(id, ..)` makes a node a drop target for what `ui.set_drag_data(..)` gives a drag.
-- The `profile` feature also measures the time the GPU takes for a frame.
-- `TextInputHandle::set_on_focus` tells when a field gets or loses the focus.
-- `Date::from_typed` reads a date as people write it.
+- `ui.enable_smooth_scrolling(true)` makes a mouse wheel glide. On by itself in a window with glass widgets.
 - `Markdown` draws tables.
-- An example: `theme`.
+- `Date::from_typed` reads a date as people write it.
+- `TextInputHandle::set_on_focus` tells when a field gets or loses the focus.
+- The `profile` feature also measures the time the GPU takes for a frame.
+- Two examples besides the studios: `theme` and `screen_reader`.
+
+### Faster
+
+- The GPU renderer was reworked, so a frame has less to record.
+- What is behind a piece of glass is only looked at again when something there changed, and a wide blur takes far fewer samples.
+- Mouse moves are handled at most once per frame, however often the mouse reports.
+- A color change only paints again.
+
+### Fixed
+
+- Selecting text in an input no longer lags with fonts that are slow to shape.
+- Blurred and bent glass looks less pixelated.
 
 ### Upgrading from 0.1.2
 
-Set the version to `0.2.0`. Code that uses the widgets and `Ui` needs no changes.
-
-Three things look, compare or behave differently:
+Set the version to `0.2.0`. Code that uses the widgets and `Ui` builds without changes. These behave differently:
 
 - Tab moves the focus now. A key handler that wants Tab for itself needs `ui.set_keeps_tab(id, true)`.
+- `on_mouse`, `on_mouse_event`, `on_move` and `on_drag` get one move per frame. A drawing app that needs every point uses `ui.disable_move_coalescing(true)`.
 - `ACCENT`, `ACCENT_HOVER` and `ON_ACCENT` are variables now. They draw as before, but are no longer equal to the plain color.
 - The background of selected text in a `Text` is the accent color.
+
+`WindowOptions` has new public fields, so writing a `WindowOptions { .. }` with every field by hand no longer builds. Start from `WindowOptions::new`.
+
+### Good to know
+
+- A see-through window takes a compositor, and DirectX on Windows usually cannot do it.
+- Wayland lets a window choose neither its position nor whether it stays on top.
+- Nothing can be dragged out to other apps on X11.
 
 ## 0.1.2
 

@@ -29,3 +29,7 @@ Focus goes to a text input on click and to anything marked `focus_on_click`. The
 ## File drop
 
 winit gives a list of `file://` URIs when a drag enters the window. `dnd/` decodes them into paths, and the window-wide handlers get `Hover`, then `Drop` or `Cancel`.
+
+## Drag out
+
+Only the event loop can start one, so `Ui::start_drag` leaves a request for the app. It starts it if the left button is still down, lets go of the mouse, since the release goes to the desktop, and keeps `on_end` until winit says how it ended.

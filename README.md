@@ -161,7 +161,8 @@ The design has a name, **F.R.A.M.E.**:
 - **Long lists:** `VirtualList` builds only the rows near the view, and rows can differ in height. `Table` adds columns to sort and resize
 - **Drawing:** rounded corners, clips that follow them, borders, gradients, shadows, shapes, rotation, images, and backdrops that blur and bend what is behind
 - **Your own GPU work:** show a wgpu texture, or draw into a `Canvas`
-- **Input:** click, hover, drag, wheel, pinch, touchpad, key and focus handlers on elements, touchpad scrolling that glides on, shortcuts for the whole window, and file drop
+- **Windows:** several of them, with or without decorations, see-through and blurred where the desktop allows it, always on top or bottom, and title bars of your own
+- **Input:** click, hover, drag, wheel, pinch, touchpad, key and focus handlers on elements, touchpad scrolling that glides on, shortcuts for the whole window, drag and drop inside the window and out to other apps, and file drop
 - **Time:** timers, eased animations, and hooks that run on every frame drawn
 - **Threads:** send messages from any thread to a handler on the UI thread
 - **Windows:** several at once, sharing one GPU device, with HiDPI, zoom, and the light or dark theme of the system

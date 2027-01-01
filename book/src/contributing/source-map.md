@@ -18,7 +18,7 @@ Yoru is a Cargo workspace of two crates: **`yoru-core`** in `core/` (everything 
 | `core/src/renderer/` | The tree: arena, nodes, layout, painting, input, tasks, animations, profiling, and the debug overlay's drawing |
 | `core/src/gpu/` | wgpu: the three pipelines, atlases, transforms, shaders in `wgsl/` |
 | `core/src/utils/` | Colors, geometry, easing, shapes, text layout |
-| `core/src/clipboard.rs`, `core/src/dnd/` | Clipboard and file drop |
+| `core/src/clipboard.rs`, `core/src/dnd/` | Clipboard, file drop and drag out |
 | `examples/` | Runnable examples |
 | `apps/yoru-media-player/` | A video player, its own crate |
 | `benchmarks/` | The same app in Yoru and other toolkits |

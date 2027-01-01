@@ -56,11 +56,18 @@ Widgets on glass: see-through, blurred, bent and animated.
 - What you say about a node does not follow the node: call `Ui::access` again when it changes. There are no text carets yet.
 - An example: `screen_reader`.
 
+### Windows
+
+- `WindowOptions` has `max_size`, `decorations`, `transparent`, `blur`, `position`, `maximized`, `fullscreen`, `level` and `icon`, and `App::set_window_options` gives them to the main window.
+- `Ui::set_window_level`, `set_min_window_size`, `set_max_window_size`, `request_window_size`, `focus_window` and `drag_window`.
+- `transparent` windows show what is behind them where `WindowColor::Background` is see-through. Not with DirectX on Windows.
+
 ### Drag and drop
 
 - `Ui::on_drop` and `set_on_drop` make a frame or a text a drop target.
 - `Ui::set_drag_data` gives a drag something to carry.
 - `DropEvent` and `DropPhase` (`Enter`, `Over`, `Leave`, `Drop`). `DropEvent::data` reads what is carried.
+- `Ui::start_drag` drags text or files out to other apps, with `input::DragOut`. On Wayland, Windows and macOS.
 
 ### Other additions
 

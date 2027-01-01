@@ -533,6 +533,12 @@ fn window_controls_do_nothing_before_the_window_exists() {
     ui.set_fullscreen(true);
     ui.set_maximized(true);
     ui.set_title("x");
+    ui.set_window_level(crate::WindowLevel::AlwaysOnTop);
+    ui.set_min_window_size(Some(Vec2::splat(10.0)));
+    ui.set_max_window_size(None);
+    ui.request_window_size(Vec2::splat(100.0));
+    ui.focus_window();
+    assert!(!ui.drag_window());
     assert!(!ui.is_fullscreen() && !ui.is_maximized());
 }
 

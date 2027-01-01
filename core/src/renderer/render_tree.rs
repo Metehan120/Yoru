@@ -5,6 +5,7 @@ use std::{error::Error, sync::Arc, time::Instant};
 use winit::window::Window;
 
 use crate::{
+    dnd::DragEnd,
     app::Waker,
     gpu::{Gpu, Shared},
     gpu_config::WgpuConfig,
@@ -28,12 +29,15 @@ use crate::{
     utils::{Font, Vec2, WindowColor},
     window::{Request, WindowId},
 };
+use winit::data_transfer::DataTransferId;
 
 #[derive(Default)]
 pub struct RenderTree {
     pub id: WindowId,
     /// Waiting for the app.
     pub requests: Vec<Request>,
+    /// The drag out to other apps that is going on, and who hears how it ends.
+    pub outgoing: Option<(DataTransferId, DragEnd)>,
     pub nodes: Nodes,
     pub scene: Scene,
     pub input: Input,
@@ -85,7 +89,7 @@ impl RenderTree {
         config: &WgpuConfig,
         shared: Option<&Shared>,
     ) -> Result<(), Box<dyn Error>> {
-        let mut gpu = Gpu::new(window.clone(), config, shared)?;
+        let mut gpu = Gpu::new(window.clone(), config, shared, self.window.transparent)?;
         gpu.set_waker(self.waker.clone());
         self.gpu = Some(gpu);
 

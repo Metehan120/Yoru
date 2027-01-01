@@ -22,6 +22,8 @@ pub struct WindowState {
     pub theme: Option<Theme>,
     /// Fully covered by other windows. macOS gives no frame to draw then.
     pub occluded: bool,
+    /// Asked to show what is behind it, see `WindowOptions::transparent`.
+    pub transparent: bool,
     /// In physical pixels. Everything else is in logical ones, see `size`.
     pub physical: [u32; 2],
     /// The logical size asked for, which `size` is until the window exists, and then the last
@@ -54,6 +56,7 @@ impl Default for WindowState {
             handle: None,
             theme: None,
             occluded: false,
+            transparent: false,
             physical: [0, 0],
             asked: WindowOptions::DEFAULT_SIZE,
             scale: 1.0,

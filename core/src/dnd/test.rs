@@ -52,3 +52,18 @@ fn windows_drives_and_shares_become_paths() {
     // elsewhere that is a file like any other
     assert_eq!(decode("file:///C:/a", false).as_deref(), Some("/C:/a"));
 }
+
+#[test]
+fn a_dragged_path_comes_back_as_it_was() {
+    for (path, windows) in [
+        ("/home/a b/c#d%.txt", false),
+        ("/tmp/\u{e9}", false),
+        ("C:/a b/c", true),
+        ("//server/share/a", true),
+    ] {
+        let uri = super::encode(path.as_bytes(), windows);
+        assert!(!uri.contains(' ') && !uri.contains('#'), "{uri}");
+        assert_eq!(super::decode(&uri, windows).as_deref(), Some(path));
+    }
+    assert_eq!(super::encode(b"C:\\a", true), "file:///C:/a");
+}

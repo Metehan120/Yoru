@@ -2,6 +2,7 @@
 //! input, draws a frame when something asked for one, and sleeps otherwise.
 
 use crate::{
+    dnd::DragOut,
     gpu::{Gpu, Shared},
     gpu_config::WgpuConfig,
     raw_elements::{FileDrop, MouseKind, TextEvent, TouchpadKind},
@@ -31,7 +32,7 @@ use winit::{
         ButtonSource, ElementState, Ime, MouseButton, MouseScrollDelta, ScrollSource, TouchPhase,
         WindowEvent,
     },
-    event_loop::{ActiveEventLoop, ControlFlow, DndAction, EventLoop, EventLoopProxy},
+    event_loop::{ActiveEventLoop, ControlFlow, DndAction, DragIcon, EventLoop, EventLoopProxy},
     keyboard::{Key, NamedKey},
     window::{Window, WindowAttributes},
 };
@@ -197,6 +198,31 @@ impl Screen {
         }
     }
 
+    /// Hands a drag over to the desktop, which takes the pointer with it.
+    fn start_drag(&mut self, el: &dyn ActiveEventLoop, mut drag: DragOut) {
+        let on_end = drag.on_end.take();
+        let icon = drag.icon.take().map(DragIcon::from);
+        // let go of before it could start
+        let held = self.tree.input.held.contains(&MouseButton::Left);
+        let started = self.tree.window.handle.as_ref().filter(|_| held).and_then(|w| {
+            el.start_drag(w.id(), drag.send_data(), &[DndAction::Copy], icon)
+                .ok()
+        });
+        match started {
+            Some(id) => {
+                self.tree.outgoing = on_end.map(|f| (id, f));
+                // the release goes to the desktop
+                self.tree.drop_mouse();
+            }
+            None => {
+                if let Some(f) = on_end {
+                    f(&mut self.tree.ui(), false);
+                }
+            }
+        }
+        self.request_redraw();
+    }
+
     /// Creates the OS window, if there is none yet.
     fn open(
         &mut self,
@@ -214,7 +240,26 @@ impl Screen {
         let logical = |size: Vec2| LogicalSize::new(size.x(), size.y());
         let mut attributes = WindowAttributes::default()
             .with_title(options.title.clone())
-            .with_resizable(options.resizable);
+            .with_resizable(options.resizable)
+            .with_decorations(options.decorations)
+            .with_transparent(options.transparent)
+            .with_blur(options.blur)
+            .with_maximized(options.maximized)
+            .with_window_level(options.level)
+            .with_window_icon(options.icon.clone())
+            .with_fullscreen(
+                options
+                    .fullscreen
+                    .then_some(winit::monitor::Fullscreen::Borderless(None)),
+            );
+        if let Some(size) = options.max_size {
+            attributes = attributes.with_max_surface_size(logical(size));
+        }
+        if let Some(at) = options.position {
+            let at = winit::dpi::LogicalPosition::new(at.x(), at.y());
+            attributes = attributes.with_position(at);
+        }
+        self.tree.window.transparent = options.transparent;
         // always given, so the size `Ui::window_size` reported before the window existed holds
         attributes = attributes.with_surface_size(logical(options.asked_size()));
         if let Some(size) = options.min_size {
@@ -443,6 +488,18 @@ impl<const DEBUG: bool> App<DEBUG> {
         self
     }
 
+    /// All that the main window is opened with, in place of what was set before. An empty title
+    /// keeps the one there was.
+    pub fn set_window_options(mut self, mut options: WindowOptions) -> Self {
+        let main = &mut self.screens[0];
+        if options.title.is_empty() {
+            options.title = std::mem::take(&mut main.options.title);
+        }
+        main.tree.window.asked = options.asked_size();
+        main.options = options;
+        self
+    }
+
     /// Asks for a frame of every window.
     pub fn request_redraw(&mut self) {
         self.screens.iter().for_each(Screen::request_redraw);
@@ -583,6 +640,11 @@ impl<const DEBUG: bool> App<DEBUG> {
                         screen.overlay = on;
                         screen.tree.scene.fresh = true;
                         screen.request_redraw();
+                    }
+                }
+                Request::Drag(drag) => {
+                    if let Some(screen) = self.screens.iter_mut().find(|s| s.tree.id == from) {
+                        screen.start_drag(el, drag);
                     }
                 }
                 Request::Close(id) => {
@@ -866,6 +928,8 @@ impl<const DEBUG: bool> ApplicationHandler for App<DEBUG> {
                 dragged.clear();
                 screen.file_drop(FileDrop::Cancel)
             }
+            WindowEvent::OutgoingDragDropped { id, .. } => screen.drag_ended(id, true),
+            WindowEvent::OutgoingDragCanceled { id } => screen.drag_ended(id, false),
             WindowEvent::MouseWheel {
                 delta,
                 phase,

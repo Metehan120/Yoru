@@ -1671,3 +1671,13 @@ fn bench_glass() {
         );
     }
 }
+
+#[test]
+fn only_a_see_through_window_keeps_the_alpha_of_its_background() {
+    use crate::gpu::{CLEAR, clear_color};
+    let half = Some(crate::utils::Color::rgba(255, 255, 255, 0));
+    assert_eq!(clear_color(half, false).a, 1.0);
+    assert_eq!(clear_color(half, true), wgpu::Color::TRANSPARENT);
+    assert_eq!(clear_color(None, true), wgpu::Color::TRANSPARENT);
+    assert_eq!(clear_color(None, false), CLEAR);
+}

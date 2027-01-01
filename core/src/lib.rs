@@ -198,6 +198,8 @@ pub use ui::*;
 pub use window::{WindowId, WindowOptions};
 /// Whether the system is light or dark, see `Ui::system_theme`.
 pub use winit::window::Theme;
+/// Over or under the other windows, see `WindowOptions::level`.
+pub use winit::window::WindowLevel;
 pub mod utils;
 /// Rows, columns and grids, added with `Ui::stack` and `Ui::grid`.
 pub mod layout {
@@ -223,6 +225,7 @@ pub mod __private {
 
 /// What handlers receive.
 pub mod input {
+    pub use crate::dnd::DragOut;
     pub use crate::raw_elements::events::{
         Drag, DragPhase, DropEvent, DropPhase, FileDrop, MouseEvent, MouseKind, Pinch, Pointer,
         TextEvent, TouchpadEvent, TouchpadKind,

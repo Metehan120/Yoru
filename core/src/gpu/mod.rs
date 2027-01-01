@@ -41,6 +41,45 @@ const CLEAR: wgpu::Color = wgpu::Color {
     a: 1.0,
 };
 
+/// The way to blend the window with what is behind it, if there is one.
+fn see_through(modes: &[wgpu::CompositeAlphaMode]) -> Option<wgpu::CompositeAlphaMode> {
+    use wgpu::CompositeAlphaMode as Mode;
+    // Metal only calls it post multiplied, and X11 often only says to do as the window does
+    [Mode::PreMultiplied, Mode::PostMultiplied, Mode::Inherit]
+        .into_iter()
+        .find(|mode| modes.contains(mode))
+}
+
+/// The clear color of a window. An opaque one ignores the alpha, and a see-through one wants the
+/// color multiplied by it.
+fn clear_color(color: Option<Color>, transparent: bool) -> wgpu::Color {
+    let Some(color) = color else {
+        return if transparent {
+            wgpu::Color::TRANSPARENT
+        } else {
+            CLEAR
+        };
+    };
+    let [r, g, b, a] = color.get_color();
+    let a = if transparent { a } else { 1.0 };
+    // the shaders turn sRGB to linear themselves, and so does this. The compositor blends what is
+    // encoded, so the alpha is multiplied in before that
+    let linear = |c: f32| {
+        let c = f64::from(c * a);
+        if c <= 0.04045 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    wgpu::Color {
+        r: linear(r),
+        g: linear(g),
+        b: linear(b),
+        a: f64::from(a),
+    }
+}
+
 /// One stacking level of a frame. Within it rects are drawn first, then images, then text, and
 /// the next layer goes over all three.
 #[derive(Default, Clone, PartialEq)]
@@ -151,6 +190,8 @@ pub struct Gpu {
     /// Made for the first backdrop.
     backdrops: Option<Backdrops>,
     clear: wgpu::Color,
+    /// Whether the surface is blended with what is behind the window.
+    transparent: bool,
     /// `None` where the GPU cannot time.
     #[cfg(feature = "profile")]
     timer: Option<timing::GpuTimer>,
@@ -169,6 +210,7 @@ impl Gpu {
         window: Arc<dyn Window>,
         desired: &WgpuConfig,
         shared: Option<&Shared>,
+        transparent: bool,
     ) -> Result<Self, Box<dyn Error>> {
         let size = window.surface_size();
         let scale = window.scale_factor() as f32;
@@ -197,8 +239,15 @@ impl Gpu {
         if usages.contains(backdrop::READABLE) {
             config.usage |= backdrop::READABLE;
         }
+        let alpha = transparent
+            .then(|| see_through(&surface.get_capabilities(&shared.adapter).alpha_modes))
+            .flatten();
+        if let Some(alpha) = alpha {
+            config.alpha_mode = alpha;
+        }
         surface.configure(&shared.device, &config);
         let mut gpu = Self::with(shared, Some(surface), config, scale);
+        gpu.transparent = alpha.is_some();
         gpu.images.configure(&gpu.device, desired.image_memory);
         Ok(gpu)
     }
@@ -246,6 +295,7 @@ impl Gpu {
             scale,
             backdrops: None,
             clear: CLEAR,
+            transparent: false,
             #[cfg(feature = "profile")]
             timer,
             freed: Freed::default(),
@@ -437,26 +487,9 @@ impl Gpu {
         Some(handle)
     }
 
-    /// What shows where nothing is drawn, the default without one. The window is opaque.
+    /// What shows where nothing is drawn, the default without one.
     pub(crate) fn set_clear(&mut self, color: Option<Color>) {
-        // the shaders turn sRGB to linear themselves, and so does this
-        let linear = |c: f32| {
-            let c = f64::from(c);
-            if c <= 0.04045 {
-                c / 12.92
-            } else {
-                ((c + 0.055) / 1.055).powf(2.4)
-            }
-        };
-        let clear = color.map_or(CLEAR, |color| {
-            let [r, g, b, _] = color.get_color();
-            wgpu::Color {
-                r: linear(r),
-                g: linear(g),
-                b: linear(b),
-                a: 1.0,
-            }
-        });
+        let clear = clear_color(color, self.transparent);
         // glass keeps what it saw while the layers below it stay the same, which this is under
         if std::mem::replace(&mut self.clear, clear) != clear
             && let Some(backdrops) = &mut self.backdrops

@@ -20,6 +20,51 @@ Rect::new(Size::Px(40.0), Size::Px(40.0), Color::hex(0xFFB454))
 
 A drag starts on a press and keeps going to the same element, even when the pointer leaves it.
 
+## Drag and drop
+
+Give a drag something to carry with `ui.set_drag_data`, and make a frame or a text a target with `ui.on_drop`:
+
+```rust,ignore
+let mut card = Frame::new(Size::Px(80.0), Size::Px(40.0), Color::hex(0xFFB454));
+card.set_on_drag(|ui, _, drag| {
+    if drag.phase == DragPhase::Start {
+        ui.set_drag_data(7_usize);
+    }
+});
+ui.frame(card);
+
+ui.on_drop(bin, |_, _, event| {
+    if event.phase == DropPhase::Drop
+        && let Some(card) = event.data::<usize>()
+    {
+        println!("dropped {card}");
+    }
+});
+```
+
+The target hears `Enter`, `Over`, `Leave` and `Drop`. A node that follows the pointer while dragged needs `block_under(false)`, or to be inside the dragged one, so it does not hide the targets.
+
+## Dragging to other apps
+
+`ui.start_drag` drags text or files out of the window. Call it with the left button down, usually once the pointer has moved a little:
+
+```rust,ignore
+let mut file = Frame::new(Size::Px(80.0), Size::Px(40.0), Color::hex(0xFFB454));
+file.set_on_drag(|ui, _, drag| {
+    if drag.phase == DragPhase::Move && drag.total.abs().max_element() > 4.0 {
+        ui.start_drag(DragOut::files(["report.pdf"]).on_end(|_, dropped| {
+            println!("dropped: {dropped}");
+        }));
+    }
+});
+```
+
+`DragOut::text` drags text, and `.icon(rgba, width, height)` puts a picture at the cursor. The desktop takes over the pointer, so the drag inside the window ends there, along with what it carried. The target is only offered a copy.
+
+It works on Wayland, Windows and macOS. winit has no drag out for X11, where `on_end` hears `false` at once. Files dropped back on a window of the app arrive at `on_file_drop`.
+
+Files dragged in from other apps come through `on_file_drop`, below.
+
 ## The wheel
 
 A wheel handler returns whether it used the movement. If it returns `false`, the movement goes on to what scrolls behind it.

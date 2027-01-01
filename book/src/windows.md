@@ -47,6 +47,46 @@ ui.open_window(WindowOptions::new("Settings").size(320.0, 200.0), move |ui| {
 
 `ui.close()` closes the current window, and closing the main one quits the app. Fonts loaded in one window are available in the others.
 
+## How a window opens
+
+`WindowOptions` says it: `size`, `min_size`, `max_size`, `position`, `resizable`, `maximized`, `fullscreen`, `decorations`, `transparent`, `blur`, `level` and `icon`. `ui.open_window` takes one, and `App::set_window_options` gives one to the main window, in place of what was set before it:
+
+```rust,ignore
+let app = App::new().set_window_options(
+    WindowOptions::new("Panel")
+        .size(420.0, 640.0)
+        .decorations(false)
+        .transparent(true)
+        .level(WindowLevel::AlwaysOnTop),
+);
+```
+
+Not every desktop does all of it. Wayland lets a window choose neither its `position` nor its `level`, and takes the icon from the app's `.desktop` file, as macOS does from its bundle.
+
+## A see-through window
+
+A `transparent` window shows what is behind it where `WindowColor::Background` is see-through. With no color given for it, that is everywhere. A theme with a white window has to be given a see-through one:
+
+```rust,ignore
+ui.set_color(WindowColor::Background, Color::rgba(0, 0, 0, 120));
+```
+
+It takes a compositor, and a GPU backend that can present with alpha, which DirectX on Windows usually cannot: the window stays opaque there. `blur` asks the compositor to blur what is behind, which only some do. A backdrop, as glass has, only sees what the window draws itself, not the desktop.
+
+## A title bar of your own
+
+Turn the `decorations` off and call `ui.drag_window()` on the press:
+
+```rust,ignore
+Button::new("Player", 400.0, 32.0)
+    .on_mouse(|ui, _, event| {
+        if event.kind == MouseKind::Press(MouseButton::Left) {
+            ui.drag_window();
+        }
+    })
+    .build(ui);
+```
+
 ## Window controls
 
 ```rust,ignore
@@ -56,6 +96,11 @@ ui.set_maximized(true);
 ui.set_minimized(false);
 ui.set_decorations(false);
 ui.set_resizable(false);
+ui.set_window_level(WindowLevel::AlwaysOnTop);
+ui.set_min_window_size(Some(Vec2::new(480.0, 270.0)));
+ui.set_max_window_size(None);
+ui.request_window_size(Vec2::new(960.0, 540.0));
+ui.focus_window();
 ```
 
 `ui.window_size()` and `ui.scale_factor()` describe the window. Before the window exists, in `setup` or the `open_window` closure, `window_size` is the size asked for, or `WindowOptions::DEFAULT_SIZE` (800 by 600). The window manager can still pick another size, so a layout built from it should follow `ui.on_resize`.
