@@ -89,6 +89,19 @@ The [website](https://yoru-gui.dev/) is the place to start for documentation, ex
 - **[Migrating from 0.1.2 to 0.2](MIGRATION.md)**: what no longer builds or behaves differently, with code before and after.
 - **[ARCHITECTURE.md](ARCHITECTURE.md)** explains how it works inside, for people who want to change it.
 
+## Benchmarks
+
+Yoru is a middle ground: it keeps a tree, and you can still rebuild parts of it whenever that is easier. CPU time per frame in milliseconds with 36,000 todos, lower is better:
+
+| Test | Yoru | Iced | GPUI | egui |
+|---|---|---|---|---|
+| Scroll, virtual list | **0.27** | | 0.53 | 0.41 |
+| Scroll, every row built | **1.46** | 62.2 | 591 | 149 |
+| Toggle a row, virtual list | 0.43 | | 0.56 | **0.42** |
+| Toggle a row, every row rebuilt | 70.7 | **57.3** | 602 | 145 |
+
+The Iced app has no virtual list. One run each on one Linux machine, so read [BENCHMARKS.md](BENCHMARKS.md) for the setup and the rest of the numbers.
+
 ## Showcase
 
 <table>

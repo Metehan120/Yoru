@@ -117,6 +117,7 @@ fn row(ui: &mut Ui, cx: &Cx, i: usize, todo: &Todo) -> NodeId {
                 })
                 .build(ui);
         })
+        .id
 }
 
 fn center(ui: &mut Ui, id: NodeId, x: f32) {
@@ -136,8 +137,9 @@ fn plain_list(ui: &mut Ui, cx: &Cx) -> NodeId {
                 StackLayout::vertical(Size::Px(WIDTH), Size::Auto).gap(GAP),
                 |_| {},
             );
-            cx.column.set(Some(column));
+            cx.column.set(Some(column.id));
         })
+        .id
 }
 
 fn virtual_list(ui: &mut Ui, cx: &Cx) -> NodeId {
@@ -155,7 +157,7 @@ fn virtual_list(ui: &mut Ui, cx: &Cx) -> NodeId {
             row(ui, &rows, i, &todos[i]);
         })
         .build(ui);
-    let id = list.list;
+    let id = list.list.id;
     *cx.list.borrow_mut() = Some(list);
     id
 }
@@ -180,7 +182,7 @@ fn build(ui: &mut Ui, count: usize, plain: bool) -> (Cx, NodeId) {
             view: RefCell::new(Vec::new()),
             list: RefCell::new(None),
             column: Cell::new(None),
-            counter,
+            counter: counter.id,
         });
 
         let list_id = if plain {
@@ -225,7 +227,7 @@ fn build(ui: &mut Ui, count: usize, plain: bool) -> (Cx, NodeId) {
 
         ui.on_resize(move |ui, window| {
             let x = ((window.x() - WIDTH) / 2.0).max(0.0);
-            for id in [title, counter, input.root, tabs.root, list_id] {
+            for id in [title.id, counter.id, input.root.id, tabs.root.id, list_id] {
                 center(ui, id, x);
             }
             if plain && let Some(mut f) = ui.frame_mut(list_id) {

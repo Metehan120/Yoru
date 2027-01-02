@@ -8332,7 +8332,7 @@ dependencies = [
 
 [[package]]
 name = "yoru"
-version = "0.1.2"
+version = "0.2.0"
 dependencies = [
  "pulldown-cmark",
  "yoru-core",
@@ -8340,7 +8340,7 @@ dependencies = [
 
 [[package]]
 name = "yoru-core"
-version = "0.1.2"
+version = "0.2.0"
 dependencies = [
  "arboard",
  "bytemuck",
@@ -8348,8 +8348,10 @@ dependencies = [
  "enum_dispatch",
  "etagere 0.3.1",
  "hashlink",
+ "png",
  "pollster 1.0.3",
  "swash",
+ "thiserror 2.0.21",
  "unicode-segmentation",
  "wgpu 30.0.2",
  "winit 0.31.0-beta.5",

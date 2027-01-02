@@ -1,0 +1,15 @@
+# Its own workspace: egui and gpui pin different versions of `unicode-properties`.
+[package]
+name = "egui_todo"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+eframe = { version = "=0.38.1", default-features = false, features = ["wgpu", "wayland", "x11", "default_fonts"] }
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+
+[workspace]
