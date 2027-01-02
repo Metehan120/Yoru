@@ -151,6 +151,6 @@ GlobalWidgetTheme::set_animations(false);
 
 ## Also new
 
-- [`yoru-glass`](https://crates.io/crates/yoru-glass), a crate of widgets on glass.
+- [Glass widgets](widgets/glass.md), in the new `yoru-glass` crate.
 - [Markdown](widgets/markdown.md) has tables, images, footnotes, alerts and definition lists.
 - [Smooth scrolling](scrolling.md) for mouse wheels, off unless you turn it on.

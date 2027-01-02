@@ -36,6 +36,7 @@
 - [Popups](widgets/popups.md)
 - [Lists and tables](widgets/lists.md)
 - [Images and shapes](widgets/images-and-shapes.md)
+- [Glass widgets](widgets/glass.md)
 
 # Windows
 
