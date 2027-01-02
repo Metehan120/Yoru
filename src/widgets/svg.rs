@@ -1,15 +1,17 @@
 use std::sync::Arc;
 
 use resvg::{tiny_skia, usvg};
+use yoru_core::raw_elements::frame::Pixels;
 
-use crate::widgets::image::Image;
+use crate::widgets::{common::after_layout, image::Image};
 use crate::{
     FrameHandle, Ui,
     utils::{Color, Size, Vec2},
 };
 
-/// An SVG picture, turned into pixels as it is built, at the scale factor of the window. Needs the
-/// `svg` feature. Text in it is not drawn, and one that cannot be read shows nothing.
+/// An SVG picture, turned into pixels at the scale factor of the window, and again when that
+/// changes. Needs the `svg` feature. Text in it is not drawn, and one that cannot be read shows
+/// nothing.
 ///
 /// ```
 /// # use yoru::{utils::Color, widgets::Svg};
@@ -61,13 +63,37 @@ impl<'a> Svg<'a> {
 
     pub fn build(self, ui: &mut Ui) -> FrameHandle {
         let tint = self.tint.map(|tint| ui.color(tint));
-        let (pixels, drawn, size) = render(self.data, self.size, ui.scale_factor(), tint)
+        let mut scale = ui.scale_factor();
+        let (pixels, drawn, size) = render(self.data, self.size, scale, tint)
             .unwrap_or_else(|| (Vec::new(), (0, 0), self.size.unwrap_or(Vec2::ZERO)));
-        let image = Image::new(Arc::new(pixels), drawn.0, drawn.1)
+        let pixels = Arc::new(pixels);
+        let mut own = Arc::downgrade(&pixels);
+        let image = Image::new(pixels, drawn.0, drawn.1)
             .size(Size::Px(size.x()), Size::Px(size.y()))
             .at(self.at)
             .visible(self.visible);
-        image.build(ui)
+        let frame = image.build(ui);
+        // the scale of the window is not known in `setup`, and changes with the display
+        let (data, asked) = (self.data.to_vec(), self.size);
+        after_layout(ui, frame, move |ui| {
+            if ui.scale_factor() == scale {
+                return;
+            }
+            let replaced = ui.frame_mut(frame).is_none_or(|f| {
+                !matches!(&f.texture, Some(t) if matches!(&t.pixels,
+                    Pixels::Cpu(p) if std::ptr::eq(Arc::as_ptr(p), own.as_ptr())))
+            });
+            if replaced {
+                return;
+            }
+            scale = ui.scale_factor();
+            if let Some((pixels, drawn, _)) = render(&data, asked, scale, tint) {
+                let pixels = Arc::new(pixels);
+                own = Arc::downgrade(&pixels);
+                Image::set_pixels(ui, frame, pixels, drawn.0, drawn.1);
+            }
+        });
+        frame
     }
 }
 

@@ -2286,3 +2286,18 @@ fn an_svg_is_drawn_at_the_scale_and_tinted() {
     assert_eq!(size, (8, 8));
     assert_eq!(&pixels[..4], [255, 0, 0, 255]);
 }
+
+#[cfg(feature = "svg")]
+#[test]
+fn an_svg_is_drawn_again_when_the_scale_changes() {
+    let Some(mut tree) = tree_with_gpu(100, 100) else {
+        return;
+    };
+    let data = br#"<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4"/></svg>"#;
+    let icon = crate::widgets::Svg::new(data).build(&mut tree.ui());
+    tree.prepare();
+    tree.rescale(2.0);
+    tree.prepare();
+    let texture = frame(&tree, icon.id).texture.as_ref().unwrap();
+    assert_eq!(texture.size, Vec2::new(8.0, 8.0));
+}

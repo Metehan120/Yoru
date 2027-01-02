@@ -2576,3 +2576,23 @@ fn a_window_that_runs_in_the_background_hides_when_closed() {
     tree.close_asked();
     assert!(tree.quit);
 }
+
+#[test]
+fn focus_moves_are_told_while_the_window_is_hidden() {
+    let mut tree = RenderTree::new();
+    // there was a window and it is gone, as when hidden to the tray
+    tree.window.opened = true;
+    let told = Rc::new(Cell::new((0, 0)));
+    let mut first = Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK);
+    let (focus, blur) = (told.clone(), told.clone());
+    first.set_on_focus(move |_, _| focus.set((focus.get().0 + 1, focus.get().1)));
+    first.set_on_blur(move |_, _| blur.set((blur.get().0, blur.get().1 + 1)));
+    let first = tree.ui().frame(first);
+    let second = tree
+        .ui()
+        .frame(Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK));
+
+    tree.set_focus(Some(first.into()));
+    tree.set_focus(Some(second.into()));
+    assert_eq!(told.get(), (1, 1));
+}

@@ -149,8 +149,12 @@ impl RenderTree {
         self.apply_fonts();
         self.window.apply_cursor();
 
-        // focus asked for during setup happens now that there is a window
-        if let Some(id) = self.input.focused.take() {
+        if std::mem::replace(&mut self.window.opened, true) {
+            // the focus was kept and its handlers told, only this window was not
+            let takes_text = self.takes_text(self.input.focused);
+            self.window.ime_enabled(takes_text);
+        } else if let Some(id) = self.input.focused.take() {
+            // focus asked for during setup happens now that there is a window
             self.set_focus(Some(id));
         }
         Ok(())
@@ -185,7 +189,7 @@ impl RenderTree {
         if let Some(gpu) = &mut self.gpu {
             gpu.detach();
         }
-        self.window.handle = None;
+        self.window.close();
     }
 }
 

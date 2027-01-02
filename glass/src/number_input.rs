@@ -28,7 +28,7 @@ const GAP: f32 = 6.0;
 #[derive(Clone)]
 pub struct GlassNumberInputHandle {
     pub root: FrameHandle,
-    input: TextInputHandle,
+    pub(crate) input: TextInputHandle,
     buttons: Rc<[GlassButtonHandle]>,
     value: Rc<Cell<f64>>,
     range: Rc<Cell<(f64, f64)>>,
@@ -262,6 +262,13 @@ impl GlassNumberInput {
         // Enter puts what was taken in the field
         let done = handle.clone();
         input.set_on_submit(move |ui, _| done.change(ui, done.value(), true));
+        // and so does leaving it
+        let left = handle.clone();
+        input.set_on_focus(move |ui, focused| {
+            if !focused {
+                left.change(ui, left.value(), true);
+            }
+        });
         unhook(ui, handle.root.id, input, |_| {});
         handle
     }

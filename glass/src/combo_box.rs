@@ -36,7 +36,7 @@ pub(crate) fn matching(options: &[String], typed: &str) -> Vec<usize> {
 #[derive(Clone)]
 pub struct GlassComboBoxHandle {
     pub root: FrameHandle,
-    input: TextInputHandle,
+    pub(crate) input: TextInputHandle,
     arrow: FrameHandle,
     list_style: Rc<Cell<Option<GlassStyle>>>,
     width: Rc<Cell<f32>>,
@@ -292,6 +292,8 @@ impl GlassComboBox {
         let leaving = handle.clone();
         input.set_on_focus(move |ui, focused| {
             if !focused {
+                // what was typed and not picked goes back to the selection
+                leaving.set_selected(ui, leaving.selected());
                 // not now, or the click on an option that took the focus would find no list
                 let handle = leaving.clone();
                 ui.timeout(Duration::ZERO, move |ui| {

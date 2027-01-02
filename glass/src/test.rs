@@ -6,7 +6,7 @@ use std::{
 
 use yoru_core::{
     NodeId,
-    input::{ElementState, Key, KeyCode, KeyEvent, NamedKey, PhysicalKey},
+    input::{ElementState, Key, KeyCode, KeyEvent, NamedKey, PhysicalKey, TextEvent},
     testing::{RenderTree, tree_with_gpu},
     utils::{Size, Vec2},
 };
@@ -941,4 +941,27 @@ fn a_style_colors_the_parts_of_a_widget() {
     }
     // two labels, the rail and fill of the slider, the dot and label of the box
     assert_eq!(reds, 6);
+}
+
+#[test]
+fn leaving_a_field_puts_back_what_was_taken() {
+    let mut tree = RenderTree::new();
+    // focus handlers only run once there has been a window
+    tree.window.opened = true;
+    let number = GlassNumberInput::new(200.0)
+        .range(0.0, 10.0)
+        .build(&mut tree.ui());
+    let combo = crate::GlassComboBox::new(["Apple"], 200.0)
+        .selected(0)
+        .build(&mut tree.ui());
+
+    assert!(number.focus(&mut tree.ui()).is_ok());
+    number.input.set_text(&mut tree.ui(), "");
+    tree.text(&TextEvent::Commit("99".into()));
+    assert!(combo.focus(&mut tree.ui()).is_ok());
+    assert_eq!(number.input.text(), "10");
+
+    combo.input.set_text(&mut tree.ui(), "Ap");
+    assert!(number.focus(&mut tree.ui()).is_ok());
+    assert_eq!(combo.input.text(), "Apple");
 }

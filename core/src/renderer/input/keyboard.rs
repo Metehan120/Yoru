@@ -67,7 +67,7 @@ impl RenderTree {
             .is_some()
     }
 
-    fn takes_text(&mut self, id: Option<NodeId>) -> bool {
+    pub(in crate::renderer) fn takes_text(&mut self, id: Option<NodeId>) -> bool {
         id.and_then(|id| self.nodes.get_mut(id))
             .and_then(|node| node.element.input_mut())
             .is_some_and(|h| h.text.is_some())
@@ -123,7 +123,7 @@ impl RenderTree {
             self.nodes.ring = new;
             self.nodes.repaint_mutator();
         }
-        if self.window.handle.is_none() && !self.clock.is_held() {
+        if !self.window.opened && !self.clock.is_held() {
             return true;
         }
 

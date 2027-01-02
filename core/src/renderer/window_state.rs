@@ -18,6 +18,8 @@ use crate::{
 pub struct WindowState {
     /// Kept for the input method and the mouse cursor.
     pub handle: Option<Arc<dyn Window>>,
+    /// There has been a window. It may be gone again, as when hidden to the tray.
+    pub opened: bool,
     /// Whether the system is light or dark, where it tells.
     pub theme: Option<Theme>,
     /// Fully covered by other windows. macOS gives no frame to draw then.
@@ -59,6 +61,7 @@ impl Default for WindowState {
     fn default() -> Self {
         Self {
             handle: None,
+            opened: false,
             theme: None,
             occluded: false,
             hidden: false,
@@ -120,6 +123,12 @@ impl WindowState {
         if window.request_ime_update(request).is_ok() {
             self.ime.enabled = on;
         }
+    }
+
+    /// Drops the window, and with it its input method, which the next one has to be told again.
+    pub fn close(&mut self) {
+        self.handle = None;
+        self.ime.enabled = false;
     }
 
     /// Where the input method shows its candidates, in logical pixels.
