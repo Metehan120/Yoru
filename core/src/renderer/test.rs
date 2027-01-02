@@ -2564,14 +2564,15 @@ fn a_tray_icon_needs_pixels_for_its_size() {
     assert!(ui.set_tray(crate::Tray::new(vec![0; 16], 2, 2)).is_ok());
 }
 
+#[cfg(feature = "tray")]
 #[test]
 fn a_window_that_runs_in_the_background_hides_when_closed() {
     let mut tree = RenderTree::new();
-    tree.ui().set_run_in_background(true);
+    tree.window.run_in_background = true;
     tree.close_asked();
     assert!(!tree.quit && !tree.ui().window_visible());
 
-    tree.ui().set_run_in_background(false);
+    tree.window.run_in_background = false;
     tree.close_asked();
     assert!(tree.quit);
 }

@@ -395,24 +395,6 @@ impl Ui<'_> {
         self.tree.requests.push(Request::Visible(visible));
     }
 
-    /// With `true`, closing this window hides it instead, and the app keeps running until
-    /// `Ui::close`. The `on_close` handlers are still asked first. Have something that shows the
-    /// window again or quits, such as a tray icon, a timer or a thread with a `Mailbox`.
-    ///
-    /// ```
-    /// # fn demo(ui: &mut yoru::Ui) {
-    /// let window = ui.on_message(|ui, ()| ui.set_window_visible(true));
-    /// ui.set_run_in_background(true);
-    /// std::thread::spawn(move || {
-    ///     std::thread::sleep(std::time::Duration::from_secs(60));
-    ///     window.send(()).ok();
-    /// });
-    /// # }
-    /// ```
-    pub fn set_run_in_background(&mut self, on: bool) {
-        self.tree.window.run_in_background = on;
-    }
-
     /// False after `set_window_visible(false)`.
     pub fn window_visible(&self) -> bool {
         !self.tree.window.hidden
@@ -435,6 +417,7 @@ impl Ui<'_> {
             entries,
             mut on_click,
             mut on_select,
+            background,
         } = tray;
         let icon = tray_icon::Icon::from_rgba(rgba, width, height)
             .map_err(|_| UiError::ImageSize { width, height })?;
@@ -461,6 +444,7 @@ impl Ui<'_> {
                 tooltip,
                 entries,
                 events,
+                background,
             }))));
         Ok(())
     }

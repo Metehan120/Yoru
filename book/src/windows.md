@@ -95,17 +95,17 @@ let tray = Tray::new(rgba, 32, 32)
     .tooltip("Player")
     .item("Show")
     .item("Quit")
+    // closing the window leaves the app running in the tray
+    .run_in_background()
     .on_click(|ui| ui.set_window_visible(true))
     .on_select(|ui, item| match item {
         0 => ui.set_window_visible(true),
         _ => ui.close(),
     });
 ui.set_tray(tray)?;
-// closing the window leaves the app running in the tray
-ui.set_run_in_background(true);
 ```
 
-`ui.set_run_in_background(true)` makes closing the window hide it, and only `ui.close()` quits. Its `on_close` handlers are still asked first. It needs no tray: a timer, or a thread with a `Mailbox`, can bring the window back too.
+With `run_in_background`, closing the window that set the icon hides it, and only `ui.close()` quits. Its `on_close` handlers are still asked first.
 
 On Linux the icon is a StatusNotifierItem, over D-Bus and without GTK. KDE, COSMIC and most panels show it, GNOME only with an extension. Where nothing shows it a hidden window can not be brought back. Some panels open the menu on a left click and report no click, so keep a "Show" item in the menu.
 

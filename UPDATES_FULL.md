@@ -80,8 +80,8 @@ Widgets on glass: see-through, blurred, bent and animated.
 - `TreeView`, `TreeViewStyle` and `TreeViewHandle`, and `Widget::TreeView` for its theme colors. `TreeViewHandle::set_style` restyles a built one.
 - The studios have a tree view, as a card and in the Code tab. The one of `yoru` also has a menu bar with zoom, and an SVG example and folder icons with `--features svg`.
 - `Svg`, behind the new `svg` feature.
-- `Tray`, `Ui::set_tray` and `remove_tray`, behind the new `tray` feature, on by default. On Linux without GTK.
-- `Ui::set_window_visible` and `window_visible`. `Ui::set_run_in_background` makes closing a window hide it.
+- `Tray`, `Ui::set_tray` and `remove_tray`, behind the new `tray` feature, on by default. On Linux without GTK. `Tray::run_in_background` hides the window instead of closing it.
+- `Ui::set_window_visible` and `window_visible`.
 - Examples: `app_shell` and `tray`.
 
 ### Windows

@@ -24,7 +24,8 @@ pub struct WindowState {
     pub occluded: bool,
     /// Asked to be hidden, see `Ui::set_window_visible`.
     pub hidden: bool,
-    /// Closing it only hides it, see `Ui::set_run_in_background`.
+    /// Closing it only hides it, see `Tray::run_in_background`.
+    #[cfg(feature = "tray")]
     pub run_in_background: bool,
     /// Asked to show what is behind it, see `WindowOptions::transparent`.
     pub transparent: bool,
@@ -61,6 +62,7 @@ impl Default for WindowState {
             theme: None,
             occluded: false,
             hidden: false,
+            #[cfg(feature = "tray")]
             run_in_background: false,
             transparent: false,
             physical: [0, 0],

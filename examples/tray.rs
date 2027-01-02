@@ -49,6 +49,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .item("Hide")
             .separator()
             .item("Quit")
+            .run_in_background()
             .on_click(|ui| ui.set_window_visible(true))
             .on_select(|ui, item| match item {
                 0 => ui.set_window_visible(true),
@@ -57,9 +58,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             });
         if let Err(error) = ui.set_tray(tray) {
             eprintln!("{error}");
-            return;
         }
-        ui.set_run_in_background(true);
     });
     app.run()
 }

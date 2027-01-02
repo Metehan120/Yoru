@@ -35,13 +35,13 @@ pub(crate) enum Entry {
 ///         .item("Show")
 ///         .separator()
 ///         .item("Quit")
+///         // closing the window leaves the app in the tray
+///         .run_in_background()
 ///         .on_select(|ui, item| match item {
 ///             0 => ui.set_window_visible(true),
 ///             _ => ui.close(),
 ///         }),
 /// )?;
-/// // closing the window leaves the app in the tray
-/// ui.set_run_in_background(true);
 /// # Ok(())
 /// # }
 /// ```
@@ -57,6 +57,7 @@ pub struct Tray {
     pub(crate) entries: Vec<Entry>,
     pub(crate) on_click: Option<OnClick>,
     pub(crate) on_select: Option<OnSelect>,
+    pub(crate) background: bool,
 }
 
 impl Tray {
@@ -70,7 +71,16 @@ impl Tray {
             entries: Vec::new(),
             on_click: None,
             on_select: None,
+            background: false,
         }
+    }
+
+    /// Closing the window hides it and the app keeps running, until `Ui::close`. So have items to
+    /// show it and to quit. This is the window that set the icon, and its `on_close` handlers are
+    /// still asked first. If the icon could not be made, closing is as it was.
+    pub fn run_in_background(mut self) -> Self {
+        self.background = true;
+        self
     }
 
     /// Shown where the pointer rests on the icon.
@@ -127,6 +137,7 @@ pub struct TraySpec {
     pub(crate) tooltip: Option<String>,
     pub(crate) entries: Vec<Entry>,
     pub(crate) events: Mailbox<TrayEvent>,
+    pub(crate) background: bool,
 }
 
 /// The handlers of `tray-icon` can be set once in a process, so they send to whoever is here.

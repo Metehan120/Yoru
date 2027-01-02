@@ -164,11 +164,12 @@ impl RenderTree {
         if !self.close_requested() {
             return;
         }
+        #[cfg(feature = "tray")]
         if self.window.run_in_background {
             self.ui().set_window_visible(false);
-        } else {
-            self.quit = true;
+            return;
         }
+        self.quit = true;
     }
 
     /// Lets go of the window. The UI stays as it is, and `run` gives it another one.
