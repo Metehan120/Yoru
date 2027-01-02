@@ -1,5 +1,5 @@
 use crate::{
-    Ui,
+    FrameHandle, Ui,
     raw_elements::{NodeId, frame::Frame},
     utils::{Color, Size},
 };
@@ -81,26 +81,29 @@ impl Panel {
     /// Another color while the mouse is over it.
     pub fn hover(mut self, color: Color) -> Self {
         let base = self.frame.style.color;
-        self.frame.add_on_hover(move |_, (mut s, _)| s.color = color);
+        self.frame
+            .add_on_hover(move |_, (mut s, _)| s.color = color);
         self.frame.add_on_leave(move |_, (mut s, _)| s.color = base);
         self
     }
 
-    pub fn set_visible(ui: &mut Ui, id: NodeId, visible: bool) {
+    pub fn set_visible(ui: &mut Ui, id: impl Into<NodeId>, visible: bool) {
+        let id = id.into();
         if let Some(mut f) = ui.frame_mut(id) {
             f.visible = visible;
         }
     }
 
-    pub fn set_width(ui: &mut Ui, id: NodeId, width: Size) {
+    pub fn set_width(ui: &mut Ui, id: impl Into<NodeId>, width: Size) {
+        let id = id.into();
         if let Some(mut f) = ui.frame_mut(id) {
             f.geometry.width = width;
         }
     }
 
-    pub fn build(self, ui: &mut Ui, children: impl FnOnce(&mut Ui)) -> NodeId {
+    pub fn build(self, ui: &mut Ui, children: impl FnOnce(&mut Ui)) -> FrameHandle {
         let id = ui.frame(self.frame);
-        ui.child_of(id, children);
+        id.add(ui, children);
         id
     }
 }

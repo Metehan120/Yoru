@@ -13,7 +13,7 @@ use std::{
 };
 
 use yoru::{
-    App, NodeId, Ui, Waker, WgpuConfig,
+    App, FrameHandle, TextHandle, Ui, Waker, WgpuConfig,
     input::{MouseButton, MouseEvent, MouseKind},
     layout::{Align, Justify, StackLayout},
     utils::{Color, Ease, Size, TextAlign, Vec2},
@@ -58,14 +58,14 @@ enum Phase {
 
 /// Your energy: the numbers, and a dot for each point you have at most.
 struct Energy {
-    panel: NodeId,
-    label: NodeId,
-    dots: Vec<NodeId>,
+    panel: FrameHandle,
+    label: TextHandle,
+    dots: Vec<FrameHandle>,
 }
 
 struct Lantern {
-    frame: NodeId,
-    health: NodeId,
+    frame: FrameHandle,
+    health: TextHandle,
     shown: Option<i32>,
 }
 
@@ -77,10 +77,10 @@ struct Table {
     /// Dead creatures stay a moment, so the blow that killed them is seen.
     dying: Vec<(Sprite, Vec2, usize, f32)>,
     cards_of: HashMap<u32, usize>,
-    world: NodeId,
+    world: FrameHandle,
     lanterns: [Lantern; 2],
-    aim: NodeId,
-    banner: NodeId,
+    aim: FrameHandle,
+    banner: TextHandle,
     banner_time: f32,
     energy: Energy,
     shown_energy: Option<(i32, i32)>,
@@ -90,8 +90,8 @@ struct Table {
     button_shown: Option<(Phase, Vec2)>,
     started: bool,
     /// The end screen and the line on it.
-    overlay: Option<(NodeId, NodeId)>,
-    menu: Option<NodeId>,
+    overlay: Option<(FrameHandle, TextHandle)>,
+    menu: Option<FrameHandle>,
     hover: Option<u32>,
     /// Timer ticks spent with nothing you can do.
     stuck: u8,
@@ -313,7 +313,7 @@ impl Table {
                         Side::You => "Your turn",
                         Side::Foe => "Their turn",
                     };
-                    Text::set_text(ui, self.banner, text);
+                    self.banner.set_text(ui, text);
                     self.banner_time = 1.1;
                 }
             }
@@ -334,7 +334,7 @@ impl Table {
         Vec2::new(0.0, self.window.y() / 2.0 - 70.0)
     }
 
-    fn game_over(&self, ui: &mut Ui, text: &str) -> (NodeId, NodeId) {
+    fn game_over(&self, ui: &mut Ui, text: &str) -> (FrameHandle, TextHandle) {
         let at = self.end_line_at();
         let mut line = None;
         let shade = Panel::new(Size::Fill, Size::Fill, Color::rgba(0, 0, 0, 170))
@@ -352,12 +352,12 @@ impl Table {
                         .build(ui),
                 );
             });
-        (shade, line.unwrap_or(shade))
+        (shade, line.expect("built with its shade"))
     }
 
     fn rematch(&mut self, ui: &mut Ui) {
         if let Some((overlay, _)) = self.overlay.take() {
-            ui.remove_element(overlay);
+            let _ = ui.remove_element(overlay);
         }
         for (_, sprite) in self.sprites.drain() {
             sprite.remove(ui);
@@ -377,7 +377,7 @@ impl Table {
         let duration = Duration::from_secs_f32(life);
         ui.animate(node, duration, Ease::Linear, move |ui, node, t| {
             if t >= 1.0 {
-                ui.remove_element(node);
+                let _ = ui.remove_element(node);
                 return;
             }
             let age = t * life;
@@ -394,9 +394,9 @@ impl Table {
 
     fn number(&self, ui: &mut Ui, center: Vec2, text: &str, color: Color) {
         let at = center - Vec2::new(40.0, 20.0);
-        let mut node = self.world;
+        let mut node = None;
         ui.child_of(self.world, |ui| {
-            node = Text::new(text)
+            let text = Text::new(text)
                 .font_size(30.0)
                 .bold()
                 .color(color)
@@ -406,10 +406,12 @@ impl Table {
                 .selectable(false)
                 .at(at)
                 .build(ui);
-            if let Some(mut t) = ui.text_mut(node) {
+            if let Some(mut t) = ui.text_mut(text) {
                 t.geometry.layer = 140;
             }
+            node = Some(text);
         });
+        let Some(node) = node else { return };
         let up = at - Vec2::new(0.0, 45.0);
         ui.animate(
             node,
@@ -417,7 +419,7 @@ impl Table {
             Ease::Linear,
             move |ui, node, t| {
                 if t >= 1.0 {
-                    ui.remove_element(node);
+                    let _ = ui.remove_element(node);
                 } else if let Some(mut text) = ui.text_mut(node) {
                     text.geometry.offset = at.lerp(up, t);
                 }
@@ -634,7 +636,7 @@ impl Table {
             let lantern = &mut self.lanterns[side as usize];
             if lantern.shown != Some(health) {
                 lantern.shown = Some(health);
-                Text::set_text(ui, lantern.health, &health.to_string());
+                lantern.health.set_text(ui, &health.to_string());
             }
         }
         let you = self.game.player(Side::You);
@@ -642,7 +644,7 @@ impl Table {
         if self.shown_energy != Some(energy) {
             self.shown_energy = Some(energy);
             let text = format!("Energy {} / {}", energy.0, energy.1);
-            Text::set_text(ui, self.energy.label, &text);
+            self.energy.label.set_text(ui, &text);
             // the ones you have, centered
             let row = energy.1 as f32 * (DOT + DOT_GAP) - DOT_GAP;
             let left = (ENERGY_SIZE.x() - row) / 2.0;
@@ -669,7 +671,7 @@ impl Table {
             // time to see what the last move did
             1 => false,
             2 => {
-                Text::set_text(ui, self.banner, "No moves");
+                self.banner.set_text(ui, "No moves");
                 self.banner_time = 1.1;
                 true
             }
@@ -733,7 +735,7 @@ fn energy(ui: &mut Ui) -> Energy {
     });
     Energy {
         panel,
-        label: label.unwrap_or(panel),
+        label: label.expect("built with its panel"),
         dots,
     }
 }
@@ -759,7 +761,7 @@ fn lantern(ui: &mut Ui, color: Color) -> Lantern {
         });
     Lantern {
         frame,
-        health: health.unwrap_or(frame),
+        health: health.expect("built with its lantern"),
         shown: None,
     }
 }
@@ -767,7 +769,7 @@ fn lantern(ui: &mut Ui, color: Color) -> Lantern {
 type Shared = Rc<RefCell<Option<Table>>>;
 
 /// The welcome screen, over the table until Play is pressed.
-fn welcome(ui: &mut Ui, table: &Shared, waker: &Waker) -> NodeId {
+fn welcome(ui: &mut Ui, table: &Shared, waker: &Waker) -> FrameHandle {
     let line = |ui: &mut Ui, text: &str, size: f32, color: Color| {
         Text::new(text)
             .font_size(size)
@@ -816,7 +818,7 @@ fn welcome(ui: &mut Ui, table: &Shared, waker: &Waker) -> NodeId {
                 .on_click(move |ui| {
                     with(&table, &waker, |t| {
                         if let Some(menu) = t.menu.take() {
-                            ui.remove_element(menu);
+                            let _ = ui.remove_element(menu);
                             t.started = true;
                         }
                     });

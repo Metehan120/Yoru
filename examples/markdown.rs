@@ -1,10 +1,12 @@
 //! A `Markdown` in a scroll area. Run it as `cargo run --release --example markdown [file.md]`
 //! to show a file of your own.
 
+use std::sync::Arc;
+
 use yoru::{
     App,
     utils::{Size, Vec2},
-    widgets::{Markdown, ScrollArea},
+    widgets::{Markdown, MarkdownImage, ScrollArea},
 };
 
 const SAMPLE: &str = "# Markdown in Yoru
@@ -30,9 +32,30 @@ fn main() {
 }
 ```
 
+## Tables
+
+| name | count |
+|:-----|------:|
+| milk |     2 |
+| eggs |    12 |
+
+## Alerts, terms and notes
+
+> [!TIP]
+> Alerts are written as on GitHub.
+
+Yoru
+: A GUI framework, this one.
+
+A claim that wants a source[^1].
+
+![a gradient, made by the example](gradient)
+
 ---
 
 The end.
+
+[^1]: And here it is.
 ";
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -50,8 +73,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     .width(Size::Px(640.0))
                     .at(Vec2::new(24.0, 24.0))
                     .on_link(|_, url| println!("link: {url}"))
+                    // a real app would read and decode a file here
+                    .images(|url| (url == "gradient").then(gradient))
                     .build(ui);
             });
     });
     app.run()
+}
+
+fn gradient() -> MarkdownImage {
+    let (width, height) = (320u32, 120u32);
+    let rgba = (0..height)
+        .flat_map(|y| (0..width).map(move |x| (x, y)))
+        .flat_map(|(x, y)| [(x * 255 / width) as u8, (y * 255 / height) as u8, 220, 255])
+        .collect();
+    MarkdownImage {
+        rgba: Arc::new(rgba),
+        width,
+        height,
+    }
 }

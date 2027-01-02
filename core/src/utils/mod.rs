@@ -9,7 +9,9 @@ mod geometry;
 mod icon;
 mod shape;
 mod text;
+pub(crate) mod words;
 
+pub use crate::renderer::colors::{ColorLayer, set_global_colors};
 pub use backdrop::*;
 pub use color::*;
 pub use ease::*;

@@ -17,11 +17,11 @@ mod layout;
 mod renderer;
 
 use crate::{
-    gpu::{Bound, Layer},
+    gpu::{Bound, Layer, pipeline::Globals},
     raw_elements::text::Style,
     utils::{Font, Look, Spans, TextAlign, TextLayout, Weight, Wrap},
 };
-use layout::{empty_line_x, layout_text, lines_of, metrics, reshape, set_text, shape};
+use layout::{Laid, empty_line_x, layout_again, lines_of, metrics, reshape, set_text, shape};
 use renderer::GlyphRenderer;
 
 /// A text to draw: what to shape, and where and how to show it.
@@ -113,17 +113,20 @@ pub struct TextPipeline {
     frame: u64,
     /// What `Font::Default` stands for.
     default: Font,
+    /// What `layout` gave last.
+    laid: Option<Laid>,
 }
 
 impl TextPipeline {
-    pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat, screen: &wgpu::Buffer) -> Self {
+    pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat, globals: &Globals) -> Self {
         let mut text = Self {
             fonts: FontSystem::new(),
             swash: SwashCache::new(),
-            renderer: GlyphRenderer::new(device, format, screen),
+            renderer: GlyphRenderer::new(device, format, globals),
             cache: HashMap::default(),
             frame: 0,
             default: Font::Default,
+            laid: None,
         };
         #[cfg(feature = "icons")]
         text.fonts
@@ -153,6 +156,7 @@ impl TextPipeline {
     pub fn load_font(&mut self, data: Vec<u8>) {
         self.fonts.db_mut().load_font_data(data);
         self.cache.clear();
+        self.laid = None;
         self.renderer.forget();
     }
 
@@ -160,6 +164,7 @@ impl TextPipeline {
     pub fn set_default_font(&mut self, font: Font) {
         self.default = font;
         self.cache.clear();
+        self.laid = None;
         self.renderer.forget();
         self.load_faces();
     }
@@ -237,20 +242,9 @@ impl TextPipeline {
         );
     }
 
-    /// How the renderer reads the transform list, see `TransformBuffer`.
-    pub fn transforms(&self) -> &wgpu::BindGroupLayout {
-        &self.renderer.transforms
-    }
-
     /// Draws one layer's text.
-    pub fn draw(
-        &self,
-        pass: &mut wgpu::RenderPass<'_>,
-        layer: usize,
-        bound: &mut Bound,
-        transforms: &wgpu::BindGroup,
-    ) {
-        self.renderer.draw(pass, layer, bound, transforms);
+    pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>, layer: usize, bound: &mut Bound) {
+        self.renderer.draw(pass, layer, bound);
     }
 
     /// Shapes a text as it is, without a box to wrap in.
@@ -280,7 +274,8 @@ impl TextPipeline {
         look: Look,
     ) -> TextLayout {
         let default = self.default;
-        layout_text(
+        layout_again(
+            &mut self.laid,
             &mut self.fonts,
             text,
             font_size,

@@ -2,6 +2,7 @@
 //! input, draws a frame when something asked for one, and sleeps otherwise.
 
 use crate::{
+    dnd::DragOut,
     gpu::{Gpu, Shared},
     gpu_config::WgpuConfig,
     raw_elements::{FileDrop, MouseKind, TextEvent, TouchpadKind},
@@ -31,7 +32,7 @@ use winit::{
         ButtonSource, ElementState, Ime, MouseButton, MouseScrollDelta, ScrollSource, TouchPhase,
         WindowEvent,
     },
-    event_loop::{ActiveEventLoop, ControlFlow, DndAction, EventLoop, EventLoopProxy},
+    event_loop::{ActiveEventLoop, ControlFlow, DndAction, DragIcon, EventLoop, EventLoopProxy},
     keyboard::{Key, NamedKey},
     window::{Window, WindowAttributes},
 };
@@ -62,6 +63,12 @@ fn allow_any_thread(builder: &mut winit::event_loop::EventLoopBuilder) {
 #[cfg(not(any(target_os = "linux", windows)))]
 fn allow_any_thread(_: &mut winit::event_loop::EventLoopBuilder) {}
 
+#[cfg(all(
+    feature = "accessibility",
+    any(target_os = "linux", windows, target_os = "macos")
+))]
+use crate::screen_reader;
+
 /// Pixels per line of a wheel that scrolls in lines.
 const LINE_SCROLL: f32 = 40.0;
 
@@ -86,7 +93,7 @@ impl Default for Waker {
 
 impl Waker {
     /// One without an event loop, and what it wakes.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "headless"))]
     pub fn detached() -> (Self, Receiver<TaskId>) {
         let (ready, woken) = channel();
         (Self { proxy: None, ready }, woken)
@@ -150,6 +157,12 @@ impl<M> Mailbox<M> {
 }
 
 struct Screen {
+    /// Before `tree`, so it is dropped while the window it is hooked into is still there.
+    #[cfg(all(
+        feature = "accessibility",
+        any(target_os = "linux", windows, target_os = "macos")
+    ))]
+    reader: Option<screen_reader::Adapter>,
     tree: Box<RenderTree>,
     /// Whether the debug overlay is on, which only a `DebugApp` ever sets.
     overlay: bool,
@@ -167,6 +180,11 @@ impl Screen {
             options,
             cursor: Vec2::ZERO,
             dragged: Vec::new(),
+            #[cfg(all(
+                feature = "accessibility",
+                any(target_os = "linux", windows, target_os = "macos")
+            ))]
+            reader: None,
         }
     }
 
@@ -176,6 +194,88 @@ impl Screen {
         }
     }
 
+    #[cfg(all(
+        feature = "accessibility",
+        any(target_os = "linux", windows, target_os = "macos")
+    ))]
+    fn is(&self, id: winit::window::WindowId) -> bool {
+        self.tree
+            .window
+            .handle
+            .as_ref()
+            .is_some_and(|w| w.id() == id)
+    }
+
+    /// Gives a screen reader what was just drawn, if one is listening.
+    #[cfg(all(
+        feature = "accessibility",
+        any(target_os = "linux", windows, target_os = "macos")
+    ))]
+    fn tell_reader(&mut self) {
+        if let Some(reader) = &mut self.reader {
+            reader.update(&self.tree);
+        }
+    }
+
+    /// Hands a drag over to the desktop, which takes the pointer with it.
+    fn start_drag(&mut self, el: &dyn ActiveEventLoop, mut drag: DragOut) {
+        let on_end = drag.on_end.take();
+        let icon = drag.icon.take().map(DragIcon::from);
+        // let go of before it could start
+        let held = self.tree.input.held.contains(&MouseButton::Left);
+        let started = self
+            .tree
+            .window
+            .handle
+            .as_ref()
+            .filter(|_| held)
+            .and_then(|w| {
+                el.start_drag(w.id(), drag.send_data(), &[DndAction::Copy], icon)
+                    .ok()
+            });
+        match started {
+            Some(id) => {
+                self.tree.outgoing = on_end.map(|f| (id, f));
+                // the release goes to the desktop
+                self.tree.drop_mouse();
+            }
+            None => {
+                if let Some(f) = on_end {
+                    f(&mut self.tree.ui(), false);
+                }
+            }
+        }
+        self.request_redraw();
+    }
+
+    /// Closes the OS window and keeps the UI, until `open` makes another.
+    fn hide(&mut self) {
+        let Some(window) = self.tree.window.handle.clone() else {
+            return;
+        };
+        // how it is now, for when it is back
+        let scale = window.scale_factor();
+        let size = window.surface_size().to_logical::<f32>(scale);
+        self.options.title = window.title();
+        self.options.maximized = window.is_maximized();
+        if !self.options.maximized && size.width > 0.0 && size.height > 0.0 {
+            self.options.size = Some(Vec2::new(size.width, size.height));
+        }
+        if let Ok(at) = window.outer_position() {
+            let at = at.to_logical::<f32>(scale);
+            self.options.position = Some(Vec2::new(at.x, at.y));
+        }
+        #[cfg(all(
+            feature = "accessibility",
+            any(target_os = "linux", windows, target_os = "macos")
+        ))]
+        {
+            self.reader = None;
+        }
+        self.cursor = Vec2::splat(-1.0);
+        self.tree.close_window_surface();
+    }
+
     /// Creates the OS window, if there is none yet.
     fn open(
         &mut self,
@@ -183,6 +283,11 @@ impl Screen {
         wgpu: &WgpuConfig,
         shared: Option<&Shared>,
         app_id: &str,
+        #[cfg(all(
+            feature = "accessibility",
+            any(target_os = "linux", windows, target_os = "macos")
+        ))]
+        hub: &screen_reader::Hub,
     ) -> Result<(), Box<dyn Error>> {
         if self.tree.window.handle.is_some() {
             return Ok(());
@@ -192,7 +297,26 @@ impl Screen {
         let logical = |size: Vec2| LogicalSize::new(size.x(), size.y());
         let mut attributes = WindowAttributes::default()
             .with_title(options.title.clone())
-            .with_resizable(options.resizable);
+            .with_resizable(options.resizable)
+            .with_decorations(options.decorations)
+            .with_transparent(options.transparent)
+            .with_blur(options.blur)
+            .with_maximized(options.maximized)
+            .with_window_level(options.level)
+            .with_window_icon(options.icon.clone())
+            .with_fullscreen(
+                options
+                    .fullscreen
+                    .then_some(winit::monitor::Fullscreen::Borderless(None)),
+            );
+        if let Some(size) = options.max_size {
+            attributes = attributes.with_max_surface_size(logical(size));
+        }
+        if let Some(at) = options.position {
+            let at = winit::dpi::LogicalPosition::new(at.x(), at.y());
+            attributes = attributes.with_position(at);
+        }
+        self.tree.window.transparent = options.transparent;
         // always given, so the size `Ui::window_size` reported before the window existed holds
         attributes = attributes.with_surface_size(logical(options.asked_size()));
         if let Some(size) = options.min_size {
@@ -217,7 +341,21 @@ impl Screen {
                 ))
             };
         }
+        // the adapter of Windows has to be there before the window is first shown
+        #[cfg(all(windows, feature = "accessibility"))]
+        {
+            attributes = attributes.with_visible(false);
+        }
         let window: Arc<dyn Window> = Arc::from(el.create_window(attributes)?);
+        #[cfg(all(
+            feature = "accessibility",
+            any(target_os = "linux", windows, target_os = "macos")
+        ))]
+        {
+            self.reader = screen_reader::Adapter::new(&*window, hub, window.id());
+        }
+        #[cfg(all(windows, feature = "accessibility"))]
+        window.set_visible(true);
         window.request_redraw();
 
         self.tree.run(window, wgpu, shared)
@@ -251,6 +389,14 @@ pub struct App<const DEBUG: bool = false> {
     waker: Waker,
     wgpu: WgpuConfig,
     error: Option<Box<dyn Error>>,
+    /// The icon in the tray, and the window that asked for it.
+    #[cfg(feature = "tray")]
+    tray: Option<(WindowId, tray_icon::TrayIcon)>,
+    #[cfg(all(
+        feature = "accessibility",
+        any(target_os = "linux", windows, target_os = "macos")
+    ))]
+    hub: screen_reader::Hub,
 }
 
 /// An `App` with the debug overlay, which F12 or `Ui::set_debug_overlay` turns on. Whether it is
@@ -313,6 +459,8 @@ impl App {
     pub fn get_as_debug_overlay(self) -> DebugApp {
         App {
             screens: self.screens,
+            #[cfg(feature = "tray")]
+            tray: self.tray,
             app_id: self.app_id,
             fonts: self.fonts,
             default_font: self.default_font,
@@ -322,6 +470,11 @@ impl App {
             waker: self.waker,
             wgpu: self.wgpu,
             error: self.error,
+            #[cfg(all(
+                feature = "accessibility",
+                any(target_os = "linux", windows, target_os = "macos")
+            ))]
+            hub: self.hub,
         }
     }
 }
@@ -351,7 +504,14 @@ impl<const DEBUG: bool> App<DEBUG> {
         main.tree.waker = waker.clone();
 
         Self {
+            #[cfg(all(
+                feature = "accessibility",
+                any(target_os = "linux", windows, target_os = "macos")
+            ))]
+            hub: screen_reader::Hub::new(proxy.clone()),
             screens: vec![main],
+            #[cfg(feature = "tray")]
+            tray: None,
             app_id: None,
             fonts: Vec::new(),
             default_font: None,
@@ -401,6 +561,18 @@ impl<const DEBUG: bool> App<DEBUG> {
 
     pub fn set_resizable(mut self, resizable: bool) -> Self {
         self.screens[0].options.resizable = resizable;
+        self
+    }
+
+    /// All that the main window is opened with, in place of what was set before. An empty title
+    /// keeps the one there was.
+    pub fn set_window_options(mut self, mut options: WindowOptions) -> Self {
+        let main = &mut self.screens[0];
+        if options.title.is_empty() {
+            options.title = std::mem::take(&mut main.options.title);
+        }
+        main.tree.window.asked = options.asked_size();
+        main.options = options;
         self
     }
 
@@ -461,7 +633,7 @@ impl<const DEBUG: bool> App<DEBUG> {
     ///     let status = Text::new("working").build(ui);
     ///     ui.add_on_draw(move |ui| {
     ///         if let Ok(message) = receive.try_recv() {
-    ///             Text::set_text(ui, status, &message);
+    ///             status.set_text(ui, &message);
     ///         }
     ///     });
     /// });
@@ -479,6 +651,10 @@ impl<const DEBUG: bool> App<DEBUG> {
         el.run_on_demand_ext()
             .ok_or("this platform cannot run the loop on demand")?
             .run_app_on_demand(self)?;
+        #[cfg(feature = "tray")]
+        {
+            self.tray = None;
+        }
         #[cfg(feature = "profile")]
         crate::renderer::profile::print();
         match self.error.take() {
@@ -490,7 +666,18 @@ impl<const DEBUG: bool> App<DEBUG> {
     fn open(&mut self, el: &dyn ActiveEventLoop, mut screen: Screen) -> Result<(), Box<dyn Error>> {
         let shared = self.screens.first().and_then(|main| main.tree.gpu.as_ref());
         let shared = shared.map(Gpu::shared);
-        screen.open(el, &self.wgpu, shared.as_ref(), &self.app_id())?;
+        let app_id = self.app_id();
+        screen.open(
+            el,
+            &self.wgpu,
+            shared.as_ref(),
+            &app_id,
+            #[cfg(all(
+                feature = "accessibility",
+                any(target_os = "linux", windows, target_os = "macos")
+            ))]
+            &self.hub,
+        )?;
         self.screens.push(screen);
         Ok(())
     }
@@ -515,7 +702,7 @@ impl<const DEBUG: bool> App<DEBUG> {
             match request {
                 Request::Open(mut tree, options) => {
                     // a message sent before now woke nobody, as the window was not in `screens`
-                    tree.tasks.wake_all();
+                    tree.tasks.wake_all(Instant::now());
                     tree.new_fonts.extend(self.fonts.iter().cloned());
                     tree.new_default_font = tree.new_default_font.or(self.default_font);
                     if let Err(error) = self.open(el, Screen::new(tree, options)) {
@@ -536,6 +723,65 @@ impl<const DEBUG: bool> App<DEBUG> {
                         screen.overlay = on;
                         screen.tree.scene.fresh = true;
                         screen.request_redraw();
+                    }
+                }
+                Request::Drag(drag) => {
+                    if let Some(screen) = self.screens.iter_mut().find(|s| s.tree.id == from) {
+                        screen.start_drag(el, drag);
+                    }
+                }
+                Request::Visible(visible) => {
+                    let app_id = self.app_id();
+                    let Some(screen) = self.screens.iter_mut().find(|s| s.tree.id == from) else {
+                        continue;
+                    };
+                    if !visible {
+                        screen.hide();
+                    } else if let Some(window) = &screen.tree.window.handle {
+                        window.set_minimized(false);
+                        window.focus_window();
+                    } else {
+                        let opened = screen.open(
+                            el,
+                            &self.wgpu,
+                            None,
+                            &app_id,
+                            #[cfg(all(
+                                feature = "accessibility",
+                                any(target_os = "linux", windows, target_os = "macos")
+                            ))]
+                            &self.hub,
+                        );
+                        if let Err(error) = opened {
+                            return self.fail(el, error);
+                        }
+                    }
+                }
+                #[cfg(feature = "tray")]
+                Request::Tray(spec) => {
+                    // the old one first, or both would show for a moment
+                    self.tray = None;
+                    for screen in &mut self.screens {
+                        screen.tree.window.tray_background = false;
+                    }
+                    if let Some(spec) = spec {
+                        let background = spec.background;
+                        let events = spec.events.clone();
+                        match spec.show() {
+                            Ok(icon) => {
+                                self.tray = Some((from, icon));
+                                // only with an icon there to bring the window back
+                                let owner = self.screens.iter_mut().find(|s| s.tree.id == from);
+                                if let Some(screen) = owner {
+                                    screen.tree.window.tray_background = background;
+                                }
+                            }
+                            Err(error) => {
+                                // the window that asked is gone if this is not taken
+                                let _ =
+                                    events.send(crate::tray::TrayEvent::Refused(error.to_string()));
+                            }
+                        }
                     }
                 }
                 Request::Close(id) => {
@@ -567,7 +813,18 @@ impl<const DEBUG: bool> App<DEBUG> {
 impl<const DEBUG: bool> ApplicationHandler for App<DEBUG> {
     fn can_create_surfaces(&mut self, el: &dyn ActiveEventLoop) {
         let app_id = self.app_id();
-        if let Err(error) = self.screens[0].open(el, &self.wgpu, None, &app_id) {
+        let opened = self.screens[0].open(
+            el,
+            &self.wgpu,
+            None,
+            &app_id,
+            #[cfg(all(
+                feature = "accessibility",
+                any(target_os = "linux", windows, target_os = "macos")
+            ))]
+            &self.hub,
+        );
+        if let Err(error) = opened {
             self.fail(el, error);
         }
     }
@@ -575,7 +832,20 @@ impl<const DEBUG: bool> ApplicationHandler for App<DEBUG> {
     fn proxy_wake_up(&mut self, _: &dyn ActiveEventLoop) {
         // the tasks run in `about_to_wait`, which comes next
         while let Ok(task) = self.ready.try_recv() {
-            self.screens.iter_mut().any(|s| s.tree.tasks.wake(task));
+            self.screens
+                .iter_mut()
+                .any(|s| s.tree.tasks.wake(task, Instant::now()));
+        }
+        #[cfg(all(
+            feature = "accessibility",
+            any(target_os = "linux", windows, target_os = "macos")
+        ))]
+        while let Ok((window, asked)) = self.hub.asked.try_recv() {
+            let screen = self.screens.iter_mut().find(|s| s.is(window));
+            if let Some((screen, request)) = screen.zip(asked) {
+                screen.tree.access_action(&request);
+            }
+            // every window is drawn below, and the tree is sent after that
         }
         self.request_redraw();
     }
@@ -583,7 +853,8 @@ impl<const DEBUG: bool> ApplicationHandler for App<DEBUG> {
     fn about_to_wait(&mut self, el: &dyn ActiveEventLoop) {
         let now = Instant::now();
         for screen in &mut self.screens {
-            if screen.tree.run_tasks(now) && screen.tree.nodes.is_dirty() {
+            let ran = screen.tree.run_tasks(now);
+            if screen.tree.follow_global_colors() || ran && screen.tree.nodes.is_dirty() {
                 screen.request_redraw();
             }
         }
@@ -603,6 +874,12 @@ impl<const DEBUG: bool> ApplicationHandler for App<DEBUG> {
         // a closing window is kept until its last requests are served
         self.screens
             .retain(|s| s.tree.id == WindowId::MAIN || !s.tree.quit || !s.tree.requests.is_empty());
+        #[cfg(feature = "tray")]
+        if let Some((owner, _)) = &self.tray
+            && !self.screens.iter().any(|s| s.tree.id == *owner)
+        {
+            self.tray = None;
+        }
 
         let pending = self.screens.iter().any(|s| !s.tree.requests.is_empty());
         let next = self
@@ -622,6 +899,21 @@ impl<const DEBUG: bool> ApplicationHandler for App<DEBUG> {
         id: winit::window::WindowId,
         event: WindowEvent,
     ) {
+        #[cfg(all(
+            feature = "accessibility",
+            any(target_os = "linux", windows, target_os = "macos")
+        ))]
+        if let WindowEvent::Focused(focused) = event
+            && let Some(screen) = self.screens.iter_mut().find(|s| s.is(id))
+            && let Some(reader) = &mut screen.reader
+        {
+            reader.focused(focused);
+        }
+        #[cfg(all(
+            feature = "accessibility",
+            any(target_os = "linux", windows, target_os = "macos")
+        ))]
+        let drawing = matches!(event, WindowEvent::RedrawRequested);
         let found = self.screens.iter_mut().find_map(|s| {
             let window = s.tree.window.handle.clone().filter(|w| w.id() == id)?;
             Some((
@@ -636,11 +928,16 @@ impl<const DEBUG: bool> ApplicationHandler for App<DEBUG> {
             return;
         };
 
+        let moving = matches!(
+            event,
+            WindowEvent::PointerMoved { .. } | WindowEvent::RedrawRequested
+        );
+        let caught_up = !moving && screen.catch_up();
+
         let redraw = match event {
             WindowEvent::CloseRequested => {
-                let close = screen.close_requested();
-                screen.quit |= close;
-                !close && screen.nodes.is_dirty()
+                screen.close_asked();
+                !screen.quit && screen.nodes.is_dirty()
             }
             WindowEvent::SurfaceResized(size) => {
                 screen.resize(size.width, size.height);
@@ -651,6 +948,8 @@ impl<const DEBUG: bool> ApplicationHandler for App<DEBUG> {
                 true
             }
             WindowEvent::RedrawRequested => {
+                screen.input.frame_due = false;
+                screen.catch_up();
                 let glided = screen.glide(Instant::now());
                 let drawn = screen.draw::<DEBUG>(overlay.then_some(*at));
                 if glided {
@@ -689,9 +988,6 @@ impl<const DEBUG: bool> ApplicationHandler for App<DEBUG> {
                 ..
             } if event.state == ElementState::Pressed => false,
             WindowEvent::KeyboardInput { event, .. } => {
-                if event.state == ElementState::Pressed {
-                    screen.input.touchpad.stop();
-                }
                 if DEBUG
                     && event.state == ElementState::Pressed
                     && event.logical_key == Key::Named(NamedKey::F12)
@@ -701,23 +997,14 @@ impl<const DEBUG: bool> ApplicationHandler for App<DEBUG> {
                     screen.scene.fresh = true;
                     window.request_redraw();
                 }
-                let focused = screen.input.focused;
-                let seen = screen.global_key(&event);
-                // a global handler that moved focus used up the press, or the key that opened
-                // a text box would be typed into it
-                let handled = event.state == ElementState::Pressed
-                    && screen.input.focused == focused
-                    && screen.key(&event);
-                seen || handled
+                screen.keyboard(&event)
             }
             WindowEvent::PointerMoved { position, .. } => {
                 let position = position.to_logical::<f32>(screen.window.scale.into());
                 *at = Vec2::new(position.x, position.y);
-                let raw = screen.mouse(MouseKind::Move, *at);
-                let changed = screen.drag(*at) || screen.hover(*at);
-                screen.update_cursor(*at);
+                let changed = screen.pointer_moved(*at);
                 // the overlay follows the pointer
-                changed || raw || (DEBUG && *overlay)
+                changed || (DEBUG && *overlay)
             }
             WindowEvent::PointerLeft { .. } => {
                 *at = Vec2::splat(-1.0);
@@ -731,22 +1018,7 @@ impl<const DEBUG: bool> ApplicationHandler for App<DEBUG> {
                 ..
             } => {
                 let pressed = state == ElementState::Pressed;
-                if pressed {
-                    screen.input.touchpad.stop();
-                }
-                let kind = if pressed {
-                    MouseKind::Press(button)
-                } else {
-                    MouseKind::Release(button)
-                };
-                let mut changed = screen.mouse(kind, *at);
-                if button == MouseButton::Left {
-                    changed |= if pressed {
-                        screen.press(*at)
-                    } else {
-                        screen.release()
-                    };
-                }
+                let changed = screen.button(button, pressed, *at);
                 screen.update_cursor(*at);
                 changed
             }
@@ -787,12 +1059,16 @@ impl<const DEBUG: bool> ApplicationHandler for App<DEBUG> {
                 dragged.clear();
                 screen.file_drop(FileDrop::Cancel)
             }
+            WindowEvent::OutgoingDragDropped { id, .. } => screen.drag_ended(id, true),
+            WindowEvent::OutgoingDragCanceled { id } => screen.drag_ended(id, false),
             WindowEvent::MouseWheel {
                 delta,
                 phase,
                 source,
                 ..
             } => {
+                // a wheel with notches, which jumps unless it is made to glide
+                let notched = matches!(delta, MouseScrollDelta::LineDelta(..));
                 let (dx, dy) = match delta {
                     MouseScrollDelta::LineDelta(x, y) => (-x * LINE_SCROLL, -y * LINE_SCROLL),
                     MouseScrollDelta::PixelDelta(p) => {
@@ -805,11 +1081,16 @@ impl<const DEBUG: bool> ApplicationHandler for App<DEBUG> {
                 if source == ScrollSource::Finger {
                     raw |= screen.touchpad(TouchpadKind::Scroll { dx, dy }, phase, *at);
                 }
-                let scrolled = screen.scroll(*at, Vec2::new(dx, dy));
+                let smooth = notched && screen.input.smooth_scroll == Some(true);
+                let scrolled = if smooth {
+                    screen.smooth_scroll(*at, Vec2::new(dx, dy), Instant::now())
+                } else {
+                    screen.scroll(*at, Vec2::new(dx, dy))
+                };
                 // macOS goes on scrolling by itself, and Windows does not tell fingers from a wheel
                 if source == ScrollSource::Finger && !cfg!(target_os = "macos") {
                     screen.finger_scroll(phase, *at, Vec2::new(dx, dy), Instant::now());
-                } else {
+                } else if !smooth {
                     screen.input.touchpad.stop();
                 }
                 if scrolled {
@@ -845,8 +1126,16 @@ impl<const DEBUG: bool> ApplicationHandler for App<DEBUG> {
             }
             _ => false,
         };
-        if redraw {
+        if redraw || caught_up {
+            screen.input.frame_due = true;
             window.request_redraw();
+        }
+        #[cfg(all(
+            feature = "accessibility",
+            any(target_os = "linux", windows, target_os = "macos")
+        ))]
+        if drawing && let Some(screen) = self.screens.iter_mut().find(|s| s.is(id)) {
+            screen.tell_reader();
         }
     }
 }

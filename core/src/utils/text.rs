@@ -139,7 +139,7 @@ pub enum Wrap {
 }
 
 /// The style of a span, from where the one before it ends up to byte `end`.
-#[derive(Debug, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Run {
     pub end: usize,
     pub color: Option<[u8; 4]>,
@@ -159,17 +159,28 @@ pub(crate) struct Run {
 pub(crate) struct Spans {
     pub text: Arc<String>,
     pub runs: Vec<Run>,
+    /// The color and the background of the runs where one is a variable, by index. What the run
+    /// has is what they were last looked up as.
+    variables: Vec<(usize, Option<Color>, Option<Color>)>,
+}
+
+fn bytes(color: Color) -> [u8; 4] {
+    color.get_color().map(|v| (v * 255.0).round() as u8)
 }
 
 impl Spans {
     /// Joins the spans into one string and the styles over it.
     pub fn new(spans: impl IntoIterator<Item = Span>) -> Self {
-        let mut text = String::new();
+        let (mut text, mut variables) = (String::new(), Vec::new());
         let runs = spans
             .into_iter()
-            .map(|span| {
+            .enumerate()
+            .map(|(i, span)| {
                 text.push_str(&span.text);
-                let bytes = |c: Color| c.get_color().map(|v| (v * 255.0).round() as u8);
+                let colors = [span.color, span.background];
+                if colors.iter().flatten().any(|color| color.id().is_some()) {
+                    variables.push((i, span.color, span.background));
+                }
                 Run {
                     end: text.len(),
                     color: span.color.map(bytes),
@@ -187,7 +198,28 @@ impl Spans {
         Self {
             text: Arc::new(text),
             runs,
+            variables,
         }
+    }
+
+    /// These with the colors the window has for the variables now, or `None` if they have them.
+    pub fn recolored(&self, colors: &crate::renderer::colors::Colors) -> Option<Self> {
+        let now = |color: Option<Color>| color.map(|color| bytes(colors.get(color)));
+        let same = |&(i, color, background): &(usize, _, _)| {
+            self.runs[i].color == now(color) && self.runs[i].background == now(background)
+        };
+        if self.variables.iter().all(same) {
+            return None;
+        }
+        let mut runs = self.runs.clone();
+        for &(i, color, background) in &self.variables {
+            (runs[i].color, runs[i].background) = (now(color), now(background));
+        }
+        Some(Self {
+            text: self.text.clone(),
+            runs,
+            variables: self.variables.clone(),
+        })
     }
 
     /// The span holding byte `at`.
@@ -493,64 +525,4 @@ fn nearest(line: &TextLine, x: f32) -> usize {
         .iter()
         .min_by(|a, b| (a.1 - x).abs().total_cmp(&(b.1 - x).abs()))
         .map_or(line.start, |p| p.0)
-}
-
-#[doc(hidden)]
-pub fn word_at(text: &str, at: usize) -> (usize, usize) {
-    let kind = |c: char| match c {
-        '\n' => None,
-        c if c.is_alphanumeric() || c == '_' => Some(2),
-        c if c.is_whitespace() => Some(0),
-        _ => Some(1),
-    };
-    let (head, tail) = text.split_at(at);
-    let before = head.chars().next_back().and_then(kind);
-    let Some(wanted) = before.max(tail.chars().next().and_then(kind)) else {
-        return (at, at);
-    };
-    let same = |c: &char| kind(*c) == Some(wanted);
-    let left: usize = head
-        .chars()
-        .rev()
-        .take_while(same)
-        .map(char::len_utf8)
-        .sum();
-    let right: usize = tail.chars().take_while(same).map(char::len_utf8).sum();
-    (at - left, at + right)
-}
-
-#[doc(hidden)]
-pub fn block_at(text: &str, at: usize) -> (usize, usize) {
-    let blank = |line: &str| line.trim().is_empty();
-    let line_start = |end: usize| text[..end].rfind('\n').map_or(0, |i| i + 1);
-    let line_end = |from: usize| text[from..].find('\n').map_or(text.len(), |i| from + i);
-
-    let (mut from, mut to) = (line_start(at), line_end(at));
-    if blank(&text[from..to]) {
-        return (from, to);
-    }
-    while from > 0 {
-        let above = line_start(from - 1);
-        if blank(&text[above..from - 1]) {
-            break;
-        }
-        from = above;
-    }
-    while to < text.len() {
-        let below = line_end(to + 1);
-        if blank(&text[to + 1..below]) {
-            break;
-        }
-        to = below;
-    }
-    (from, to)
-}
-
-#[doc(hidden)]
-pub fn extend_words(first: (usize, usize), now: (usize, usize)) -> (usize, usize) {
-    if now.0 < first.0 {
-        (first.1, now.0)
-    } else {
-        (first.0, now.1.max(first.1))
-    }
 }

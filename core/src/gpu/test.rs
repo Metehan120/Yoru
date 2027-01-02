@@ -1,7 +1,9 @@
 use crate::{
     gpu::{
         Bound, Gpu, Layer, RectInstance, Transform,
+        backdrop::reach,
         image_pipeline::{ATLAS_FORMAT, ImageItem, ImagePipeline},
+        pipeline::Globals,
     },
     gpu_config::ImageMemory,
     raw_elements::frame::Frame,
@@ -93,8 +95,7 @@ fn batched_instances_keep_layer_order() {
         usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
         mapped_at_creation: false,
     });
-    let view = target.create_view(&Default::default());
-    let mut encoder = gpu.encode(&view, &layers, &[Transform::IDENTITY], &[], true);
+    let mut encoder = gpu.encode(&target, &layers, &[Transform::IDENTITY], &[], true);
     let mut source = target.as_image_copy();
     source.origin.y = 2;
     encoder.copy_texture_to_buffer(
@@ -157,13 +158,8 @@ fn a_gpu_texture_lands_in_the_atlas_unchanged() {
         source.size(),
     );
 
-    let screen = device.create_buffer(&wgpu::BufferDescriptor {
-        label: None,
-        size: 256,
-        usage: wgpu::BufferUsages::UNIFORM,
-        mapped_at_creation: false,
-    });
-    let mut images = ImagePipeline::new(&device, ATLAS_FORMAT, &screen);
+    let globals = Globals::new(&device);
+    let mut images = ImagePipeline::new(&device, ATLAS_FORMAT, &globals);
     let mut encoder = device.create_command_encoder(&Default::default());
     assert!(images.load_gpu(&device, &mut encoder, 7, &source, 2, 2));
     let (atlas, [x, y]) = images.placed(7).unwrap();
@@ -207,13 +203,8 @@ fn an_image_drawn_in_place_takes_no_room_in_the_atlas() {
         return;
     };
     let source = texture(&device, wgpu::TextureUsages::TEXTURE_BINDING);
-    let screen = device.create_buffer(&wgpu::BufferDescriptor {
-        label: None,
-        size: 256,
-        usage: wgpu::BufferUsages::UNIFORM,
-        mapped_at_creation: false,
-    });
-    let mut images = ImagePipeline::new(&device, ATLAS_FORMAT, &screen);
+    let globals = Globals::new(&device);
+    let mut images = ImagePipeline::new(&device, ATLAS_FORMAT, &globals);
     images.load_in_place(&device, 3, source);
     assert!(images.placed(3).is_none());
 
@@ -249,15 +240,10 @@ fn an_image_drawn_in_place_takes_no_room_in_the_atlas() {
 /// a target, and returns what a row of it came out as.
 fn striped_row(source: [f32; 4], width: u32, pixelated: bool) -> Option<Vec<u8>> {
     let (device, queue) = headless()?;
-    let screen = device.create_buffer(&wgpu::BufferDescriptor {
-        label: None,
-        size: 16,
-        usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-        mapped_at_creation: false,
-    });
+    let mut globals = Globals::new(&device);
     // the target is 64 wide, as rows of a buffer copy are 256 bytes
-    queue.write_buffer(&screen, 0, bytemuck::cast_slice(&[64.0f32, 4.0, 1.0, 0.0]));
-    let mut images = ImagePipeline::new(&device, ATLAS_FORMAT, &screen);
+    globals.set_screen(&queue, 64, 4, 1.0);
+    let mut images = ImagePipeline::new(&device, ATLAS_FORMAT, &globals);
     let stripes: Vec<u8> = (0..16 * 4)
         .flat_map(|i| {
             let v = if i % 2 == 0 { 255 } else { 0 };
@@ -266,21 +252,7 @@ fn striped_row(source: [f32; 4], width: u32, pixelated: bool) -> Option<Vec<u8>>
         .collect();
     assert!(images.load(&device, &queue, 1, &stripes, 16, 4));
 
-    let transforms = device.create_buffer(&wgpu::BufferDescriptor {
-        label: None,
-        size: size_of::<Transform>() as u64,
-        usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
-        mapped_at_creation: false,
-    });
-    queue.write_buffer(&transforms, 0, bytemuck::cast_slice(&[Transform::IDENTITY]));
-    let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
-        label: None,
-        layout: &images.transforms,
-        entries: &[wgpu::BindGroupEntry {
-            binding: 0,
-            resource: transforms.as_entire_binding(),
-        }],
-    });
+    globals.upload(&device, &queue, &[Transform::IDENTITY], &[]);
     let layer = Layer {
         images: vec![ImageItem {
             id: 1,
@@ -326,7 +298,8 @@ fn striped_row(source: [f32; 4], width: u32, pixelated: bool) -> Option<Vec<u8>>
             })],
             ..Default::default()
         });
-        images.draw(&mut pass, 0, &mut Bound::Nothing, &bind);
+        pass.set_bind_group(0, &globals.bind, &[]);
+        images.draw(&mut pass, 0, &mut Bound::Nothing);
     }
     let out = device.create_buffer(&wgpu::BufferDescriptor {
         label: None,
@@ -378,13 +351,8 @@ fn the_longest_image_the_atlas_takes_leaves_room_for_its_border() {
     let Some((device, queue)) = headless() else {
         return;
     };
-    let screen = device.create_buffer(&wgpu::BufferDescriptor {
-        label: None,
-        size: 16,
-        usage: wgpu::BufferUsages::UNIFORM,
-        mapped_at_creation: false,
-    });
-    let mut images = ImagePipeline::new(&device, ATLAS_FORMAT, &screen);
+    let globals = Globals::new(&device);
+    let mut images = ImagePipeline::new(&device, ATLAS_FORMAT, &globals);
     let most = images.max_image();
     let row = vec![0; (most as usize + 1) * 4];
     assert!(!images.load(&device, &queue, 1, &row, most + 1, 1));
@@ -396,18 +364,27 @@ fn pages_come_with_the_images_and_go_a_while_after_them() {
     let Some((device, queue)) = headless() else {
         return;
     };
-    let screen = device.create_buffer(&wgpu::BufferDescriptor {
-        label: None,
-        size: 16,
-        usage: wgpu::BufferUsages::UNIFORM,
-        mapped_at_creation: false,
-    });
-    let mut images = ImagePipeline::new(&device, ATLAS_FORMAT, &screen);
+    let globals = Globals::new(&device);
+    let mut images = ImagePipeline::new(&device, ATLAS_FORMAT, &globals);
     let side = 3000;
     let pixels = vec![0; side as usize * side as usize * 4];
     // two of these do not fit one page, so the second one makes another
-    assert!(images.load(&device, &queue, 1, &pixels[..side as usize * (side as usize - 2) * 4], side, side - 2));
-    assert!(images.load(&device, &queue, 2, &pixels[..side as usize * (side as usize - 2) * 4], side, side - 2));
+    assert!(images.load(
+        &device,
+        &queue,
+        1,
+        &pixels[..side as usize * (side as usize - 2) * 4],
+        side,
+        side - 2
+    ));
+    assert!(images.load(
+        &device,
+        &queue,
+        2,
+        &pixels[..side as usize * (side as usize - 2) * 4],
+        side,
+        side - 2
+    ));
     assert_eq!(images.page_count(), 2);
     // a small one takes the room that is left in the first
     assert!(images.load(&device, &queue, 3, &pixels[..8 * 8 * 4], 8, 8));
@@ -416,7 +393,14 @@ fn pages_come_with_the_images_and_go_a_while_after_them() {
     let big = images.max_image();
     assert!(images.load(&device, &queue, 4, &vec![0; big as usize * 4], big, 1));
     assert_eq!(images.page_count(), 3);
-    assert!(!images.load(&device, &queue, 5, &vec![0; (big as usize + 1) * 4], big + 1, 1));
+    assert!(!images.load(
+        &device,
+        &queue,
+        5,
+        &vec![0; (big as usize + 1) * 4],
+        big + 1,
+        1
+    ));
     for id in 1..=4 {
         images.unload(id);
     }
@@ -435,16 +419,11 @@ fn every_pipeline_builds() {
     let Some((device, _)) = headless() else {
         return;
     };
-    let screen = device.create_buffer(&wgpu::BufferDescriptor {
-        label: None,
-        size: 16,
-        usage: wgpu::BufferUsages::UNIFORM,
-        mapped_at_creation: false,
-    });
+    let globals = Globals::new(&device);
     // the shaders are only checked when a pipeline is made, and a mistake panics
-    RectPipeline::new(&device, ATLAS_FORMAT, &screen);
-    ImagePipeline::new(&device, ATLAS_FORMAT, &screen);
-    TextPipeline::new(&device, ATLAS_FORMAT, &screen);
+    RectPipeline::new(&device, ATLAS_FORMAT, &globals);
+    ImagePipeline::new(&device, ATLAS_FORMAT, &globals);
+    TextPipeline::new(&device, ATLAS_FORMAT, &globals);
 }
 
 /// What a layer of text looks like on black, `width` by `height` at most 64 wide, rows 256
@@ -459,30 +438,10 @@ fn render_texts(frames: Vec<Layer>, width: u32, height: u32) -> Option<Vec<Vec<u
     use super::text_pipeline::TextPipeline;
 
     let (device, queue) = headless()?;
-    let screen = device.create_buffer(&wgpu::BufferDescriptor {
-        label: None,
-        size: 16,
-        usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-        mapped_at_creation: false,
-    });
-    let size = [width as f32, height as f32, 1.0, 0.0];
-    queue.write_buffer(&screen, 0, bytemuck::cast_slice(&size));
-    let mut text = TextPipeline::new(&device, ATLAS_FORMAT, &screen);
-    let transforms = device.create_buffer(&wgpu::BufferDescriptor {
-        label: None,
-        size: size_of::<Transform>() as u64,
-        usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
-        mapped_at_creation: false,
-    });
-    queue.write_buffer(&transforms, 0, bytemuck::cast_slice(&[Transform::IDENTITY]));
-    let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
-        label: None,
-        layout: text.transforms(),
-        entries: &[wgpu::BindGroupEntry {
-            binding: 0,
-            resource: transforms.as_entire_binding(),
-        }],
-    });
+    let mut globals = Globals::new(&device);
+    globals.set_screen(&queue, width, height, 1.0);
+    let mut text = TextPipeline::new(&device, ATLAS_FORMAT, &globals);
+    globals.upload(&device, &queue, &[Transform::IDENTITY], &[]);
 
     let mut shown = Vec::new();
     for layer in frames {
@@ -517,7 +476,8 @@ fn render_texts(frames: Vec<Layer>, width: u32, height: u32) -> Option<Vec<Vec<u
                 })],
                 ..Default::default()
             });
-            text.draw(&mut pass, 0, &mut Bound::Nothing, &bind);
+            pass.set_bind_group(0, &globals.bind, &[]);
+            text.draw(&mut pass, 0, &mut Bound::Nothing);
         }
         let out = device.create_buffer(&wgpu::BufferDescriptor {
             label: None,
@@ -645,12 +605,7 @@ fn bench_outline() {
     let Some((device, queue)) = headless() else {
         return;
     };
-    let screen = device.create_buffer(&wgpu::BufferDescriptor {
-        label: None,
-        size: 16,
-        usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-        mapped_at_creation: false,
-    });
+    let globals = Globals::new(&device);
     let line: std::sync::Arc<String> =
         std::sync::Arc::new("The quick brown fox jumps over the lazy dog".into());
     let frames = |style: Style, change: &dyn Fn(usize, usize) -> f32| -> Vec<[Layer; 1]> {
@@ -677,7 +632,9 @@ fn bench_outline() {
     // what a frame changes: nothing, one text, or all of them
     let modes: [(&str, &dyn Fn(usize, usize) -> f32); 3] = [
         ("nothing changed", &|_, _| 0.0),
-        ("one text changed", &|frame, i| if i == 0 { (frame % 2) as f32 } else { 0.0 }),
+        ("one text changed", &|frame, i| {
+            if i == 0 { (frame % 2) as f32 } else { 0.0 }
+        }),
         ("every text changed", &|frame, _| (frame % 2) as f32),
     ];
     for width in [0.0, 2.0] {
@@ -685,7 +642,7 @@ fn bench_outline() {
         style.outline = width;
         for (name, change) in modes {
             let layers = frames(style, change);
-            let mut text = TextPipeline::new(&device, ATLAS_FORMAT, &screen);
+            let mut text = TextPipeline::new(&device, ATLAS_FORMAT, &globals);
             text.prepare(&device, &queue, 1000, 11_000, 1.0, &layers[0]);
             let start = Instant::now();
             for layer in &layers {
@@ -787,13 +744,8 @@ fn a_kept_page_stays_when_it_is_empty() {
     let Some((device, queue)) = headless() else {
         return;
     };
-    let screen = device.create_buffer(&wgpu::BufferDescriptor {
-        label: None,
-        size: 16,
-        usage: wgpu::BufferUsages::UNIFORM,
-        mapped_at_creation: false,
-    });
-    let mut images = ImagePipeline::new(&device, ATLAS_FORMAT, &screen);
+    let globals = Globals::new(&device);
+    let mut images = ImagePipeline::new(&device, ATLAS_FORMAT, &globals);
     images.configure(&device, ImageMemory::DEFAULT.with_pages(1));
     assert_eq!(images.page_count(), 1);
     assert!(images.load(&device, &queue, 1, &[0; 4], 1, 1));
@@ -808,13 +760,8 @@ fn no_page_is_made_past_the_limit() {
     let Some((device, queue)) = headless() else {
         return;
     };
-    let screen = device.create_buffer(&wgpu::BufferDescriptor {
-        label: None,
-        size: 16,
-        usage: wgpu::BufferUsages::UNIFORM,
-        mapped_at_creation: false,
-    });
-    let mut images = ImagePipeline::new(&device, ATLAS_FORMAT, &screen);
+    let globals = Globals::new(&device);
+    let mut images = ImagePipeline::new(&device, ATLAS_FORMAT, &globals);
     // room for one page of 64 MiB, and not for a second
     images.configure(&device, ImageMemory::DEFAULT.with_limit(100 << 20));
     let full = vec![0; 4094 * 4094 * 4];
@@ -827,17 +774,30 @@ fn no_page_is_made_past_the_limit() {
 }
 
 #[test]
+fn an_empty_page_makes_way_when_the_limit_is_reached() {
+    let Some((device, queue)) = headless() else {
+        return;
+    };
+    let globals = Globals::new(&device);
+    let mut images = ImagePipeline::new(&device, ATLAS_FORMAT, &globals);
+    // room for one page of 512 by 512, and not for one more
+    let memory = ImageMemory::DEFAULT.with_page(512).with_limit(3 << 19);
+    images.configure(&device, memory);
+    assert!(images.load(&device, &queue, 1, &[0; 4], 1, 1));
+    images.unload(1);
+    // too big for the empty page, which is still within `keep`
+    let big = vec![0; 600 * 600 * 4];
+    assert!(images.load(&device, &queue, 2, &big, 600, 600));
+    assert_eq!(images.page_count(), 1);
+}
+
+#[test]
 fn an_empty_page_goes_after_the_time_it_is_kept() {
     let Some((device, queue)) = headless() else {
         return;
     };
-    let screen = device.create_buffer(&wgpu::BufferDescriptor {
-        label: None,
-        size: 16,
-        usage: wgpu::BufferUsages::UNIFORM,
-        mapped_at_creation: false,
-    });
-    let mut images = ImagePipeline::new(&device, ATLAS_FORMAT, &screen);
+    let globals = Globals::new(&device);
+    let mut images = ImagePipeline::new(&device, ATLAS_FORMAT, &globals);
     let keep = std::time::Duration::ZERO;
     images.configure(&device, ImageMemory::DEFAULT.with_keep(keep).with_page(512));
     assert!(images.load(&device, &queue, 1, &[0; 4], 1, 1));
@@ -852,13 +812,8 @@ fn shared_pixels_are_there_once_the_images_are_idle() {
     let Some((device, queue)) = headless() else {
         return;
     };
-    let screen = device.create_buffer(&wgpu::BufferDescriptor {
-        label: None,
-        size: 16,
-        usage: wgpu::BufferUsages::UNIFORM,
-        mapped_at_creation: false,
-    });
-    let mut images = ImagePipeline::new(&device, ATLAS_FORMAT, &screen);
+    let globals = Globals::new(&device);
+    let mut images = ImagePipeline::new(&device, ATLAS_FORMAT, &globals);
     let red = std::sync::Arc::new([255, 0, 0, 255].repeat(4));
     assert!(images.load_shared(&device, &queue, 1, &red, 2, 2));
     images.idle();
@@ -951,8 +906,30 @@ fn every_icon_is_drawn_and_a_square_sits_in_the_middle() {
     assert!(left.abs_diff(39 - right) <= 1 && top.abs_diff(39 - bottom) <= 1);
 }
 
-/// Draws layers as the window would and returns its pixels, or `None` without a GPU.
+/// Draws layers as the window would, with nothing kept from the frame before, and returns its pixels, or `None` without a GPU.
 fn shown(gpu: &mut Gpu, layers: &[Layer], transforms: &[Transform]) -> Vec<[u8; 4]> {
+    // like a window's on most systems, it cannot be read by a shader
+    let usage = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC;
+    shown_on(gpu, usage, layers, transforms)
+}
+
+fn shown_on(
+    gpu: &mut Gpu,
+    usage: wgpu::TextureUsages,
+    layers: &[Layer],
+    transforms: &[Transform],
+) -> Vec<[u8; 4]> {
+    gpu.forget_backdrops();
+    shown_next(gpu, usage, layers, transforms)
+}
+
+/// `shown_on` for a frame that can take over what glass saw in the last one.
+fn shown_next(
+    gpu: &mut Gpu,
+    usage: wgpu::TextureUsages,
+    layers: &[Layer],
+    transforms: &[Transform],
+) -> Vec<[u8; 4]> {
     let (device, queue) = gpu.device();
     let size = wgpu::Extent3d {
         width: gpu.config.width,
@@ -966,8 +943,7 @@ fn shown(gpu: &mut Gpu, layers: &[Layer], transforms: &[Transform]) -> Vec<[u8; 
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
         format: gpu.config.format,
-        // like a window's, it cannot be read by a shader
-        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+        usage,
         view_formats: &[],
     });
     let row = size.width * 4;
@@ -978,8 +954,7 @@ fn shown(gpu: &mut Gpu, layers: &[Layer], transforms: &[Transform]) -> Vec<[u8; 
         usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
         mapped_at_creation: false,
     });
-    let view = target.create_view(&Default::default());
-    let mut encoder = gpu.encode(&view, layers, transforms, &[], true);
+    let mut encoder = gpu.encode(&target, layers, transforms, &[], true);
     encoder.copy_texture_to_buffer(
         target.as_image_copy(),
         wgpu::TexelCopyBufferInfo {
@@ -1174,6 +1149,213 @@ fn a_blur_stays_in_place_at_any_window_size() {
 }
 
 #[test]
+fn a_backdrop_only_reaches_around_its_glass() {
+    let glass = |x: f32, backdrop: Backdrop| {
+        let mut frame = Frame::new(Size::Fill, Size::Fill, Color::TRANSPARENT);
+        frame.geometry.pos = Vec2::new(x, 500.0);
+        frame.geometry.size = Vec2::new(40.0, 20.0);
+        let context = Context {
+            clip: Bounds::EVERYTHING,
+            layer: 0,
+            transform: 0,
+        };
+        let mut layer = Layer::default();
+        layer.rects.push(backdrop_rect(&frame, &backdrop, context));
+        layer.backdrops.push(0);
+        layer
+    };
+    let of = |layer| reach(&layer, &[Transform::IDENTITY], 1.0, (1920, 1080));
+
+    let near = of(glass(500.0, Backdrop::blur(16.0))).unwrap();
+    assert_eq!((near.levels, near.first), (3, 2));
+    assert_eq!(of(glass(500.0, Backdrop::blur(6.0))).unwrap().first, 1);
+    assert_eq!(near.areas(), [[450, 450, 590, 570]]);
+    // a sharp one reads the window as it is
+    assert_eq!(of(glass(500.0, Backdrop::CLEAR)).unwrap().first, 0);
+    // kept inside the window, and nothing for one that is far outside
+    assert_eq!(
+        of(glass(0.0, Backdrop::blur(16.0))).unwrap().areas()[0][0],
+        0
+    );
+    assert_eq!(of(glass(5000.0, Backdrop::blur(16.0))), None);
+    // nor for one with no size, or with all of it clipped away
+    let mut empty = glass(500.0, Backdrop::blur(16.0));
+    empty.rects[0].size = Vec2::new(0.0, 20.0);
+    assert_eq!(of(empty), None);
+    let mut clipped = glass(500.0, Backdrop::blur(16.0));
+    clipped.rects[0].clip = Bounds::new(Vec2::ZERO, Vec2::splat(100.0));
+    assert_eq!(of(clipped), None);
+
+    // glass far apart is looked behind apart, up to a limit
+    let row = |at: &[f32]| {
+        let mut layer = glass(at[0], Backdrop::blur(16.0));
+        for &x in &at[1..] {
+            layer.rects.extend(glass(x, Backdrop::blur(16.0)).rects);
+            layer.backdrops.push(layer.rects.len() - 1);
+        }
+        of(layer).unwrap()
+    };
+    assert_eq!(row(&[100.0, 150.0]).areas().len(), 1);
+    assert_eq!(row(&[100.0, 900.0]).areas().len(), 2);
+    assert_eq!(
+        row(&[0.0, 300.0, 600.0, 900.0, 1200.0, 1500.0])
+            .areas()
+            .len(),
+        4
+    );
+}
+
+#[test]
+fn a_small_backdrop_looks_the_same_as_in_a_whole_window_of_it() {
+    const WIDTH: usize = 256;
+    const HEIGHT: usize = 201;
+    let Ok(mut gpu) = Gpu::offscreen(WIDTH as u32, HEIGHT as u32, 1.0) else {
+        return;
+    };
+    let context = Context {
+        clip: Bounds::EVERYTHING,
+        layer: 0,
+        transform: 0,
+    };
+    let place = |color, x: f32, y: f32, w: f32, h: f32| {
+        let mut frame = Frame::new(Size::Fill, Size::Fill, color);
+        frame.geometry.pos = Vec2::new(x, y);
+        frame.geometry.size = Vec2::new(w, h);
+        frame
+    };
+    // stripes of many colors, so that reading one pixel off shows
+    let stripes: Vec<_> = (0..64u8)
+        .map(|i| {
+            let color = Color::rgb(i.wrapping_mul(67), i.wrapping_mul(29), i.wrapping_mul(131));
+            let at = f32::from(i) * 4.0;
+            frame_rect(&place(color, at, at / 3.0, 4.0, 201.0), context)
+        })
+        .collect();
+    let turned = [
+        Transform::IDENTITY,
+        Transform::IDENTITY.rotated(Vec2::new(120.0, 90.0), 30.0),
+    ];
+    let glass = place(Color::TRANSPARENT, 90.0, 70.0, 60.0, 40.0);
+    for (blur, zoom, transform) in [
+        (3.0, 1.0, 0),
+        (4.0, 1.0, 0),
+        (14.0, 0.7, 0),
+        (14.0, 1.0, 1),
+        (6.0, 1.0, 0),
+        (8.0, 1.0, 0),
+        (40.0, 2.0, 0),
+    ] {
+        let mut draw = |whole: bool| {
+            let mut layers = [Layer::default(), Layer::default()];
+            layers[0].rects = stripes.clone();
+            let above = &mut layers[1];
+            let backdrop = Backdrop::blur(blur).bend(1.0).zoom(zoom);
+            let turned_context = Context {
+                transform,
+                ..context
+            };
+            above
+                .rects
+                .push(backdrop_rect(&glass, &backdrop, turned_context));
+            above.backdrops.push(0);
+            // sharp specks in two corners, so all of the window is copied and shrunk
+            if whole {
+                for (x, y) in [(0.0, 0.0), (255.0, 200.0)] {
+                    let speck = place(Color::TRANSPARENT, x, y, 1.0, 1.0);
+                    above.backdrops.push(above.rects.len());
+                    above
+                        .rects
+                        .push(backdrop_rect(&speck, &Backdrop::CLEAR, context));
+                }
+            }
+            shown(&mut gpu, &layers, &turned)
+        };
+        let (all, part) = (draw(true), draw(false));
+        // the whole window is shrunk by halves, and wide blurs alone by four at once, which rounds
+        // to 8 bits once less
+        let most = if blur < 8.0 { 0 } else { 2 };
+        let off = (WIDTH + 1..WIDTH * HEIGHT - WIDTH - 1)
+            .map(|i| (0..4).map(|c| all[i][c].abs_diff(part[i][c])).max())
+            .max()
+            .flatten();
+        assert!(off <= Some(most), "{blur} {zoom} {transform}: {off:?}");
+    }
+}
+
+#[cfg(feature = "profile")]
+#[test]
+fn the_gpu_time_of_a_frame_and_its_backdrops_is_recorded() {
+    let Ok(mut gpu) = Gpu::offscreen(64, 64, 1.0) else {
+        return;
+    };
+    if gpu.timer.is_none() {
+        return;
+    }
+    let mut glass = Frame::new(Size::Fill, Size::Fill, Color::TRANSPARENT);
+    glass.geometry.size = Vec2::new(32.0, 32.0);
+    let context = Context {
+        clip: Bounds::EVERYTHING,
+        layer: 0,
+        transform: 0,
+    };
+    let mut layers = [Layer::default(), Layer::default()];
+    layers[1].rects = vec![backdrop_rect(&glass, &Backdrop::blur(14.0), context)];
+    layers[1].backdrops = vec![0];
+
+    let (device, _) = gpu.device();
+    // `shown` submits it, then the second frame brings the first one's times back
+    shown(&mut gpu, &layers, &[Transform::IDENTITY]);
+    gpu.timer.as_mut().unwrap().submitted();
+    device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+    gpu.timer.as_mut().unwrap().collect(&device);
+
+    let names: Vec<_> = crate::renderer::profile::recordings()
+        .iter()
+        .map(|recording| recording.name)
+        .collect();
+    assert!(names.contains(&"gpu frame"), "{names:?}");
+    assert!(names.contains(&"gpu backdrops"), "{names:?}");
+}
+
+#[test]
+fn a_window_that_can_be_read_looks_the_same_without_a_canvas() {
+    let Ok(mut gpu) = Gpu::offscreen(64, 64, 1.0) else {
+        return;
+    };
+    let context = Context {
+        clip: Bounds::EVERYTHING,
+        layer: 0,
+        transform: 0,
+    };
+    let place = |color, x: f32, y: f32, w: f32, h: f32| {
+        let mut frame = Frame::new(Size::Fill, Size::Fill, color);
+        frame.geometry.pos = Vec2::new(x, y);
+        frame.geometry.size = Vec2::new(w, h);
+        frame
+    };
+    let readable = wgpu::TextureUsages::RENDER_ATTACHMENT | crate::gpu::backdrop::READABLE;
+    // sharp glass copies, blurred glass reads it as it is, and glass over glass does it twice
+    for blur in [0.0, 6.0, 14.0] {
+        let mut layers = [Layer::default(), Layer::default(), Layer::default()];
+        let half = place(Color::rgb(255, 0, 0), 0.0, 0.0, 30.0, 64.0);
+        layers[0].rects.push(frame_rect(&half, context));
+        for (at, x) in [(1, 8.0), (2, 20.0)] {
+            let glass = place(Color::TRANSPARENT, x, 16.0, 32.0, 32.0);
+            let backdrop = Backdrop::blur(blur).bend(1.0);
+            layers[at]
+                .rects
+                .push(backdrop_rect(&glass, &backdrop, context));
+            layers[at].backdrops.push(0);
+        }
+        let own = shown(&mut gpu, &layers, &[Transform::IDENTITY]);
+        assert!(gpu.backdrops.as_ref().unwrap().canvas().is_some());
+        let direct = shown_on(&mut gpu, readable, &layers, &[Transform::IDENTITY]);
+        assert!(gpu.backdrops.as_ref().unwrap().canvas().is_none());
+        assert!(own == direct, "{blur}");
+    }
+}
+
+#[test]
 fn a_round_clip_cuts_what_is_inside_and_shows_what_is_behind() {
     use crate::raw_elements::{frame::Texture, text::RawText};
 
@@ -1271,4 +1453,252 @@ fn a_round_clip_cuts_what_is_inside_and_shows_what_is_behind() {
             }
         }
     }
+}
+
+#[test]
+fn glass_keeps_what_it_saw_until_something_below_it_changes() {
+    use crate::gpu::backdrop::Below;
+
+    let Ok(mut gpu) = Gpu::offscreen(64, 64, 1.0) else {
+        return;
+    };
+    let place = |color, x: f32, w: f32, transform: u32| {
+        let mut frame = Frame::new(Size::Fill, Size::Fill, color);
+        frame.geometry.pos = Vec2::new(x, 8.0);
+        frame.geometry.size = Vec2::new(w, 48.0);
+        let context = Context {
+            clip: Bounds::EVERYTHING,
+            layer: 0,
+            transform,
+        };
+        (frame, context)
+    };
+    let turned = |degrees| {
+        let turned = Transform::IDENTITY.rotated(Vec2::splat(32.0), degrees);
+        [Transform::IDENTITY, turned]
+    };
+    // red, glass over a part of it, glass over that, and a turned mark on top
+    let scene = |red: f32, lower: f32, mark: f32| {
+        let mut layers: [Layer; 4] = std::array::from_fn(|_| Layer::default());
+        let (frame, context) = place(Color::rgb(255, 0, 0), 0.0, red, 0);
+        layers[0].rects.push(frame_rect(&frame, context));
+        for (at, x, w) in [(1, 8.0, lower), (2, 30.0, 26.0)] {
+            let (frame, context) = place(Color::rgba(0, 0, 255, 60), x, w, 0);
+            let backdrop = Backdrop::blur(10.0).bend(0.5);
+            layers[at].backdrops.push(0);
+            layers[at].rects = vec![
+                backdrop_rect(&frame, &backdrop, context),
+                frame_rect(&frame, context),
+            ];
+        }
+        let (frame, context) = place(Color::WHITE, 28.0, mark, 1);
+        layers[3].rects.push(frame_rect(&frame, context));
+        layers
+    };
+    let window = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC;
+    let readable = wgpu::TextureUsages::RENDER_ATTACHMENT | crate::gpu::backdrop::READABLE;
+
+    // each frame after the last one: what of the two is looked at again
+    let frames = [
+        ("first", scene(30.0, 30.0, 4.0), 0.0, [true, true]),
+        ("the same", scene(30.0, 30.0, 4.0), 0.0, [false, false]),
+        ("only above", scene(30.0, 30.0, 9.0), 40.0, [false, false]),
+        ("smaller glass", scene(30.0, 20.0, 9.0), 40.0, [false, true]),
+        ("below both", scene(12.0, 20.0, 9.0), 40.0, [true, true]),
+        ("wider glass", scene(12.0, 50.0, 9.0), 40.0, [false, true]),
+    ];
+    for usage in [window, readable] {
+        gpu.forget_backdrops();
+        for (name, layers, degrees, looks) in &frames {
+            let transforms = turned(*degrees);
+            if let Some(backdrops) = &gpu.backdrops
+                && *name != "first"
+            {
+                for (n, at) in [(0, 1), (1, 2)] {
+                    let reach = reach(&layers[at], &transforms, 1.0, (64, 64)).unwrap();
+                    let below = Below {
+                        layers: &layers[..at],
+                        transforms: &transforms,
+                        stops: &[],
+                    };
+                    assert_eq!(!backdrops.holds(n, &reach, below), looks[n], "{name}, {n}");
+                }
+            }
+            let kept = shown_next(&mut gpu, usage, layers, &transforms);
+            let mut fresh = Gpu::offscreen(64, 64, 1.0).unwrap();
+            let fresh = shown_on(&mut fresh, usage, layers, &transforms);
+            assert!(kept == fresh, "{name}");
+        }
+
+        // what is under all of it, and the lower glass going, which moves the upper one up
+        let mut layers = scene(12.0, 50.0, 9.0);
+        let transforms = turned(40.0);
+        let green = Some(Color::rgb(0, 255, 0));
+        gpu.set_clear(green);
+        for name in ["another background", "lower glass gone"] {
+            let kept = shown_next(&mut gpu, usage, &layers, &transforms);
+            let mut fresh = Gpu::offscreen(64, 64, 1.0).unwrap();
+            fresh.set_clear(green);
+            let fresh = shown_on(&mut fresh, usage, &layers, &transforms);
+            assert!(kept == fresh, "{name}");
+            layers[1].clear();
+        }
+        gpu.set_clear(None);
+    }
+}
+
+#[test]
+fn glass_does_not_keep_an_image_that_can_change() {
+    let Ok(mut gpu) = Gpu::offscreen(64, 64, 1.0) else {
+        return;
+    };
+    let (device, queue) = gpu.device();
+    let source = texture(
+        &device,
+        wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+    );
+    let fill = |color: [u8; 4]| {
+        queue.write_texture(
+            source.as_image_copy(),
+            &color.repeat(4),
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(8),
+                rows_per_image: None,
+            },
+            source.size(),
+        );
+    };
+    let own = gpu.load_gpu_image_in_place(source.clone(), 2, 2).unwrap();
+    let mut layers = [Layer::default(), Layer::default()];
+    layers[0].images.push(ImageItem {
+        id: own.id.0,
+        pos: [0.0; 2],
+        size: [64.0; 2],
+        radius: Corners::ZERO,
+        clip: Bounds::EVERYTHING,
+        transform: 0,
+        source: [0.0, 0.0, 2.0, 2.0],
+        tint: Color::WHITE,
+        pixelated: true,
+    });
+    let mut glass = Frame::new(Size::Fill, Size::Fill, Color::TRANSPARENT);
+    glass.geometry.size = Vec2::splat(64.0);
+    let context = Context {
+        clip: Bounds::EVERYTHING,
+        layer: 0,
+        transform: 0,
+    };
+    layers[1].rects = vec![backdrop_rect(&glass, &Backdrop::blur(14.0), context)];
+    layers[1].backdrops = vec![0];
+    let window = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC;
+    for color in [[255, 0, 0, 255], [0, 255, 0, 255]] {
+        fill(color);
+        let pixels = shown_next(&mut gpu, window, &layers, &[Transform::IDENTITY]);
+        assert_eq!(pixels[32 * 64 + 32], color);
+    }
+}
+
+/// How long a frame with glass takes to record, and `finish` for the driver to get it. Run with
+/// `cargo test -p yoru-core bench_glass -- --ignored --nocapture`.
+#[test]
+#[ignore]
+fn bench_glass() {
+    use std::time::{Duration, Instant};
+
+    let Ok(mut gpu) = Gpu::offscreen(1080, 900, 1.0) else {
+        return;
+    };
+    let context = Context {
+        clip: Bounds::EVERYTHING,
+        layer: 0,
+        transform: 0,
+    };
+    let place = |color, x: f32, y: f32, w: f32, h: f32| {
+        let mut frame = Frame::new(Size::Fill, Size::Fill, color);
+        frame.geometry.pos = Vec2::new(x, y);
+        frame.geometry.size = Vec2::new(w, h);
+        frame
+    };
+    // some circles, 20 glass widgets over them, and what is on those
+    let scene = |moved: f32, pressed: u8| {
+        let mut layers: [Layer; 5] = std::array::from_fn(|_| Layer::default());
+        for i in 0..5 {
+            let circle = place(
+                Color::hex(0x4C8DFF),
+                i as f32 * 200.0 + moved,
+                100.0,
+                280.0,
+                280.0,
+            );
+            layers[0].rects.push(frame_rect(&circle.circle(), context));
+        }
+        for i in 0..20 {
+            let (x, y) = ((i % 4) as f32 * 260.0, (i / 4) as f32 * 170.0);
+            let glass = place(Color::rgba(pressed, 20, 30, 70), x, y, 240.0, 150.0)
+                .radius(16)
+                .shadow((0.0, 4.0), 12.0, Color::BLACK);
+            let own = &mut layers[2];
+            own.rects.extend(shadow_rect(&glass, context));
+            own.backdrops.push(own.rects.len());
+            own.rects.push(backdrop_rect(
+                &glass,
+                &Backdrop::blur(14.0).bend(0.8),
+                context,
+            ));
+            own.rects.push(frame_rect(&glass, context));
+            let mark = place(Color::WHITE, x + 20.0, y + 20.0, 40.0, 20.0);
+            layers[4].rects.push(frame_rect(&mark, context));
+        }
+        layers
+    };
+    let (device, queue) = gpu.device();
+    let target = device.create_texture(&wgpu::TextureDescriptor {
+        label: None,
+        size: wgpu::Extent3d {
+            width: 1080,
+            height: 900,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: gpu.config.format,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | crate::gpu::backdrop::READABLE,
+        view_formats: &[],
+    });
+    for (name, moves) in [("still below", false), ("moving below", true)] {
+        let (mut encode, mut finish) = (Duration::ZERO, Duration::ZERO);
+        const FRAMES: u32 = 500;
+        for frame in 0..FRAMES + 50 {
+            let moved = if moves { frame as f32 * 0.5 } else { 0.0 };
+            let layers = scene(moved, frame as u8);
+            let start = Instant::now();
+            let encoder = gpu.encode(&target, &layers, &[Transform::IDENTITY], &[], true);
+            let recorded = Instant::now();
+            let commands = encoder.finish();
+            let done = Instant::now();
+            queue.submit([commands]);
+            device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+            if frame >= 50 {
+                encode += recorded - start;
+                finish += done - recorded;
+            }
+        }
+        println!(
+            "{name}: encode {:.1} us, finish {:.1} us",
+            encode.as_secs_f64() * 1e6 / f64::from(FRAMES),
+            finish.as_secs_f64() * 1e6 / f64::from(FRAMES)
+        );
+    }
+}
+
+#[test]
+fn only_a_see_through_window_keeps_the_alpha_of_its_background() {
+    use crate::gpu::{CLEAR, clear_color};
+    let half = Some(crate::utils::Color::rgba(255, 255, 255, 0));
+    assert_eq!(clear_color(half, false).a, 1.0);
+    assert_eq!(clear_color(half, true), wgpu::Color::TRANSPARENT);
+    assert_eq!(clear_color(None, true), wgpu::Color::TRANSPARENT);
+    assert_eq!(clear_color(None, false), CLEAR);
 }

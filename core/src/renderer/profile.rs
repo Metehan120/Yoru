@@ -1,4 +1,4 @@
-//! CPU times of each part of a frame, printed when the app exits. Only built with the `profile` feature.
+//! CPU times of each part of a frame, and the GPU's for all of it, printed when the app exits. Only built with the `profile` feature.
 
 use std::{
     cell::RefCell,
@@ -23,11 +23,14 @@ pub enum Stage {
     UploadTexts,
     Encode,
     Submit,
+    Finish,
     Present,
+    GpuFrame,
+    GpuBackdrops,
 }
 
 /// In the order of `Stage`, indented under what they are a part of.
-const NAMES: [&str; 16] = [
+const NAMES: [&str; 19] = [
     "frame",
     "  draw hooks",
     "  animations",
@@ -43,10 +46,14 @@ const NAMES: [&str; 16] = [
     "    upload texts",
     "  encode",
     "  submit",
+    "    finish",
     "  present",
+    "gpu frame",
+    "  gpu backdrops",
 ];
 
-/// The CPU time of one part of a frame, over every frame that reached it.
+/// The time of one part of a frame, over every frame that reached it. It is the CPU's, except for
+/// those named `gpu ..`.
 #[derive(Debug, Clone, Copy)]
 pub struct Recording {
     pub name: &'static str,
@@ -68,6 +75,12 @@ pub struct Stats {
 impl Stats {
     pub fn add(&mut self, stage: Stage, time: Duration) {
         *self.current[stage as usize].get_or_insert_default() += time;
+    }
+
+    /// A time that does not belong to the frame being recorded, as the GPU's come back later.
+    pub fn record(&mut self, stage: Stage, time: Duration) {
+        let time = time.as_nanos().try_into().unwrap_or(u32::MAX);
+        self.times[stage as usize].push(time);
     }
 
     pub fn end_frame(&mut self) {
@@ -109,7 +122,7 @@ impl Stats {
             "{} frames in {:.1} s\n{:18}{:>10}{:>10}{:>10}{:>8}\n",
             self.frames,
             over.as_secs_f64(),
-            "CPU ms",
+            "ms",
             "avg",
             "1% low",
             "max",
@@ -162,6 +175,11 @@ impl Drop for Scope {
             }
         });
     }
+}
+
+/// See `Stats::record`.
+pub fn add(stage: Stage, time: Duration) {
+    STATS.with_borrow_mut(|(stats, _)| stats.record(stage, time));
 }
 
 /// Of every finished frame since the app started, in all windows.

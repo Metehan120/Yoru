@@ -2,6 +2,7 @@
 
 use std::{cell::Cell, iter::successors};
 
+use crate::utils::Color;
 use crate::{
     raw_elements::{Element, ElementKind, NodeId},
     renderer::arena::Arena,
@@ -16,6 +17,12 @@ pub struct Node {
     pub children: Vec<NodeId>,
     /// The size the node asks for, with the `Nodes::sizes` it was measured at.
     pub wanted: Cell<Option<(u64, Vec2)>>,
+    /// What a screen reader is told of it, see `Ui::access`.
+    #[cfg(all(
+        feature = "accessibility",
+        any(target_os = "linux", windows, target_os = "macos")
+    ))]
+    pub access: Option<Box<crate::access::Access>>,
 }
 
 impl Node {
@@ -26,6 +33,11 @@ impl Node {
             root,
             children: Vec::new(),
             wanted: Cell::new(None),
+            #[cfg(all(
+                feature = "accessibility",
+                any(target_os = "linux", windows, target_os = "macos")
+            ))]
+            access: None,
         }
     }
 }
@@ -34,12 +46,20 @@ impl Node {
 pub struct Nodes {
     pub arena: Arena,
     pub roots: Vec<NodeId>,
+    /// The top of the tree a screen reader is told, see `Ui::access_root`.
+    #[cfg(all(
+        feature = "accessibility",
+        any(target_os = "linux", windows, target_os = "macos")
+    ))]
+    pub access_roots: Vec<NodeId>,
     /// Set when the tree has to be laid out again.
     pub dirty: bool,
     /// Bumping it drops every cached size at once.
     pub sizes: u64,
     /// The node the next layout scrolls into view, see `Ui::scroll_to`.
     pub reveal: Option<NodeId>,
+    /// The node the focus ring is drawn around.
+    pub ring: Option<NodeId>,
 }
 
 impl Nodes {
@@ -87,6 +107,18 @@ impl Nodes {
     /// Panics on an unknown id. Use only for ids that are known to be alive.
     pub fn node_mut(&mut self, id: NodeId) -> &mut Node {
         self.get_mut(id).expect("unknown NodeId")
+    }
+
+    /// The focus ring color of the closest of the node and what it is in that was given one.
+    pub fn ring_color(&mut self, id: NodeId) -> Option<Color> {
+        let mut at = Some(id);
+        while let Some(node) = at.and_then(|id| self.get_mut(id)) {
+            if let Some(color) = node.element.input_mut().and_then(|h| h.ring) {
+                return Some(color);
+            }
+            at = node.parent;
+        }
+        None
     }
 
     pub fn is_dirty(&self) -> bool {

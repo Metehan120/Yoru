@@ -1,7 +1,11 @@
+use crate::StackHandle;
+use crate::widgets::motion::Motion;
 use std::time::Duration;
+use yoru_core::states::StateId;
 
+use crate::widgets::theme::{Widget, WidgetColor};
 use crate::{
-    NodeId, Ui,
+    FrameHandle, Ui,
     layout::{Align, Justify, StackLayout},
     raw_elements::{frame::Frame, text},
     utils::{Backdrop, Color, Cursor, Font, Size, Vec2},
@@ -32,9 +36,9 @@ pub struct ToastStyle {
 impl Default for ToastStyle {
     fn default() -> Self {
         Self {
-            background: Color::hex(0x22242C),
-            text: Color::WHITE,
-            border_color: Color::hex(0x3A3D48),
+            background: WidgetColor::Surface.of(Widget::Toast, Color::hex(0x22242C)),
+            text: Widget::Toast.text(),
+            border_color: WidgetColor::Border.of(Widget::Toast, Color::hex(0x3A3D48)),
             border_width: 1.0,
             radius: 8,
             font_size: 15.0,
@@ -48,18 +52,29 @@ impl Default for ToastStyle {
 /// Shows messages with a built `Toast`.
 #[derive(Clone, Copy)]
 pub struct ToastHandle {
+    motion: Motion,
     /// The column of the messages, a root of its own.
-    pub root: NodeId,
+    pub root: StackHandle,
     duration: Duration,
-    style: ToastStyle,
+    /// A `ToastStyle` of the window.
+    style: StateId,
     backdrop: Option<Backdrop>,
 }
 
 impl ToastHandle {
+    /// The look of the messages that `show` adds from now on.
+    pub fn set_style(&self, ui: &mut Ui, style: ToastStyle) {
+        if let Some(state) = ui.shared_state::<ToastStyle>(self.style) {
+            *state.borrow_mut() = style;
+        }
+    }
+
     /// Adds a message after those already shown. A click takes it away early, and so does
     /// `ui.remove_element` with the id returned.
-    pub fn show(&self, ui: &mut Ui, text: impl Into<String>) -> NodeId {
-        self.show_styled(ui, text, self.style)
+    pub fn show(&self, ui: &mut Ui, text: impl Into<String>) -> FrameHandle {
+        let style = ui.shared_state::<ToastStyle>(self.style);
+        let style = style.map_or_else(ToastStyle::default, |style| *style.borrow());
+        self.show_styled(ui, text, style)
     }
 
     /// `show` with another style, for example for an error.
@@ -72,7 +87,12 @@ impl ToastHandle {
     /// toast.show_styled(ui, "Could not save", error);
     /// # }
     /// ```
-    pub fn show_styled(&self, ui: &mut Ui, text: impl Into<String>, style: ToastStyle) -> NodeId {
+    pub fn show_styled(
+        &self,
+        ui: &mut Ui,
+        text: impl Into<String>,
+        style: ToastStyle,
+    ) -> FrameHandle {
         let text = text.into();
         let size = text_box(ui, &text, style.font_size, style.font, style.max_width);
         let outer = size + style.padding * 2.0;
@@ -84,10 +104,12 @@ impl ToastHandle {
         card = glass(card, self.backdrop);
         card.cursor = Some(Cursor::Click);
 
-        let mut id = self.root;
-        ui.child_of(self.root, |ui| {
-            id = ui.frame(card);
-            ui.child_of(id, |ui| {
+        let mut shown = None;
+        self.root.add(ui, |ui| {
+            let id = ui.frame(card);
+            shown = Some(id);
+            self.motion.slide(ui, id, Vec2::ZERO, Vec2::new(24.0, 0.0));
+            id.add(ui, |ui| {
                 ui.text(
                     text::RawText::new(
                         text,
@@ -100,21 +122,21 @@ impl ToastHandle {
                     .at(style.padding),
                 );
             });
-            if let Some(mut card) = ui.frame_mut(id) {
-                card.set_on_click(move |ui, _| {
-                    ui.remove_element(id);
+            if let Some(mut element) = id.get_mut(ui) {
+                element.set_on_click(move |ui, _| {
+                    let _ = id.remove(ui);
                 });
             }
-            ui.after(id, self.duration, |ui, id| {
-                ui.remove_element(id);
+            id.after(ui, self.duration, |ui, id| {
+                let _ = id.remove(ui);
             });
         });
-        id
+        shown.expect("child_of runs its closure")
     }
 
     /// Takes away every message.
     pub fn clear(&self, ui: &mut Ui) {
-        ui.clear_children(self.root);
+        let _ = self.root.clear(ui);
     }
 }
 
@@ -134,6 +156,7 @@ impl ToastHandle {
 /// # }
 /// ```
 pub struct Toast {
+    motion: Motion,
     duration: Duration,
     align: Align,
     top: bool,
@@ -154,6 +177,7 @@ impl Toast {
             duration: Duration::from_secs(4),
             align: Align::End,
             top: false,
+            motion: Motion::default(),
             style: ToastStyle::default(),
             backdrop: None,
         }
@@ -176,6 +200,8 @@ impl Toast {
         self.top = top;
         self
     }
+
+    animated_builder!(motion);
 
     backdrop_builder!("the messages", backdrop);
 
@@ -200,8 +226,9 @@ impl Toast {
         ToastHandle {
             root,
             duration: self.duration,
-            style: self.style,
+            style: ui.add_state(self.style).id,
             backdrop: self.backdrop,
+            motion: self.motion,
         }
     }
 }

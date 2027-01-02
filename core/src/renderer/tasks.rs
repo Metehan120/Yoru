@@ -49,12 +49,13 @@ impl Scheduler {
         delay: Duration,
         period: Option<Duration>,
         f: TaskHandler,
+        now: Instant,
     ) -> TaskId {
         let id = TaskId(next_id());
         if owner.is_none_or(|id| nodes.contains(id)) {
             let task = Task {
                 owner,
-                at: Some(Instant::now() + delay),
+                at: Some(now + delay),
                 period: period.map(|p| p.max(MIN_PERIOD)),
                 wake: false,
                 f: Some(f),
@@ -79,10 +80,10 @@ impl Scheduler {
     }
 
     /// Makes a task that waits to be woken due now. False if there is none, or it is not one.
-    pub fn wake(&mut self, id: TaskId) -> bool {
+    pub fn wake(&mut self, id: TaskId, now: Instant) -> bool {
         match self.tasks.get_mut(&id) {
             Some(task) if task.wake => {
-                task.at = Some(Instant::now());
+                task.at = Some(now);
                 true
             }
             _ => false,
@@ -90,9 +91,9 @@ impl Scheduler {
     }
 
     /// `wake` for every task that waits for it.
-    pub fn wake_all(&mut self) {
+    pub fn wake_all(&mut self, now: Instant) {
         for task in self.tasks.values_mut().filter(|task| task.wake) {
-            task.at = Some(Instant::now());
+            task.at = Some(now);
         }
     }
 
@@ -142,7 +143,7 @@ impl RenderTree {
             };
             match task.period {
                 Some(period) => {
-                    task.at = Some(Instant::now() + period);
+                    task.at = Some(self.clock.now() + period);
                     task.f = Some(f);
                 }
                 // wakes only come in between runs, on this thread, so none is lost here

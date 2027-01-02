@@ -15,6 +15,7 @@ How Yoru is put together, for people who want to change it. It covers how the pa
 
 - **`yoru-core`** (`core/`) is everything but the widgets: elements, layout, input, the renderer, `App` and `Ui`.
 - **`yoru`** (the root) re-exports all of it and adds `src/widgets/`.
+- **`yoru-glass`** (`glass/`) is the glass widgets, built on the public API of the other two.
 
 The widgets compile against the public API of `yoru-core` only. When one needs something private, that becomes a public method with a use of its own, not a back door. So a widget written in another crate is the same kind of thing as a built-in one.
 
@@ -28,6 +29,7 @@ Paths below are relative to `core/src/`, unless they start with `src/`.
 | `raw_elements/` | The four elements, `Geometry` and handler slots |
 | `renderer/` | The tree: nodes, layout, painting, input, tasks, animations and hooks |
 | `gpu/` | wgpu: pipelines, atlases and shaders |
+| `access.rs`, `screen_reader.rs` | What a screen reader is told, and the connection to it |
 | `states.rs` | Values kept in a window, for `ui.add_state` |
 | `src/widgets/` | The built-in widgets, about one file each |
 
@@ -107,7 +109,7 @@ Hit targets go into a grid of 64 pixel squares, so an event only looks at what i
 
 - **Rects** are instanced quads. Corners, borders, shadows and shapes are signed distance fields in the shader.
 - **Rounded clips** travel with the transform a rect, image or glyph already points to, and the same shaders cut to them. They add no pass and no texture.
-- **Backdrops** read a copy of what the lower layers drew, so each layer with one starts a new render pass. Without any, there is one pass and no copy.
+- **Backdrops** read what the lower layers drew, so a layer with one starts a new render pass, but only when something below it changed. Otherwise the blurred texture of an earlier frame is used again. Only the areas around the glass, up to 4 where it is far apart, are shrunk for blurring, and they are copied only for glass that is sharp or blurred less than 4 pixels.
 - **Text** is shaped by cosmic-text and drawn from a glyph atlas. Shaped texts are kept between frames.
 - **Images** share atlas pages. With the `thread-pool` feature, one worker thread makes the pages and writes the pixels, in the order asked for. The UI thread reserves the space.
 - **Canvas** lends its closure an encoder and a texture. **In-place textures** are bound as they are, with no copy.
@@ -120,6 +122,10 @@ Each pipeline keeps the instances of all layers in one buffer, and a layer is a 
 
 An event goes to one node and does not bubble. A target hides what is behind it unless it has `block_under(false)`. The wheel and pinches are the exception: they go down the targets, highest layer first, until something uses them or a node with `block_input` stops them. A scroll made with fingers glides on after they are lifted. Keys go to the focused node, and a hidden one loses the focus instead. Window-wide handlers run whatever is focused.
 
+### Screen readers
+
+Yoru cannot know what an app builds out of frames, so it does not guess: the app says what its nodes are with `Ui::access`, which is kept on the node and goes away with it. After a frame, `renderer/input/access.rs` goes through only those nodes and sends the ones that differ from what was sent before. Behind the `accessibility` feature.
+
 ### Time and threads
 
 `renderer/tasks.rs`, `renderer/animation.rs`, `renderer/hooks.rs`, `app.rs` · [book](book/src/internals/frame.md)
@@ -127,6 +133,12 @@ An event goes to one node and does not bubble. A target hides what is behind it 
 Your handlers all run on the UI thread. The loop is told when the next task is due and sleeps until then. It only asks for frame after frame while an animation runs or a scroll glides on.
 
 A message from `ui.on_message` is a task with no due time. `Mailbox::send` queues the message, sends the task's id to the event loop and wakes it, and the loop makes that task due.
+
+### Without a window
+
+`headless.rs` · [book](book/src/debugging.md)
+
+`Headless` is a `RenderTree` with an offscreen `Gpu` and no window, driven through the same calls the app makes: `keyboard`, `button`, `pointer_moved`, `scroll`. The frame is encoded as for a window, into a texture that is read back. Its `Clock` can be held, so time passes only when told to. Behind the `headless` feature, without which the clock is nothing and `now` is `Instant::now`.
 
 ### Windows
 
@@ -162,7 +174,9 @@ MIRIFLAGS="-Zmiri-disable-isolation" cargo +nightly miri test -p yoru-core --lib
 MIRIFLAGS="-Zmiri-disable-isolation -Zmiri-tree-borrows" cargo +nightly miri test -p yoru-core --lib an_element_stays_writable
 ```
 
-`Ui::raw_window` is also `unsafe`, as a contract about what you may do with the window. More in the [book](book/src/internals/soundness.md).
+With the `accessibility` feature, macOS has one more block, which hands the view of a window to AccessKit (`screen_reader.rs`).
+
+`Ui::raw_window` and `Ui::set_run_in_background` are also `unsafe`, as contracts and not for memory safety. More in the [book](book/src/internals/soundness.md).
 
 ## Costs and limits
 

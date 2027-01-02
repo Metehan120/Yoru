@@ -6,7 +6,7 @@ use std::{
 };
 
 use crate::{
-    EventId, NodeId, Ui,
+    EventId, FrameHandle, NodeId, Ui,
     input::{ElementState, Key, KeyEvent, MouseEvent, NamedKey},
     raw_elements::frame::Frame,
     utils::{Backdrop, Color, Cursor, Font, Size, TextAlign, Vec2},
@@ -74,10 +74,10 @@ impl Placement {
         }
     }
 
-    /// Whether the widget handles keys itself: it is given the focus by a click, and the app has not
-    /// put an `on_key` of its own in place.
+    /// Whether the widget handles keys itself: the app has not put an `on_key` of its own in
+    /// place. It then has Tab to reach it, and a click gives it the focus with `focus_on_click`.
     pub fn takes_keys(&self) -> bool {
-        self.focus_on_click && self.on_key.is_none()
+        self.on_key.is_none()
     }
 
     /// A widget's outer frame.
@@ -119,15 +119,9 @@ pub(crate) fn row_color(list: Color, backdrop: Option<Backdrop>) -> Color {
     }
 }
 
-/// The color with another alpha.
-pub(crate) fn with_alpha(color: Color, alpha: u8) -> Color {
-    let [r, g, b, _] = color.get_color().map(|part| (part * 255.0).round() as u8);
-    Color::rgba(r, g, b, alpha)
-}
-
 /// Gives a part of a widget its place and color.
-pub(crate) fn set_part(ui: &mut Ui, id: NodeId, at: Vec2, size: Vec2, color: Color) {
-    if let Some(mut frame) = ui.frame_mut(id) {
+pub(crate) fn set_part(ui: &mut Ui, id: FrameHandle, at: Vec2, size: Vec2, color: Color) {
+    if let Some(mut frame) = id.get_mut(ui) {
         frame.geometry.offset = at;
         frame.geometry.set_px(size.x(), size.y());
         frame.style.color = color;
@@ -141,7 +135,12 @@ pub(crate) fn part(color: Color) -> Frame {
 
 /// Runs `f` after every layout for as long as `node` exists. For what depends on where the layout
 /// put something, as `on_update` runs before it.
-pub(crate) fn after_layout(ui: &mut Ui, node: NodeId, mut f: impl FnMut(&mut Ui) + 'static) {
+pub(crate) fn after_layout(
+    ui: &mut Ui,
+    node: impl Into<NodeId>,
+    mut f: impl FnMut(&mut Ui) + 'static,
+) {
+    let node = node.into();
     let own = Rc::new(Cell::new(None));
     let id = own.clone();
     own.set(Some(ui.add_on_layout(move |ui| {
@@ -210,7 +209,7 @@ pub(crate) fn step(
 
 /// A row of a `Popup`, with its colors.
 pub(crate) struct Row {
-    pub id: NodeId,
+    pub id: FrameHandle,
     pub rest: Color,
     pub active: Color,
     pub enabled: bool,
@@ -219,8 +218,8 @@ pub(crate) struct Row {
 /// An open list over the window, of a `Dropdown` or a `Menu`. The list has the focus while it is
 /// open, so keys do not also go to what had it before, which gets it back.
 pub(crate) struct Popup {
-    backdrop: NodeId,
-    pub list: NodeId,
+    backdrop: FrameHandle,
+    pub list: FrameHandle,
     escape: EventId,
     before: Option<NodeId>,
     rows: Vec<Row>,
@@ -232,18 +231,12 @@ impl Popup {
     /// `close` is called on Escape. The caller focuses `list` once it has stored the popup.
     pub fn new(
         ui: &mut Ui,
-        backdrop: NodeId,
-        list: NodeId,
+        backdrop: FrameHandle,
+        list: FrameHandle,
         rows: Vec<Row>,
         close: impl Fn(&mut Ui) + 'static,
     ) -> Self {
-        let escape = ui.on_keyboard_event(move |ui, event| {
-            if event.state == ElementState::Pressed
-                && event.logical_key == Key::Named(NamedKey::Escape)
-            {
-                close(ui);
-            }
-        });
+        let escape = ui.on_escape(move |ui| close(ui));
         Self {
             backdrop,
             list,
@@ -258,12 +251,16 @@ impl Popup {
         // a press on a row or the backdrop has taken the focus from the list already
         if ui.focused().is_none_or(|id| id == self.list) {
             match self.before.filter(|&id| ui.is_shown(id)) {
-                Some(id) => ui.focus(id),
-                None => ui.blur(),
-            };
+                Some(id) => {
+                    let _ = ui.focus(id);
+                }
+                None => {
+                    ui.blur();
+                }
+            }
         }
-        ui.remove_element(self.backdrop);
-        ui.remove_event(self.escape);
+        let _ = self.backdrop.remove(ui);
+        let _ = ui.remove_event(self.escape);
     }
 
     /// Moves the highlight.
@@ -271,7 +268,7 @@ impl Popup {
         let old = std::mem::replace(&mut self.active, row);
         for (row, on) in [(old, false), (row, true)] {
             if let Some(row) = row.and_then(|i| self.rows.get(i))
-                && let Some(mut f) = ui.frame_mut(row.id)
+                && let Some(mut f) = row.id.get_mut(ui)
             {
                 f.style.color = if on { row.active } else { row.rest };
             }
@@ -375,6 +372,31 @@ macro_rules! placement_builders {
     };
 }
 
+/// The builder of widgets that animate. It is given the field it sets.
+macro_rules! animated_builder {
+    ($($field:ident).+) => {
+        /// How long its animations take, or `None` for none. It goes over
+        /// `GlobalWidgetTheme::set_animations`, which it follows unless this is set.
+        ///
+        /// Every widget that animates has it:
+        ///
+        /// ```
+        /// # use std::time::Duration;
+        /// # use yoru::widgets::{Button, Toggle};
+        /// # fn demo(ui: &mut yoru::Ui) {
+        /// // slower than the others
+        /// Toggle::new().animated(Duration::from_millis(300)).build(ui);
+        /// // none for this one
+        /// Button::new("Save", 120.0, 36.0).animated(None).build(ui);
+        /// # }
+        /// ```
+        pub fn animated(mut self, duration: impl Into<Option<std::time::Duration>>) -> Self {
+            self.$($field).+ = $crate::widgets::motion::Motion::new(duration.into());
+            self
+        }
+    };
+}
+
 /// The builder of widgets that can be glass. It is given what it applies to, and the field it sets.
 macro_rules! backdrop_builder {
     ($what:literal, $($field:ident).+) => {
@@ -394,21 +416,21 @@ macro_rules! handle_methods {
     ($handle:ident) => {
         impl From<$handle> for $crate::NodeId {
             fn from(handle: $handle) -> Self {
-                handle.root
+                handle.root.id
             }
         }
 
         impl $handle {
             /// Moves the widget.
             pub fn set_at(&self, ui: &mut $crate::Ui, offset: impl Into<$crate::utils::Vec2>) {
-                if let Some(mut f) = ui.frame_mut(self.root) {
+                if let Some(mut f) = self.root.get_mut(ui) {
                     f.geometry.offset = offset.into();
                 }
             }
 
             pub fn set_visible(&self, ui: &mut $crate::Ui, visible: bool) {
-                if let Some(mut f) = ui.frame_mut(self.root) {
-                    f.visible = visible;
+                if let Some(mut element) = self.root.get_mut(ui) {
+                    element.visible = visible;
                 }
             }
         }

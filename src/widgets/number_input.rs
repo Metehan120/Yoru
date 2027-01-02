@@ -1,7 +1,11 @@
+use crate::UiError;
+use crate::widgets::motion::Motion;
 use std::{cell::Cell, rc::Rc};
+use yoru_core::__private::color_number;
 
+use crate::widgets::theme::{Widget, WidgetColor};
 use crate::{
-    NodeId, Ui,
+    FrameHandle, Ui,
     input::{ElementState, Key, NamedKey},
     utils::{Color, Cursor, Direction, Vec2},
     widgets::{
@@ -42,18 +46,23 @@ pub struct NumberInputStyle {
 
 impl Default for NumberInputStyle {
     fn default() -> Self {
-        TextInputStyle::default().into()
+        TextInputStyle::of(Widget::NumberInput).into()
     }
 }
 
 impl From<TextInputStyle> for NumberInputStyle {
     fn from(field: TextInputStyle) -> Self {
+        let mut hover = field.background.lerp(field.text, 0.11);
+        // the default follows the window, which only a color of its own can
+        if color_number(field.background).is_some() {
+            hover = WidgetColor::SurfaceHover.of(Widget::NumberInput, hover);
+        }
         Self {
             field,
             arrow: field.placeholder,
             arrow_size: Vec2::new(8.0, 5.0),
             button: Color::TRANSPARENT,
-            button_hover: field.background.lerp(field.text, 0.11),
+            button_hover: hover,
             button_width: 24.0,
             button_radius: field.radius.saturating_sub(INSET as u32),
         }
@@ -68,7 +77,7 @@ struct State {
     decimals: usize,
     style: Cell<NumberInputStyle>,
     /// Up and down, each with the arrow in it.
-    buttons: [(NodeId, NodeId); 2],
+    buttons: [(FrameHandle, FrameHandle); 2],
 }
 
 impl State {
@@ -106,7 +115,7 @@ fn parse(text: &str) -> Option<f64> {
 /// Reads and changes a built `NumberInput`.
 #[derive(Clone)]
 pub struct NumberInputHandle {
-    pub root: NodeId,
+    pub root: FrameHandle,
     input: TextInputHandle,
     state: Rc<State>,
     on_change: Callback<f64>,
@@ -115,7 +124,7 @@ pub struct NumberInputHandle {
 handle_methods!(NumberInputHandle);
 
 impl NumberInputHandle {
-    pub fn focus(&self, ui: &mut Ui) -> bool {
+    pub fn focus(&self, ui: &mut Ui) -> Result<(), UiError> {
         self.input.focus(ui)
     }
 
@@ -163,7 +172,7 @@ impl NumberInputHandle {
         for (i, (button, arrow)) in self.state.buttons.into_iter().enumerate() {
             let at = Vec2::new(x, INSET + i as f32 * size.y());
             set_part(ui, button, at, size, style.button);
-            if let Some(mut frame) = ui.frame_mut(button) {
+            if let Some(mut frame) = button.get_mut(ui) {
                 frame.style.radius = style.button_radius.into();
                 frame.visible = width > 0.0;
             }
@@ -229,6 +238,7 @@ impl NumberInputHandle {
 /// # }
 /// ```
 pub struct NumberInput {
+    motion: Motion,
     width: f32,
     value: f64,
     min: f64,
@@ -245,6 +255,7 @@ impl NumberInput {
     pub fn new(width: f32) -> Self {
         Self {
             width,
+            motion: Motion::default(),
             value: 0.0,
             min: f64::NEG_INFINITY,
             max: f64::INFINITY,
@@ -257,6 +268,8 @@ impl NumberInput {
     }
 
     placement_builders!();
+    animated_builder!(motion);
+
     backdrop_builder!("the field", placement.backdrop);
 
     pub fn value(mut self, value: f64) -> Self {
@@ -295,21 +308,23 @@ impl NumberInput {
     }
 
     pub fn build(self, ui: &mut Ui) -> NumberInputHandle {
+        let motion = self.motion;
         let input = TextInput::new(self.width)
             .style(self.style.field)
             .placed(self.placement)
             .build(ui);
-        let mut buttons = [(input.root, input.root); 2];
-        ui.child_of(input.root, |ui| {
+        let mut buttons = [None; 2];
+        input.root.add(ui, |ui| {
             for (it, direction) in buttons.iter_mut().zip([Direction::Up, Direction::Down]) {
                 let mut button = part(Color::TRANSPARENT);
                 button.cursor = Some(Cursor::Click);
-                it.0 = ui.frame(button);
-                ui.child_of(it.0, |ui| {
-                    it.1 = ui.frame(part(Color::TRANSPARENT).triangle(direction));
+                let face = ui.frame(button);
+                face.add(ui, |ui| {
+                    *it = Some((face, ui.frame(part(Color::TRANSPARENT).triangle(direction))));
                 });
             }
         });
+        let buttons = buttons.map(|it| it.expect("child_of runs its closure"));
         let handle = NumberInputHandle {
             root: input.root,
             input: input.without_callbacks(),
@@ -350,15 +365,18 @@ impl NumberInput {
         });
 
         for (i, (button, _)) in buttons.into_iter().enumerate() {
-            if let Some(mut button) = ui.frame_mut(button) {
+            if let Some(mut button) = button.get_mut(ui) {
                 let state = handle.state.clone();
-                button.set_on_hover(move |_, (mut s, _)| s.color = state.style.get().button_hover);
+                let id = buttons[i].0;
+                button.set_on_hover(move |ui, _| {
+                    motion.fade(ui, id, state.style.get().button_hover);
+                });
                 let state = handle.state.clone();
-                button.set_on_leave(move |_, (mut s, _)| s.color = state.style.get().button);
+                button.set_on_leave(move |ui, _| motion.fade(ui, id, state.style.get().button));
                 let inner = handle.clone();
                 button.set_on_click(move |ui, _| {
                     // the press took the focus from the field
-                    inner.focus(ui);
+                    let _ = inner.focus(ui);
                     inner.step(ui, i == 0);
                 });
             }

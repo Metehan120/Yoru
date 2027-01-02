@@ -7,20 +7,24 @@ Everything here runs on the UI thread, with no thread or sleep of its own.
 ```rust,ignore
 let save = Button::new("Saved", 120.0, 36.0).build(ui);
 
-// once, after two seconds
-ui.after(save.root, Duration::from_secs(2), move |ui, _| save.set_text(ui, "Save"));
+// once, two seconds from now
+save.root.after(ui, Duration::from_secs(2), move |ui, _| {
+    save.set_text(ui, "Save");
+});
 
-// every half second, until cancelled
-let blink = ui.every(save.root, Duration::from_millis(500), |_, _| {});
-ui.cancel(blink);
+// again and again, until cancelled
+let blink = save.root.every(ui, Duration::from_millis(500), |_, _| println!("blink"));
+let _ = ui.cancel(blink);
 ```
 
 A task from `after` or `every` belongs to an element and is dropped with it. For one that belongs to the window, use `timeout` and `interval`:
 
 ```rust,ignore
+// like `after` and `every`, but not tied to an element
 ui.timeout(Duration::from_secs(2), |ui| ui.set_title("still here"));
+
 let autosave = ui.interval(Duration::from_secs(60), |_| println!("saved"));
-ui.cancel(autosave);
+let _ = ui.cancel(autosave);
 ```
 
 ## Animations
@@ -29,9 +33,11 @@ ui.cancel(autosave);
 
 ```rust,ignore
 let card = Rect::new(Size::Px(100.0), Size::Px(100.0), Color::hex(0xFFB454)).build(ui);
-ui.animate(card, Duration::from_millis(300), Ease::Out, |ui, id, t| {
-    if let Some(mut frame) = ui.frame_mut(id) {
-        frame.geometry.offset = Vec2::ZERO.lerp(Vec2::new(200.0, 0.0), t);
+
+// slide it 200 to the right. `t` goes from 0 to 1
+card.animate(ui, Duration::from_millis(300), Ease::Out, |ui, card, t| {
+    if let Some(geometry) = card.get_geometry(ui) {
+        geometry.offset = Vec2::new(200.0 * t, 0.0);
     }
 });
 ```
@@ -43,9 +49,9 @@ ui.animate(card, Duration::from_millis(300), Ease::Out, |ui, id, t| {
 For things that move on their own, like a game or a spring, use a draw hook:
 
 ```rust,ignore
-let hook = ui.add_on_draw(|ui| {
-    // runs at the start of every frame that is drawn
-});
+let hook = ui.add_on_draw(|_| println!("a frame is about to be drawn"));
+
+// when no longer needed
 ui.remove_on_draw(hook);
 ```
 
@@ -56,12 +62,14 @@ ui.remove_on_draw(hook);
 Use a layout hook when you need geometry from the current layout, rather than the previous one:
 
 ```rust,ignore
+// positions and sizes are only known after a layout
 let hook = ui.add_on_layout(move |ui| {
-    if let Some(position) = ui.position_of(node) {
-        println!("{position:?}");
+    if let Some(area) = card.area(ui) {
+        println!("at {:?}, size {:?}", area.pos, area.size);
     }
 });
-// When no longer needed:
+
+// when no longer needed
 ui.remove_on_layout(hook);
 ```
 
@@ -72,23 +80,24 @@ It runs once after layout, before drawing, and skips frames that reuse the previ
 Do slow work on another thread, and send the result back with a message. `ui.on_message` registers a handler that runs on the UI thread for each message, and returns a `Mailbox` that is `Send` and `Clone`. Sending wakes an idle window, and messages arrive in the order they were sent:
 
 ```rust,ignore
-enum Loaded {
-    Done(String),
-    Failed(String),
-}
+use yoru::{App, widgets::Text};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut app = App::new();
+
     app.setup(|ui| {
         let status = Text::new("loading").build(ui);
-        let mailbox = ui.on_message(move |ui, message: Loaded| match message {
-            Loaded::Done(text) => Text::set_text(ui, status, &text),
-            Loaded::Failed(error) => Text::set_text(ui, status, &error),
+
+        // runs on the UI thread, for every message
+        let mailbox = ui.on_message(move |ui, message: String| {
+            status.set_text(ui, message);
         });
+
         std::thread::spawn(move || {
-            mailbox.send(Loaded::Done("loaded".to_string())).ok();
+            let _ = mailbox.send("loaded".to_string());
         });
     });
+
     app.run()
 }
 ```
@@ -98,25 +107,32 @@ Only the message has to be `Send`: the handler stays on the UI thread and can us
 For a thread that only needs a frame, `app.waker()` gives a `Waker` you can send to another thread. `request_redraw()` on it wakes the event loop, and your draw hook can pick up the result:
 
 ```rust,ignore
+use std::{sync::mpsc, thread};
+use yoru::{App, widgets::Text};
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut app = App::new();
-    let waker = app.waker();
-    let (send, receive) = std::sync::mpsc::channel::<String>();
+    let (send, receive) = mpsc::channel::<String>();
 
-    std::thread::spawn(move || {
+    // the thread sends over your own channel, then asks for a frame
+    let waker = app.waker();
+    thread::spawn(move || {
         if send.send("loaded".to_string()).is_ok() {
             waker.request_redraw();
         }
     });
 
+    // and the frame reads the channel
     app.setup(move |ui| {
         let status = Text::new("loading").build(ui);
+
         ui.add_on_draw(move |ui| {
             if let Ok(message) = receive.try_recv() {
-                Text::set_text(ui, status, &message);
+                status.set_text(ui, message);
             }
         });
     });
+
     app.run()
 }
 ```

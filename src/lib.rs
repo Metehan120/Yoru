@@ -7,12 +7,13 @@
 //! parts you care about from any callback, by id. You do not describe the whole screen again every
 //! frame, and a window with nothing happening uses almost no CPU or GPU.
 //!
-//! # Two crates
+//! # Three crates
 //!
 //! - **`yoru`** (this one) has the [`widgets`] and everything of the core at its root: `yoru::App`,
 //!   `yoru::Ui`, `yoru::NodeId`, [`utils`], [`layout`], [`input`] and [`raw_elements`].
 //! - **`yoru-core`** is the core alone, with no widgets. Depend on it to build your own widgets or a
 //!   library of them. Its types are the ones re-exported here, so the two work together.
+//! - **`yoru-glass`** adds widgets on glass: see-through, blurred and bent.
 //!
 //! The widgets use only the public API of the core, so a widget you write is the same kind of thing
 //! as the built-in ones, see [`raw_elements`].
@@ -41,7 +42,7 @@
 //!             .at(Vec2::new(20.0, 60.0))
 //!             .on_click(move |ui| {
 //!                 count += 1;
-//!                 Text::set_text(ui, label, &count.to_string());
+//!                 label.set_text(ui, &count.to_string());
 //!             })
 //!             .build(ui);
 //!     });
@@ -54,9 +55,10 @@
 //!
 //! A widget is made in two steps: `Widget::new(..)` describes it and `.build(ui)` adds it. What
 //! `build` returns is a **handle** for a widget with moving parts (`set_value`, `set_text`,
-//! `set_on_change`, ...), or the [`NodeId`] itself for a plain one such as `Text` or `Panel`. A
-//! `NodeId` is `Copy` and finds nothing once its element is removed, so a handler can keep it
-//! without keeping the element alive.
+//! `set_on_change`, ...). A plain one gives the handle of its element: [`TextHandle`] for `Text`, and
+//! [`FrameHandle`] for `Panel`, `Image` and the shapes. Each is a [`NodeId`]
+//! with its kind, which is `Copy` and finds nothing once its element is removed, so a handler can
+//! keep it without keeping the element alive.
 //!
 //! ```
 //! # use yoru::widgets::{Button, Slider, Text};
@@ -105,7 +107,7 @@
 //!         .on_click(move |ui| {
 //!             let mut items = items.borrow_mut();
 //!             items.push("milk".to_string());
-//!             Text::set_text(ui, shown, &format!("{} items", items.len()));
+//!             shown.set_text(ui, &format!("{} items", items.len()));
 //!         })
 //!         .build(ui);
 //! });
@@ -128,7 +130,7 @@
 //!         .on_click(move |ui| {
 //!             let mut items = items.borrow_mut();
 //!             items.push("milk".to_string());
-//!             Text::set_text(ui, shown, &format!("{} items", items.len()));
+//!             shown.set_text(ui, &format!("{} items", items.len()));
 //!         })
 //!         .build(ui);
 //! });
@@ -153,5 +155,21 @@
 //! not been run on a Mac yet.
 
 pub use yoru_core::*;
+
+/// Takes the place of the one of `yoru_core`, which the line above would hand on to apps.
+///
+/// ```compile_fail
+/// yoru::__private::color_id(0);
+/// ```
+#[doc(hidden)]
+pub mod __private {
+    pub use crate::widgets::motion::Motion;
+    use crate::widgets::{GlobalWidgetTheme, WidgetTheme};
+
+    /// A theme for the widgets of `yoru`, unless the app chose one.
+    pub fn set_default_theme(theme: WidgetTheme) {
+        GlobalWidgetTheme::set_default(theme);
+    }
+}
 
 pub mod widgets;

@@ -13,7 +13,11 @@ use hashlink::DefaultHashBuilder;
 use etagere::{AllocId, AtlasAllocator, size2};
 
 use crate::{
-    gpu::{Bound, Layer, instances::Instances},
+    gpu::{
+        Bound, Layer,
+        instances::Instances,
+        pipeline::{Globals, bind_textures, instanced, shader, texture_layout},
+    },
     gpu_config::ImageMemory,
     utils::{Color, Corners},
 };
@@ -43,7 +47,7 @@ struct Instance {
 
 /// An image to draw, named by the id it was loaded under. The other fields are as in
 /// `FrameElementProperties`.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub struct ImageItem {
     pub id: u64,
     pub pos: [f32; 2],
@@ -128,8 +132,7 @@ impl Page {
 
 pub(super) fn make_page(
     device: &wgpu::Device,
-    pipeline: &wgpu::RenderPipeline,
-    screen: &wgpu::Buffer,
+    layout: &wgpu::BindGroupLayout,
     sampler: &wgpu::Sampler,
     size: [u32; 2],
 ) -> PageGpu {
@@ -155,7 +158,7 @@ pub(super) fn make_page(
         view_formats: &[],
     });
     let view = texture.create_view(&Default::default());
-    let bind = bind(device, pipeline, screen, &view, sampler);
+    let bind = bind_textures(device, "image atlas", layout, &[&view], Some(sampler));
     PageGpu { texture, bind }
 }
 
@@ -192,33 +195,6 @@ pub(super) fn write(
     );
 }
 
-fn bind(
-    device: &wgpu::Device,
-    pipeline: &wgpu::RenderPipeline,
-    screen: &wgpu::Buffer,
-    view: &wgpu::TextureView,
-    sampler: &wgpu::Sampler,
-) -> wgpu::BindGroup {
-    device.create_bind_group(&wgpu::BindGroupDescriptor {
-        label: None,
-        layout: &pipeline.get_bind_group_layout(0),
-        entries: &[
-            wgpu::BindGroupEntry {
-                binding: 0,
-                resource: screen.as_entire_binding(),
-            },
-            wgpu::BindGroupEntry {
-                binding: 1,
-                resource: wgpu::BindingResource::TextureView(view),
-            },
-            wgpu::BindGroupEntry {
-                binding: 2,
-                resource: wgpu::BindingResource::Sampler(sampler),
-            },
-        ],
-    })
-}
-
 /// An image drawn from the texture it came in, instead of from the atlas.
 struct External {
     bind: wgpu::BindGroup,
@@ -232,13 +208,12 @@ struct External {
 /// Owns the image atlas and draws from it.
 pub struct ImagePipeline {
     pipeline: wgpu::RenderPipeline,
-    screen: wgpu::Buffer,
+    /// Of a page or an image of its own, and the sampler.
+    layout: wgpu::BindGroupLayout,
     sampler: wgpu::Sampler,
     /// Makes pages and uploads pixels off the UI thread.
     #[cfg(feature = "thread-pool")]
     worker: super::image_worker::Worker,
-    /// How the pipeline reads the transform list, see `TransformBuffer`.
-    pub transforms: wgpu::BindGroupLayout,
     /// The pages, made with the images that need them. A freed page leaves a hole to be reused,
     /// as images name their page by index.
     pages: Vec<Option<Page>>,
@@ -270,41 +245,22 @@ pub struct ImagePipeline {
 }
 
 impl ImagePipeline {
-    pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat, screen: &wgpu::Buffer) -> Self {
+    pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat, globals: &Globals) -> Self {
         let limit = device.limits().max_texture_dimension_2d;
-        let shader = device.create_shader_module(wgpu::include_wgsl!("wgsl/image.wgsl"));
-        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("image pipeline"),
-            layout: None,
-            vertex: wgpu::VertexState {
-                module: &shader,
-                entry_point: Some("vs"),
-                compilation_options: Default::default(),
-                buffers: &[Some(wgpu::VertexBufferLayout {
-                    array_stride: size_of::<Instance>() as u64,
-                    step_mode: wgpu::VertexStepMode::Instance,
-                    attributes: &wgpu::vertex_attr_array![
-                        0 => Float32x2, 1 => Float32x2, 2 => Float32x4,
-                        3 => Float32x2, 4 => Float32x2, 5 => Float32x4, 6 => Float32x4,
-                        7 => Uint32, 8 => Uint32],
-                })],
-            },
-            primitive: Default::default(),
-            depth_stencil: None,
-            multisample: Default::default(),
-            fragment: Some(wgpu::FragmentState {
-                module: &shader,
-                entry_point: Some("fs"),
-                compilation_options: Default::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format,
-                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-            }),
-            multiview_mask: None,
-            cache: None,
-        });
+        let layout = texture_layout(device, "image", 1, true);
+        let shader = shader(device, "images", include_str!("wgsl/image.wgsl"));
+        let pipeline = instanced::<Instance>(
+            device,
+            "images",
+            (&shader, "fs"),
+            format,
+            &globals.layout,
+            Some(&layout),
+            &wgpu::vertex_attr_array![
+                0 => Float32x2, 1 => Float32x2, 2 => Float32x4,
+                3 => Float32x2, 4 => Float32x2, 5 => Float32x4, 6 => Float32x4,
+                7 => Uint32, 8 => Uint32],
+        );
 
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             mag_filter: wgpu::FilterMode::Linear,
@@ -312,16 +268,14 @@ impl ImagePipeline {
             ..Default::default()
         });
         Self {
-            transforms: pipeline.get_bind_group_layout(1),
             #[cfg(feature = "thread-pool")]
             worker: super::image_worker::Worker::new(
                 device.clone(),
-                pipeline.clone(),
-                screen.clone(),
+                layout.clone(),
                 sampler.clone(),
             ),
             pipeline,
-            screen: screen.clone(),
+            layout,
             sampler,
             pages: Vec::new(),
             kept: 0,
@@ -444,7 +398,7 @@ impl ImagePipeline {
         self.external.insert(
             id,
             External {
-                bind: bind(device, &self.pipeline, &self.screen, &view, &self.sampler),
+                bind: bind_textures(device, "image", &self.layout, &[&view], Some(&self.sampler)),
                 size,
                 decode: texture.format() != ATLAS_FORMAT,
                 _texture: texture,
@@ -533,10 +487,13 @@ impl ImagePipeline {
                 } else {
                     [room.width as u32, room.height as u32]
                 };
-                let held: usize = self.pages.iter().flatten().map(Page::bytes).sum();
                 let wanted = size[0] as u64 * size[1] as u64 * 4;
-                if self.limit.is_some_and(|limit| held as u64 + wanted > limit) {
-                    return None;
+                if !self.has_budget(wanted) {
+                    // empty pages that only wait for `keep` make way
+                    self.free_empty(None);
+                    if !self.has_budget(wanted) {
+                        return None;
+                    }
                 }
                 let mut page = self.new_page(device, size);
                 let slot = page.allocator.allocate(room)?;
@@ -561,6 +518,12 @@ impl ImagePipeline {
         Some((page.gpu.clone(), [x, y]))
     }
 
+    /// Whether `bytes` more of pages stay inside the limit.
+    fn has_budget(&self, bytes: u64) -> bool {
+        let held: usize = self.pages.iter().flatten().map(Page::bytes).sum();
+        self.limit.is_none_or(|limit| held as u64 + bytes <= limit)
+    }
+
     /// A page whose texture is made by the thread of the images if there is one, or now.
     fn new_page(&self, device: &wgpu::Device, size: [u32; 2]) -> Page {
         let gpu = Lazy::new();
@@ -570,13 +533,7 @@ impl ImagePipeline {
             self.worker.make(gpu.clone(), size);
         }
         #[cfg(not(feature = "thread-pool"))]
-        gpu.set(make_page(
-            device,
-            &self.pipeline,
-            &self.screen,
-            &self.sampler,
-            size,
-        ));
+        gpu.set(make_page(device, &self.layout, &self.sampler, size));
         Page {
             gpu,
             allocator: AtlasAllocator::new(size2(size[0] as i32, size[1] as i32)),
@@ -584,6 +541,16 @@ impl ImagePipeline {
             images: 0,
             empty_since: None,
         }
+    }
+
+    /// Whether an image looks the same for as long as it has this id. One drawn in place can change at
+    /// any time, and one whose pixels are still on their way will.
+    pub fn is_fixed(&self, id: u64) -> bool {
+        #[cfg(feature = "thread-pool")]
+        if !self.worker.is_idle() {
+            return false;
+        }
+        self.regions.contains_key(&id)
     }
 
     /// For tests: how many images of the last `prepare` are drawn in place, and from the atlas.
@@ -692,19 +659,12 @@ impl ImagePipeline {
     }
 
     /// Draws one layer's images, the in-place ones after the others.
-    pub fn draw(
-        &self,
-        pass: &mut wgpu::RenderPass<'_>,
-        layer: usize,
-        bound: &mut Bound,
-        transforms: &wgpu::BindGroup,
-    ) {
+    pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>, layer: usize, bound: &mut Bound) {
         let Some(range) = self.instances.range(layer) else {
             return;
         };
         if *bound != Bound::Images {
             pass.set_pipeline(&self.pipeline);
-            pass.set_bind_group(1, transforms, &[]);
             pass.set_vertex_buffer(0, self.instances.slice());
             *bound = Bound::Images;
         }
@@ -713,16 +673,16 @@ impl ImagePipeline {
         for &(page, count) in &self.runs[first_run..self.run_ends[layer]] {
             // a page the thread of the images has not made yet is drawn once it has
             if let Some(page) = self.pages[page].as_ref().and_then(|page| page.gpu.get()) {
-                pass.set_bind_group(0, &page.bind, &[]);
-                pass.draw(0..6, split..split + count);
+                pass.set_bind_group(1, &page.bind, &[]);
+                pass.draw(0..4, split..split + count);
             }
             split += count;
         }
         let first = layer.checked_sub(1).map_or(0, |l| self.in_place_ends[l]);
         let mine = &self.in_place[first..self.in_place_ends[layer]];
         for (at, id) in (split..).zip(mine) {
-            pass.set_bind_group(0, &self.external[id].bind, &[]);
-            pass.draw(0..6, at..at + 1);
+            pass.set_bind_group(1, &self.external[id].bind, &[]);
+            pass.draw(0..4, at..at + 1);
         }
     }
 }

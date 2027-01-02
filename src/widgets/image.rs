@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use crate::{
-    Ui,
+    FrameHandle, Ui,
     raw_elements::{
         NodeId,
         frame::{Frame, Pixels, Texture},
@@ -99,11 +99,12 @@ impl Image {
     /// ```
     pub fn set_gpu_texture(
         ui: &mut Ui,
-        id: NodeId,
+        id: impl Into<NodeId>,
         texture: crate::wgpu::Texture,
         width: u32,
         height: u32,
     ) {
+        let id = id.into();
         if let Some(mut f) = ui.frame_mut(id) {
             let mut next = Texture::from_gpu(texture, width, height).map(Box::new);
             if let (Some(next), Some(old)) = (&mut next, &f.texture) {
@@ -145,11 +146,12 @@ impl Image {
     /// ```
     pub fn set_gpu_texture_in_place(
         ui: &mut Ui,
-        id: NodeId,
+        id: impl Into<NodeId>,
         texture: crate::wgpu::Texture,
         width: u32,
         height: u32,
     ) {
+        let id = id.into();
         let Some(mut f) = ui.frame_mut(id) else {
             return;
         };
@@ -173,7 +175,14 @@ impl Image {
     }
 
     /// Replaces the pixels of a built image, keeping how it is shown.
-    pub fn set_pixels(ui: &mut Ui, id: NodeId, rgba: Arc<Vec<u8>>, width: u32, height: u32) {
+    pub fn set_pixels(
+        ui: &mut Ui,
+        id: impl Into<NodeId>,
+        rgba: Arc<Vec<u8>>,
+        width: u32,
+        height: u32,
+    ) {
+        let id = id.into();
         if let Some(mut f) = ui.frame_mut(id) {
             let mut next = Texture::new(rgba, width, height).map(Box::new);
             if let (Some(next), Some(old)) = (&mut next, &f.texture) {
@@ -186,7 +195,7 @@ impl Image {
         }
     }
 
-    pub fn build(self, ui: &mut Ui) -> NodeId {
+    pub fn build(self, ui: &mut Ui) -> FrameHandle {
         ui.frame(self.frame)
     }
 }

@@ -1,6 +1,7 @@
 //! The pointer: hover, clicks, drags, the wheel and the cursor icon.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use winit::event::MouseButton;
 
 use super::{Dragging, Event};
 use crate::{
@@ -19,8 +20,29 @@ const MULTI_CLICK_SLOP: f32 = 4.0;
 const THUMB_SLACK: f32 = 4.0;
 
 impl RenderTree {
+    /// A mouse button going down or up at `cursor`.
+    pub fn button(&mut self, button: MouseButton, pressed: bool, cursor: Vec2) -> bool {
+        if pressed {
+            self.input.touchpad.stop();
+        }
+        let kind = if pressed {
+            MouseKind::Press(button)
+        } else {
+            MouseKind::Release(button)
+        };
+        let mut changed = self.mouse(kind, cursor);
+        if button == MouseButton::Left {
+            changed |= if pressed {
+                self.press(cursor)
+            } else {
+                self.release()
+            };
+        }
+        changed
+    }
+
     fn count_click(&mut self, cursor: Vec2) {
-        let now = Instant::now();
+        let now = self.clock.now();
         let again = self.input.last_press.is_some_and(|(at, last)| {
             now - at <= MULTI_CLICK && (cursor - last).abs().max_element() <= MULTI_CLICK_SLOP
         });
@@ -36,6 +58,30 @@ impl RenderTree {
         }
         self.window.hover_cursor = self.cursor_at(mouse);
         self.window.apply_cursor();
+    }
+
+    /// Tells what listens of where the pointer moved, at once if no frame is on its way, and else
+    /// when it comes, so that a mouse which reports far more often than the screen draws runs
+    /// the handlers once a frame. True if that needs a redraw.
+    pub fn pointer_moved(&mut self, cursor: Vec2) -> bool {
+        self.input.held_move = Some(cursor);
+        // a covered window gets no frames to wait for
+        if self.input.coalesce && self.input.frame_due && !self.window.occluded {
+            return false;
+        }
+        self.catch_up()
+    }
+
+    /// Takes the move that was held back, before a frame and before any other input, which has to
+    /// find the pointer where it is.
+    pub fn catch_up(&mut self) -> bool {
+        let Some(cursor) = self.input.held_move.take() else {
+            return false;
+        };
+        let raw = self.mouse(MouseKind::Move, cursor);
+        let changed = self.drag(cursor) || self.hover(cursor);
+        self.update_cursor(cursor);
+        changed || raw
     }
 
     /// The cursor of the topmost target under the mouse, or of its closest ancestor with one.
@@ -91,7 +137,8 @@ impl RenderTree {
     pub fn drop_mouse(&mut self) -> bool {
         self.input.held.clear();
         self.input.captured = None;
-        self.release()
+        // the drag did not end over anything
+        self.let_go(None) | self.release()
     }
 
     fn fire_mouse(&mut self, id: NodeId, kind: MouseKind, cursor: Vec2) -> bool {
@@ -119,6 +166,10 @@ impl RenderTree {
     }
 
     pub fn click(&mut self, cursor: Vec2) -> bool {
+        // the ring is for the keyboard
+        if self.nodes.ring.take().is_some() {
+            self.nodes.repaint_mutator();
+        }
         // clicking what already has the focus keeps it
         let focus = self.top(cursor, Interest::Focus).filter(|&id| {
             self.input.focused == Some(id) || self.nodes.node(id).element.focus_on_click()
@@ -193,7 +244,7 @@ impl RenderTree {
             Some(Dragging::Frame { id, start, last }) => {
                 if !self.nodes.contains(id) {
                     self.input.dragging = None;
-                    return false;
+                    return self.let_go(None);
                 }
                 let delta = cursor - last;
                 if delta == Vec2::ZERO {
@@ -205,7 +256,8 @@ impl RenderTree {
                     last: cursor,
                 });
                 let total = cursor - start;
-                self.drag_frame(id, DragPhase::Move, cursor, delta, total)
+                let moved = self.drag_frame(id, DragPhase::Move, cursor, delta, total);
+                self.carry(cursor) || moved
             }
         }
     }
@@ -228,11 +280,17 @@ impl RenderTree {
     }
 
     pub fn release(&mut self) -> bool {
-        match self.input.dragging.take() {
+        match self.input.dragging {
             Some(Dragging::Frame { id, start, last }) => {
-                self.drag_frame(id, DragPhase::End, last, Vec2::ZERO, last - start)
+                // dropped first, while the source is still known and before it hears of the end
+                let dropped = self.input.carried.is_some() && self.let_go(Some(last));
+                self.input.dragging = None;
+                self.drag_frame(id, DragPhase::End, last, Vec2::ZERO, last - start) || dropped
             }
-            _ => false,
+            _ => {
+                self.input.dragging = None;
+                false
+            }
         }
     }
 

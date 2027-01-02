@@ -1,12 +1,12 @@
-<h1 align="center">Yoru</h1>
+<h1 align="center"><img src="website/img/logo.svg" alt="" width="44" align="absmiddle"> Yoru</h1>
 
 <p align="center">A GPU-accelerated, cross-platform GUI framework in Rust.</p>
 
 <p align="center">
-  <a href="https://metehan120.github.io/Yoru/"><b>Website</b></a> &nbsp;·&nbsp;
-  <a href="https://metehan120.github.io/Yoru/book/getting-started.html"><b>Get started</b></a> &nbsp;·&nbsp;
+  <a href="https://yoru-gui.dev/"><b>Website</b></a> &nbsp;·&nbsp;
+  <a href="https://yoru-gui.dev/book/getting-started.html"><b>Get started</b></a> &nbsp;·&nbsp;
   <a href="https://crates.io/crates/yoru"><b>crates.io</b></a> &nbsp;·&nbsp;
-  <a href="https://metehan120.github.io/Yoru/book/introduction.html"><b>Read the book</b></a> &nbsp;·&nbsp;
+  <a href="https://yoru-gui.dev/book/introduction.html"><b>Read the book</b></a> &nbsp;·&nbsp;
   <a href="ARCHITECTURE.md"><b>Architecture</b></a> &nbsp;·&nbsp;
   <a href="CONTRIBUTING.md"><b>Contribute</b></a>
 </p>
@@ -15,10 +15,10 @@ You build the window once, in plain Rust, and Yoru keeps it as a tree of element
 
 ## Status
 
-Yoru is at 0.1, and its API can still change.
+Yoru is at 0.2, and its API can still change.
 
 - **Platforms:** Linux (Wayland and X11, with a Vulkan driver), Windows 11 and macOS. macOS support is new: it compiles, but has not been run on a Mac yet, so reports are welcome.
-- **Accessibility:** there is no screen reader support yet.
+- **Accessibility:** widgets say nothing to screen readers by themselves. You can build the tree yourself with `Ui::access`, behind the `accessibility` feature, see [Screen readers](https://yoru-gui.dev/book/accessibility.html). Only Linux has been tried so far.
 - **Dependencies:** windowing is a beta of [winit](https://github.com/rust-windowing/winit) (0.31), used for its Wayland drag and drop. Drawing is [wgpu](https://github.com/gfx-rs/wgpu), and text is shaped by [cosmic-text](https://github.com/pop-os/cosmic-text).
 
 ## Getting started
@@ -27,7 +27,7 @@ You need Rust 1.96 or newer. Yoru is on [crates.io](https://crates.io/crates/yor
 
 ```toml
 [dependencies]
-yoru = "0.1"
+yoru = "0.2"
 ```
 
 A window with a label and a button:
@@ -50,7 +50,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .at(Vec2::new(20.0, 60.0))
             .on_click(move |ui| {
                 clicks += 1;
-                Text::set_text(ui, status, &format!("clicked {clicks} times"));
+                status.set_text(ui, &format!("clicked {clicks} times"));
             })
             .build(ui);
     });
@@ -61,13 +61,31 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 `setup` runs once. `.build(ui)` adds an element and returns its id, or a handle for widgets with more to change. The click handler gets `ui` again, and uses the label's id to change it. Yoru draws a new frame because something changed.
 
+## The studio
+
+The best way to see Yoru is to run the studio. Pick any widget to try it live, with the code that builds it beside it, ready to copy. A second tab has them all on one screen.
+
+```sh
+git clone https://github.com/Metehan120/Yoru
+cd Yoru
+cargo run --release --example studio
+```
+
+The source of each example is in [`examples/studio/code.rs`](examples/studio/code.rs). There is one for [glass](glass) too:
+
+```sh
+cargo run --release -p yoru-glass --example studio --features profile
+```
+
+It also runs without a window, with the `headless` feature, on by default: `Headless` takes clicks and keys, and saves a screenshot or prints the tree. See [Debugging](https://yoru-gui.dev/book/debugging.html).
+
 ## Documentation
 
-The [website](https://metehan120.github.io/Yoru/) is the place to start for documentation, examples and widgets you can try in the browser.
+The [website](https://yoru-gui.dev/) is the place to start for documentation, examples and widgets you can try in the browser.
 
-- **[The book](https://metehan120.github.io/Yoru/book/introduction.html)** teaches Yoru from a first window to widgets, layout, input, animation and drawing with the GPU.
+- **[The book](https://yoru-gui.dev/book/introduction.html)** teaches Yoru from a first window to widgets, layout, input, animation and drawing with the GPU.
 - **[The API reference](https://docs.rs/yoru)** has an example on most items. `cargo doc --open` builds the same offline.
-- **[What is new](updates.md)** in each version, and what to change when you upgrade.
+- **[What is new](UPDATES.md)** in each version, and what to change when you upgrade.
 - **[ARCHITECTURE.md](ARCHITECTURE.md)** explains how it works inside, for people who want to change it.
 
 ## Showcase
@@ -75,7 +93,7 @@ The [website](https://metehan120.github.io/Yoru/) is the place to start for docu
 <table>
   <tr>
     <td width="360">
-      <a href="https://github.com/Metehan120/zanui"><img src="website/img/yoru.png" alt="The home page of ZanUI"></a>
+      <a href="https://github.com/Metehan120/zanui"><img src="website/img/yoru-home-dark.webp" alt="The home page of ZanUI"></a>
       <h3><a href="https://github.com/Metehan120/zanui">ZanUI</a></h3>
       <p>Anime and manga discovery, local library tracking and manga reading, powered by Yoru. The app Yoru was first developed for.</p>
     </td>
@@ -120,7 +138,7 @@ app.setup(|ui| {
             .on_click(move |ui| {
                 let mut todos = todos.borrow_mut();
                 todos.push("milk".to_string());
-                Text::set_text(ui, count, &format!("{} to do", todos.len()));
+                count.set_text(ui, &format!("{} to do", todos.len()));
             })
             .build(ui);
     });
@@ -139,25 +157,31 @@ The design has a name, **F.R.A.M.E.**:
 
 ## Features
 
-- **Widgets:** buttons, checkboxes, toggles, radio groups, dropdowns, searchable combo boxes, date pickers, number fields, sliders, color pickers, progress bars, spinners, tabs, tooltips, toasts, menus, popovers, modals, collapsibles, splitters, tables and scroll areas
+- **Widgets:** buttons, checkboxes, toggles, radio groups, dropdowns, searchable combo boxes, date pickers, number fields, sliders, color pickers, progress bars, spinners, tabs, tooltips, toasts, menus and a menu bar, popovers, modals, collapsibles, splitters, tables, tree views, scroll areas, a title bar and, with the `svg` feature, SVG pictures
+- **Looks:** a style per widget, changed later through its handle, and shared looks that change many frames, texts and widgets at once
 - **Text input:** single and multi-line, passwords, selection, clipboard, undo and redo, and input methods for CJK
 - **Text:** wrapping, rich spans, links, right-to-left and mixed scripts, emoji, custom fonts, and selection across several texts
 - **Long lists:** `VirtualList` builds only the rows near the view, and rows can differ in height. `Table` adds columns to sort and resize
 - **Drawing:** rounded corners, clips that follow them, borders, gradients, shadows, shapes, rotation, images, and backdrops that blur and bend what is behind
 - **Your own GPU work:** show a wgpu texture, or draw into a `Canvas`
-- **Input:** click, hover, drag, wheel, pinch, touchpad, key and focus handlers on elements, touchpad scrolling that glides on, shortcuts for the whole window, and file drop
+- **System tray:** an icon with a menu, hiding the window, and running on in the background when it is closed
+- **Windows:** several at once, sharing one GPU device, with or without decorations, see-through and blurred where the desktop allows it, always on top or bottom, title bars of your own, HiDPI, zoom, and the light or dark theme of the system
+- **Input:** click, hover, drag, wheel, pinch, touchpad, key and focus handlers on elements, touchpad scrolling that glides on, shortcuts for the whole window, drag and drop inside the window and out to other apps, and file drop
 - **Time:** timers, eased animations, and hooks that run on every frame drawn
 - **Threads:** send messages from any thread to a handler on the UI thread
-- **Windows:** several at once, sharing one GPU device, with HiDPI, zoom, and the light or dark theme of the system
 - **Debugging:** `DebugApp` has an overlay (F12) with element bounds and what the pointer would hit
 
 | Cargo feature | Default | What it adds |
 |---|---|---|
 | `icons` | yes | 170 [Lucide](https://lucide.dev) icons, drawn as text |
 | `markdown` | yes | The `Markdown` widget |
+| `svg` | no | The `Svg` widget |
+| `tray` | no | An icon with a menu in the system tray |
 | `clipboard-image` | yes | Images on the clipboard |
 | `thread-pool` | no | Image uploads on a thread of their own |
-| `profile` | no | The CPU time of each part of a frame |
+| `accessibility` | no | A screen reader tree you build yourself |
+| `headless` | yes | Screenshots, input and the tree of a UI without a window |
+| `profile` | no | The CPU time of each part of a frame, and the GPU time of all of it |
 
 If you want none of the widgets, depend on `yoru-core`, from the same repository. `yoru` re-exports its types, so the two work together.
 
@@ -175,7 +199,7 @@ A tree you change in place is an old idea. What Yoru adds is that wiring two wid
 
 The price is that keeping the UI in step with your data is your job. In return, you decide what changes and when, and nothing runs behind your back to work it out.
 
-Yoru does not restrict you to that. If you want reactive widgets, which update themselves when your data changes, you can build them on top: the built-in widgets use only the public API, so yours can do everything they do. The [trade-offs](https://metehan120.github.io/Yoru/book/contributing/limits.html) behind the design are in the book.
+Yoru does not restrict you to that. If you want reactive widgets, which update themselves when your data changes, you can build them on top: the built-in widgets use only the public API, so yours can do everything they do. The [trade-offs](https://yoru-gui.dev/book/contributing/limits.html) behind the design are in the book.
 
 ## Examples
 
@@ -183,17 +207,51 @@ Clone the repository and run one with `cargo run --release --example <name>`:
 
 | Example | What it shows |
 |---|---|
-| `widgets` | Most of the widgets on one screen |
+| `studio` | **Start here.** Every widget, live and with its code, frame times, and a switch to the white theme |
 | `todo` | A todo app. Pass `36k` or `250k` for a very long list |
 | `table` | 100,000 rows to sort, select and resize the columns of |
 | `round_clip` | What a rounded clip cuts: texts, images, rotated and nested boxes |
 | `editor` | A small code editor with highlighting, undo, and open and save |
 | `windows` | Several windows that send each other messages |
 | `duel` | **Lantern Duel**, a card battle against the computer: a fanned hand, dragging, springs and sparks, all from Yoru's public API |
+| `screen_reader` | A screen reader tree built by hand, with `--features accessibility` |
+| `theme` | Yoru's white theme, with a switch back to the dark one |
+| `shared_looks` | One switch that changes frames, texts, buttons and a layout gap |
+| `app_shell` | A menu bar with shortcuts, a tree and SVG icons, with `--features svg` |
+| `drag_and_drop` | Cards dragged between boxes, text and files dragged out to other apps, and files dropped in |
+| `tray` | An app that stays in the system tray when closed, with `--features tray` |
 | `liquid_glass` | Apple's "Liquid Glass" look, bending what is behind it, with no shader of its own |
 | `bad_apple` | A video where every pixel is a `Frame`, as a stress test. Needs `ffmpeg` and a video: `-- bad_apple.mp4 [columns]` |
 
-The [book](https://metehan120.github.io/Yoru/book/examples.html) covers the others, and [`apps/yoru-media-player`](apps/yoru-media-player) is a video player demo that keeps frames on the GPU from decoder to screen.
+The [book](https://yoru-gui.dev/book/examples.html) covers the others, and [`apps/yoru-media-player`](apps/yoru-media-player) is a video player demo that keeps frames on the GPU from decoder to screen.
+
+## Glass and themes
+
+[`yoru-glass`](glass) has the widgets again as glass: see-through, blurred and bent, with animations of their own.
+
+Colors are themed for the whole app, with a white theme to start from, or for one window, or one kind of widget:
+
+```rust,ignore
+GlobalWidgetTheme::set_theme(WidgetTheme::light());
+let _ = ui.set_color(WidgetColor::Accent.on(Widget::Slider), Color::hex(0x40C878));
+```
+
+A [shared look](book/src/shared-looks.md) changes what several things have in common, such as radius or backdrop: frames, texts, widgets, or anything a closure applies.
+
+```rust,ignore
+// frames and texts of your own
+let card = ui.create_shared();
+card.attach(ui, sidebar)?;
+card.attach(ui, heading)?;
+card.set_backdrop(ui, Backdrop::blur(14.0))?;
+card.set_style_text(ui, title_style)?;
+
+// widgets
+let buttons = ui.create_shared();
+buttons.attach_widget(ui, &save)?;
+buttons.attach_widget(ui, &cancel)?;
+buttons.set_value(ui, ButtonStyle { radius: 12, ..ButtonStyle::default() })?;
+```
 
 ## AI use
 

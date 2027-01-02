@@ -1,50 +1,5 @@
-// xy is the surface size in logical pixels, z the physical pixels per logical one
-@group(0) @binding(0) var<uniform> screen: vec4f;
-@group(0) @binding(1) var masks: texture_2d<f32>;
-@group(0) @binding(2) var colors: texture_2d<f32>;
-
-struct Transform {
-    rot: vec2f,
-    shift: vec2f,
-    clip: vec4f,
-    whole: vec4f,
-    round: vec4f,
-    radius: vec4f,
-    round_rot: vec2f,
-    around: u32,
-}
-
-@group(1) @binding(0) var<storage, read> transforms: array<Transform>;
-
-// how much of the pixel at `p` is inside the clips of a transform. Most are in its `whole` and need
-// nothing else
-fn inside_clips(transform: u32, whole: vec4f, p: vec2f) -> f32 {
-    if all(p >= whole.xy) && all(p < whole.zw) {
-        return 1.0;
-    }
-    let outer = transforms[transform].clip;
-    if any(p < outer.xy) || any(p >= outer.zw) {
-        return 0.0;
-    }
-    // this rounded clip and the ones around it
-    var cover = 1.0;
-    var next = transform;
-    loop {
-        let t = transforms[next];
-        let q = p - t.round.xy;
-        let at = vec2f(dot(t.round_rot, q), t.round_rot.x * q.y - t.round_rot.y * q.x);
-        let side = select(t.radius.xw, t.radius.yz, at.x > 0.0);
-        let radius = select(side.x, side.y, at.y > 0.0);
-        let c = abs(at) - t.round.zw + radius;
-        let d = length(max(c, vec2f(0.0))) + min(max(c.x, c.y), 0.0) - radius;
-        cover = min(cover, clamp(0.5 - d * screen.z, 0.0, 1.0));
-        next = t.around;
-        if next == 0u {
-            break;
-        }
-    }
-    return cover;
-}
+@group(1) @binding(0) var masks: texture_2d<f32>;
+@group(1) @binding(1) var colors: texture_2d<f32>;
 
 struct Out {
     @builtin(position) clip: vec4f,
@@ -55,14 +10,6 @@ struct Out {
     // the glyph's texels, and what `inside_clips` takes
     @location(3) @interpolate(flat) texels: vec4f,
     @location(4) @interpolate(flat) whole: vec4f,
-}
-
-fn srgb_to_linear(c: vec3f) -> vec3f {
-    return select(
-        pow((c + 0.055) / 1.055, vec3f(2.4)),
-        c / 12.92,
-        c <= vec3f(0.04045),
-    );
 }
 
 @vertex
@@ -79,9 +26,7 @@ fn vs(
     let rotated = t.rot.y != 0.0 || t.rot.x < 0.0;
     // a rotated edge crosses pixels, so its quad gets a pixel of room to fade out in
     let room = select(0.0, 1.0, rotated);
-    // a strip: top left, top right, bottom left, bottom right
-    let corner = vec2f(vec2u(i & 1u, i >> 1u));
-    let offset = corner * (vec2f(size) + 2.0 * room) - room;
+    let offset = corner(i) * (vec2f(size) + 2.0 * room) - room;
     var world = vec2f(pos) + offset;
 
     if rotated {

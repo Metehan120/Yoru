@@ -5,7 +5,7 @@ use std::borrow::Cow;
 
 use crate::unicode_segmentation::UnicodeSegmentation;
 
-use crate::utils::{block_at, extend_words, word_at};
+use yoru_core::__private::{block_at, extend_words, word_at};
 
 const MASK: char = '\u{2022}';
 

@@ -7,7 +7,10 @@ use winit::keyboard::Key;
 use crate::{
     raw_elements::{Element, NodeId, events::Interest, text::RawText},
     renderer::{input::Dragging, render_tree::RenderTree},
-    utils::{TextLayout, Vec2, block_at, extend_words, word_at},
+    utils::{
+        TextLayout, Vec2,
+        words::{block_at, extend_words, word_at},
+    },
 };
 
 impl RenderTree {

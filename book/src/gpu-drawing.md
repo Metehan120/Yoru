@@ -7,25 +7,30 @@ Yoru draws with wgpu, and re-exports it as `yoru::wgpu`, so the version always m
 `Canvas` is a box the app draws into with its own wgpu. Your closure gets a texture the size of the box in physical pixels, and records commands on an encoder:
 
 ```rust,ignore
-let canvas = Canvas::new(Size::Px(320.0), Size::Px(200.0), |target| {
-    let mut pass = target.encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-            view: target.view,
-            depth_slice: None,
-            resolve_target: None,
-            ops: wgpu::Operations {
-                load: wgpu::LoadOp::Clear(wgpu::Color { r: 0.1, g: 0.0, b: 0.3, a: 1.0 }),
-                store: wgpu::StoreOp::Store,
-            },
-        })],
+let purple = wgpu::Color { r: 0.1, g: 0.0, b: 0.3, a: 1.0 };
+
+let canvas = Canvas::new(Size::Px(320.0), Size::Px(200.0), move |target| {
+    // a pass that fills the canvas with one color
+    let color = wgpu::RenderPassColorAttachment {
+        view: target.view,
+        depth_slice: None,
+        resolve_target: None,
+        ops: wgpu::Operations {
+            load: wgpu::LoadOp::Clear(purple),
+            store: wgpu::StoreOp::Store,
+        },
+    };
+    let pass = target.encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        color_attachments: &[Some(color)],
         ..Default::default()
     });
-    // set a pipeline of target.device and draw here
+    // set your pipeline and draw here
     drop(pass);
 })
 .radius(12)
 .build(ui);
 
+// draw it again when what it shows has changed
 Canvas::redraw(ui, canvas);
 ```
 

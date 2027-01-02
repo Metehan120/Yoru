@@ -1,7 +1,10 @@
+use crate::StackHandle;
+use crate::widgets::motion::Motion;
 use std::{cell::Cell, rc::Rc};
 
+use crate::widgets::theme::{Widget, WidgetColor};
 use crate::{
-    NodeId, Ui,
+    FrameHandle, TextHandle, Ui,
     layout::{Padding, StackLayout},
     raw_elements::{frame::Frame, text},
     utils::{Backdrop, Color, Cursor, Direction, Font, Shape, Size, Vec2},
@@ -32,10 +35,10 @@ pub struct CollapsibleStyle {
 impl Default for CollapsibleStyle {
     fn default() -> Self {
         Self {
-            header: Color::hex(0x22242C),
-            hover: Color::hex(0x2E313B),
-            text: Color::WHITE,
-            chevron: Color::hex(0x9A9DAA),
+            header: WidgetColor::Surface.of(Widget::Collapsible, Color::hex(0x22242C)),
+            hover: WidgetColor::SurfaceHover.of(Widget::Collapsible, Color::hex(0x2E313B)),
+            text: Widget::Collapsible.text(),
+            chevron: WidgetColor::Faint.of(Widget::Collapsible, Color::hex(0x9A9DAA)),
             radius: 8,
             font_size: 15.0,
             font: Font::Default,
@@ -49,12 +52,13 @@ impl Default for CollapsibleStyle {
 /// Opens and closes a built `Collapsible`.
 #[derive(Clone)]
 pub struct CollapsibleHandle {
-    pub root: NodeId,
-    pub header: NodeId,
+    motion: Motion,
+    pub root: FrameHandle,
+    pub header: FrameHandle,
     /// The column that holds the content.
-    pub body: NodeId,
-    label: NodeId,
-    chevron: NodeId,
+    pub body: StackHandle,
+    label: TextHandle,
+    chevron: FrameHandle,
     open: Rc<Cell<bool>>,
     on_change: Callback<bool>,
 }
@@ -62,6 +66,32 @@ pub struct CollapsibleHandle {
 handle_methods!(CollapsibleHandle);
 
 impl CollapsibleHandle {
+    pub fn set_style(&self, ui: &mut Ui, style: CollapsibleStyle) {
+        if let Some(mut frame) = self.header.get_mut(ui) {
+            frame.geometry.height = Size::Px(style.height);
+            frame.style.color = style.header;
+            frame.style.radius = yoru_core::utils::Corners::all(style.radius as f32);
+            self.motion
+                .hover(&mut frame, self.header, style.header, style.hover);
+        }
+        if let Some(mut body) = ui.stack_mut(self.body) {
+            body.gap = style.gap;
+            body.padding = style.padding;
+        }
+        if let Some(mut chevron) = self.chevron.get_mut(ui) {
+            chevron.style.color = style.chevron;
+            chevron.geometry.offset = Vec2::new(PADDING, (style.height - CHEVRON) / 2.0);
+        }
+        if let Some(mut label) = self.label.get_mut(ui) {
+            let line = line_height(style.font_size);
+            label.style.color = style.text;
+            label.style.font_size = style.font_size;
+            label.style.font = style.font;
+            label.geometry.height = Size::Px(line);
+            label.geometry.offset = Vec2::new(2.0 * PADDING + CHEVRON, (style.height - line) / 2.0);
+        }
+    }
+
     pub fn is_open(&self) -> bool {
         self.open.get()
     }
@@ -69,10 +99,14 @@ impl CollapsibleHandle {
     /// Does not call `on_change`.
     pub fn set_open(&self, ui: &mut Ui, open: bool) {
         self.open.set(open);
-        if let Some(mut body) = ui.stack_mut(self.body) {
-            body.visible = open;
+        if let Some(mut element) = self.body.get_mut(ui) {
+            element.visible = open;
         }
-        if let Some(mut chevron) = ui.frame_mut(self.chevron) {
+        if open {
+            self.motion
+                .slide(ui, self.body, Vec2::ZERO, Vec2::new(0.0, -8.0));
+        }
+        if let Some(mut chevron) = self.chevron.get_mut(ui) {
             chevron.style.shape = Shape::Triangle(direction(open));
         }
     }
@@ -84,8 +118,8 @@ impl CollapsibleHandle {
 
     /// Changes the title.
     pub fn set_text(&self, ui: &mut Ui, text: &str) {
-        if let Some(mut label) = ui.text_mut(self.label) {
-            label.text = text.to_string().into();
+        if let Some(mut element) = self.label.get_mut(ui) {
+            element.text = text.to_string().into();
         }
     }
 
@@ -116,6 +150,7 @@ fn direction(open: bool) -> Direction {
 /// # }
 /// ```
 pub struct Collapsible {
+    motion: Motion,
     title: String,
     width: Size,
     open: bool,
@@ -133,6 +168,7 @@ impl Collapsible {
             title: title.into(),
             width,
             open: false,
+            motion: Motion::default(),
             at: Vec2::ZERO,
             visible: true,
             style: CollapsibleStyle::default(),
@@ -156,6 +192,8 @@ impl Collapsible {
         self.visible = visible;
         self
     }
+
+    animated_builder!(motion);
 
     backdrop_builder!("the header", backdrop);
 
@@ -188,34 +226,39 @@ impl Collapsible {
                 .visible(self.visible),
         );
 
-        let (mut header, mut body) = (root, root);
-        ui.child_of(root, |ui| {
+        let mut parts = None;
+        root.add(ui, |ui| {
             ui.stack(StackLayout::vertical(Size::Fill, Size::Auto), |ui| {
                 let mut frame = Frame::new(Size::Fill, Size::Px(style.height), style.header)
                     .radius(style.radius);
                 frame.cursor = Some(Cursor::Click);
-                frame.set_on_hover(move |_, (mut s, _)| s.color = style.hover);
-                frame.set_on_leave(move |_, (mut s, _)| s.color = style.header);
-                header = ui.frame(glass(frame, self.backdrop));
-                body = ui.stack(
+                let header = ui.frame(glass(frame, self.backdrop));
+                if let Some(mut frame) = header.get_mut(ui) {
+                    self.motion
+                        .hover(&mut frame, header, style.header, style.hover);
+                }
+                let body = ui.stack(
                     StackLayout::vertical(Size::Fill, Size::Auto)
                         .gap(style.gap)
                         .padding(style.padding)
                         .visible(self.open),
                     content,
                 );
+                parts = Some((header, body));
             });
         });
 
-        let (mut label, mut chevron) = (header, header);
-        ui.child_of(header, |ui| {
-            chevron = ui.frame(
+        let (header, body) = parts.expect("child_of runs its closure");
+
+        let mut parts = None;
+        header.add(ui, |ui| {
+            let chevron = ui.frame(
                 Frame::new(Size::Px(CHEVRON), Size::Px(CHEVRON), style.chevron)
                     .at(Vec2::new(PADDING, (style.height - CHEVRON) / 2.0))
                     .triangle(direction(self.open)),
             );
             let line = line_height(style.font_size);
-            label = ui.text(
+            let label = ui.text(
                 text::RawText::new(
                     self.title,
                     Size::Fill,
@@ -230,14 +273,17 @@ impl Collapsible {
                     (style.height - line) / 2.0,
                 )),
             );
+            parts = Some((label, chevron));
         });
+        let (label, chevron) = parts.expect("child_of runs its closure");
 
         let handle = CollapsibleHandle {
-            root,
+            root: root,
             header,
             body,
             label,
             chevron,
+            motion: self.motion,
             open: Rc::new(Cell::new(self.open)),
             on_change: Callback::default(),
         };
@@ -246,8 +292,8 @@ impl Collapsible {
         }
 
         let inner = handle.clone();
-        if let Some(mut frame) = ui.frame_mut(header) {
-            frame.set_on_click(move |ui, _| {
+        if let Some(mut element) = header.get_mut(ui) {
+            element.set_on_click(move |ui, _| {
                 inner.toggle(ui);
                 inner.on_change.call(ui, &inner.is_open());
             });

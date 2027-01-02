@@ -59,7 +59,7 @@ impl PasswordInput {
     /// PasswordInput::new(240.0)
     ///     .on_change(move |ui, password| {
     ///         let short = password.chars().count() < 8;
-    ///         Text::set_text(ui, hint, if short { "too short" } else { "ok" });
+    ///         hint.set_text(ui, if short { "too short" } else { "ok" });
     ///     })
     ///     .build(ui);
     /// # }

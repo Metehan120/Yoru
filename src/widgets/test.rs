@@ -1,22 +1,25 @@
-use yoru_core::raw_elements::ElementKind;
 use crate::input::{ElementState, Key, KeyCode, KeyEvent, NamedKey, PhysicalKey, TextEvent};
 use crate::widgets::{
-    Button, Collapsible, ColorPicker, ComboBox, ComboBoxStyle, Date, DatePicker, DatePickerStyle, Dropdown, DropdownStyle, HoverArea, Menu, MenuStyle, Modal, NumberInput, NumberInputStyle, PasswordInput,
-    Popover, ProgressBar, RadioGroup, Slider, Spinner, Splitter, Table, TableSort, TableStyle, Tabs, Text, TextInput, TextInputStyle, Toast,
-    Toggle, Tooltip, VirtualList, color_picker::Hsv, menu::fit,
+    Button, Collapsible, ColorPicker, ComboBox, ComboBoxStyle, Date, DatePicker, DatePickerStyle,
+    Dropdown, DropdownStyle, HoverArea, Menu, MenuStyle, Modal, NumberInput, NumberInputStyle,
+    PasswordInput, Popover, ProgressBar, RadioGroup, Slider, Spinner, Splitter, Table, TableSort,
+    TableStyle, Tabs, Text, TextInput, TextInputStyle, Toast, Toggle, Tooltip, VirtualList, Widget,
+    WidgetColor, WidgetTheme, color_picker::Hsv, menu::fit,
 };
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
     time::{Duration, Instant},
 };
+use yoru_core::__private::color_number;
+use yoru_core::raw_elements::ElementKind;
 
-use yoru_core::testing::{Element, RenderTree, Target, Transform, tree_with_gpu};
 use crate::{
     NodeId,
     raw_elements::frame::Frame,
     utils::{Backdrop, Bounds, Color, Size, Vec2},
 };
+use yoru_core::testing::{Element, RenderTree, Target, Transform, tree_with_gpu};
 
 const BLACK: Color = Color::rgb(0, 0, 0);
 const WINDOW: Vec2 = Vec2::new(800.0, 600.0);
@@ -104,7 +107,7 @@ fn a_radio_group_chooses_one_option_at_a_time() {
         .build(&mut tree.ui());
     // the dot of each option, which only the chosen one shows
     let dots = |tree: &RenderTree| -> Vec<bool> {
-        children(tree, group.root)
+        children(tree, group.root.id)
             .into_iter()
             .map(|row| frame(tree, children(tree, row)[1]).visible)
             .collect()
@@ -115,8 +118,8 @@ fn a_radio_group_chooses_one_option_at_a_time() {
     );
 
     clear(&mut tree);
-    lay_out(&mut tree, group.root, Vec2::ZERO, WINDOW, 0);
-    let rows = children(&tree, group.root);
+    lay_out(&mut tree, group.root.id, Vec2::ZERO, WINDOW, 0);
+    let rows = children(&tree, group.root.id);
 
     // a click chooses it and says so, choosing the same one again says nothing
     assert!(tree.click(center(&tree, rows[0])));
@@ -142,9 +145,10 @@ fn the_room_between_radio_options_is_not_a_target() {
     let mut tree = RenderTree::new();
     let group = RadioGroup::new(["a", "b"], 100.0).build(&mut tree.ui());
     clear(&mut tree);
-    lay_out(&mut tree, group.root, Vec2::ZERO, WINDOW, 0);
-    // one target for each option, and none for the group
-    assert_eq!(tree.scene.targets.len(), 2);
+    lay_out(&mut tree, group.root.id, Vec2::ZERO, WINDOW, 0);
+    // one for each option, and one for the keys of the group, which lets clicks through
+    assert_eq!(tree.scene.targets.len(), 3);
+    assert!(!tree.nodes.node(group.root.id).element.blocks_under());
 }
 
 #[test]
@@ -159,10 +163,10 @@ fn a_modal_is_hidden_until_opened_and_takes_all_input_meanwhile() {
         .on_close(move |_| count.set(count.get() + 1))
         .build(&mut tree.ui(), |_| {});
     let handlers = tree.globals.key_handlers();
-    assert!(!modal.is_open() && !frame(&tree, modal.root).visible);
+    assert!(!modal.is_open() && !frame(&tree, modal.root.id).visible);
 
     modal.open(&mut tree.ui());
-    assert!(modal.is_open() && frame(&tree, modal.root).visible);
+    assert!(modal.is_open() && frame(&tree, modal.root.id).visible);
     assert_eq!(tree.globals.key_handlers(), handlers + 1);
     // opening twice does not add a second Escape
     modal.open(&mut tree.ui());
@@ -171,9 +175,15 @@ fn a_modal_is_hidden_until_opened_and_takes_all_input_meanwhile() {
     // the card is in the middle of the shade
     let (middle, card) = (Vec2::new(35.0, 35.0), Vec2::splat(30.0));
     clear(&mut tree);
-    place(&mut tree, behind, Vec2::ZERO, Vec2::splat(100.0), 0);
-    place(&mut tree, modal.root, Vec2::ZERO, Vec2::splat(100.0), 200);
-    place(&mut tree, modal.card, middle, card, 200);
+    place(&mut tree, behind.into(), Vec2::ZERO, Vec2::splat(100.0), 0);
+    place(
+        &mut tree,
+        modal.root.id,
+        Vec2::ZERO,
+        Vec2::splat(100.0),
+        200,
+    );
+    place(&mut tree, modal.card.id, middle, card, 200);
 
     // a click on the card is not one outside it, and the button is not reached
     tree.click(Vec2::splat(50.0));
@@ -182,13 +192,13 @@ fn a_modal_is_hidden_until_opened_and_takes_all_input_meanwhile() {
     // outside the card closes it, and that click does not go on to the button
     tree.click(Vec2::splat(5.0));
     assert_eq!((clicks.get(), closed.get(), modal.is_open()), (0, 1, false));
-    assert!(!frame(&tree, modal.root).visible);
+    assert!(!frame(&tree, modal.root.id).visible);
     assert_eq!(tree.globals.key_handlers(), handlers);
 
     // closed, it is out of the layout, and the button works again
     clear(&mut tree);
-    lay_out(&mut tree, behind, Vec2::ZERO, WINDOW, 0);
-    lay_out(&mut tree, modal.root, Vec2::ZERO, WINDOW, 200);
+    lay_out(&mut tree, behind.into(), Vec2::ZERO, WINDOW, 0);
+    lay_out(&mut tree, modal.root.id, Vec2::ZERO, WINDOW, 200);
     tree.click(Vec2::splat(5.0));
     assert_eq!(clicks.get(), 1);
 }
@@ -208,7 +218,13 @@ fn a_modal_can_ignore_clicks_outside_and_be_closed_by_the_app() {
     assert_eq!(tree.globals.key_handlers(), 0);
 
     clear(&mut tree);
-    place(&mut tree, modal.root, Vec2::ZERO, Vec2::splat(100.0), 200);
+    place(
+        &mut tree,
+        modal.root.id,
+        Vec2::ZERO,
+        Vec2::splat(100.0),
+        200,
+    );
     tree.click(Vec2::splat(5.0));
     assert!(modal.is_open());
 
@@ -346,19 +362,25 @@ fn a_menu_opens_under_its_node() {
         .frame(Frame::new(Size::Px(80.0), Size::Px(30.0), BLACK));
     place(
         &mut tree,
-        anchor,
+        anchor.into(),
         Vec2::new(40.0, 50.0),
         Vec2::new(80.0, 30.0),
         0,
     );
-    menu.open_below(&mut tree.ui(), anchor);
+    menu.open_below(&mut tree.ui(), anchor.into());
     let (_, list, _) = open_menu(&tree);
     // its top left corner is 4 below the node's bottom left corner
     assert_eq!(frame(&tree, list).geometry.offset, Vec2::new(40.0, 84.0));
 }
 
 /// A splitter of `Size` along its axis, with its divider where the first pane ends.
-fn split(vertical: bool) -> (RenderTree, crate::widgets::SplitterHandle, Rc<RefCell<Vec<f32>>>) {
+fn split(
+    vertical: bool,
+) -> (
+    RenderTree,
+    crate::widgets::SplitterHandle,
+    Rc<RefCell<Vec<f32>>>,
+) {
     let mut tree = RenderTree::new();
     let sizes = Rc::new(RefCell::new(Vec::new()));
     let seen = sizes.clone();
@@ -382,14 +404,18 @@ fn split(vertical: bool) -> (RenderTree, crate::widgets::SplitterHandle, Rc<RefC
     } else {
         Vec2::new(400.0, 100.0)
     };
-    tree.nodes.node_mut(split.root).element.geometry_mut().size = total;
+    tree.nodes
+        .node_mut(split.root.id)
+        .element
+        .geometry_mut()
+        .size = total;
     let (pos, size) = if vertical {
         (Vec2::new(0.0, 150.0), Vec2::new(100.0, 6.0))
     } else {
         (Vec2::new(150.0, 0.0), Vec2::new(6.0, 100.0))
     };
     clear(&mut tree);
-    place(&mut tree, split.divider, pos, size, 0);
+    place(&mut tree, split.divider.id, pos, size, 0);
     (tree, split, sizes)
 }
 
@@ -402,7 +428,7 @@ fn dragging_the_divider_resizes_the_first_pane_inside_the_minimums() {
     tree.press(Vec2::new(152.0, 50.0));
     tree.drag(Vec2::new(202.0, 50.0));
     assert_eq!(split.size(), 200.0);
-    assert_eq!(frame(&tree, split.first).geometry.width, Size::Px(200.0));
+    assert_eq!(frame(&tree, split.first.id).geometry.width, Size::Px(200.0));
 
     // the second pane keeps 50, with the divider between
     tree.drag(Vec2::new(700.0, 50.0));
@@ -424,9 +450,12 @@ fn a_vertical_splitter_follows_the_pointer_up_and_down() {
     tree.press(Vec2::new(50.0, 152.0));
     tree.drag(Vec2::new(500.0, 202.0));
     assert_eq!(split.size(), 200.0);
-    assert_eq!(frame(&tree, split.first).geometry.height, Size::Px(200.0));
+    assert_eq!(
+        frame(&tree, split.first.id).geometry.height,
+        Size::Px(200.0)
+    );
     // sideways does nothing
-    assert_eq!(frame(&tree, split.first).geometry.width, Size::Fill);
+    assert_eq!(frame(&tree, split.first.id).geometry.width, Size::Fill);
     tree.release();
 }
 
@@ -435,7 +464,7 @@ fn the_app_sets_the_size_of_a_splitter_without_a_report() {
     let (mut tree, split, sizes) = split(false);
     split.set_size(&mut tree.ui(), 100.0);
     assert_eq!(split.size(), 100.0);
-    assert_eq!(frame(&tree, split.first).geometry.width, Size::Px(100.0));
+    assert_eq!(frame(&tree, split.first.id).geometry.width, Size::Px(100.0));
     // kept inside the minimums
     split.set_size(&mut tree.ui(), 10.0);
     assert_eq!(split.size(), 50.0);
@@ -492,7 +521,7 @@ fn an_open_dropdown_is_used_with_the_keys_and_gives_the_focus_back() {
     let field = TextInput::new(100.0)
         .on_submit(move |_, _| count.set(count.get() + 1))
         .build(&mut tree.ui());
-    field.focus(&mut tree.ui());
+    let _ = field.focus(&mut tree.ui());
 
     // from the selected option, and picking it again is not a change
     dropdown.open(&mut tree.ui());
@@ -512,7 +541,7 @@ fn an_open_dropdown_is_used_with_the_keys_and_gives_the_focus_back() {
         press(&mut tree, Key::Character(" ".into()), false);
         assert_eq!(dropdown.selected(), Some(expected));
         assert!(!dropdown.is_open());
-        assert_eq!(tree.ui().focused(), Some(field.root));
+        assert_eq!(tree.ui().focused(), Some(field.root.id));
     }
     assert_eq!(*picked.borrow(), [2, 0, 2, 0, 1]);
     // the field behind the list saw none of it
@@ -526,7 +555,7 @@ fn a_focused_dropdown_opens_with_a_key_that_does_not_also_pick() {
         .selected(0)
         .focus_on_click(true)
         .build(&mut tree.ui());
-    assert!(tree.ui().focus(dropdown.root));
+    assert!(tree.ui().focus(dropdown.root).is_ok());
     keys(&mut tree, &[NamedKey::Enter]);
     assert!(dropdown.is_open());
     // Enter is still held
@@ -534,18 +563,22 @@ fn a_focused_dropdown_opens_with_a_key_that_does_not_also_pick() {
     assert!(dropdown.is_open());
     keys(&mut tree, &[NamedKey::ArrowDown, NamedKey::Enter]);
     assert_eq!((dropdown.is_open(), dropdown.selected()), (false, Some(1)));
-    assert_eq!(tree.ui().focused(), Some(dropdown.root));
+    assert_eq!(tree.ui().focused(), Some(dropdown.root.id));
 
-    // one that was not asked to takes no focus
+    // one without `focus_on_click` is still reached and opened by the keyboard
     let plain = Dropdown::new(["a"], 100.0).build(&mut tree.ui());
-    assert!(!tree.ui().focus(plain.root));
+    assert!(tree.ui().focus(plain.root).is_ok());
+    keys(&mut tree, &[NamedKey::Enter]);
+    assert!(plain.is_open());
 }
 
 #[test]
 fn a_long_dropdown_scrolls_to_the_option_the_keys_reach() {
     let mut tree = RenderTree::new();
     let options = (0..30).map(|i| i.to_string());
-    let dropdown = Dropdown::new(options, 100.0).selected(0).build(&mut tree.ui());
+    let dropdown = Dropdown::new(options, 100.0)
+        .selected(0)
+        .build(&mut tree.ui());
     dropdown.open(&mut tree.ui());
     let list = open_menu(&tree).1;
     assert!(tree.ui().frame_mut(list).unwrap().round_clip);
@@ -626,7 +659,7 @@ fn a_focused_slider_moves_with_the_keys() {
         .focus_on_click(true)
         .on_change(move |_, _| count.set(count.get() + 1))
         .build(&mut tree.ui());
-    tree.ui().focus(slider.root);
+    let _ = tree.ui().focus(slider.root);
     keys(&mut tree, &[ArrowLeft]);
     assert!((slider.value() - 0.45).abs() < 1e-5);
     keys(&mut tree, &[Home]);
@@ -645,11 +678,11 @@ fn clicking_an_option_lets_the_keys_choose_the_others() {
         .focus_on_click(true)
         .build(&mut tree.ui());
     clear(&mut tree);
-    lay_out(&mut tree, group.root, Vec2::ZERO, WINDOW, 0);
-    let first = children(&tree, group.root)[0];
+    lay_out(&mut tree, group.root.id, Vec2::ZERO, WINDOW, 0);
+    let first = children(&tree, group.root.id)[0];
     let at = center(&tree, first);
     tree.click(at);
-    assert_eq!(tree.ui().focused(), Some(group.root));
+    assert_eq!(tree.ui().focused(), Some(group.root.id));
     keys(&mut tree, &[NamedKey::ArrowUp]);
     assert_eq!(group.selected(), Some(2));
 }
@@ -663,11 +696,17 @@ fn a_collapsible_shows_its_content_on_a_click() {
         .build(&mut tree.ui(), |ui| {
             Text::new("content").build(ui);
         });
-    let content = children(&tree, section.body)[0];
+    let content = children(&tree, section.body.id)[0];
     assert!(!section.is_open() && !tree.ui().is_shown(content));
 
     clear(&mut tree);
-    place(&mut tree, section.header, Vec2::ZERO, Vec2::new(200.0, 36.0), 0);
+    place(
+        &mut tree,
+        section.header.id,
+        Vec2::ZERO,
+        Vec2::new(200.0, 36.0),
+        0,
+    );
     tree.click(Vec2::splat(10.0));
     assert!(section.is_open() && tree.ui().is_shown(content));
     assert_eq!(calls.get(), 1);
@@ -697,8 +736,9 @@ fn a_collapsible_is_as_high_as_what_it_shows() {
 fn a_spinner_turns_only_while_it_is_shown() {
     let mut tree = RenderTree::new();
     let parent = tree.ui().frame(Frame::new(Size::Fill, Size::Fill, BLACK));
-    let mut spinner = parent;
-    tree.ui().child_of(parent, |ui| spinner = Spinner::new(20.0).build(ui));
+    let mut spinner = parent.id;
+    tree.ui()
+        .child_of(parent, |ui| spinner = Spinner::new(20.0).build(ui).into());
     assert!(tree.animations.is_empty());
     tree.run_updates();
     tree.run_updates();
@@ -732,21 +772,21 @@ fn toasts_stack_up_and_go_by_themselves_or_with_a_click() {
         .build(&mut tree.ui());
     let first = toast.show(&mut tree.ui(), "one");
     let second = toast.show(&mut tree.ui(), "two");
-    assert_eq!(children(&tree, toast.root), [first, second]);
+    assert_eq!(children(&tree, toast.root.id), [first, second]);
 
     clear(&mut tree);
-    place(&mut tree, first, Vec2::ZERO, Vec2::splat(20.0), 400);
+    place(&mut tree, first.id, Vec2::ZERO, Vec2::splat(20.0), 400);
     tree.click(Vec2::splat(10.0));
-    assert_eq!(children(&tree, toast.root), [second]);
+    assert_eq!(children(&tree, toast.root.id), [second]);
 
     tree.run_tasks(Instant::now() + Duration::from_secs(3));
-    assert_eq!(children(&tree, toast.root), [second]);
+    assert_eq!(children(&tree, toast.root.id), [second]);
     tree.run_tasks(Instant::now() + Duration::from_secs(5));
-    assert!(children(&tree, toast.root).is_empty());
+    assert!(children(&tree, toast.root.id).is_empty());
 
     toast.show(&mut tree.ui(), "three");
     toast.clear(&mut tree.ui());
-    assert!(children(&tree, toast.root).is_empty());
+    assert!(children(&tree, toast.root.id).is_empty());
 }
 
 #[test]
@@ -771,7 +811,7 @@ fn a_toast_leaves_the_window_around_it_alone() {
     // and a click on it does not go through
     tree.click(end - Vec2::splat(5.0));
     assert_eq!(clicks.get(), 1);
-    assert!(children(&tree, toast.root).is_empty());
+    assert!(children(&tree, toast.root.id).is_empty());
 }
 
 #[test]
@@ -792,7 +832,13 @@ fn colors_survive_the_way_through_hue_and_back() {
 }
 
 /// A picker 200 wide, laid out at the corner of the window, with the colors it reports.
-fn picker(value: Color) -> (RenderTree, crate::widgets::ColorPickerHandle, Rc<RefCell<Vec<Color>>>) {
+fn picker(
+    value: Color,
+) -> (
+    RenderTree,
+    crate::widgets::ColorPickerHandle,
+    Rc<RefCell<Vec<Color>>>,
+) {
     let mut tree = RenderTree::new();
     let seen = Rc::new(RefCell::new(Vec::new()));
     let report = seen.clone();
@@ -801,7 +847,7 @@ fn picker(value: Color) -> (RenderTree, crate::widgets::ColorPickerHandle, Rc<Re
         .on_change(move |_, color| report.borrow_mut().push(color))
         .build(&mut tree.ui());
     clear(&mut tree);
-    lay_out(&mut tree, picker.root, Vec2::ZERO, WINDOW, 0);
+    lay_out(&mut tree, picker.root.id, Vec2::ZERO, WINDOW, 0);
     (tree, picker, seen)
 }
 
@@ -825,14 +871,17 @@ fn a_color_picker_keeps_its_hue_through_black() {
     // the app setting it is not a change
     let calls = seen.borrow().len();
     picker.set_value(&mut tree.ui(), Color::hex(0x123456));
-    assert_eq!((picker.value(), seen.borrow().len()), (Color::hex(0x123456), calls));
+    assert_eq!(
+        (picker.value(), seen.borrow().len()),
+        (Color::hex(0x123456), calls)
+    );
 }
 
 #[test]
 fn a_color_picker_takes_a_whole_hex_code() {
     let (mut tree, picker, seen) = picker(Color::rgb(255, 0, 0));
-    let field = *children(&tree, picker.root).last().unwrap();
-    assert!(tree.ui().focus(field));
+    let field = *children(&tree, picker.root.id).last().unwrap();
+    assert!(tree.ui().focus(field).is_ok());
     keys(&mut tree, &[NamedKey::Backspace; 7]);
     tree.text(&TextEvent::Commit("3e63d".into()));
     // not one yet
@@ -840,6 +889,29 @@ fn a_color_picker_takes_a_whole_hex_code() {
     tree.text(&TextEvent::Commit("d".into()));
     assert_eq!(*seen.borrow(), [Color::hex(0x3E63DD)]);
     assert_eq!(picker.value(), Color::hex(0x3E63DD));
+}
+
+#[test]
+fn a_color_picker_with_alpha_takes_it_from_its_bar_and_field() {
+    let mut tree = RenderTree::new();
+    let picker = ColorPicker::new(200.0)
+        .value(Color::rgba(255, 0, 0, 128))
+        .alpha(true)
+        .build(&mut tree.ui());
+    clear(&mut tree);
+    lay_out(&mut tree, picker.root.id, Vec2::ZERO, WINDOW, 0);
+    assert_eq!(picker.value(), Color::rgba(255, 0, 0, 128));
+
+    // the bar of alpha is under the one of hues
+    tree.press(Vec2::new(0.0, 205.0));
+    tree.release();
+    assert_eq!(picker.value(), Color::rgba(255, 0, 0, 0));
+
+    let field = *children(&tree, picker.root.id).last().unwrap();
+    assert!(tree.ui().focus(field).is_ok());
+    keys(&mut tree, &[NamedKey::Backspace; 9]);
+    tree.text(&TextEvent::Commit("3e63dd40".into()));
+    assert_eq!(picker.value(), Color::rgba(0x3E, 0x63, 0xDD, 0x40));
 }
 
 #[test]
@@ -906,11 +978,16 @@ fn a_backdrop_is_on_the_surface_of_a_widget() {
         PasswordInput::new(80.0).backdrop(glass).build(ui).into(),
         Toggle::new().backdrop(glass).build(ui).into(),
         Dropdown::new(["a"], 80.0).backdrop(glass).build(ui).into(),
-        ProgressBar::new(80.0).backdrop(glass).build(ui).bar,
+        ProgressBar::new(80.0).backdrop(glass).build(ui).bar.id,
         HoverArea::new(Size::Fill, Size::Fill)
             .backdrop(glass)
-            .build(ui, |_| {}),
-        VirtualList::new(80.0, 80.0).backdrop(glass).build(ui).list,
+            .build(ui, |_| {})
+            .into(),
+        VirtualList::new(80.0, 80.0)
+            .backdrop(glass)
+            .build(ui)
+            .list
+            .id,
     ];
     // the parts of these that have a color, and not the room around them
     let slider = Slider::new(80.0).backdrop(glass).build(ui).root;
@@ -935,13 +1012,13 @@ fn a_backdrop_is_on_the_surface_of_a_widget() {
     for id in on_root {
         assert_eq!(glass_in(&tree, id), [id]);
     }
-    assert_eq!(glass_in(&tree, slider), [children(&tree, slider)[0]]);
-    assert_eq!(glass_in(&tree, tabs).len(), 2);
-    assert!(!glass_in(&tree, tabs).contains(&tabs));
-    assert_eq!(glass_in(&tree, section.root), [section.header]);
-    assert_eq!(glass_in(&tree, modal.root), [modal.card]);
-    assert_eq!(glass_in(&tree, popover.card), [popover.card]);
-    assert_eq!(glass_in(&tree, toast.root), [message]);
+    assert_eq!(glass_in(&tree, slider.id), [children(&tree, slider.id)[0]]);
+    assert_eq!(glass_in(&tree, tabs.id).len(), 2);
+    assert!(!glass_in(&tree, tabs.id).contains(&tabs.id));
+    assert_eq!(glass_in(&tree, section.root.id), [section.header]);
+    assert_eq!(glass_in(&tree, modal.root.id), [modal.card]);
+    assert_eq!(glass_in(&tree, popover.card.id), [popover.card]);
+    assert_eq!(glass_in(&tree, toast.root.id), [message]);
 }
 
 #[test]
@@ -1053,12 +1130,23 @@ fn every_handler_of_a_widget_runs() {
 
     let at = Vec2::splat(5.0);
     let size = Vec2::splat(20.0);
-    for id in [button.into(), hover, list.list, text] {
-        tree.ui().focus(id);
+    for id in [
+        NodeId::from(button),
+        hover.root.into(),
+        list.list.into(),
+        text.into(),
+    ] {
+        let _ = tree.ui().focus(id);
         keys(&mut tree, &[NamedKey::Enter]);
         assert_eq!(seen.take(), ["key"]);
     }
-    for id in [button.into(), hover, list.list, bar.bar, text] {
+    for id in [
+        NodeId::from(button),
+        hover.root.into(),
+        list.list.into(),
+        bar.bar.into(),
+        text.into(),
+    ] {
         clear(&mut tree);
         place(&mut tree, id, Vec2::ZERO, size, 0);
         tree.mouse(MouseKind::Move, at);
@@ -1223,14 +1311,14 @@ fn a_number_input_steps_and_keeps_what_is_typed_in_its_range() {
         .on_change(move |_, value| values.borrow_mut().push(value))
         .build(&mut tree.ui());
     let shown = |tree: &RenderTree| {
-        let clip = children(tree, number.root)[0];
+        let clip = children(tree, number.root.id)[0];
         match &tree.nodes.node(children(tree, clip)[1]).element {
             Element::Text(text) => text.text.to_string(),
             _ => panic!("not a text"),
         }
     };
     assert_eq!(shown(&tree), "20.0");
-    number.focus(&mut tree.ui());
+    let _ = number.focus(&mut tree.ui());
     // without the tail that adding 0.1 leaves
     keys(&mut tree, &[NamedKey::ArrowUp; 3]);
     assert_eq!((number.value(), shown(&tree)), (20.3, "20.3".into()));
@@ -1278,7 +1366,7 @@ fn a_combo_box_shows_what_fits_and_picks_from_it() {
         .on_change(move |_, index| seen.borrow_mut().push(index))
         .build(&mut tree.ui());
     let text = |tree: &RenderTree| {
-        let clip = children(tree, combo.root)[0];
+        let clip = children(tree, combo.root.id)[0];
         match &tree.nodes.node(children(tree, clip)[1]).element {
             Element::Text(text) => text.text.to_string(),
             _ => panic!("not a text"),
@@ -1287,7 +1375,7 @@ fn a_combo_box_shows_what_fits_and_picks_from_it() {
     assert_eq!(text(&tree), "Option 7");
     // a window tells it about the focus, and there is none
     let open = |tree: &mut RenderTree| {
-        combo.focus(&mut tree.ui());
+        let _ = combo.focus(&mut tree.ui());
         combo.focused(&mut tree.ui(), true);
         tree.prepare();
         tree.prepare();
@@ -1308,7 +1396,10 @@ fn a_combo_box_shows_what_fits_and_picks_from_it() {
     assert_eq!(height(&mut tree), 36.0);
     keys(&mut tree, &[NamedKey::Enter]);
     assert_eq!(*picked.borrow(), [3210]);
-    assert_eq!((text(&tree), combo.is_open()), ("Option 3210".into(), false));
+    assert_eq!(
+        (text(&tree), combo.is_open()),
+        ("Option 3210".into(), false)
+    );
     assert_eq!((tree.nodes.roots.len(), tree.ui().focused()), (1, None));
 
     // the keys start from the selected one, and nothing fits without a list
@@ -1341,7 +1432,7 @@ fn a_combo_box_shows_what_fits_and_picks_from_it() {
 
     // and the list goes with the field
     open(&mut tree);
-    tree.ui().remove_element(combo.root);
+    let _ = tree.ui().remove_element(combo.root);
     tree.prepare();
     assert!(tree.nodes.roots.is_empty() && !combo.is_open());
 }
@@ -1363,13 +1454,22 @@ fn dates_follow_the_calendar() {
     assert_eq!(date(2024, 2, 28).add_days(1), date(2024, 2, 29));
     assert_eq!(date(2026, 1, 31).add_months(1), date(2026, 2, 28));
     assert_eq!(date(2026, 1, 31).add_months(-2), date(2025, 11, 30));
-    for (y, m, d) in [(2026, 2, 29), (1900, 2, 29), (2026, 13, 1), (2026, 4, 31), (2026, 1, 0)] {
+    for (y, m, d) in [
+        (2026, 2, 29),
+        (1900, 2, 29),
+        (2026, 13, 1),
+        (2026, 4, 31),
+        (2026, 1, 0),
+    ] {
         assert_eq!(Date::new(y, m, d), None);
     }
     // the ends hold
     let (first, last) = (date(0, 1, 1), date(9999, 12, 31));
     assert_eq!((first.add_days(-1), last.add_days(i64::MAX)), (first, last));
-    assert_eq!((first.add_months(-1), last.add_months(i32::MAX)), (first, last));
+    assert_eq!(
+        (first.add_months(-1), last.add_months(i32::MAX)),
+        (first, last)
+    );
 }
 
 #[test]
@@ -1400,21 +1500,30 @@ fn a_date_picker_picks_with_the_mouse_and_the_keys() {
     };
     open(&mut tree);
     tree.click(cell(24));
-    assert_eq!((picker.value(), picker.is_open()), (Some(date(12, 24)), false));
+    assert_eq!(
+        (picker.value(), picker.is_open()),
+        (Some(date(12, 24)), false)
+    );
     assert_eq!(tree.nodes.roots.len(), 1, "the calendar is gone");
     open(&mut tree);
     tree.click(cell(0));
     assert_eq!(picker.value(), Some(date(11, 30)));
 
     open(&mut tree);
-    keys(&mut tree, &[ArrowLeft, ArrowDown, PageDown, PageDown, Enter]);
+    keys(
+        &mut tree,
+        &[ArrowLeft, ArrowDown, PageDown, PageDown, Enter],
+    );
     let february = Date::new(2027, 2, 6).unwrap();
     assert_eq!(picker.value(), Some(february));
     // past the range nothing is picked, and it stays open
     open(&mut tree);
     keys(&mut tree, &[ArrowDown, Enter]);
     assert!(picker.is_open());
-    assert_eq!(*picked.borrow(), [date(12, 24), date(11, 30), february].map(Some));
+    assert_eq!(
+        *picked.borrow(),
+        [date(12, 24), date(11, 30), february].map(Some)
+    );
     // a click outside
     tree.click(Vec2::new(390.0, 590.0));
     assert!(!picker.is_open() && tree.nodes.roots.len() == 1);
@@ -1433,14 +1542,18 @@ fn a_date_picker_takes_dates_as_people_type_them() {
             .build(&mut tree.ui());
         for &(text, wanted) in cases {
             picker.set_value(&mut tree.ui(), None);
-            picker.focus(&mut tree.ui());
+            let _ = picker.focus(&mut tree.ui());
             tree.text(&TextEvent::Commit(text.into()));
             let before = changes.get();
             keys(&mut tree, &[NamedKey::Enter]);
             picker.commit(&mut tree.ui());
             let wanted = wanted.map(|(y, m, d)| Date::new(y, m, d).unwrap());
             assert_eq!(picker.value(), wanted, "{text}");
-            assert_eq!(changes.get() - before, i32::from(wanted.is_some()), "{text}");
+            assert_eq!(
+                changes.get() - before,
+                i32::from(wanted.is_some()),
+                "{text}"
+            );
         }
         picker
     };
@@ -1488,13 +1601,20 @@ fn a_date_picker_takes_dates_as_people_type_them() {
     );
     check(
         DatePicker::new(200.0).format(|d| format!("{}/{}/{}", d.month(), d.day(), d.year())),
-        &[("4/5/2027", Some((2027, 4, 5))), ("4/5", Some((2026, 4, 5)))],
+        &[
+            ("4/5/2027", Some((2027, 4, 5))),
+            ("4/5", Some((2026, 4, 5))),
+        ],
     );
 
     // what is no date, or not in the range, puts the last one back
     let ui = &mut tree.ui();
     let last = Date::new(2027, 4, 5);
-    due.set_range(ui, Date::new(2027, 1, 1).unwrap(), Date::new(2027, 12, 31).unwrap());
+    due.set_range(
+        ui,
+        Date::new(2027, 1, 1).unwrap(),
+        Date::new(2027, 12, 31).unwrap(),
+    );
     for text in ["soon", "1.1.2030"] {
         due.input.set_text(ui, text);
         due.commit(ui);
@@ -1531,7 +1651,12 @@ fn a_calendar_goes_to_months_and_years() {
         tree.prepare();
     };
     // the grid starts at 80, and its tiles are 84 by 55
-    let tile = |i: usize| (12.0 + (i % 3) as f32 * 84.0 + 20.0, 84.0 + (i / 3) as f32 * 55.0 + 20.0);
+    let tile = |i: usize| {
+        (
+            12.0 + (i % 3) as f32 * 84.0 + 20.0,
+            84.0 + (i / 3) as f32 * 55.0 + 20.0,
+        )
+    };
 
     // the button in the field, then the title twice: the years from 2016
     click(&mut tree, 184.0, 18.0);
@@ -1562,13 +1687,16 @@ fn a_calendar_goes_to_months_and_years() {
     let bottom = 40.0 + 12.0 + 32.0 + 28.0 + 192.0 + 20.0;
     open(&mut tree);
     click(&mut tree, 50.0, bottom);
-    assert_eq!((picker.value(), picker.is_open()), (date(2026, 12, 9), false));
+    assert_eq!(
+        (picker.value(), picker.is_open()),
+        (date(2026, 12, 9), false)
+    );
     open(&mut tree);
     click(&mut tree, 230.0, bottom);
     assert_eq!((picker.value(), picker.is_open()), (None, false));
 
     // down opens it from the field
-    picker.focus(&mut tree.ui());
+    let _ = picker.focus(&mut tree.ui());
     keys(&mut tree, &[ArrowDown]);
     assert!(picker.is_open());
     keys(&mut tree, &[ArrowDown, Enter]);
@@ -1577,7 +1705,14 @@ fn a_calendar_goes_to_months_and_years() {
     keys(&mut tree, &[Delete]);
     assert_eq!(
         *picked.borrow(),
-        [date(2024, 2, 29), date(2024, 6, 3), date(2026, 12, 9), None, date(2026, 12, 16), None]
+        [
+            date(2024, 2, 29),
+            date(2024, 6, 3),
+            date(2026, 12, 9),
+            None,
+            date(2026, 12, 16),
+            None
+        ]
     );
 }
 
@@ -1593,7 +1728,11 @@ fn a_style_can_change_after_building() {
         }
         assert!(!tree.nodes.is_dirty(), "it never settles");
     };
-    let (ink, paper, blue) = (Color::hex(0x202020), Color::hex(0xF0F0F0), Color::hex(0x3060C0));
+    let (ink, paper, blue) = (
+        Color::hex(0x202020),
+        Color::hex(0xF0F0F0),
+        Color::hex(0x3060C0),
+    );
     let light = DropdownStyle {
         background: paper,
         text: ink,
@@ -1607,7 +1746,9 @@ fn a_style_can_change_after_building() {
 
     let ui = &mut tree.ui();
     let number = NumberInput::new(100.0).build(ui);
-    let combo = ComboBox::new(["a", "b", "c", "d"], 100.0).at((150.0, 0.0)).build(ui);
+    let combo = ComboBox::new(["a", "b", "c", "d"], 100.0)
+        .at((150.0, 0.0))
+        .build(ui);
     let picker = DatePicker::new(100.0).at((300.0, 0.0)).build(ui);
     let table = Table::new(Size::Px(200.0), Size::Px(200.0))
         .at((450.0, 0.0))
@@ -1617,31 +1758,64 @@ fn a_style_can_change_after_building() {
     settle(&mut tree);
 
     let ui = &mut tree.ui();
-    number.set_style(ui, NumberInputStyle { button_width: 40.0, ..field.into() });
+    number.set_style(
+        ui,
+        NumberInputStyle {
+            button_width: 40.0,
+            ..field.into()
+        },
+    );
     number.set_width(ui, 140.0);
-    combo.set_style(ui, ComboBoxStyle { visible_rows: 2, row_height: 20.0, ..light.into() });
+    combo.set_style(
+        ui,
+        ComboBoxStyle {
+            visible_rows: 2,
+            row_height: 20.0,
+            ..light.into()
+        },
+    );
     combo.set_width(ui, 140.0);
     let cell = Vec2::new(20.0, 20.0);
-    picker.set_style(ui, DatePickerStyle { cell, padding: 5.0, ..light.into() });
+    picker.set_style(
+        ui,
+        DatePickerStyle {
+            cell,
+            padding: 5.0,
+            ..light.into()
+        },
+    );
     picker.set_width(ui, 140.0);
     table.set_style(
         ui,
-        TableStyle { background: paper, header_height: 50.0, row_height: 50.0, ..TableStyle::default() },
+        TableStyle {
+            background: paper,
+            header_height: 50.0,
+            row_height: 50.0,
+            ..TableStyle::default()
+        },
     );
     settle(&mut tree);
     for id in [number.root, combo.root, picker.root] {
         assert_eq!(tree.ui().area(id).unwrap().size, Vec2::new(140.0, 50.0));
-        assert_eq!(frame(&tree, id).style.color, paper);
+        assert_eq!(frame(&tree, id.id).style.color, paper);
     }
-    assert_eq!(frame(&tree, table.root).style.color, paper);
+    assert_eq!(frame(&tree, table.root.id).style.color, paper);
     // 150 px for the rows, and 160 more are built
-    let rows = [0, 1, 0].iter().fold(table.root, |id, &at| tree.ui().children(id)[at]);
+    let rows = [0, 1, 0]
+        .iter()
+        .fold(table.root.id, |id, &at| tree.ui().children(id)[at]);
     assert!((6..=8).contains(&tree.ui().children(rows).len()));
 
     // the buttons are where the new widths have them
     tree.click(Vec2::new(100.0, 15.0));
     assert_eq!(number.value(), 1.0);
-    number.set_style(&mut tree.ui(), NumberInputStyle { button_width: 0.0, ..field.into() });
+    number.set_style(
+        &mut tree.ui(),
+        NumberInputStyle {
+            button_width: 0.0,
+            ..field.into()
+        },
+    );
     settle(&mut tree);
     tree.click(Vec2::new(120.0, 15.0));
     assert_eq!(number.value(), 1.0);
@@ -1659,7 +1833,10 @@ fn a_style_can_change_after_building() {
     assert!(picker.is_open());
     // 20 for each of the header, six weeks and the buttons, 18 for the weekdays, and 18 around
     let calendar = picker.calendar().unwrap();
-    assert_eq!(tree.ui().area(calendar).unwrap().size, Vec2::new(150.0, 196.0));
+    assert_eq!(
+        tree.ui().area(calendar).unwrap().size,
+        Vec2::new(150.0, 196.0)
+    );
     picker.set_style(&mut tree.ui(), DatePickerStyle::default());
     assert!(!picker.is_open());
 }
@@ -1682,7 +1859,7 @@ fn a_removed_color_picker_is_freed() {
         .build(&mut tree.ui())
         .root;
     assert_eq!(Rc::strong_count(&alive), 2);
-    tree.ui().remove_element(root);
+    let _ = tree.ui().remove_element(root);
     assert_eq!(Rc::strong_count(&alive), 1);
 }
 
@@ -1695,11 +1872,11 @@ fn a_toggle_changed_while_it_slides_ends_as_it_was_set() {
     toggle.set_on(&mut tree.ui(), true);
     toggle.set_animated(None);
     toggle.set_on(&mut tree.ui(), false);
-    let color = frame(&tree, toggle.root).style.color;
+    let color = frame(&tree, toggle.root.id).style.color;
     let start = Instant::now();
     tree.run_animations(start);
     tree.run_animations(start + Duration::from_secs(2));
-    assert_eq!(frame(&tree, toggle.root).style.color, color);
+    assert_eq!(frame(&tree, toggle.root.id).style.color, color);
 }
 
 #[test]
@@ -1709,7 +1886,7 @@ fn a_combo_box_list_follows_its_field() {
     };
     let combo = ComboBox::new(["a", "b"], 100.0).build(&mut tree.ui());
     tree.prepare();
-    combo.focus(&mut tree.ui());
+    let _ = combo.focus(&mut tree.ui());
     combo.focused(&mut tree.ui(), true);
     settle(&mut tree);
     let list = *tree.nodes.roots.last().unwrap();
@@ -1717,7 +1894,10 @@ fn a_combo_box_list_follows_its_field() {
     combo.set_at(&mut tree.ui(), (30.0, 50.0));
     settle(&mut tree);
     assert!(combo.is_open());
-    assert_eq!(tree.ui().position_of(list).unwrap(), before + Vec2::new(30.0, 50.0));
+    assert_eq!(
+        tree.ui().position_of(list).unwrap(),
+        before + Vec2::new(30.0, 50.0)
+    );
 }
 
 #[test]
@@ -1745,4 +1925,567 @@ fn a_splitter_keeps_the_least_room_when_it_shrinks() {
     // and it has its size again with the room for it
     resize(&mut tree, 500.0);
     assert_eq!(split.size(), 300.0);
+}
+
+#[test]
+fn default_styles_follow_the_accent_of_the_window() {
+    use crate::widgets::{DropdownStyle, Toggle, Widget, WidgetColor};
+
+    let accent = Widget::Toggle.accent();
+    let mut tree = RenderTree::new();
+    let toggle = Toggle::new().build(&mut tree.ui());
+    let blue = Color::rgb(0, 0, 255);
+    let _ = tree.ui().set_color(WidgetColor::Accent, blue);
+
+    // halfway it is between what is drawn, and at the end it is the variable again
+    let off = tree.ui().frame_mut(toggle.root).unwrap().style.color;
+    toggle.set_on(&mut tree.ui(), true);
+    let color = |tree: &mut RenderTree| tree.ui().frame_mut(toggle.root).unwrap().style.color;
+    assert_eq!(color(&mut tree), accent);
+    let half = tree.ui().mix(off, accent, 0.5);
+    assert_eq!(half, off.lerp(blue, 0.5));
+    assert_eq!(tree.ui().mix(off, accent, 1.0), accent);
+    assert_eq!(tree.ui().color(accent), blue);
+
+    // a color made from it keeps following
+    let field: crate::widgets::TextInputStyle = DropdownStyle::default().into();
+    assert_eq!(tree.ui().color(field.selection), blue.alpha(90));
+}
+
+#[test]
+fn a_color_of_one_kind_of_widget_goes_over_the_one_of_all() {
+    use crate::widgets::{
+        ButtonStyle, ComboBoxStyle, DropdownStyle, NumberInputStyle, SliderStyle, TextInputStyle,
+        Widget, WidgetColor,
+    };
+
+    let mut tree = RenderTree::new();
+    let [blue, green, gray] = [0x4C8DFF, 0x40C878, 0xEEEEF2].map(Color::hex);
+    let mut ui = tree.ui();
+    let (button, slider) = (ButtonStyle::default(), SliderStyle::default());
+    assert_eq!(ui.color(button.background), Color::hex(0xFFB454));
+
+    let _ = ui.set_color(WidgetColor::Accent, blue);
+    let _ = ui.set_color(WidgetColor::Accent.on(Widget::Slider), green);
+    assert_eq!(
+        [ui.color(button.background), ui.color(slider.fill)],
+        [blue, green]
+    );
+    let _ = ui.set_color(WidgetColor::Accent.on(Widget::Slider), None);
+    assert_eq!(ui.color(slider.fill), blue);
+
+    // one that looks like another widget still has its own, its field included
+    let _ = ui.set_color(WidgetColor::Surface.on(Widget::ComboBox), gray);
+    let combo = ComboBoxStyle::default();
+    assert_eq!(ui.color(combo.field.background), gray);
+    for other in [
+        DropdownStyle::default().background,
+        TextInputStyle::default().background,
+    ] {
+        assert_eq!(ui.color(other), Color::hex(0x22242C));
+    }
+    // a color made of others does not stay behind
+    let _ = ui.set_color(WidgetColor::SurfaceHover, gray);
+    assert_eq!(ui.color(NumberInputStyle::default().button_hover), gray);
+    // and a style of your own is left as it is
+    let own = TextInputStyle {
+        background: Color::BLACK,
+        text: Color::WHITE,
+        ..TextInputStyle::default()
+    };
+    let hover = NumberInputStyle::from(own).button_hover;
+    assert_eq!(hover, Color::BLACK.lerp(Color::WHITE, 0.11));
+}
+
+#[test]
+fn every_color_of_every_widget_has_an_id_of_its_own() {
+    use crate::widgets::{Widget, WidgetColor};
+    use std::collections::HashSet;
+
+    let number = |id: crate::utils::ColorId| color_number(id.color()).unwrap();
+    let mut ids = HashSet::new();
+    for color in [WidgetColor::Accent, WidgetColor::Highlight] {
+        assert!(ids.insert(number(color.into())));
+        for widget in [Widget::Button, Widget::Checkbox, Widget::Tooltip] {
+            assert!(ids.insert(number(color.on(widget))));
+        }
+    }
+}
+
+#[test]
+fn the_light_theme_has_every_color_but_the_accent() {
+    use crate::utils::{ColorId, WindowColor};
+    use crate::widgets::{WidgetColor::*, WidgetTheme};
+
+    let theme = WidgetTheme::light();
+    let has = |id: ColorId| theme.colors.iter().any(|&(has, _)| has == id);
+    let all = [
+        Text,
+        Faint,
+        Disabled,
+        Link,
+        Surface,
+        SurfaceHover,
+        Card,
+        Stripe,
+        Selected,
+        Border,
+        Track,
+        Knob,
+        Highlight,
+    ];
+    assert!(all.into_iter().all(|color| has(color.into())));
+    // glass is blue and yoru is amber, which one theme color would make the same
+    assert!(
+        ![Accent, AccentHover, OnAccent]
+            .into_iter()
+            .any(|color| has(color.into()))
+    );
+    assert!(has(WindowColor::Background.into()) && has(WindowColor::ScrollBar.into()));
+}
+
+#[test]
+fn tab_presses_buttons_and_can_be_turned_off() {
+    let mut tree = RenderTree::new();
+    let clicks = Rc::new(Cell::new(0));
+    let count = clicks.clone();
+    let button = Button::new("Go", 100.0, 40.0)
+        .on_click(move |_| count.set(count.get() + 1))
+        .build(&mut tree.ui());
+    let dropdown = Dropdown::new(["a"], 100.0).build(&mut tree.ui());
+    keys(&mut tree, &[NamedKey::Tab]);
+    let first = tree.ui().focused();
+    keys(&mut tree, &[NamedKey::Enter]);
+    assert_eq!((first, clicks.get()), (Some(button.root.id), 1));
+    keys(&mut tree, &[NamedKey::Tab]);
+    assert_eq!(tree.ui().focused(), Some(dropdown.root.id));
+
+    tree.ui().set_tab_focus(false);
+    keys(&mut tree, &[NamedKey::Tab]);
+    assert_eq!(tree.ui().focused(), Some(dropdown.root.id));
+}
+
+/// Escape as the window sends it, to the window's handlers.
+fn escape(tree: &mut RenderTree) {
+    let key = Key::Named(NamedKey::Escape);
+    tree.global_key(&KeyEvent {
+        physical_key: PhysicalKey::Code(KeyCode::Escape),
+        logical_key: key.clone(),
+        text: None,
+        location: crate::winit::keyboard::KeyLocation::Standard,
+        state: ElementState::Pressed,
+        repeat: false,
+        text_with_all_modifiers: None,
+        key_without_modifiers: key,
+    });
+}
+
+#[test]
+fn escape_closes_only_what_was_opened_last() {
+    let mut tree = RenderTree::new();
+    let below = Modal::new(Size::Px(30.0), Size::Px(30.0)).build(&mut tree.ui(), |_| {});
+    let above = Modal::new(Size::Px(20.0), Size::Px(20.0)).build(&mut tree.ui(), |_| {});
+    below.open(&mut tree.ui());
+    above.open(&mut tree.ui());
+
+    escape(&mut tree);
+    assert!(below.is_open() && !above.is_open());
+    escape(&mut tree);
+    assert!(!below.is_open());
+}
+
+#[test]
+fn tab_passes_the_rows_of_a_table() {
+    let mut tree = RenderTree::new();
+    let table = Table::new(Size::Px(100.0), Size::Px(100.0))
+        .column("a", 100.0)
+        .count(3)
+        .on_select(|_, _| {})
+        .build(&mut tree.ui());
+    keys(&mut tree, &[NamedKey::Tab]);
+    let list = tree.ui().focused();
+    assert!(list.is_some() && list != Some(table.root.id));
+    // there is nothing else for Tab to go to
+    keys(&mut tree, &[NamedKey::Tab]);
+    assert_eq!(tree.ui().focused(), list);
+}
+
+#[test]
+fn change_all_goes_over_the_colors_of_single_widgets() {
+    let green = Color::rgb(0, 255, 0);
+    let theme = WidgetTheme::light().change_all(WidgetColor::Accent, green);
+    let markdown = WidgetColor::Accent.on(Widget::Markdown);
+    let last = theme.colors.iter().rev().find(|(id, _)| *id == markdown);
+    assert!(last.is_some_and(|&(_, color)| color == green));
+}
+
+#[test]
+fn tabs_without_a_tab_can_be_restyled() {
+    let mut tree = RenderTree::new();
+    let tabs = Tabs::new(100.0, 100.0).build(&mut tree.ui());
+    tabs.set_style(&mut tree.ui(), Default::default());
+}
+
+#[test]
+fn a_title_bar_has_the_buttons_asked_for() {
+    let mut tree = crate::testing::RenderTree::new();
+    let mut ui = tree.ui();
+    let all = crate::widgets::TitleBar::new("a").build(&mut ui);
+    assert_eq!(all.buttons().count(), 3);
+    let close = crate::widgets::TitleBar::new("b")
+        .minimize(false)
+        .maximize(false)
+        .build(&mut ui);
+    assert_eq!(close.buttons().count(), 1);
+}
+
+#[test]
+fn a_progress_bar_is_set_at_once_and_eases_up_to_it() {
+    let mut tree = RenderTree::new();
+    let bar = ProgressBar::new(200.0).build(&mut tree.ui());
+    let fill = children(&tree, bar.bar.id)[0];
+    let width = |tree: &RenderTree| frame(tree, fill).geometry.width;
+
+    bar.set(&mut tree.ui(), 0.5);
+    assert!(matches!(width(&tree), Size::Px(w) if w == 100.0));
+
+    let start = Instant::now();
+    tree.run_animations(start);
+    assert!(matches!(width(&tree), Size::Px(w) if w == 0.0));
+    tree.run_animations(start + Duration::from_secs(1));
+    assert!(matches!(width(&tree), Size::Px(w) if w == 100.0));
+}
+
+#[test]
+fn of_two_fades_on_a_toggle_the_later_one_wins() {
+    let mut tree = RenderTree::new();
+    let toggle = Toggle::new().build(&mut tree.ui());
+    let off = frame(&tree, toggle.root.id).style.color;
+
+    toggle.set_on(&mut tree.ui(), true);
+    toggle.set_on(&mut tree.ui(), false);
+    let start = Instant::now();
+    tree.run_animations(start);
+    tree.run_animations(start + Duration::from_secs(1));
+    assert_eq!(frame(&tree, toggle.root.id).style.color, off);
+}
+
+#[test]
+fn a_widget_told_not_to_animate_does_not() {
+    let mut tree = RenderTree::new();
+    let bar = ProgressBar::new(200.0).animated(None).build(&mut tree.ui());
+    let fill = children(&tree, bar.bar.id)[0];
+
+    bar.set(&mut tree.ui(), 0.5);
+    tree.run_animations(Instant::now());
+    assert!(matches!(frame(&tree, fill).geometry.width, Size::Px(w) if w == 100.0));
+}
+
+#[test]
+fn a_menu_bar_runs_shortcuts_until_it_is_removed() {
+    use crate::{input::Shortcut, widgets::MenuBar};
+
+    let mut tree = RenderTree::new();
+    let mut ui = tree.ui();
+    let picked = Rc::new(Cell::new(None));
+    let own = picked.clone();
+    let file = Menu::new(160.0)
+        .item("New")
+        .separator()
+        .item("Save")
+        .shortcut(Shortcut::cmd('s'))
+        .on_select(move |_, index| own.set(Some(index)));
+    let bar = MenuBar::new().menu("File", file).build(&mut ui);
+
+    let control = match cfg!(target_os = "macos") {
+        true => crate::input::ModifiersState::META,
+        false => crate::input::ModifiersState::CONTROL,
+    };
+    tree.input.modifiers = control;
+    let save = Key::Character("s".into());
+    let event = KeyEvent {
+        physical_key: PhysicalKey::Code(KeyCode::KeyS),
+        logical_key: save.clone(),
+        text: None,
+        location: crate::winit::keyboard::KeyLocation::Standard,
+        state: ElementState::Pressed,
+        repeat: false,
+        text_with_all_modifiers: None,
+        key_without_modifiers: save,
+    };
+    tree.keyboard(&event);
+    // separators are not counted
+    assert_eq!(picked.take(), Some(1));
+
+    let mut ui = tree.ui();
+    bar.open(&mut ui, 0);
+    assert!(bar.menu(0).unwrap().is_open());
+    bar.close(&mut ui);
+    assert!(!bar.menu(0).unwrap().is_open());
+
+    let _ = bar.root.remove(&mut ui);
+    tree.run_hooks(|hooks| &hooks.layout);
+    tree.keyboard(&event);
+    assert_eq!(picked.take(), None);
+
+    // and its menus are freed, with what their handlers hold
+    drop(bar);
+    assert_eq!(Rc::strong_count(&picked), 1);
+}
+
+#[test]
+fn a_tree_view_keeps_what_was_open_inside_a_closed_node() {
+    use crate::widgets::TreeView;
+
+    let mut tree = RenderTree::new();
+    let mut ui = tree.ui();
+    let built = Rc::new(RefCell::new(Vec::new()));
+    let own = built.clone();
+    let view = TreeView::new(200.0, 400.0)
+        .roots([1, 2])
+        .children(|node| match node {
+            1 => vec![10, 11],
+            10 => vec![100],
+            _ => Vec::new(),
+        })
+        .row(move |_, node| own.borrow_mut().push(node))
+        .build(&mut ui);
+    let shown = |ui: &mut crate::Ui| {
+        built.borrow_mut().clear();
+        view.refresh(ui);
+        let mut nodes = built.borrow().clone();
+        nodes.sort_unstable();
+        nodes
+    };
+    assert_eq!(shown(&mut ui), [1, 2]);
+    view.set_open(&mut ui, 10, true);
+    view.set_open(&mut ui, 1, true);
+    assert_eq!(shown(&mut ui), [1, 2, 10, 11, 100]);
+    view.set_open(&mut ui, 1, false);
+    assert_eq!(shown(&mut ui), [1, 2]);
+    view.set_open(&mut ui, 1, true);
+    assert_eq!(shown(&mut ui), [1, 2, 10, 11, 100]);
+}
+
+#[cfg(feature = "headless")]
+#[test]
+fn a_tree_view_selects_and_opens_without_building_rows_for_a_selection() {
+    use crate::widgets::TreeView;
+
+    let mut headless = crate::Headless::new(300.0, 300.0, 1.0).unwrap();
+    let built = Rc::new(RefCell::new(0));
+    let (own, view) = (built.clone(), Rc::new(RefCell::new(None)));
+    let out = view.clone();
+    headless.setup(move |ui| {
+        let tree = TreeView::new(200.0, 300.0)
+            .roots([1, 2])
+            .children(|node| if node == 1 { vec![10, 11] } else { Vec::new() })
+            .row(move |ui, node| {
+                *own.borrow_mut() += 1;
+                crate::widgets::Text::new(&format!("node {node}")).build(ui);
+            })
+            .build(ui);
+        *out.borrow_mut() = Some(tree);
+    });
+    let view = view.borrow().clone().unwrap();
+
+    // on the text of the second row, which is the row's click too
+    headless.click(40.0, 42.0);
+    assert_eq!(view.selected(), Some(2));
+    assert_eq!(*built.borrow(), 2);
+
+    // the arrow of the first row opens it and selects nothing
+    headless.click(10.0, 14.0);
+    assert!(view.is_open(1));
+    assert_eq!(view.selected(), Some(2));
+
+    headless.click(60.0, 42.0);
+    assert_eq!(view.selected(), Some(10));
+    headless.click(10.0, 14.0);
+    assert_eq!(view.selected(), Some(1));
+
+    // a double click on a row opens it, and the next one closes it
+    for open in [true, false] {
+        headless.advance(Duration::from_secs(1));
+        headless.click(60.0, 14.0);
+        headless.click(60.0, 14.0);
+        assert_eq!(view.is_open(1), open);
+    }
+}
+
+#[cfg(feature = "svg")]
+#[test]
+fn an_svg_is_drawn_at_the_scale_and_tinted() {
+    let data = br#"<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4"/></svg>"#;
+    let (pixels, size, _) =
+        crate::widgets::svg::render(data, None, 2.0, Some(Color::rgb(255, 0, 0))).unwrap();
+    assert_eq!(size, (8, 8));
+    assert_eq!(&pixels[..4], [255, 0, 0, 255]);
+}
+
+#[cfg(feature = "svg")]
+#[test]
+fn an_svg_is_drawn_again_when_the_scale_changes() {
+    let Some(mut tree) = tree_with_gpu(100, 100) else {
+        return;
+    };
+    let data = br#"<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4"/></svg>"#;
+    let icon = crate::widgets::Svg::new(data).build(&mut tree.ui());
+    tree.prepare();
+    tree.rescale(2.0);
+    tree.prepare();
+    let texture = frame(&tree, icon.id).texture.as_ref().unwrap();
+    assert_eq!(texture.size, Vec2::new(8.0, 8.0));
+}
+
+#[test]
+fn widgets_attached_to_a_shared_look_are_restyled() {
+    use crate::widgets::{Button, ButtonStyle};
+
+    let mut tree = RenderTree::new();
+    let mut ui = tree.ui();
+    let button = Button::new("a", 80.0, 30.0).build(&mut ui);
+    let shared = ui.create_shared();
+    shared.attach_widget(&mut ui, &button).unwrap();
+
+    let color = Color::hex(0x123456);
+    let style = ButtonStyle {
+        background: color,
+        ..ButtonStyle::default()
+    };
+    shared.set_value(&mut ui, style).unwrap();
+    assert_eq!(ui.frame_mut(button.root).unwrap().style.color, color);
+}
+
+#[test]
+fn a_removed_widget_frees_what_its_handlers_hold() {
+    use crate::widgets::{
+        Checkbox, Collapsible, ColorPicker, ComboBox, DatePicker, Dropdown, Modal, NumberInput,
+        PasswordInput, Popover, RadioGroup, Slider, Splitter, Table, Tabs, TextInput, Toggle,
+        TreeView,
+    };
+
+    let Some(mut tree) = tree_with_gpu(400, 400) else {
+        return;
+    };
+    let mut leaked = Vec::new();
+    // what a handler holds, and the count of those that hold it
+    macro_rules! check {
+        ($name:literal, |$ui:ident, $held:ident| $build:expr) => {{
+            let marker = Rc::new(());
+            {
+                let $held = marker.clone();
+                let mut ui = tree.ui();
+                let $ui = &mut ui;
+                let root = $build;
+                let _ = root.remove($ui);
+            }
+            tree.prepare();
+            if Rc::strong_count(&marker) != 1 {
+                leaked.push($name);
+            }
+        }};
+    }
+    macro_rules! hold {
+        ($held:ident, $($arg:tt),*) => {
+            move |_, $($arg),*| {
+                let _ = &$held;
+            }
+        };
+    }
+
+    check!("Checkbox", |ui, held| Checkbox::new("a", 100.0)
+        .on_change(hold!(held, _))
+        .build(ui)
+        .root);
+    check!("Toggle", |ui, held| Toggle::new()
+        .on_change(hold!(held, _))
+        .build(ui)
+        .root);
+    check!("RadioGroup", |ui, held| RadioGroup::new(["a"], 100.0)
+        .on_change(hold!(held, _))
+        .build(ui)
+        .root);
+    check!("Slider", |ui, held| Slider::new(100.0)
+        .on_change(hold!(held, _))
+        .build(ui)
+        .root);
+    check!("TextInput", |ui, held| TextInput::new(100.0)
+        .on_change(hold!(held, _))
+        .build(ui)
+        .root);
+    check!("PasswordInput", |ui, held| PasswordInput::new(100.0)
+        .on_change(hold!(held, _))
+        .build(ui)
+        .root);
+    check!("NumberInput", |ui, held| NumberInput::new(100.0)
+        .on_change(hold!(held, _))
+        .build(ui)
+        .root);
+    check!("Dropdown", |ui, held| Dropdown::new(["a"], 100.0)
+        .on_change(hold!(held, _))
+        .build(ui)
+        .root);
+    check!("ComboBox", |ui, held| ComboBox::new(["a"], 100.0)
+        .on_change(hold!(held, _))
+        .build(ui)
+        .root);
+    check!("DatePicker", |ui, held| DatePicker::new(100.0)
+        .on_change(hold!(held, _))
+        .build(ui)
+        .root);
+    check!("ColorPicker", |ui, held| ColorPicker::new(100.0)
+        .on_change(hold!(held, _))
+        .build(ui)
+        .root);
+    check!("Tabs", |ui, held| Tabs::new(100.0, 100.0)
+        .tab("a", |_| {})
+        .on_change(hold!(held, _))
+        .build(ui)
+        .root);
+    check!("Collapsible", |ui, held| Collapsible::new(
+        "a",
+        Size::Px(100.0)
+    )
+    .on_change(hold!(held, _))
+    .build(ui, |_| {})
+    .root);
+    check!("Splitter", |ui, held| Splitter::horizontal(
+        Size::Px(100.0),
+        Size::Px(100.0)
+    )
+    .on_resize(hold!(held, _))
+    .build(ui, |_| {}, |_| {})
+    .root);
+    check!("Table", |ui, held| Table::new(
+        Size::Px(100.0),
+        Size::Px(100.0)
+    )
+    .column("a", 50.0)
+    .count(1)
+    .on_select(hold!(held, _))
+    .build(ui)
+    .root);
+    check!("TreeView", |ui, held| TreeView::new(100.0, 100.0)
+        .roots([1])
+        .on_select(hold!(held, _))
+        .build(ui)
+        .root);
+    check!("Modal", |ui, held| Modal::new(
+        Size::Px(100.0),
+        Size::Px(100.0)
+    )
+    .on_close(hold!(held,))
+    .build(ui, |_| {})
+    .root);
+    check!("Popover", |ui, held| {
+        let popover = Popover::new(Size::Px(100.0), Size::Px(100.0))
+            .on_close(hold!(held,))
+            .build(ui, |_| {});
+        // the card is not all of it
+        popover.remove(ui);
+        popover.card
+    });
+
+    assert_eq!(leaked, Vec::<&str>::new());
 }

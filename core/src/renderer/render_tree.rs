@@ -4,14 +4,19 @@ use std::{error::Error, sync::Arc, time::Instant};
 
 use winit::window::Window;
 
+#[cfg(feature = "tray")]
+use crate::renderer::tasks::TaskId;
 use crate::{
     app::Waker,
+    dnd::DragEnd,
     gpu::{Gpu, Shared},
     gpu_config::WgpuConfig,
     raw_elements::{Element, NodeId},
     renderer::{
         animation::Animations,
         arena::Arena,
+        colors::Colors,
+        colors::global_version,
         draw,
         hooks::Hooks,
         input::{Globals, Input},
@@ -21,17 +26,50 @@ use crate::{
         timed,
         window_state::WindowState,
     },
+    shared::Shareds,
     states::{SharedState, State, StateId, StateTree},
     ui::{TreeCell, Ui},
-    utils::{Font, Vec2},
+    utils::{Font, Vec2, WindowColor},
     window::{Request, WindowId},
 };
+use winit::data_transfer::DataTransferId;
+
+/// The time for animations, tasks and clicks. Only with the feature `headless` can it be held,
+/// otherwise this is nothing and `now` is `Instant::now`.
+#[derive(Default)]
+pub struct Clock {
+    /// Set by `Headless`, whose time only passes when told to.
+    #[cfg(feature = "headless")]
+    pub held: Option<Instant>,
+}
+
+impl Clock {
+    #[inline]
+    pub fn now(&self) -> Instant {
+        #[cfg(feature = "headless")]
+        if let Some(now) = self.held {
+            return now;
+        }
+        Instant::now()
+    }
+
+    /// Whether this is a tree of `Headless`, which has no window and never gets one.
+    #[inline]
+    pub fn is_held(&self) -> bool {
+        #[cfg(feature = "headless")]
+        return self.held.is_some();
+        #[cfg(not(feature = "headless"))]
+        false
+    }
+}
 
 #[derive(Default)]
 pub struct RenderTree {
     pub id: WindowId,
     /// Waiting for the app.
     pub requests: Vec<Request>,
+    /// The drag out to other apps that is going on, and who hears how it ends.
+    pub outgoing: Option<(DataTransferId, DragEnd)>,
     pub nodes: Nodes,
     pub scene: Scene,
     pub input: Input,
@@ -42,6 +80,9 @@ pub struct RenderTree {
     pub hooks: Hooks,
     /// How a thread wakes this window, set by the app.
     pub waker: Waker,
+    /// Runs what is done with the tray icon, see `Ui::set_tray`.
+    #[cfg(feature = "tray")]
+    pub tray: Option<TaskId>,
     /// Set by `Ui::close`, the event loop exits when it sees it.
     pub quit: bool,
     pub gpu: Option<Gpu>,
@@ -49,6 +90,10 @@ pub struct RenderTree {
     pub new_fonts: Vec<Vec<u8>>,
     pub new_default_font: Option<Font>,
     states: StateTree,
+    pub(crate) shared: Shareds,
+    /// The version of the global colors this was last painted with.
+    global_colors: u32,
+    pub clock: Clock,
 }
 
 // Setting it up.
@@ -62,6 +107,9 @@ impl RenderTree {
         tree.id = id;
         tree.nodes.arena = Arena::starting_at(id.generations());
         tree.states = StateTree::starting_at(id.generations());
+        tree.shared = Shareds::starting_at(id.generations());
+        // colors have fewer generations, 256 apart from one window to the next
+        tree.scene.colors = Colors::starting_at(id.generations() >> 16);
         tree
     }
 
@@ -79,26 +127,75 @@ impl RenderTree {
         config: &WgpuConfig,
         shared: Option<&Shared>,
     ) -> Result<(), Box<dyn Error>> {
-        let mut gpu = Gpu::new(window.clone(), config, shared)?;
-        gpu.set_waker(self.waker.clone());
-        self.gpu = Some(gpu);
+        match &mut self.gpu {
+            // it was hidden, and this is its new window
+            Some(gpu) => {
+                gpu.attach(window.clone())?;
+                self.scene.fresh = true;
+                self.nodes.dirty = true;
+            }
+            None => {
+                let mut gpu = Gpu::new(window.clone(), config, shared, self.window.transparent)?;
+                gpu.set_waker(self.waker.clone());
+                self.gpu = Some(gpu);
+            }
+        }
 
         let size = window.surface_size();
         self.window.physical = [size.width, size.height];
         self.window.display_scale = window.scale_factor() as f32;
         self.window.theme = window.theme();
         self.window.handle = Some(window);
+        self.window.apply_wanted();
 
         // a scale asked for during setup, before there was a GPU to tell
         self.apply_scale();
         self.apply_fonts();
         self.window.apply_cursor();
 
-        // focus asked for during setup happens now that there is a window
-        if let Some(id) = self.input.focused.take() {
+        if std::mem::replace(&mut self.window.opened, true) {
+            // the focus was kept and its handlers told, only this window was not
+            let takes_text = self.takes_text(self.input.focused);
+            self.window.ime_enabled(takes_text);
+        } else if let Some(id) = self.input.focused.take() {
+            // focus asked for during setup happens now that there is a window
             self.set_focus(Some(id));
         }
         Ok(())
+    }
+}
+
+// Hiding.
+impl RenderTree {
+    /// The desktop asked to close the window: asks the handlers, then quits or hides.
+    pub fn close_asked(&mut self) {
+        if !self.close_requested() {
+            return;
+        }
+        let hides = self.window.run_in_background;
+        #[cfg(feature = "tray")]
+        let hides = hides || self.window.tray_background;
+        if hides {
+            self.ui().set_window_visible(false);
+            return;
+        }
+        self.quit = true;
+    }
+
+    /// Lets go of the window. The UI stays as it is, and `run` gives it another one.
+    pub fn close_window_surface(&mut self) {
+        // what would have come from the window, which will not now
+        self.drop_mouse();
+        self.window_focus(false);
+        self.hover(Vec2::splat(-1.0));
+        self.input.touchpad.stop();
+        self.input.modifiers = Default::default();
+        self.input.frame_due = false;
+        self.window.occluded = false;
+        if let Some(gpu) = &mut self.gpu {
+            gpu.detach();
+        }
+        self.window.close();
     }
 }
 
@@ -130,6 +227,8 @@ impl RenderTree {
             return false;
         };
         let scene = &mut self.scene;
+        let background = scene.colors.set_to(WindowColor::Background as u32);
+        gpu.set_clear(background);
         let base = scene.layers.len();
         let changed = scene.fresh || overlay.is_some();
         // the overlay is only there for this draw
@@ -163,7 +262,7 @@ impl RenderTree {
         // after the hooks, so what they start moves in this frame
         {
             timed!(Animations);
-            self.run_animations(Instant::now());
+            self.run_animations(self.clock.now());
         }
         {
             timed!(Updates);
@@ -189,6 +288,16 @@ impl RenderTree {
 
 // Elements.
 impl RenderTree {
+    /// Whether the global colors changed since this was last asked, which dirties the tree.
+    pub(crate) fn follow_global_colors(&mut self) -> bool {
+        let version = global_version();
+        let changed = std::mem::replace(&mut self.global_colors, version) != version;
+        if changed {
+            self.nodes.repaint_mutator();
+        }
+        changed
+    }
+
     /// Mutable access for the `Ui` accessors. Marking the tree is left to the caller.
     pub fn element_mut(&mut self, id: NodeId) -> Option<&mut Element> {
         if self.input.firing == Some(id) {

@@ -8,8 +8,8 @@ use std::{
 use yoru_core::raw_elements::ElementKind;
 
 use crate::widgets::{
-    Button, Checkbox, Dropdown, DropdownStyle, Menu, Panel, PasswordInput, RadioGroup, ScrollArea, Tabs, Text,
-    TextInput, Tooltip, VirtualList, tooltip::place,
+    Button, Checkbox, Dropdown, DropdownStyle, Menu, Panel, PasswordInput, RadioGroup, ScrollArea,
+    Tabs, Text, TextInput, Tooltip, VirtualList, tooltip::place,
 };
 use crate::{
     NodeId, Ui, WindowOptions,
@@ -39,7 +39,7 @@ fn the_list_is_as_wide_as_the_button_a_layout_made() {
     let dropdown = Dropdown::new(["a", "b"], 100.0).build(&mut tree.ui());
     // a layout stretched it past the width it was made with
     tree.nodes
-        .node_mut(dropdown.root)
+        .node_mut(dropdown.root.id)
         .element
         .geometry_mut()
         .size = Vec2::new(240.0, 32.0);
@@ -63,13 +63,19 @@ fn a_hover_color_and_a_hover_handler_both_run() {
         .hover(Color::rgb(255, 0, 0))
         .build(&mut tree.ui(), |_| {});
     tree.scene.transforms.push(Transform::IDENTITY);
-    tree.nodes.node_mut(id).element.geometry_mut().size = Vec2::splat(10.0);
+    tree.nodes.node_mut(id.into()).element.geometry_mut().size = Vec2::splat(10.0);
     tree.scene.add_target(Target {
-        id,
+        id: id.into(),
         layer: 0,
         clip: Bounds::EVERYTHING,
         transform: 0,
-        area: tree.nodes.node(id).element.geometry().area().bounds(),
+        area: tree
+            .nodes
+            .node(id.into())
+            .element
+            .geometry()
+            .area()
+            .bounds(),
     });
 
     tree.hover(Vec2::splat(5.0));
@@ -86,15 +92,19 @@ fn widgets_pass_on_raw_mouse_events() {
         .on_mouse(move |_, _, _| ran.set(true))
         .build(&mut tree.ui());
     tree.scene.transforms.push(Transform::IDENTITY);
-    tree.nodes.node_mut(button.root).element.geometry_mut().size = Vec2::splat(10.0);
+    tree.nodes
+        .node_mut(button.root.id)
+        .element
+        .geometry_mut()
+        .size = Vec2::splat(10.0);
     tree.scene.add_target(Target {
-        id: button.root,
+        id: button.root.id,
         layer: 0,
         clip: Bounds::EVERYTHING,
         transform: 0,
         area: tree
             .nodes
-            .node(button.root)
+            .node(button.root.id)
             .element
             .geometry()
             .area()
@@ -140,7 +150,7 @@ fn a_tooltip_goes_with_its_target() {
         .attach(&mut tree.ui(), target);
     tooltip.enter(&mut tree.ui());
     tree.run_tasks(Instant::now());
-    tree.ui().remove_element(target);
+    let _ = tree.ui().remove_element(target);
     tree.run_updates();
     assert!(!tooltip.is_shown() && tree.nodes.roots.is_empty());
 }
@@ -183,17 +193,17 @@ fn widgets_can_focus_on_click_and_take_keys() {
         .stay_focused_on_escape(true)
         .on_key(|_, _, _| {})
         .build(&mut tree.ui());
-    let element = &tree.nodes.node(text).element;
+    let element = &tree.nodes.node(text.into()).element;
     assert!(element.focus_on_click() && element.listens(Interest::Focus));
     assert_eq!(element.escape(), Some(false));
     let plain = Button::new("p", 10.0, 10.0).build(&mut tree.ui()).root;
 
     for id in [panel, button] {
-        let element = &tree.nodes.node(id).element;
+        let element = &tree.nodes.node(id.id).element;
         assert!(element.focus_on_click() && element.listens(Interest::Focus));
         assert_eq!(element.escape(), Some(false));
     }
-    assert!(!tree.nodes.node(plain).element.focus_on_click());
+    assert!(!tree.nodes.node(plain.id).element.focus_on_click());
 }
 
 #[test]
@@ -207,20 +217,20 @@ fn scroll_area_holds_its_children_in_a_scrolling_stack() {
     area.add(&mut tree.ui(), |ui| {
         ui.frame(child());
     });
-    assert_eq!(tree.nodes.node(area.root).children, [area.content]);
-    assert_eq!(tree.nodes.node(area.content).children.len(), 2);
+    assert_eq!(tree.nodes.node(area.root.id).children, [area.content]);
+    assert_eq!(tree.nodes.node(area.content.id).children.len(), 2);
 
-    let geometry = tree.nodes.node(area.root).element.geometry();
+    let geometry = tree.nodes.node(area.root.id).element.geometry();
     assert!(geometry.scrollable && !geometry.scrollable_x);
     area.scroll_to(&mut tree.ui(), Vec2::new(0.0, 5.0));
     assert_eq!(area.scroll(&tree.ui()), Vec2::new(0.0, 5.0));
     area.clear(&mut tree.ui());
-    assert!(tree.nodes.node(area.content).children.is_empty());
+    assert!(tree.nodes.node(area.content.id).children.is_empty());
 
     let row = ScrollArea::new(size, size)
         .horizontal(true)
         .build(&mut tree.ui(), |_| {});
-    let geometry = tree.nodes.node(row.root).element.geometry();
+    let geometry = tree.nodes.node(row.root.id).element.geometry();
     assert!(geometry.scrollable_x && !geometry.scrollable);
 }
 
@@ -231,7 +241,7 @@ fn password_input_is_secret_and_keeps_its_placement() {
         .at(Vec2::new(3.0, 4.0))
         .build(&mut tree.ui());
     assert!(input.is_secret());
-    let geometry = tree.nodes.node(input.root).element.geometry();
+    let geometry = tree.nodes.node(input.root.id).element.geometry();
     assert_eq!(geometry.offset, Vec2::new(3.0, 4.0));
 }
 
@@ -241,14 +251,17 @@ fn adding_under_a_removed_node_does_nothing() {
     let parent = tree
         .ui()
         .frame(Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK));
-    tree.remove_element(parent);
+    tree.remove_element(parent.into());
     let roots = tree.nodes.roots.len();
 
     let mut ui = tree.ui();
     let mut added = Vec::new();
     ui.child_of(parent, |ui| {
-        added.push(ui.frame(Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK)));
-        added.push(Text::new("lost").build(ui));
+        added.push(
+            ui.frame(Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK))
+                .id,
+        );
+        added.push(Text::new("lost").build(ui).id);
         // a widget builds many nodes under each other, and its handle goes on working
         let button = Button::new("lost", 80.0, 30.0).build(ui);
         button.set_text(ui, "still lost");
@@ -273,7 +286,7 @@ fn the_debug_reports_name_the_nodes_and_the_winner() {
     tree.prepare();
 
     let report = tree.debug_tree();
-    let root = format!("#{} Frame at (10, 10) size 60x30", button.root.index);
+    let root = format!("#{} Frame at (10, 10) size 60x30", button.root.id.index);
     assert!(report.contains(&root), "{report}");
     assert!(report.contains("HIDDEN"), "{report}");
     // children are indented under their parent
@@ -283,7 +296,7 @@ fn the_debug_reports_name_the_nodes_and_the_winner() {
     );
 
     let report = tree.debug_at(Vec2::new(30.0, 20.0));
-    let winner = format!("click -> #{} Frame", button.root.index);
+    let winner = format!("click -> #{} Frame", button.root.id.index);
     assert!(report.contains(&winner), "{report}");
     assert!(report.contains("cursor -> Click"), "{report}");
     let empty = tree.debug_at(Vec2::new(100.0, 70.0));
@@ -329,8 +342,8 @@ fn filling_text_wraps_to_the_width_it_is_given() {
             below = Some(ui.frame(Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK)));
         });
     let (note, below) = (note.unwrap(), below.unwrap());
-    let top = |tree: &RenderTree| tree.nodes.node(below).element.geometry().pos.y();
-    let height = |tree: &RenderTree| tree.nodes.node(note).element.geometry().size.y();
+    let top = |tree: &RenderTree| tree.nodes.node(below.into()).element.geometry().pos.y();
+    let height = |tree: &RenderTree| tree.nodes.node(note.into()).element.geometry().size.y();
 
     tree.prepare();
     let wide = height(&tree);
@@ -381,7 +394,7 @@ fn a_filling_virtual_list_follows_the_size_of_its_parent() {
     assert!(tree.nodes.is_dirty());
 
     // a removed list lets go of its hook
-    tree.ui().remove_element(parent);
+    let _ = tree.ui().remove_element(parent);
     tree.prepare();
 }
 
@@ -395,7 +408,10 @@ fn widget_labels_fill_the_line_made_for_them() {
     Tabs::new(200.0, 100.0).tab("one", |_| {}).build(&mut ui);
     TextInput::new(100.0).build(&mut ui);
     Dropdown::new(["a"], 100.0).build(&mut ui).open(&mut ui);
-    Menu::new(160.0).item("a").build().open_at(&mut ui, Vec2::ZERO);
+    Menu::new(160.0)
+        .item("a")
+        .build()
+        .open_at(&mut ui, Vec2::ZERO);
 
     let mut texts = 0;
     let mut left = tree.nodes.roots.clone();
@@ -427,9 +443,7 @@ fn the_caret_of_a_multiline_input_is_on_the_line_it_types_in() {
     let Some(mut tree) = tree_with_gpu(400, 300) else {
         return;
     };
-    let input = TextInput::new(300.0)
-        .multiline(true)
-        .build(&mut tree.ui());
+    let input = TextInput::new(300.0).multiline(true).build(&mut tree.ui());
     input.set_text(&mut tree.ui(), "a\nb\nc\nd");
     tree.prepare();
 
@@ -466,11 +480,17 @@ fn a_scroll_position_is_kept_within_the_content_of_the_same_layout() {
         tree.ui().child_of(root, |ui| {
             let size = Size::Px(100.0);
             page = match axis {
-                Some(axis) => ui.stack(StackLayout::new(axis, size, size).scrollable(true), |_| {}),
-                None => ui.frame(Frame::new(size, size, BLACK).scrollable(true)),
+                Some(axis) => ui
+                    .stack(StackLayout::new(axis, size, size).scrollable(true), |_| {})
+                    .into(),
+                None => ui
+                    .frame(Frame::new(size, size, BLACK).scrollable(true))
+                    .into(),
             };
             ui.child_of(page, |ui| {
-                inner = ui.frame(Frame::new(Size::Px(50.0), Size::Px(500.0), BLACK));
+                inner = ui
+                    .frame(Frame::new(Size::Px(50.0), Size::Px(500.0), BLACK))
+                    .into();
             });
         });
         let mut scroll = |height: f32, to: Option<f32>| {
@@ -490,7 +510,7 @@ fn a_scroll_position_is_kept_within_the_content_of_the_same_layout() {
         // content that shrinks takes the position with it
         assert_eq!(scroll(300.0, None), 200.0);
         assert_eq!(scroll(50.0, None), 0.0);
-        tree.ui().remove_element(root);
+        let _ = tree.ui().remove_element(root);
     }
 }
 
@@ -500,7 +520,10 @@ fn a_dropdown_takes_a_new_style_and_opens_at_its_selection() {
         return;
     };
     let options = (0..30).map(|i| i.to_string());
-    let dropdown = Dropdown::new(options, 200.0).build(&mut tree.ui());
+    let dropdown = Dropdown::new(options, 200.0)
+        // the hover colors are checked at once
+        .animated(None)
+        .build(&mut tree.ui());
     dropdown.set_placeholder(&mut tree.ui(), "none");
     dropdown.open(&mut tree.ui());
     let style = DropdownStyle {
@@ -533,9 +556,12 @@ fn a_dropdown_takes_a_new_style_and_opens_at_its_selection() {
     }
     // the hover colors are those of the new style too
     tree.hover(Vec2::new(20.0, 20.0));
-    assert_eq!(color(&mut tree, dropdown.root), style.hover.get_color());
+    assert_eq!(color(&mut tree, dropdown.root.id), style.hover.get_color());
     tree.hover(Vec2::new(390.0, 590.0));
-    assert_eq!(color(&mut tree, dropdown.root), style.background.get_color());
+    assert_eq!(
+        color(&mut tree, dropdown.root.id),
+        style.background.get_color()
+    );
 
     // rows of 50px, 8 of 30 in view
     for (selected, scroll) in [(0, 0.0), (15, 11.0 * 50.0), (29, 22.0 * 50.0)] {
@@ -644,7 +670,7 @@ fn virtual_rows_make_room_for_text_that_wraps() {
             .borrow()
             .iter()
             .filter_map(|&(i, text)| {
-                let row = tree.nodes.get(tree.nodes.get(text)?.parent?)?;
+                let row = tree.nodes.get(tree.nodes.get(text.into())?.parent?)?;
                 let geometry = row.element.geometry();
                 Some((i, geometry.offset.y(), geometry.size.y()))
             })
@@ -681,7 +707,7 @@ fn closing_a_modal_from_its_field_takes_the_focus_out_of_it() {
         input = Some(field.build(ui));
     });
     let input = input.unwrap();
-    assert!(input.focus(&mut tree.ui()));
+    assert!(input.focus(&mut tree.ui()).is_ok());
 
     let enter = KeyEvent {
         physical_key: PhysicalKey::Code(KeyCode::Enter),
@@ -702,9 +728,9 @@ fn closing_a_modal_from_its_field_takes_the_focus_out_of_it() {
     // focus outside of it is left alone
     let other = TextInput::new(100.0).build(&mut tree.ui());
     modal.open(&mut tree.ui());
-    other.focus(&mut tree.ui());
+    let _ = other.focus(&mut tree.ui());
     modal.close(&mut tree.ui());
-    assert_eq!(tree.ui().focused(), Some(other.root));
+    assert_eq!(tree.ui().focused(), Some(other.root.id));
 }
 
 #[test]
@@ -717,7 +743,7 @@ fn a_field_on_a_hidden_tab_takes_no_text() {
         .tab("b", |_| {})
         .build(&mut tree.ui());
     let input = input.unwrap();
-    input.focus(&mut tree.ui());
+    let _ = input.focus(&mut tree.ui());
     tree.text(&TextEvent::Commit("seen".into()));
     tabs.select(&mut tree.ui(), 1);
     tree.text(&TextEvent::Commit("unseen".into()));

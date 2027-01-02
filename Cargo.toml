@@ -1,10 +1,10 @@
 [workspace]
-members = ["core"]
+members = ["core", "glass"]
 exclude = ["apps/yoru-media-player", "apps/yoru-painter", "benchmarks/todo"]
 
 [package]
 name = "yoru"
-version = "0.1.2"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.96"
 description = "A GPU-accelerated, retained-mode GUI framework"
@@ -17,21 +17,33 @@ exclude = ["/.github", "/benchmarks", "/book", "/website"]
 
 [dependencies]
 pulldown-cmark = { version = "0.13.6", default-features = false, optional = true }
-yoru-core = { version = "0.1.2", path = "core", default-features = false }
+resvg = { version = "0.51.0", default-features = false, optional = true }
+yoru-core = { version = "0.2.0", path = "core", default-features = false }
 
 [features]
-default = ["clipboard-image", "icons", "markdown"]
+default = ["clipboard-image", "icons", "markdown", "headless"]
 clipboard-image = ["yoru-core/clipboard-image"]
 # the `Icon` enum and its font, 58 KB
 icons = ["yoru-core/icons"]
 profile = ["yoru-core/profile"]
+# screenshots without a window, see `yoru_core::Headless`
+headless = ["yoru-core/headless"]
 # image pages and uploads run off the UI thread
 thread-pool = ["yoru-core/thread-pool"]
+# screen readers, see `Ui::access`
+accessibility = ["yoru-core/accessibility"]
 # the `Markdown` widget
 markdown = ["dep:pulldown-cmark"]
+# an icon in the system tray, see `yoru_core::Tray`
+tray = ["yoru-core/tray"]
+# the `Svg` widget
+svg = ["dep:resvg"]
 
 [dev-dependencies]
-yoru-core = { path = "core", features = ["testing"] }
+# the examples draw SVGs without a flag, which leaves `svg` optional for users
+yoru = { path = ".", default-features = false, features = ["svg"] }
+# the studio shows frame times
+yoru-core = { path = "core", features = ["testing", "profile"] }
 pollster = "1"
 image = "0.25"
 ureq = { version = "=2", features = ["json"] }
@@ -42,3 +54,15 @@ rfd = "0.18.0"
 inherits = "release"
 lto = "fat"
 codegen-units = 1
+
+[[example]]
+name = "screen_reader"
+required-features = ["accessibility"]
+
+[[example]]
+name = "app_shell"
+required-features = ["svg"]
+
+[[example]]
+name = "tray"
+required-features = ["tray"]

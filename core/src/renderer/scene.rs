@@ -6,6 +6,7 @@ use std::iter::successors;
 use crate::{
     gpu::{GradientStop, Layer, Transform},
     raw_elements::NodeId,
+    renderer::colors::Colors,
     utils::{Area, Bounds, Color, Corners, Vec2},
 };
 
@@ -48,6 +49,8 @@ pub struct Scene {
     slot_target: Vec<u32>,
     /// Of every scrollbar thumb, translucent white unless set.
     pub bar_color: Option<Color>,
+    /// What the colors that are variables are drawn as.
+    pub(crate) colors: Colors,
     /// Set by a layout, cleared once the GPU has the new layers.
     pub fresh: bool,
     /// The layer the thumbs of each scrolling node are over.

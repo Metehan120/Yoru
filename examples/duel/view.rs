@@ -1,7 +1,7 @@
 //! The nodes of one card, and the spring that moves them.
 
 use yoru::{
-    NodeId, Ui,
+    FrameHandle, TextHandle, Ui,
     utils::{Color, Shape, Size, TextAlign, Vec2},
     widgets::{Circle, Panel, Rect, Star, Text},
 };
@@ -87,8 +87,8 @@ pub struct Pose {
 pub struct Sprite {
     pub face_up: bool,
     /// The card's frame. What is drawn on it are its children, so they move and layer with it.
-    face: NodeId,
-    stats: Option<NodeId>,
+    face: FrameHandle,
+    stats: Option<TextHandle>,
     x: Spring,
     y: Spring,
     angle: Spring,
@@ -98,7 +98,7 @@ pub struct Sprite {
 }
 
 impl Sprite {
-    pub fn new(ui: &mut Ui, world: NodeId, card: usize, face_up: bool, from: Vec2) -> Self {
+    pub fn new(ui: &mut Ui, world: FrameHandle, card: usize, face_up: bool, from: Vec2) -> Self {
         let mut face = None;
         let mut stats = None;
         ui.child_of(world, |ui| {
@@ -145,7 +145,7 @@ impl Sprite {
     }
 
     pub fn remove(self, ui: &mut Ui) {
-        ui.remove_element(self.face);
+        let _ = ui.remove_element(self.face);
     }
 
     /// Moves toward the pose. Returns whether it is still moving.
@@ -197,7 +197,7 @@ impl Sprite {
 }
 
 /// Returns the line with the numbers.
-fn build_face(ui: &mut Ui, card: usize) -> NodeId {
+fn build_face(ui: &mut Ui, card: usize) -> TextHandle {
     let info = &CARDS[card];
     let (color, shape) = ART[card];
     Rect::new(Size::Px(96.0), Size::Px(72.0), Color::hex(color))

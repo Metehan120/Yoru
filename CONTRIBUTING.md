@@ -14,12 +14,12 @@ You need Rust 1.96 or newer and a GPU that [wgpu](https://wgpu.rs) supports. Yor
 ```sh
 git clone https://github.com/Metehan120/Yoru
 cd Yoru
-cargo run --release --example widgets
+cargo run --release --example studio
 ```
 
 ## Where things are
 
-The workspace has two crates: `yoru-core` in `core/`, and `yoru` at the root, which re-exports it and adds the widgets in `src/widgets/`. [ARCHITECTURE.md](ARCHITECTURE.md) explains how they work, and [the source map](book/src/contributing/source-map.md) says what is in each folder.
+The workspace has three crates: `yoru-core` in `core/`, `yoru` at the root, which re-exports it and adds the widgets in `src/widgets/`, and `yoru-glass` in `glass/`, the glass widgets. [ARCHITECTURE.md](ARCHITECTURE.md) explains how they work, and [the source map](book/src/contributing/source-map.md) says what is in each folder.
 
 ## Checks
 

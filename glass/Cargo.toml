@@ -1,0 +1,41 @@
+[package]
+name = "yoru-glass"
+version = "0.2.0"
+edition = "2024"
+rust-version = "1.96"
+description = "Glass widgets for the yoru GUI framework: see-through, blurred and bent"
+license = "MIT"
+repository = "https://github.com/metehan120/yoru"
+readme = "README.md"
+keywords = ["gui", "ui", "widgets", "glass", "blur"]
+categories = ["gui"]
+
+[features]
+default = ["headless", "icons", "markdown"]
+clipboard-image = ["yoru/clipboard-image"]
+# the `Icon` enum and its font, 58 KB
+icons = ["yoru/icons"]
+profile = ["yoru/profile"]
+# screenshots without a window, as the studio takes with `--screenshot`
+headless = ["yoru/headless"]
+# image pages and uploads run off the UI thread
+thread-pool = ["yoru/thread-pool"]
+# an icon in the system tray, see `Ui::set_tray`
+tray = ["yoru/tray"]
+# screen readers, see `Ui::access`
+accessibility = ["yoru/accessibility"]
+# the `Markdown` widget
+markdown = ["yoru/markdown"]
+
+[dependencies]
+yoru = { version = "0.2.0", path = "..", default-features = false }
+yoru-core = { version = "0.2.0", path = "../core", default-features = false }
+
+[dev-dependencies]
+# the examples print frame times
+yoru-core = { path = "../core", features = ["testing"] }
+yoru = { path = "..", default-features = false, features = ["markdown", "svg"] }
+
+[[example]]
+name = "studio"
+required-features = ["icons", "markdown", "profile"]

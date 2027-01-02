@@ -6,9 +6,9 @@ use crate::winit::keyboard::{Key, NamedKey};
 
 use super::{TextInputStyle, editor::Editor, shortcut};
 use crate::{
-    TaskId, Ui,
+    FrameHandle, TaskId, TextHandle, Ui,
     input::KeyEvent,
-    raw_elements::{Drag, DragPhase, NodeId, TextEvent, frame, text},
+    raw_elements::{Drag, DragPhase, TextEvent, frame, text},
     utils::{Color, Size, TextAlign, TextLayout, Vec2},
     widgets::common::{LINE_HEIGHT, Placement, line_height, part},
 };
@@ -18,11 +18,11 @@ const UNWRAPPED: f32 = 8192.0;
 
 #[derive(Clone, Copy)]
 struct Ids {
-    root: NodeId,
-    clip: NodeId,
-    text: NodeId,
-    hint: NodeId,
-    caret: NodeId,
+    root: FrameHandle,
+    clip: FrameHandle,
+    text: TextHandle,
+    hint: TextHandle,
+    caret: FrameHandle,
 }
 
 /// The keys a Mac has instead of Home and End: Command with left and right goes to the ends of the
@@ -78,18 +78,20 @@ impl Field {
             .border(style.border_width, style.border_color);
         let root = ui.frame(frame);
 
-        let (mut clip, mut text, mut hint, mut caret) = (root, root, root, root);
-        ui.child_of(root, |ui| {
-            clip = ui.frame(part(Color::TRANSPARENT).clip(true));
-            ui.child_of(clip, |ui| {
+        let mut parts = None;
+        root.add(ui, |ui| {
+            let clip = ui.frame(part(Color::TRANSPARENT).clip(true));
+            clip.add(ui, |ui| {
                 let label = |text: String, color: Color| {
                     text::RawText::new(text, Size::Px(0.0), Size::Px(0.0), style.font_size, color)
                 };
-                hint = ui.text(label(placeholder, style.placeholder));
-                text = ui.text(label(String::new(), style.text));
-                caret = ui.frame(part(style.caret).visible(false));
+                let hint = ui.text(label(placeholder, style.placeholder));
+                let text = ui.text(label(String::new(), style.text));
+                let caret = ui.frame(part(style.caret).visible(false));
+                parts = Some((clip, text, hint, caret));
             });
         });
+        let (clip, text, hint, caret) = parts.expect("child_of runs its closure");
 
         let mut field = Self {
             editor,
@@ -99,7 +101,7 @@ impl Field {
             follow: false,
             blinking: None,
             ids: Ids {
-                root,
+                root: root,
                 clip,
                 text,
                 hint,
@@ -116,7 +118,7 @@ impl Field {
         field
     }
 
-    pub fn root(&self) -> NodeId {
+    pub fn root(&self) -> FrameHandle {
         self.ids.root
     }
 
@@ -179,13 +181,13 @@ impl Field {
         } else {
             LINE_HEIGHT
         };
-        if let Some(mut f) = ui.frame_mut(self.ids.root) {
+        if let Some(mut f) = self.ids.root.get_mut(ui) {
             f.style.color = style.background;
             f.style.radius = style.radius.into();
             f.geometry.set_px(self.width, style.height);
             border(&mut f.style, &style, focused);
         }
-        if let Some(mut f) = ui.frame_mut(self.ids.clip) {
+        if let Some(mut f) = self.ids.clip.get_mut(ui) {
             f.geometry.set_px(view, style.height);
             f.geometry.offset = Vec2::new(style.padding, 0.0);
         }
@@ -193,14 +195,14 @@ impl Field {
             (self.ids.hint, style.placeholder),
             (self.ids.text, style.text),
         ] {
-            if let Some(mut t) = ui.text_mut(id) {
+            if let Some(mut t) = id.get_mut(ui) {
                 t.style.color = color;
                 t.style.font_size = style.font_size;
                 t.style.line_height = spacing;
                 t.style.font = style.font;
             }
         }
-        if let Some(mut f) = ui.frame_mut(self.ids.caret) {
+        if let Some(mut f) = self.ids.caret.get_mut(ui) {
             f.style.color = style.caret;
             f.geometry.set_px(style.caret_width, style.caret_height);
         }
@@ -221,7 +223,7 @@ impl Field {
     }
 
     pub fn set_placeholder(&self, ui: &mut Ui, text: &str) {
-        if let Some(mut t) = ui.text_mut(self.ids.hint) {
+        if let Some(mut t) = self.ids.hint.get_mut(ui) {
             t.text = Arc::new(text.to_string());
         }
     }
@@ -360,7 +362,7 @@ impl Field {
         ui.set_ime_password(self.editor.secret);
         self.typed = Instant::now();
         if let Some(task) = self.blinking.take() {
-            ui.cancel(task);
+            let _ = ui.cancel(task);
         }
         self.style.blink
     }
@@ -370,7 +372,7 @@ impl Field {
         border(style, &self.style, false);
         ui.set_ime_password(false);
         if let Some(task) = self.blinking.take() {
-            ui.cancel(task);
+            let _ = ui.cancel(task);
         }
     }
 
@@ -379,8 +381,8 @@ impl Field {
         let on = self.focused && phase % 2 == 0;
         if on != self.caret_shown {
             self.caret_shown = on;
-            if let Some(mut f) = ui.frame_mut(self.ids.caret) {
-                f.visible = on;
+            if let Some(mut element) = self.ids.caret.get_mut(ui) {
+                element.visible = on;
             }
         }
     }
@@ -438,7 +440,7 @@ impl Field {
         let (view, editor) = (self.view(), &self.editor);
         let multi = editor.multiline;
 
-        if let Some(mut t) = ui.text_mut(self.ids.text) {
+        if let Some(mut t) = self.ids.text.get_mut(ui) {
             let shown = editor.masked(&composed);
             if t.text.as_str() != shown {
                 t.text = Arc::new(shown.into_owned());
@@ -459,7 +461,7 @@ impl Field {
                 });
             t.selection_color = style.selection;
         }
-        if let Some(mut t) = ui.text_mut(self.ids.hint) {
+        if let Some(mut t) = self.ids.hint.get_mut(ui) {
             t.visible = composed.is_empty();
             t.align = style.align;
             t.geometry
@@ -471,10 +473,10 @@ impl Field {
         } else {
             (style.height - style.caret_height) / 2.0
         };
-        if let Some(mut f) = ui.frame_mut(self.ids.caret) {
+        if let Some(mut f) = self.ids.caret.get_mut(ui) {
             f.geometry.offset = Vec2::new(x + caret_x, caret_y);
         }
-        if let Some(origin) = ui.position_of(self.ids.root).filter(|_| self.focused) {
+        if let Some(origin) = self.ids.root.position(ui).filter(|_| self.focused) {
             ui.set_ime_area(
                 origin + Vec2::new(style.padding + x + caret_x, y + line_top),
                 Vec2::new(style.caret_width, line_h.max(style.caret_height)),

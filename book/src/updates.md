@@ -1,1 +1,1 @@
-{{#include ../../updates.md}}
+{{#include ../../UPDATES.md}}

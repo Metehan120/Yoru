@@ -4,9 +4,10 @@ use std::sync::Arc;
 
 use winit::{
     dpi::{LogicalPosition, LogicalSize},
+    monitor::Fullscreen,
     window::{
         ImeCapabilities, ImeEnableRequest, ImeHint, ImePurpose, ImeRequest, ImeRequestData, Theme,
-        Window,
+        Window, WindowLevel,
     },
 };
 
@@ -18,10 +19,21 @@ use crate::{
 pub struct WindowState {
     /// Kept for the input method and the mouse cursor.
     pub handle: Option<Arc<dyn Window>>,
+    /// There has been a window. It may be gone again, as when hidden to the tray.
+    pub opened: bool,
     /// Whether the system is light or dark, where it tells.
     pub theme: Option<Theme>,
     /// Fully covered by other windows. macOS gives no frame to draw then.
     pub occluded: bool,
+    /// Asked to be hidden, see `Ui::set_window_visible`.
+    pub hidden: bool,
+    /// Closing it only hides it, see `Ui::set_run_in_background`.
+    pub run_in_background: bool,
+    /// The same, asked for with `Tray::run_in_background`, which goes away with the icon.
+    #[cfg(feature = "tray")]
+    pub tray_background: bool,
+    /// Asked to show what is behind it, see `WindowOptions::transparent`.
+    pub transparent: bool,
     /// In physical pixels. Everything else is in logical ones, see `size`.
     pub physical: [u32; 2],
     /// The logical size asked for, which `size` is until the window exists, and then the last
@@ -39,6 +51,61 @@ pub struct WindowState {
     pub hover_cursor: Option<Cursor>,
     shown_cursor: Cursor,
     ime: Ime,
+    pub wanted: Wanted,
+}
+
+/// What `Ui` asked of the window, kept so that a window that opens later gets it too. `None` was
+/// never asked, and is left as the window was opened.
+#[derive(Default)]
+pub struct Wanted {
+    pub title: Option<String>,
+    pub fullscreen: Option<bool>,
+    pub maximized: Option<bool>,
+    pub resizable: Option<bool>,
+    pub decorations: Option<bool>,
+    pub level: Option<WindowLevel>,
+    pub min_size: Option<Option<Vec2>>,
+    pub max_size: Option<Option<Vec2>>,
+}
+
+impl Wanted {
+    fn apply(&self, window: &dyn Window) {
+        let logical = |size: Vec2| LogicalSize::new(size.x(), size.y()).into();
+        if let Some(title) = &self.title {
+            window.set_title(title);
+        }
+        if let Some(on) = self.fullscreen {
+            window.set_fullscreen(on.then_some(Fullscreen::Borderless(None)));
+        }
+        if let Some(on) = self.maximized {
+            window.set_maximized(on);
+        }
+        if let Some(on) = self.resizable {
+            window.set_resizable(on);
+        }
+        if let Some(on) = self.decorations {
+            window.set_decorations(on);
+        }
+        if let Some(level) = self.level {
+            window.set_window_level(level);
+        }
+        if let Some(size) = self.min_size {
+            window.set_min_surface_size(size.map(logical));
+        }
+        if let Some(size) = self.max_size {
+            window.set_max_surface_size(size.map(logical));
+        }
+    }
+
+    /// Takes what the user may have changed, before the window is let go.
+    fn follow(&mut self, window: &dyn Window) {
+        if let Some(on) = &mut self.fullscreen {
+            *on = window.fullscreen().is_some();
+        }
+        if let Some(on) = &mut self.maximized {
+            *on = window.is_maximized();
+        }
+    }
 }
 
 /// What the input method was told, kept so it can be enabled with the latest of it.
@@ -52,8 +119,14 @@ impl Default for WindowState {
     fn default() -> Self {
         Self {
             handle: None,
+            opened: false,
             theme: None,
             occluded: false,
+            hidden: false,
+            run_in_background: false,
+            #[cfg(feature = "tray")]
+            tray_background: false,
+            transparent: false,
             physical: [0, 0],
             asked: WindowOptions::DEFAULT_SIZE,
             scale: 1.0,
@@ -62,6 +135,7 @@ impl Default for WindowState {
             cursor: Cursor::Normal,
             hover_cursor: None,
             shown_cursor: Cursor::Normal,
+            wanted: Wanted::default(),
             ime: Ime {
                 enabled: false,
                 purpose: ImePurpose::Normal,
@@ -111,6 +185,17 @@ impl WindowState {
         }
     }
 
+    /// Drops the window, and with it its input method and cursor, which the next one has to be
+    /// told again.
+    pub fn close(&mut self) {
+        if let Some(window) = &self.handle {
+            self.wanted.follow(&**window);
+        }
+        self.handle = None;
+        self.ime.enabled = false;
+        self.shown_cursor = Cursor::Normal;
+    }
+
     /// Where the input method shows its candidates, in logical pixels.
     pub fn ime_area(&mut self, pos: Vec2, size: Vec2) {
         if self.ime.area == (pos, size) {
@@ -133,6 +218,13 @@ impl WindowState {
             window
                 .request_ime_update(ImeRequest::Update(self.ime_data()))
                 .ok();
+        }
+    }
+
+    /// Gives a window that just opened what was asked of it before.
+    pub fn apply_wanted(&self) {
+        if let Some(window) = &self.handle {
+            self.wanted.apply(&**window);
         }
     }
 

@@ -7,13 +7,20 @@
 //! `touchpad` gliding and pinches, and `global` the window-wide handlers. Handlers are run by `fire`, which gives them copies of
 //! their node's style and geometry and marks the tree by what they wrote.
 
+#[cfg(all(
+    feature = "accessibility",
+    any(target_os = "linux", windows, target_os = "macos")
+))]
+pub(crate) mod access;
+mod drop;
+mod focus;
 mod global;
 mod keyboard;
 mod mouse;
 mod select;
 mod touchpad;
 
-use std::{cell::Cell, cmp::Reverse, time::Instant};
+use std::{any::Any, cell::Cell, cmp::Reverse, rc::Rc, time::Instant};
 
 use winit::{event::MouseButton, keyboard::ModifiersState};
 
@@ -43,9 +50,25 @@ pub struct Input {
     /// The texts holding what the user selected, in tree order. One, unless the selection ran
     /// across several.
     pub selection: Vec<NodeId>,
-    /// Whether a selection can run across texts, see `Ui::disable_global_select`.
+    /// Whether a selection can run across texts, see `Ui::set_global_select`.
     pub global_select: bool,
+    /// Whether Tab moves the focus, see `Ui::set_tab_focus`.
+    pub tab_focus: bool,
+    /// Whether a mouse wheel glides, see `Ui::set_smooth_scrolling`.
+    pub smooth_scroll: Option<bool>,
+    /// The `NOTCH` of a smooth wheel, see `Ui::set_smooth_scroll_time`.
+    pub notch: f32,
     pub dragging: Option<Dragging>,
+    /// Whether a frame was asked for and has not come yet.
+    pub frame_due: bool,
+    /// Whether moves wait for it, see `Ui::set_move_coalescing`.
+    pub coalesce: bool,
+    /// Where the pointer went meanwhile, not yet hovered or dragged to.
+    pub held_move: Option<Vec2>,
+    /// What the drag carries to a drop target, see `Ui::set_drag_data`.
+    pub carried: Option<Rc<dyn Any>>,
+    /// The drop target it is over.
+    pub over: Option<NodeId>,
     /// When and where the last press was.
     pub last_press: Option<(Instant, Vec2)>,
     /// 1, 2 or 3: how many quick presses in a row the last one was.
@@ -69,7 +92,15 @@ impl Default for Input {
             focused: None,
             selection: Vec::new(),
             global_select: true,
+            tab_focus: true,
+            smooth_scroll: None,
+            notch: touchpad::NOTCH,
             dragging: None,
+            frame_due: false,
+            coalesce: true,
+            held_move: None,
+            carried: None,
+            over: None,
             last_press: None,
             clicks: 1,
             held: Vec::new(),

@@ -19,7 +19,7 @@
 //! # A first program
 //!
 //! `App::setup` builds the first window once. A `Frame` is a box and a `RawText` is shaped text;
-//! `ui.frame(..)` and `ui.text(..)` add them and return their [`NodeId`]. A handler is a closure
+//! `ui.frame(..)` and `ui.text(..)` add them and return a handle to each. A handler is a closure
 //! that gets `ui` again, so a click can change what is on screen. This is a counter with no
 //! widgets at all:
 //!
@@ -64,8 +64,8 @@
 //!
 //! # The tree
 //!
-//! `ui.frame(..)` gives back the [`NodeId`] of what it added. Keep it to change that element later
-//! through `ui`. If the element has been removed, its id simply finds nothing:
+//! `ui.frame(..)` gives back a [`FrameHandle`], the [`NodeId`] of what it added. Keep it to change
+//! that element later through `ui`. If the element has been removed, its id simply finds nothing:
 //!
 //! ```
 //! # use yoru_core::{raw_elements::frame::Frame, utils::{Color, Size}};
@@ -161,11 +161,28 @@
 //! Linux (Wayland and X11, with a Vulkan driver), Windows 11 and macOS. macOS support is new, and has
 //! not been run on a Mac yet.
 
+#[cfg(any(feature = "accessibility", doc))]
+pub mod access;
 mod app;
 pub mod clipboard;
 mod dnd;
 pub use app::*;
+mod error;
 mod gpu;
+pub use error::UiError;
+mod handles;
+mod shared;
+mod shortcut;
+#[cfg(feature = "tray")]
+mod tray;
+pub use handles::*;
+pub use shared::{Shared, Styled};
+#[cfg(feature = "tray")]
+pub use tray::Tray;
+#[cfg(feature = "headless")]
+mod headless;
+#[cfg(feature = "headless")]
+pub use headless::*;
 pub mod raw_elements;
 mod renderer;
 /// Internals for the tests of `yoru`'s widgets. Not part of the API.
@@ -187,6 +204,11 @@ pub mod testing {
         Some(tree)
     }
 }
+#[cfg(all(
+    feature = "accessibility",
+    any(target_os = "linux", windows, target_os = "macos")
+))]
+mod screen_reader;
 mod ui;
 mod window;
 pub use raw_elements::node_id::NodeId;
@@ -194,27 +216,67 @@ pub use ui::*;
 pub use window::{WindowId, WindowOptions};
 /// Whether the system is light or dark, see `Ui::system_theme`.
 pub use winit::window::Theme;
+/// Over or under the other windows, see `WindowOptions::level`.
+pub use winit::window::WindowLevel;
 pub mod utils;
 /// Rows, columns and grids, added with `Ui::stack` and `Ui::grid`.
 pub mod layout {
     pub use crate::raw_elements::layout::{Align, Axis, GridLayout, Justify, Padding, StackLayout};
 }
+/// What `yoru` and `yoru-glass` share with the core. Not API: it can change at any time.
+#[doc(hidden)]
+pub mod __private {
+    use crate::{
+        Ui,
+        utils::{self, Color, ColorId},
+    };
+
+    pub use crate::utils::words::{block_at, extend_words, word_at};
+
+    pub const WIDGET_IDS: u32 = utils::WIDGET_IDS;
+    pub const GLASS_IDS: u32 = utils::GLASS_IDS;
+    pub const BUILTIN_IDS: u32 = utils::BUILTIN_IDS;
+
+    pub const fn color(id: u32, fallback: Color) -> Color {
+        Color::builtin(id, fallback)
+    }
+
+    pub const fn color_id(id: u32) -> ColorId {
+        ColorId::builtin(id)
+    }
+
+    /// The number of a variable, `None` for a plain color.
+    pub const fn color_number(color: Color) -> Option<u32> {
+        color.id()
+    }
+
+    /// Enables smooth scrolling where the app has not said either way.
+    pub fn default_smooth_scrolling(ui: &mut Ui) {
+        ui.default_smooth_scrolling();
+    }
+}
+
 /// What handlers receive.
 pub mod input {
+    pub use crate::dnd::DragOut;
     pub use crate::raw_elements::events::{
-        Drag, DragPhase, FileDrop, MouseEvent, MouseKind, Pinch, Pointer, TextEvent,
-        TouchpadEvent, TouchpadKind,
+        Drag, DragPhase, DropEvent, DropPhase, FileDrop, MouseEvent, MouseKind, Pinch, Pointer,
+        TextEvent, TouchpadEvent, TouchpadKind,
     };
+    pub use crate::shortcut::Shortcut;
     pub use winit::event::{ElementState, KeyEvent, MouseButton, TouchPhase};
-    pub use winit::keyboard::{Key, KeyCode, NamedKey, PhysicalKey};
+    pub use winit::keyboard::{Key, KeyCode, ModifiersState, NamedKey, PhysicalKey};
 }
 mod gpu_config;
 pub use gpu_config::*;
 
+#[doc(hidden, no_inline)]
 pub use unicode_segmentation;
 /// The version of wgpu yoru draws with, for the textures `Image::set_gpu_texture` and `Canvas` use.
+#[doc(hidden, no_inline)]
 pub use wgpu;
 /// The version of winit Yoru runs on, for `Ui::raw_window`.
+#[doc(hidden, no_inline)]
 pub use winit;
 pub mod mutable;
 pub mod states;

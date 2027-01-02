@@ -1,5 +1,5 @@
 use crate::{
-    Ui,
+    FrameHandle, Ui,
     raw_elements::{
         NodeId,
         frame::{CanvasTarget, Frame, Texture},
@@ -54,11 +54,12 @@ impl Canvas {
     rounded_methods!();
 
     /// Draws a built canvas again on the next frame.
-    pub fn redraw(ui: &mut Ui, id: NodeId) {
+    pub fn redraw(ui: &mut Ui, id: impl Into<NodeId>) {
+        let id = id.into();
         ui.repaint(id);
     }
 
-    pub fn build(self, ui: &mut Ui) -> NodeId {
+    pub fn build(self, ui: &mut Ui) -> FrameHandle {
         ui.frame(self.frame)
     }
 }

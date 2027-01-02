@@ -2,6 +2,9 @@
 
 use std::path::PathBuf;
 
+use std::{any::Any, rc::Rc};
+
+use crate::utils::Color;
 use winit::event::{KeyEvent, MouseButton, TouchPhase};
 
 use crate::{
@@ -179,6 +182,40 @@ pub struct Drag {
     pub total: Vec2,
 }
 
+/// Which part of carrying something over a drop target this is.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum DropPhase {
+    /// It came over the target.
+    Enter,
+    /// It moved over the target, also right after `Enter`.
+    Over,
+    /// It left, or the drag was given up.
+    Leave,
+    /// It was let go here.
+    Drop,
+}
+
+/// Something dragged over or dropped on a node, see `Ui::on_drop`.
+#[derive(Clone)]
+pub struct DropEvent {
+    pub phase: DropPhase,
+    /// In window coordinates.
+    pub cursor: Vec2,
+    /// Relative to the node's top left corner.
+    pub local: Vec2,
+    pub size: Vec2,
+    pub(crate) data: Rc<dyn Any>,
+}
+
+impl DropEvent {
+    /// What `Ui::set_drag_data` was given, if it is a `T`.
+    pub fn data<T: 'static>(&self) -> Option<&T> {
+        self.data.downcast_ref()
+    }
+}
+
+pub type DropHandler = Box<dyn FnMut(&mut Ui, NodeId, &DropEvent)>;
+
 /// What a hit test looks for.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Interest {
@@ -191,6 +228,9 @@ pub enum Interest {
     Wheel,
     Pinch,
     Touchpad,
+    Drop,
+    /// A click handler, which Enter and Space can run.
+    Activate,
 }
 
 /// Handlers that do not see the element's style, so they are the same for every element.
@@ -202,6 +242,13 @@ pub struct InputHandlers {
     pub pinch: Option<PinchHandler>,
     pub touchpad: Option<TouchpadHandler>,
     pub mouse: Option<MouseHandler>,
+    pub drop: Option<DropHandler>,
+    /// The color of the focus ring here and inside, see `Ui::set_focus_ring`.
+    pub ring: Option<Color>,
+    /// Tab does not stop here, see `Ui::set_tab_stop`.
+    pub skip_tab: bool,
+    /// Tab goes to the key handler and does not move the focus.
+    pub keeps_tab: bool,
     /// For texts, a click on a span made with `Span::link`.
     pub link: Option<LinkHandler>,
 }
@@ -262,15 +309,19 @@ impl<S> Handlers<S> {
             Interest::Pinch => self.input.pinch.is_some(),
             Interest::Touchpad => self.input.touchpad.is_some(),
             Interest::Select => false,
+            Interest::Drop => self.input.drop.is_some(),
+            Interest::Activate => self.click.is_some(),
         }
     }
 
     /// Whether any handler needs the node to be found under the cursor.
     pub fn takes_input(&self) -> bool {
         use Interest::*;
-        [Click, Drag, Hover, Focus, Mouse, Wheel, Pinch, Touchpad]
-            .into_iter()
-            .any(|interest| self.listens(interest))
+        [
+            Click, Drag, Hover, Focus, Mouse, Wheel, Pinch, Touchpad, Drop,
+        ]
+        .into_iter()
+        .any(|interest| self.listens(interest))
     }
 }
 
@@ -495,6 +546,14 @@ macro_rules! handler_setters {
             F: FnMut(&mut $crate::Ui, $crate::NodeId, &$crate::input::MouseEvent) + 'static,
         {
             self.handlers_mut().input.mouse = Some(Box::new(f));
+        }
+
+        /// Makes it a drop target, see `Ui::on_drop`.
+        pub fn set_on_drop<F>(&mut self, f: F)
+        where
+            F: FnMut(&mut $crate::Ui, $crate::NodeId, &$crate::input::DropEvent) + 'static,
+        {
+            self.handlers_mut().input.drop = Some(Box::new(f));
         }
 
         /// A pinch on a touchpad, see `Pinch`. Returning false passes it on to what is behind.

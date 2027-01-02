@@ -10,6 +10,7 @@ use cosmic_text::{Buffer, FontSystem, LayoutRun, SwashCache, UnderlineStyle};
 use crate::gpu::{
     Bound, Layer, TextItem,
     instances::Instances,
+    pipeline::{Globals, bind_textures, instanced, shader, texture_layout},
     text_pipeline::atlas::{Atlas, Glyph},
 };
 
@@ -33,9 +34,8 @@ const SOLID: u32 = 2;
 /// Owns the glyph atlas and draws from it.
 pub struct GlyphRenderer {
     pipeline: wgpu::RenderPipeline,
-    /// How the pipeline reads the transform list, see `TransformBuffer`.
-    pub transforms: wgpu::BindGroupLayout,
-    screen: wgpu::Buffer,
+    /// Of the atlas.
+    layout: wgpu::BindGroupLayout,
     atlas: Atlas,
     bind: wgpu::BindGroup,
     instances: Instances<Instance>,
@@ -55,76 +55,31 @@ pub struct GlyphRenderer {
     last_view: ([u32; 2], f32),
 }
 
-fn bind_group(
-    device: &wgpu::Device,
-    pipeline: &wgpu::RenderPipeline,
-    screen: &wgpu::Buffer,
-    atlas: &Atlas,
-) -> wgpu::BindGroup {
+fn bind(device: &wgpu::Device, layout: &wgpu::BindGroupLayout, atlas: &Atlas) -> wgpu::BindGroup {
     let [masks, colors] = atlas.views();
-    device.create_bind_group(&wgpu::BindGroupDescriptor {
-        label: None,
-        layout: &pipeline.get_bind_group_layout(0),
-        entries: &[
-            wgpu::BindGroupEntry {
-                binding: 0,
-                resource: screen.as_entire_binding(),
-            },
-            wgpu::BindGroupEntry {
-                binding: 1,
-                resource: wgpu::BindingResource::TextureView(&masks),
-            },
-            wgpu::BindGroupEntry {
-                binding: 2,
-                resource: wgpu::BindingResource::TextureView(&colors),
-            },
-        ],
-    })
+    bind_textures(device, "glyph atlas", layout, &[&masks, &colors], None)
 }
 
 impl GlyphRenderer {
-    pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat, screen: &wgpu::Buffer) -> Self {
-        let shader = device.create_shader_module(wgpu::include_wgsl!("../wgsl/text.wgsl"));
-        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("text pipeline"),
-            layout: None,
-            vertex: wgpu::VertexState {
-                module: &shader,
-                entry_point: Some("vs"),
-                compilation_options: Default::default(),
-                buffers: &[Some(wgpu::VertexBufferLayout {
-                    array_stride: size_of::<Instance>() as u64,
-                    step_mode: wgpu::VertexStepMode::Instance,
-                    attributes: &wgpu::vertex_attr_array![
-                        0 => Sint32x2, 1 => Uint16x2, 2 => Uint16x2, 3 => Unorm8x4, 4 => Uint32],
-                })],
-            },
-            primitive: wgpu::PrimitiveState {
-                topology: wgpu::PrimitiveTopology::TriangleStrip,
-                ..Default::default()
-            },
-            depth_stencil: None,
-            multisample: Default::default(),
-            fragment: Some(wgpu::FragmentState {
-                module: &shader,
-                entry_point: Some("fs"),
-                compilation_options: Default::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format,
-                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-            }),
-            multiview_mask: None,
-            cache: None,
-        });
+    pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat, globals: &Globals) -> Self {
+        let layout = texture_layout(device, "glyph atlas", 2, false);
+        let shader = shader(device, "text", include_str!("../wgsl/text.wgsl"));
+        let pipeline = instanced::<Instance>(
+            device,
+            "text",
+            (&shader, "fs"),
+            format,
+            &globals.layout,
+            Some(&layout),
+            &wgpu::vertex_attr_array![
+                0 => Sint32x2, 1 => Uint16x2, 2 => Uint16x2, 3 => Unorm8x4, 4 => Uint32],
+        );
         let atlas = Atlas::new(device);
-        let bind = bind_group(device, &pipeline, screen, &atlas);
+        let bind = bind(device, &layout, &atlas);
 
         Self {
-            transforms: pipeline.get_bind_group_layout(1),
             pipeline,
-            screen: screen.clone(),
+            layout,
             atlas,
             bind,
             instances: Instances::new(device, "glyph instances", 256),
@@ -169,7 +124,7 @@ impl GlyphRenderer {
         }
 
         if std::mem::take(&mut self.atlas.changed) {
-            self.bind = bind_group(device, &self.pipeline, &self.screen, &self.atlas);
+            self.bind = bind(device, &self.layout, &self.atlas);
         }
         // with everything taken over, what is on the GPU is already right
         if hits == self.ranges.len() && self.ends == self.last_ends {
@@ -374,20 +329,13 @@ impl GlyphRenderer {
     }
 
     /// Draws one layer's glyphs.
-    pub fn draw(
-        &self,
-        pass: &mut wgpu::RenderPass<'_>,
-        layer: usize,
-        bound: &mut Bound,
-        transforms: &wgpu::BindGroup,
-    ) {
+    pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>, layer: usize, bound: &mut Bound) {
         let Some(range) = self.instances.range(layer) else {
             return;
         };
         if *bound != Bound::Text {
             pass.set_pipeline(&self.pipeline);
-            pass.set_bind_group(0, &self.bind, &[]);
-            pass.set_bind_group(1, transforms, &[]);
+            pass.set_bind_group(1, &self.bind, &[]);
             pass.set_vertex_buffer(0, self.instances.slice());
             *bound = Bound::Text;
         }

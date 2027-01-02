@@ -35,7 +35,6 @@ Nodes   { arena, roots: Vec<NodeId>, dirty: bool, sizes: u64 }
 - **Removing a node removes its subtree** with an explicit stack, so deep trees cannot overflow the call stack, and drops the tasks and animations owned by anything removed.
 - **`root` is stored at insert**, copied from the parent, since nodes never change parents.
 - **Roots are a `Vec`**, because their order is their draw order: all roots start at layer 0, so a popup added later draws over earlier roots.
-- **`shrink` cuts empty slots off the end.** A live node cannot move, because ids hold its index. `ui.shrink_memory()` calls it.
 
 Each window's arena starts its generations at a different number, so an id from one window finds nothing in another.
 

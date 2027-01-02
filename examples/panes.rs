@@ -1,13 +1,13 @@
 //! A `Splitter` with a `RadioGroup` on one side and, on the other, an area with a right-click
 //! `Menu` and a button that opens a `Modal`.
 
+use yoru::widgets::{Button, Menu, Modal, Panel, RadioGroup, Rect, Splitter, Text};
 use yoru::{
     App,
     input::{MouseButton, MouseKind},
     raw_elements::frame::Frame,
     utils::{Color, Size, Vec2},
 };
-use yoru::widgets::{Button, Menu, Modal, Panel, RadioGroup, Rect, Splitter, Text};
 
 const BG: Color = Color::hex(0x0F1014);
 const PANEL: Color = Color::hex(0x181A20);
@@ -27,7 +27,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .build(ui);
 
             let confirm = Modal::new(Size::Px(320.0), Size::Px(150.0))
-                .on_close(move |ui| Text::set_text(ui, status, "dismissed"))
+                .on_close(move |ui| status.set_text(ui, "dismissed"))
                 .build(ui, |ui| {
                     Text::new("Delete everything?")
                         .at(Vec2::new(24.0, 24.0))
@@ -43,7 +43,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 Button::new("Delete", 120.0, 36.0)
                     .at(Vec2::new(24.0, 96.0))
                     .on_click(move |ui| {
-                        Text::set_text(ui, status, "deleted");
+                        status.set_text(ui, "deleted");
                         yes.close(ui);
                     })
                     .build(ui);
@@ -61,7 +61,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .item("Delete")
                 .on_select(move |ui, index| {
                     let name = ["Rename", "Duplicate", "Paste", "Delete"][index];
-                    Text::set_text(ui, status, &format!("picked {name}"));
+                    status.set_text(ui, &format!("picked {name}"));
                 })
                 .build();
 
@@ -78,7 +78,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 .at(Vec2::new(20.0, 20.0))
                                 .on_change(move |ui, index| {
                                     let size = ["small", "medium", "large"][index];
-                                    Text::set_text(ui, status, &format!("size: {size}"));
+                                    status.set_text(ui, &format!("size: {size}"));
                                 })
                                 .build(ui);
                         });

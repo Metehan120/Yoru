@@ -23,7 +23,7 @@ The cost of that choice: after a size-affecting change, the next layout measures
 - **Reading marks nothing.** `Deref` just returns the element.
 - **The first write marks the tree**, through `DerefMut` or `borrow_mut()`. Later writes through the same wrapper cost nothing extra.
 - **`borrow_mut_style()` and `borrow_mut_geometry()`** borrow one part and mark by what it can change. Geometry asks for a layout. A frame's style only asks for a repaint. A text's style asks for a layout, since its font size can change its size. Writing through `DerefMut` borrows the whole element and asks for a layout, so the cheap path is opt-in.
-- **`no_relayout()`** returns a wrapper whose writes do not mark, for code that writes many things and calls `ui.relayout()` once. `VirtualList` moves its rows this way.
+- **`no_redraw()`** returns a wrapper whose writes do not mark, for code that writes many things and calls `ui.relayout()` once. `VirtualList` moves its rows this way.
 
 ## Handlers
 

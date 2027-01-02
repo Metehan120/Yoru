@@ -2,13 +2,15 @@
 
 ## Where things are
 
-Yoru is a Cargo workspace of two crates: **`yoru-core`** in `core/` (everything but the widgets) and **`yoru`**, the root crate, which re-exports it and adds `src/widgets/`.
+Yoru is a Cargo workspace of three crates: **`yoru-core`** in `core/` (everything but the widgets), **`yoru`**, the root crate, which re-exports it and adds `src/widgets/`, and **`yoru-glass`** in `glass/`, the glass widgets.
 
 | Path | What is there |
 |---|---|
 | `core/src/app.rs` | `App`, the event loop, windows, `Waker` and `Mailbox` |
 | `core/src/ui.rs` | `Ui`, the public way into a window |
 | `core/src/mutable.rs` | The mutation wrappers |
+| `core/src/access.rs` | `Access`, `Role` and `Value`: what you tell a screen reader |
+| `core/src/screen_reader.rs`, `core/src/renderer/input/access.rs` | With `accessibility`: the connection through AccessKit, and the tree sent over it |
 | `core/src/states.rs` | State kept in a window: the slot arena, `State` and `SharedState` |
 | `core/src/window.rs` | Window ids, options and requests between windows |
 | `core/src/raw_elements/` | The four elements, geometry, handlers, scrollbars |
@@ -16,7 +18,8 @@ Yoru is a Cargo workspace of two crates: **`yoru-core`** in `core/` (everything 
 | `core/src/renderer/` | The tree: arena, nodes, layout, painting, input, tasks, animations, profiling, and the debug overlay's drawing |
 | `core/src/gpu/` | wgpu: the three pipelines, atlases, transforms, shaders in `wgsl/` |
 | `core/src/utils/` | Colors, geometry, easing, shapes, text layout |
-| `core/src/clipboard.rs`, `core/src/dnd/` | Clipboard and file drop |
+| `core/src/clipboard.rs`, `core/src/dnd/` | Clipboard, file drop and drag out |
+| `glass/src/` | The `yoru-glass` crate |
 | `examples/` | Runnable examples |
 | `apps/yoru-media-player/` | A video player, its own crate |
 | `benchmarks/` | The same app in Yoru and other toolkits |
@@ -40,7 +43,7 @@ cargo test --workspace -- --test-threads=1
 - **Widget tests that need the tree** (hit targets, the scene) are in `src/widgets/test.rs` and `core_test.rs`. They use `yoru_core::testing`, which exists only with the `testing` feature and is not API.
 - **Doc examples** are compiled by `cargo test`.
 
-The renderer tests build a `RenderTree` without a window or a GPU and drive it directly: nodes, dirty marking, handlers, input against hand-built hit targets, tasks and animations. The GPU tests run on a device without a window: they build every pipeline, which is when shaders are checked, and read pixels back. They skip themselves where there is no GPU. Layout needs a GPU for text, so the layout tests use a `RenderTree` with a GPU and no window (`Gpu::offscreen`, built only for tests), and skip themselves where there is none. `App::new_any_thread` lets a test build an app off the main thread, see [Debugging](../debugging.md). The tests run on separate threads, and with several GPUs opening at once the run can crash on some drivers (seen with Mesa RADV, also before the debug overlay); `cargo test -- --test-threads=1` avoids it.
+The renderer tests build a `RenderTree` without a window or a GPU and drive it directly: nodes, dirty marking, handlers, input against hand-built hit targets, tasks and animations. The GPU tests run on a device without a window: they build every pipeline, which is when shaders are checked, and read pixels back. They skip themselves where there is no GPU. Layout needs a GPU for text, so the layout tests use a `RenderTree` with a GPU and no window (`Gpu::offscreen`, built for tests and for the `headless` feature), and skip themselves where there is none. `App::new_any_thread` lets a test build an app off the main thread, see [Debugging](../debugging.md). The tests run on separate threads, and with several GPUs opening at once the run can crash on some drivers (seen with Mesa RADV, also before the debug overlay); `cargo test -- --test-threads=1` avoids it.
 
 The code blocks in this book are not compiled by `cargo test`.
 

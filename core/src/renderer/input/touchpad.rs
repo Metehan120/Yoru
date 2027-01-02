@@ -1,4 +1,5 @@
 //! The touchpad: scrolling that goes on after the fingers are lifted, pinches, and raw gestures.
+//! A smooth wheel glides the same way.
 
 use std::{
     collections::VecDeque,
@@ -25,6 +26,9 @@ const SLOWDOWN: f32 = 0.325;
 /// In pixels a second. A glide starts at no more than the fastest, and ends at the slowest.
 const FASTEST: f32 = 8000.0;
 const SLOWEST: f32 = 30.0;
+/// Seconds until what is left of a smooth wheel notch is about a third of it, unless the app set
+/// another time.
+pub const NOTCH: f32 = 0.06;
 
 pub struct Touchpad {
     /// The latest moves of the scroll under way.
@@ -54,6 +58,8 @@ struct Glide {
     /// Pixels a second.
     speed: Vec2,
     last: Instant,
+    /// Of a wheel, which has to arrive all the way, and not of fingers.
+    wheel: bool,
 }
 
 impl Touchpad {
@@ -110,6 +116,7 @@ impl RenderTree {
                         shifted: self.shifted(speed),
                         speed,
                         last: now,
+                        wheel: false,
                     });
                 }
             }
@@ -124,16 +131,61 @@ impl RenderTree {
         };
         let passed = now.saturating_duration_since(glide.last).as_secs_f32();
         // exact for any time between frames, so the distance does not depend on the display
-        let kept = (-passed / SLOWDOWN).exp();
-        let step = glide.speed * (SLOWDOWN * (1.0 - kept));
+        let (slowdown, slowest) = if glide.wheel {
+            (self.input.notch, 0.0)
+        } else {
+            (SLOWDOWN, SLOWEST)
+        };
+        let kept = (-passed / slowdown).exp();
+        let mut step = glide.speed * (slowdown * (1.0 - kept));
         glide.speed *= kept;
         glide.last = now;
+        // the last half pixel is not worth a frame of its own
+        if glide.wheel && length(glide.speed) * slowdown < 0.5 {
+            step = step + glide.speed * slowdown;
+            glide.speed = Vec2::ZERO;
+        }
 
         let scrolled = self.scroll_through(&glide.targets, step, glide.shifted);
-        if (scrolled || step == Vec2::ZERO) && length(glide.speed) > SLOWEST {
+        if (scrolled || step == Vec2::ZERO) && length(glide.speed) > slowest {
             self.input.touchpad.glide = Some(glide);
         }
         scrolled
+    }
+
+    /// Scrolls by a wheel notch over the frames to come, see `Ui::set_smooth_scrolling`.
+    /// Returns whether a frame is needed.
+    pub fn smooth_scroll(&mut self, cursor: Vec2, wheel: Vec2, now: Instant) -> bool {
+        let targets = self.scroll_targets(cursor);
+        // a handler counts the wheel in steps of its own, such as a month for each
+        if targets.iter().any(|&(_, handles)| handles) {
+            self.input.touchpad.stop();
+            return self.scroll_through(&targets, wheel, self.shifted(wheel));
+        }
+        if targets.is_empty() {
+            return false;
+        }
+        let shifted = self.shifted(wheel);
+        let mut speed = wheel * (1.0 / self.input.notch);
+        let mut last = now;
+        // what is left of the notches before goes with this one, unless it turns back
+        if let Some(old) = self.input.touchpad.glide.take()
+            && old.wheel
+            && old.targets == targets
+            && old.shifted == shifted
+            && old.speed.x() * speed.x() + old.speed.y() * speed.y() > 0.0
+        {
+            speed = speed + old.speed;
+            last = old.last;
+        }
+        self.input.touchpad.glide = Some(Glide {
+            targets,
+            shifted,
+            speed,
+            last,
+            wheel: true,
+        });
+        true
     }
 
     /// Raw input for `on_touchpad`.

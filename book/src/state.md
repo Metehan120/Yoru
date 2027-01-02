@@ -28,55 +28,58 @@ When the UI is built from a collection, put the line that connects the two in a 
 
 ```rust,ignore
 use yoru::{
-    App, NodeId, Ui,
+    App, FrameHandle, Ui,
     utils::{Color, Size},
     widgets::{Panel, Text, TextInput},
 };
 
-fn show(ui: &mut Ui, list: NodeId, todos: &[String]) {
-    ui.clear_children(list);
-    ui.child_of(list, |ui| {
+/// Draws the list again from the data.
+fn show(ui: &mut Ui, list: FrameHandle, todos: &[String]) {
+    let _ = list.clear(ui);
+    list.add(ui, |ui| {
         for todo in todos {
-            Text::new(todo.as_str()).build(ui);
+            Text::new(todo).build(ui);
         }
     });
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut app = App::new();
+
     app.setup(|ui| {
         let todos = ui.add_state(Vec::<String>::new());
+
         let list = Panel::new(Size::Px(320.0), Size::Px(240.0), Color::hex(0x181A20))
             .scrollable(true)
             .build(ui, |_| {});
-        let count = Text::new("0 todos").build(ui);
 
         TextInput::new(240.0)
+            .placeholder("New todo")
             .on_submit(move |ui, text| {
-                let mut todos = todos.borrow_mut();
-                todos.push(text.to_string());
-                show(ui, list, &todos);
-                Text::set_text(ui, count, &format!("{} todos", todos.len()));
+                // first change the data, then show it
+                todos.borrow_mut().push(text.to_string());
+                show(ui, list, &todos.borrow());
             })
             .build(ui);
     });
+
     app.run()
 }
 ```
 
-The data is in the window's state. The handler changes it, then calls `show` and updates the counter. Nothing else ever touches `list` or `count`, so they cannot disagree with the data.
+The data is in the window's state. The handler changes it, then calls `show`. Nothing else ever touches `list`, so it cannot disagree with the data.
 
-For a list that can get long, rebuilding every row is the wrong tool. `VirtualList` builds only the rows in view and asks you for each one, and you tell it how many there are with `set_count`. See [Containers and lists](widgets/containers.md).
+For a list that can get long, rebuilding every row is the wrong tool. `VirtualList` builds only the rows in view and asks you for each one, and you tell it how many there are with `set_count`. See [Lists and tables](widgets/lists.md).
 
 ## Changing only what changed
 
 Rebuilding is simple, and it is fine for a few dozen elements. For more, change the element that is affected and leave the rest:
 
-- A label: `Text::set_text(ui, id, "..")`.
+- A label: `id.set_text(ui, "..")`.
 - A color or a size: `ui.frame_mut(id)` or `ui.text_mut(id)`, and write the field. Yoru notices what you wrote.
-- One row of a list: keep the row's `NodeId` next to the item in your data, and change that node.
+- One row of a list: keep the row's handle next to the item in your data, and change that node.
 
-Writing to an element marks the window for a new frame by itself. Reading marks nothing. See [State and handlers](state-and-handlers.md#intelligent-mutables).
+Writing to an element marks the window for a new frame by itself. Reading marks nothing. See [Handlers](handlers.md#intelligent-mutables).
 
 ## Handles and ids
 
@@ -85,10 +88,16 @@ Writing to an element marks the window for a new frame by itself. Reading marks 
 The handle also has an `id`, which is `Copy`. `ui.state_mut::<T>(id)` gets the value back with a plain `&mut`, which the borrow checker checks, so there is no runtime borrow flag and nothing to panic. In return, the borrow lasts as long as you hold the result, and you cannot call another `ui` method meanwhile:
 
 ```rust,ignore
-let count = ui.add_state(0).id;               // the handle drops at the `;`, only the id is kept
-button.set_on_click(move |ui, _| {
-    *ui.state_mut::<i32>(count).unwrap() += 1;
-});
+// the shared handle is dropped at the `;`, and only the id is kept
+let count = ui.add_state(0).id;
+
+Button::new("Count", 120.0, 36.0)
+    .on_click(move |ui| {
+        if let Some(mut count) = ui.state_mut::<i32>(count) {
+            *count += 1;
+        }
+    })
+    .build(ui);
 ```
 
 Use the handle when a handler needs the state and `ui` together, and the id when the handler is short and does one thing. They can be mixed, with one rule: while any handle for a state is alive, `state_mut` finds nothing for it. `ui.add_state(0).id` drops its handle at the end of the statement, so the state is free right away.
@@ -102,10 +111,12 @@ Removing an element does not remove your state, and removing a state does not re
 If a state belongs to one part of the UI, remove it where you remove that part:
 
 ```rust,ignore
-close.set_on_click(ui, move |ui| {
-    ui.remove_element(panel);
-    ui.remove_state(todos.id);
-});
+Button::new("Close", 100.0, 36.0)
+    .on_click(move |ui| {
+        let _ = panel.remove(ui);
+        let _ = ui.remove_state(todos.id);
+    })
+    .build(ui);
 ```
 
 A handle from `shared_state` keeps the value alive until it is dropped, so a closure that still holds one can use the state after `remove_state`, but nothing can find it by id any more.
@@ -124,21 +135,26 @@ enum Loaded {
 }
 
 let todos = ui.add_state(Vec::<String>::new());
+
+// what to do with each message, on the UI thread
 let mailbox = ui.on_message(move |ui, message: Loaded| match message {
-    Loaded::Progress(done) => Text::set_text(ui, status, &format!("{:.0}%", done * 100.0)),
+    Loaded::Progress(done) => status.set_text(ui, format!("{:.0}%", done * 100.0)),
+    Loaded::Failed(error) => status.set_text(ui, error),
     Loaded::Done(items) => {
         *todos.borrow_mut() = items;
         show(ui, list, &todos.borrow());
     }
-    Loaded::Failed(error) => Text::set_text(ui, status, &error),
 });
 
+// the slow work, on another thread
 std::thread::spawn(move || {
-    mailbox.send(Loaded::Progress(0.5)).ok();
-    match read_todos() {
-        Ok(items) => mailbox.send(Loaded::Done(items)).ok(),
-        Err(error) => mailbox.send(Loaded::Failed(error.to_string())).ok(),
+    let _ = mailbox.send(Loaded::Progress(0.5));
+
+    let result = match read_todos() {
+        Ok(items) => Loaded::Done(items),
+        Err(error) => Loaded::Failed(error.to_string()),
     };
+    let _ = mailbox.send(result);
 });
 ```
 

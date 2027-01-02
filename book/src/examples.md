@@ -6,7 +6,10 @@ Clone the repository and run an example with `cargo run --release --example <nam
 |---|---|
 | `anime` | A sidebar and a wrapping grid of cards with hover and click, inside a scroll area |
 | `todo` | A todo app from the widgets: text input, tabs, checkboxes and a virtual list. Pass `36k` or `250k` for a very large list, and `plain` to turn the virtual list off |
-| `widgets` | Most of the widgets on one screen |
+| `studio` | Every widget, on its own with its code or all on one screen, with frame times and a switch to the white theme |
+| `drag_and_drop` | Cards dragged between boxes, text and files dragged out to other apps, and files dropped in |
+| `tray` | An app that stays in the system tray when closed, with `--features tray` |
+| `app_shell` | A menu bar with shortcuts and zoom, a tree and SVG icons, with `--features svg` |
 | `icons` | Every built-in icon. Click one for its name |
 | `mutations` | Adding and removing nodes by id while the app runs, and what a removed id answers |
 | `windows` | Opens more windows, which send messages back to the first |
@@ -18,9 +21,10 @@ Clone the repository and run an example with `cargo run --release --example <nam
 | `markdown` | The `Markdown` widget in a scroll area. Pass a file to show your own |
 | `shapes` | Circles, triangles, images and other shapes |
 | `round_clip` | What `.round_clip(true)` cuts: lists, images, text, tilted and nested panels, with a toggle to compare |
+| `screen_reader` | A [screen reader](accessibility.md) tree built by hand, with `--features accessibility` |
+| `theme` | Yoru's white theme, with a switch back to the dark one |
+| `shared_looks` | One switch that changes frames, texts, buttons and a layout gap |
 | `table` | A table of 100,000 rows to sort, resize, select and jump around in |
-| `text_input`, `slider`, `tabs`, `hover` | One widget each |
-| `anime_small` | A smaller take on `anime` |
 
 ## Lantern Duel
 

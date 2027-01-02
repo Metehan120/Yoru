@@ -1,10 +1,11 @@
-use crate::widgets::ACCENT;
+use crate::widgets::motion::{Motion, POP};
+use crate::widgets::theme::{Widget, WidgetColor};
 use crate::{
-    Ui,
+    FrameHandle, Ui,
     input::MouseEvent,
     raw_elements::MouseHandler,
     raw_elements::{NodeId, frame::Frame},
-    utils::{Backdrop, Color, Size, Vec2},
+    utils::{Backdrop, Color, Ease, Size, Vec2},
     widgets::common::glass,
 };
 
@@ -21,8 +22,8 @@ pub struct ProgressBarStyle {
 impl Default for ProgressBarStyle {
     fn default() -> Self {
         Self {
-            track: Color::hex(0x23262F),
-            fill: ACCENT,
+            track: WidgetColor::Track.of(Widget::ProgressBar, Color::hex(0x23262F)),
+            fill: Widget::ProgressBar.accent(),
             fill_gradient: None,
             height: 8.0,
             radius: None,
@@ -33,17 +34,54 @@ impl Default for ProgressBarStyle {
 /// Moves a built `ProgressBar`.
 #[derive(Clone, Copy)]
 pub struct ProgressHandle {
-    pub bar: NodeId,
-    fill: NodeId,
+    motion: Motion,
+    pub bar: FrameHandle,
+    fill: FrameHandle,
     width: f32,
 }
 
 impl ProgressHandle {
+    pub fn set_style(&self, ui: &mut Ui, style: ProgressBarStyle) {
+        let look = |color: Color, to: Option<Color>| {
+            let mut frame = Frame::new(Size::Px(0.0), Size::Px(0.0), color);
+            if let Some(to) = to {
+                frame = frame.gradient(to, 90.0);
+            }
+            match style.radius {
+                Some(radius) => frame.radius(radius).style,
+                None => frame.circle().style,
+            }
+        };
+        for (id, look) in [
+            (self.bar, look(style.track, None)),
+            (self.fill, look(style.fill, style.fill_gradient)),
+        ] {
+            if let Some(mut frame) = id.get_mut(ui) {
+                frame.style = look;
+                frame.geometry.height = Size::Px(style.height);
+            }
+        }
+    }
+
     /// From 0 (empty) to 1 (full).
     pub fn set(&self, ui: &mut Ui, value: f32) {
-        if let Some(mut f) = ui.frame_mut(self.fill) {
-            f.geometry.width = Size::Px(value.clamp(0.0, 1.0) * self.width);
-        }
+        let to = value.clamp(0.0, 1.0) * self.width;
+        let Some(mut f) = self.fill.get_mut(ui) else {
+            return;
+        };
+        let from = match f.geometry.width {
+            Size::Px(width) => width,
+            _ => to,
+        };
+        f.geometry.width = Size::Px(to);
+        let Some(time) = self.motion.time(POP) else {
+            return;
+        };
+        self.fill.animate(ui, time, Ease::Out, move |ui, fill, t| {
+            if let Some(geometry) = fill.get_geometry(ui) {
+                geometry.width = Size::Px(from + (to - from) * t);
+            }
+        });
     }
 }
 
@@ -59,6 +97,7 @@ impl ProgressHandle {
 /// # }
 /// ```
 pub struct ProgressBar {
+    motion: Motion,
     width: f32,
     value: f32,
     at: Vec2,
@@ -73,6 +112,7 @@ impl ProgressBar {
         Self {
             width,
             value: 0.0,
+            motion: Motion::default(),
             at: Vec2::ZERO,
             visible: true,
             on_mouse: None,
@@ -117,6 +157,8 @@ impl ProgressBar {
         self
     }
 
+    animated_builder!(motion);
+
     backdrop_builder!("the track", backdrop);
 
     pub fn style(mut self, style: ProgressBarStyle) -> Self {
@@ -133,6 +175,7 @@ impl ProgressBar {
             style,
             backdrop,
             on_mouse,
+            motion,
         } = self;
 
         let rounded = |frame: Frame| match style.radius {
@@ -148,13 +191,13 @@ impl ProgressBar {
         let bar = ui.frame(glass(track, backdrop));
 
         if on_mouse.is_some()
-            && let Some(mut frame) = ui.frame_mut(bar)
+            && let Some(mut frame) = bar.get_mut(ui)
         {
             frame.handlers.get_or_insert_default().input.mouse = on_mouse;
         }
 
         let mut fill = None;
-        ui.child_of(bar, |ui| {
+        bar.add(ui, |ui| {
             let mut frame = Frame::new(Size::Px(value * width), Size::Px(style.height), style.fill);
             if let Some(to) = style.fill_gradient {
                 frame = frame.gradient(to, 90.0);
@@ -163,9 +206,10 @@ impl ProgressBar {
         });
 
         ProgressHandle {
-            bar,
+            bar: bar,
             fill: fill.expect("child_of runs its closure"),
             width,
+            motion,
         }
     }
 }

@@ -1,8 +1,9 @@
 use std::{cell::Cell, rc::Rc, time::Duration};
 
-use crate::widgets::{ACCENT, Ring};
+use crate::widgets::Ring;
+use crate::widgets::theme::Widget;
 use crate::{
-    NodeId, Ui,
+    FrameHandle, NodeId, Ui,
     utils::{Color, Ease, Vec2},
 };
 
@@ -21,10 +22,27 @@ pub struct SpinnerStyle {
 impl Default for SpinnerStyle {
     fn default() -> Self {
         Self {
-            color: ACCENT,
+            color: Widget::Spinner.accent(),
             thickness: 3.0,
             turn: Duration::from_millis(900),
         }
+    }
+}
+
+/// Changes a built `Spinner`.
+#[derive(Clone)]
+pub struct SpinnerHandle {
+    pub root: FrameHandle,
+    turn: Rc<Cell<Duration>>,
+}
+
+handle_methods!(SpinnerHandle);
+
+impl SpinnerHandle {
+    /// A new time of a turn is taken from the next one on.
+    pub fn set_style(&self, ui: &mut Ui, style: SpinnerStyle) {
+        self.turn.set(style.turn);
+        Ring::set_look(ui, self.root, style.thickness, style.color);
     }
 }
 
@@ -75,13 +93,14 @@ impl Spinner {
     }
 
     /// Hides or shows a built one.
-    pub fn set_visible(ui: &mut Ui, id: NodeId, visible: bool) {
+    pub fn set_visible(ui: &mut Ui, id: impl Into<NodeId>, visible: bool) {
+        let id = id.into();
         if let Some(mut f) = ui.frame_mut(id) {
             f.visible = visible;
         }
     }
 
-    pub fn build(self, ui: &mut Ui) -> NodeId {
+    pub fn build(self, ui: &mut Ui) -> SpinnerHandle {
         let SpinnerStyle {
             color,
             thickness,
@@ -96,17 +115,19 @@ impl Spinner {
         // an update runs after the animations of the same frame, so the next turn follows at once,
         // and showing it draws a frame, which starts it again
         let turning = Rc::new(Cell::new(false));
-        ui.on_update(root, move |ui, id| {
-            if turning.get() || !ui.is_shown(id) {
+        let time = Rc::new(Cell::new(turn));
+        let wanted = time.clone();
+        root.on_update(ui, move |ui, id| {
+            if turning.get() || !id.is_shown(ui) {
                 return;
             }
             turning.set(true);
             let turning = turning.clone();
-            ui.animate(id, turn, Ease::Linear, move |ui, id, t| {
+            id.animate(ui, wanted.get(), Ease::Linear, move |ui, id, t| {
                 Ring::set_sweep(ui, id, 360.0 * t, SWEEP);
                 turning.set(t < 1.0);
             });
         });
-        root
+        SpinnerHandle { root, turn: time }
     }
 }

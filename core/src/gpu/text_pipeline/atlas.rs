@@ -298,18 +298,16 @@ fn stroked(
         .hint(!key.flags.contains(CacheKeyFlags::DISABLE_HINTING));
     if let Some(range) = font.variations().find_by_tag(weight) {
         let value = f32::from(key.font_weight.0).clamp(range.min_value(), range.max_value());
-        builder = builder.normalized_coords(
-            font.variations()
-                .normalized_coords([(weight, value)]),
-        );
+        builder = builder.normalized_coords(font.variations().normalized_coords([(weight, value)]));
     }
     let mut offset = Vector::new(key.x_bin.as_float(), key.y_bin.as_float());
     if key.flags.contains(CacheKeyFlags::PIXEL_FONT) {
         offset = Vector::new(offset.x.round(), offset.y.round());
     }
-    let italic = key.flags.contains(CacheKeyFlags::FAKE_ITALIC).then(|| {
-        Transform::skew(Angle::from_degrees(14.0), Angle::from_degrees(0.0))
-    });
+    let italic = key
+        .flags
+        .contains(CacheKeyFlags::FAKE_ITALIC)
+        .then(|| Transform::skew(Angle::from_degrees(14.0), Angle::from_degrees(0.0)));
     let mut stroke = Stroke::new(reach * 2.0);
     stroke.join(Join::Round);
     Render::new(&[Source::Outline])

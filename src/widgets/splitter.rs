@@ -1,12 +1,14 @@
+use crate::StackHandle;
 use crate::widgets::common::{Callback, after_layout};
+use crate::widgets::motion::Motion;
+use crate::widgets::theme::{Widget, WidgetColor};
 use std::{cell::Cell, rc::Rc};
 
-use crate::widgets::ACCENT;
 use crate::{
-    NodeId, Ui,
+    FrameHandle, NodeId, Ui,
     input::DragPhase,
     layout::{Axis, StackLayout},
-    raw_elements::{frame::Frame},
+    raw_elements::frame::Frame,
     utils::{Color, Cursor, Size, Vec2},
 };
 
@@ -23,8 +25,8 @@ pub struct SplitterStyle {
 impl Default for SplitterStyle {
     fn default() -> Self {
         Self {
-            divider: Color::hex(0x2E313B),
-            hover: ACCENT,
+            divider: WidgetColor::Border.of(Widget::Splitter, Color::hex(0x2E313B)),
+            hover: Widget::Splitter.accent(),
             thickness: 6.0,
         }
     }
@@ -40,7 +42,7 @@ struct State {
     grabbed: Cell<f32>,
     min_first: f32,
     min_second: f32,
-    thickness: f32,
+    thickness: Cell<f32>,
 }
 
 impl State {
@@ -51,7 +53,7 @@ impl State {
         if total <= 0.0 {
             return wanted.max(self.min_first);
         }
-        let most = (total - self.thickness - self.min_second).max(self.min_first);
+        let most = (total - self.thickness.get() - self.min_second).max(self.min_first);
         wanted.clamp(self.min_first, most)
     }
 }
@@ -59,23 +61,38 @@ impl State {
 /// Reads and changes a built `Splitter`.
 #[derive(Clone)]
 pub struct SplitterHandle {
-    pub root: NodeId,
+    pub root: StackHandle,
     /// The left pane, or the top one.
-    pub first: NodeId,
-    pub divider: NodeId,
+    pub first: FrameHandle,
+    pub divider: FrameHandle,
     /// The right pane, or the bottom one.
-    pub second: NodeId,
+    pub second: FrameHandle,
     state: Rc<State>,
     on_resize: Callback<f32>,
+    motion: Motion,
 }
 
 impl From<SplitterHandle> for NodeId {
     fn from(handle: SplitterHandle) -> Self {
-        handle.root
+        handle.root.id
     }
 }
 
 impl SplitterHandle {
+    pub fn set_style(&self, ui: &mut Ui, style: SplitterStyle) {
+        self.state.thickness.set(style.thickness);
+        if let Some(mut frame) = self.divider.get_mut(ui) {
+            frame.style.color = style.divider;
+            match self.state.axis {
+                Axis::Horizontal => frame.geometry.width = Size::Px(style.thickness),
+                Axis::Vertical => frame.geometry.height = Size::Px(style.thickness),
+            }
+            self.motion
+                .hover(&mut frame, self.divider, style.divider, style.hover);
+        }
+        self.fit(ui, self.state.wanted.get());
+    }
+
     /// The size of the first pane, along the axis.
     pub fn size(&self) -> f32 {
         self.state.size.get()
@@ -99,14 +116,14 @@ impl SplitterHandle {
     }
 
     pub fn set_at(&self, ui: &mut Ui, offset: impl Into<Vec2>) {
-        if let Some(mut s) = ui.stack_mut(self.root) {
+        if let Some(mut s) = self.root.get_mut(ui) {
             s.geometry.offset = offset.into();
         }
     }
 
     pub fn set_visible(&self, ui: &mut Ui, visible: bool) {
-        if let Some(mut s) = ui.stack_mut(self.root) {
-            s.visible = visible;
+        if let Some(mut element) = self.root.get_mut(ui) {
+            element.visible = visible;
         }
     }
 
@@ -119,15 +136,16 @@ impl SplitterHandle {
 
     fn fit(&self, ui: &mut Ui, wanted: f32) -> bool {
         let state = &self.state;
-        let total = ui
-            .area(self.root)
+        let total = self
+            .root
+            .area(ui)
             .map_or(0.0, |area| state.axis.main(area.size));
         let size = state.clamp(wanted, total);
         if size == state.size.get() {
             return false;
         }
         state.size.set(size);
-        if let Some(mut pane) = ui.frame_mut(self.first) {
+        if let Some(mut pane) = self.first.get_mut(ui) {
             match state.axis {
                 Axis::Horizontal => pane.geometry.width = Size::Px(size),
                 Axis::Vertical => pane.geometry.height = Size::Px(size),
@@ -158,6 +176,7 @@ impl SplitterHandle {
 /// # }
 /// ```
 pub struct Splitter {
+    motion: Motion,
     axis: Axis,
     width: Size,
     height: Size,
@@ -174,6 +193,7 @@ impl Splitter {
     fn new(axis: Axis, width: Size, height: Size) -> Self {
         Self {
             axis,
+            motion: Motion::default(),
             width,
             height,
             first: 200.0,
@@ -218,6 +238,8 @@ impl Splitter {
         self
     }
 
+    animated_builder!(motion);
+
     pub fn style(mut self, style: SplitterStyle) -> Self {
         self.style = style;
         self
@@ -246,7 +268,7 @@ impl Splitter {
         first: impl FnOnce(&mut Ui),
         second: impl FnOnce(&mut Ui),
     ) -> SplitterHandle {
-        let (axis, style) = (self.axis, self.style);
+        let (axis, style, motion) = (self.axis, self.style, self.motion);
         let clear = Color::TRANSPARENT;
         let state = Rc::new(State {
             axis,
@@ -255,7 +277,7 @@ impl Splitter {
             grabbed: Cell::new(0.0),
             min_first: self.min_first,
             min_second: self.min_second,
-            thickness: style.thickness,
+            thickness: Cell::new(style.thickness),
         });
 
         let mut layout = StackLayout::new(axis, self.width, self.height);
@@ -269,11 +291,11 @@ impl Splitter {
             Axis::Vertical => (across, size),
         };
 
-        let (mut pane1, mut bar, mut pane2) = (NodeId::DEAD, NodeId::DEAD, NodeId::DEAD);
+        let mut parts = None;
         let root = ui.stack(layout, |ui| {
             let (w, h) = along(Size::Px(state.size.get()));
-            pane1 = ui.frame(Frame::new(w, h, clear).clip(true));
-            ui.child_of(pane1, first);
+            let pane1 = ui.frame(Frame::new(w, h, clear).clip(true));
+            pane1.add(ui, first);
 
             let (w, h) = along(Size::Px(style.thickness));
             let mut divider = Frame::new(w, h, style.divider);
@@ -281,12 +303,14 @@ impl Splitter {
                 Axis::Horizontal => Cursor::ResizeHorizontal,
                 Axis::Vertical => Cursor::ResizeVertical,
             });
-            bar = ui.frame(divider);
+            let bar = ui.frame(divider);
 
             let (w, h) = along(Size::Fill);
-            pane2 = ui.frame(Frame::new(w, h, clear).clip(true));
-            ui.child_of(pane2, second);
+            let pane2 = ui.frame(Frame::new(w, h, clear).clip(true));
+            pane2.add(ui, second);
+            parts = Some((pane1, bar, pane2));
         });
+        let (pane1, bar, pane2) = parts.expect("stack runs its closure");
 
         let handle = SplitterHandle {
             root,
@@ -295,6 +319,7 @@ impl Splitter {
             second: pane2,
             state,
             on_resize: Callback::default(),
+            motion,
         };
         if let Some(mut f) = self.on_resize {
             handle.on_resize.set(move |ui, &size| f(ui, size));
@@ -307,10 +332,9 @@ impl Splitter {
         });
 
         let inner = handle.clone();
-        if let Some(mut frame) = ui.frame_mut(bar) {
+        if let Some(mut frame) = bar.get_mut(ui) {
             let (rest, hover) = (style.divider, style.hover);
-            frame.set_on_hover(move |_, (mut s, _)| s.color = hover);
-            frame.set_on_leave(move |_, (mut s, _)| s.color = rest);
+            motion.hover(&mut frame, bar, rest, hover);
             frame.set_on_drag(move |ui, _, drag| {
                 if drag.phase == DragPhase::Start {
                     inner.state.grabbed.set(inner.state.size.get());

@@ -23,9 +23,9 @@
 //!     .build(ui);
 //! save.set_text(ui, "Saved");
 //!
-//! // a plain `Text` and a few others return the `NodeId` itself
+//! // a plain `Text` returns the `TextHandle` of its element
 //! let label = Text::new("hello").build(ui);
-//! Text::set_text(ui, label, "bye");
+//! label.set_text(ui, "bye");
 //! # }
 //! ```
 //!
@@ -43,17 +43,8 @@
 //! `HoverArea`, `Collapsible` for content under a header that hides it, `Splitter` for two panes with a
 //! draggable divider, and `VirtualList`, for long lists, which only builds the rows that are on
 //! screen, and `Table`, the same with columns to sort and resize. Over the rest: `Modal` for a card that takes all the input, `Popover` for any content under a button, and `Menu` for a list that
-//! opens at the pointer or under a node.
-
-use crate::utils::Color;
-
-/// Yoru's amber, the default for what is selected, filled or focused.
-pub const ACCENT: Color = Color::hex(0xFFB454);
-/// [`ACCENT`] under the pointer.
-pub const ACCENT_HOVER: Color = Color::hex(0xFFC474);
-/// The default for text and marks on top of [`ACCENT`], where white is hard to read. A style
-/// that swaps in a dark background should set its text color too.
-pub const ON_ACCENT: Color = Color::hex(0x15130E);
+//! opens at the pointer or under a node. `MenuBar` is the row of menus of an app, and `TreeView` a
+//! list of things in things, such as folders. `TitleBar` is for a window without decorations.
 
 macro_rules! frame_methods {
     () => {
@@ -391,6 +382,8 @@ mod checkbox;
 mod collapsible;
 mod color_picker;
 mod combo_box;
+#[cfg(test)]
+mod core_test;
 mod date_picker;
 mod dropdown;
 mod hover_area;
@@ -398,7 +391,9 @@ mod image;
 #[cfg(feature = "markdown")]
 mod markdown;
 mod menu;
+mod menu_bar;
 mod modal;
+pub(crate) mod motion;
 mod number_input;
 mod panel;
 mod password_input;
@@ -410,32 +405,38 @@ mod shapes;
 mod slider;
 mod spinner;
 mod splitter;
+#[cfg(feature = "svg")]
+mod svg;
 mod table;
 mod tabs;
+#[cfg(test)]
+mod test;
 mod text;
 mod text_input;
+mod theme;
+mod title_bar;
 mod toast;
 mod toggle;
 pub(crate) mod tooltip;
+mod tree_view;
 mod virtual_list;
-#[cfg(test)]
-mod core_test;
-#[cfg(test)]
-mod test;
 #[cfg(feature = "markdown")]
-pub use markdown::{Markdown, MarkdownHandle, MarkdownStyle};
+pub use markdown::{Markdown, MarkdownHandle, MarkdownImage, MarkdownStyle};
+#[cfg(feature = "svg")]
+pub use svg::Svg;
 pub use {
     button::*,
     canvas::*,
     checkbox::*,
-    color_picker::{ColorPicker, ColorPickerHandle, ColorPickerStyle},
     collapsible::{Collapsible, CollapsibleHandle, CollapsibleStyle},
+    color_picker::{ColorPicker, ColorPickerHandle, ColorPickerStyle},
     combo_box::{ComboBox, ComboBoxHandle, ComboBoxStyle},
     date_picker::{Date, DatePicker, DatePickerHandle, DatePickerStyle},
     dropdown::{Dropdown, DropdownHandle, DropdownStyle},
     hover_area::*,
     image::*,
     menu::{Menu, MenuHandle, MenuStyle},
+    menu_bar::{MenuBar, MenuBarHandle, MenuBarStyle},
     modal::{Modal, ModalHandle, ModalStyle},
     number_input::{NumberInput, NumberInputHandle, NumberInputStyle},
     panel::*,
@@ -446,14 +447,89 @@ pub use {
     scroll_area::*,
     shapes::*,
     slider::*,
-    spinner::{Spinner, SpinnerStyle},
+    spinner::{Spinner, SpinnerHandle, SpinnerStyle},
     splitter::{Splitter, SplitterHandle, SplitterStyle},
     table::{Table, TableHandle, TableSort, TableStyle},
     tabs::*,
     text::*,
     text_input::*,
+    theme::{ACCENT, ACCENT_HOVER, GlobalWidgetTheme, ON_ACCENT, Widget, WidgetColor, WidgetTheme},
+    title_bar::*,
     toast::{Toast, ToastHandle, ToastStyle},
     toggle::*,
     tooltip::{Tooltip, TooltipHandle, TooltipStyle},
+    tree_view::{TreeView, TreeViewHandle, TreeViewStyle},
     virtual_list::*,
 };
+
+macro_rules! styled {
+    ($($(#[$meta:meta])? $handle:ident: $style:ident, $node:ident);* $(;)?) => {$(
+        $(#[$meta])?
+        impl yoru_core::Styled for $handle {
+            type Style = $style;
+
+            fn node(&self) -> Option<yoru_core::NodeId> {
+                Some(self.$node.into())
+            }
+
+            fn apply(&self, ui: &mut yoru_core::Ui, style: &$style) {
+                self.set_style(ui, style.clone());
+            }
+        }
+    )*};
+}
+
+// the handles that `Shared::attach_widget` takes
+styled!(
+    ButtonHandle: ButtonStyle, root;
+    CheckboxHandle: CheckboxStyle, root;
+    CollapsibleHandle: CollapsibleStyle, root;
+    ColorPickerHandle: ColorPickerStyle, root;
+    ComboBoxHandle: ComboBoxStyle, root;
+    DatePickerHandle: DatePickerStyle, root;
+    DropdownHandle: DropdownStyle, root;
+    #[cfg(feature = "markdown")]
+    MarkdownHandle: MarkdownStyle, root;
+    HoverAreaHandle: HoverAreaStyle, root;
+    MenuBarHandle: MenuBarStyle, root;
+    ModalHandle: ModalStyle, root;
+    NumberInputHandle: NumberInputStyle, root;
+    PopoverHandle: PopoverStyle, card;
+    ProgressHandle: ProgressBarStyle, bar;
+    RadioGroupHandle: RadioStyle, root;
+    SliderHandle: SliderStyle, root;
+    SpinnerHandle: SpinnerStyle, root;
+    SplitterHandle: SplitterStyle, root;
+    TableHandle: TableStyle, root;
+    TabsHandle: TabsStyle, root;
+    TextInputHandle: TextInputStyle, root;
+    TitleBarHandle: TitleBarStyle, root;
+    ToastHandle: ToastStyle, root;
+    ToggleHandle: ToggleStyle, root;
+    TreeViewHandle: TreeViewStyle, root;
+    VirtualHandle: VirtualListStyle, list;
+);
+
+impl yoru_core::Styled for TooltipHandle {
+    type Style = TooltipStyle;
+
+    fn node(&self) -> Option<yoru_core::NodeId> {
+        Some(self.target())
+    }
+
+    fn apply(&self, ui: &mut yoru_core::Ui, style: &TooltipStyle) {
+        self.set_style(ui, *style);
+    }
+}
+
+impl yoru_core::Styled for MenuHandle {
+    type Style = MenuStyle;
+
+    fn node(&self) -> Option<yoru_core::NodeId> {
+        None
+    }
+
+    fn apply(&self, ui: &mut yoru_core::Ui, style: &MenuStyle) {
+        self.set_style(ui, *style);
+    }
+}

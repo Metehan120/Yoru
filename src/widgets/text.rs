@@ -1,7 +1,8 @@
 #[cfg(feature = "icons")]
 use crate::utils::Icon;
+use crate::widgets::theme::Widget;
 use crate::{
-    Ui,
+    TextHandle, Ui,
     input::{Drag, KeyEvent, Pinch, TouchpadEvent},
     raw_elements::{MouseEvent, NodeId, Pointer, text},
     utils::{Color, Cursor, Font, Size, Span, TextAlign, Vec2, Weight, Wrap},
@@ -20,7 +21,7 @@ use crate::{
 ///     .width(Size::Px(240.0))
 ///     .build(ui);
 ///
-/// Text::set_text(ui, title, "Preferences");
+/// title.set_text(ui, "Preferences");
 /// # }
 /// ```
 pub struct Text {
@@ -34,9 +35,12 @@ impl Text {
     /// Fills the width and is one line high unless set.
     pub fn new(text: &str) -> Self {
         let (width, height) = (Size::Fill, Size::Px(0.0));
+        let color = Widget::Text.text();
+        let mut element = text::RawText::new(text.to_string(), width, height, 15.0, color);
+        element.selectable = true;
+        element.selection_color = Widget::Text.accent().alpha(90);
         Self {
-            element: text::RawText::new(text.to_string(), width, height, 15.0, Color::WHITE)
-                .selectable(true),
+            element,
             height: None,
         }
     }
@@ -240,7 +244,7 @@ impl Text {
         self
     }
 
-    /// Keeps the text out of selections that run across texts, see `Ui::disable_global_select`.
+    /// Keeps the text out of selections that run across texts, see `Ui::set_global_select`.
     /// A drag over it passes it by, and a selection that starts in it stays in it. It can still
     /// be selected alone.
     ///
@@ -397,32 +401,6 @@ impl Text {
         self
     }
 
-    /// Replaces the text of a built `Text` and clears its selection.
-    pub fn set_text(ui: &mut Ui, id: NodeId, text: &str) {
-        if let Some(mut l) = ui.text_mut(id) {
-            l.text = text.to_string().into();
-            l.selection = None;
-        }
-    }
-
-    /// Replaces the text of a built `Text` with styled pieces.
-    ///
-    /// ```
-    /// # use yoru::{widgets::Text, utils::{Color, Span}};
-    /// # fn demo(ui: &mut yoru::Ui) {
-    /// let status = Text::new("building").build(ui);
-    /// Text::set_rich(ui, status, [
-    ///     Span::new("ok ").color(Color::hex(0x30A46C)).bold(),
-    ///     Span::new("build finished"),
-    /// ]);
-    /// # }
-    /// ```
-    pub fn set_rich(ui: &mut Ui, id: NodeId, spans: impl IntoIterator<Item = Span>) {
-        if let Some(mut l) = ui.text_mut(id) {
-            l.set_spans(spans);
-        }
-    }
-
     /// Whether a click gives it the focus, which key events go to.
     pub fn focus_on_click(mut self, focus: bool) -> Self {
         self.element.focus_on_click = focus;
@@ -466,7 +444,7 @@ impl Text {
         self
     }
 
-    pub fn build(mut self, ui: &mut Ui) -> NodeId {
+    pub fn build(mut self, ui: &mut Ui) -> TextHandle {
         // the first line with the room widgets give text, as before line heights could be set
         let style = &self.element.style;
         let line = style.line_px();

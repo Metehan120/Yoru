@@ -1,4 +1,4 @@
-# Input
+# Events
 
 ## On elements
 
@@ -6,83 +6,21 @@ Elements take handlers for click, hover, leave, move, drag, wheel, pinch, touchp
 
 Input goes to the topmost element under the cursor that wants it. It does **not** bubble up to parents.
 
-## Dragging
-
-```rust,ignore
-Rect::new(Size::Px(40.0), Size::Px(40.0), Color::hex(0xFFB454))
-    .on_drag(|_, drag| {
-        if drag.phase == DragPhase::Move {
-            println!("moved by {:?}, {:?} in total", drag.delta, drag.total);
-        }
-    })
-    .build(ui);
-```
-
-A drag starts on a press and keeps going to the same element, even when the pointer leaves it.
-
-## The wheel
-
-A wheel handler returns whether it used the movement. If it returns `false`, the movement goes on to what scrolls behind it.
-
-## The touchpad
-
-Two fingers scroll in any direction. When they are lifted, the scrolling goes on and slows down, until it reaches the end or you scroll again, click, press a key or lay two fingers on the touchpad. macOS and Windows do this themselves, and on Wayland Yoru does it. X11 does not tell a touchpad from a wheel, so there it stops with the fingers. A wheel handler gets this movement too.
-
-`on_pinch` gets a pinch. Multiply your zoom by `pinch.scale`:
-
-```rust,ignore
-let mut zoom = 1.0;
-Panel::new(Size::Fill, Size::Fill, Color::hex(0x181A20))
-    .on_pinch(move |_, _, pinch| {
-        zoom *= pinch.scale;
-        println!("{zoom} around {:?}", pinch.local);
-        true
-    })
-    .build(ui, |_| {});
-```
-
-Like a wheel handler, it returns whether it used the pinch, and `false` passes it on to what is behind. Pinches work on macOS and Wayland. winit does not report them on Windows and X11.
-
-`on_touchpad` gets everything the fingers do on macOS and Wayland, alongside the handlers above:
-
-```rust,ignore
-Rect::new(Size::Px(200.0), Size::Px(200.0), Color::hex(0xFFB454))
-    .on_touchpad(|ui, id, event| {
-        if let TouchpadKind::Rotate { degrees } = event.kind
-            && let Some(mut frame) = ui.frame_mut(id)
-        {
-            frame.geometry.rotation += degrees;
-        }
-    })
-    .build(ui);
-```
-
-| `event.kind` | | macOS | Wayland |
-|---|---|---|---|
-| `Scroll` | two fingers scrolling, without the glide | yes | yes |
-| `Pinch` | what to multiply the zoom by | yes | yes |
-| `Rotate` | degrees, clockwise | yes | yes |
-| `Pan` | how far the middle of a pinch moved | no | yes |
-| `Hold` | fingers resting | no | yes |
-| `DoubleTap` | a double tap with two fingers | yes | no |
-
-`event.phase` says whether the gesture started, moved, ended or was cancelled. The element it started on gets all of it.
-
-## Focus
-
-Clicking focuses a text input, and anything marked `focus_on_click`. Everything else with a key handler is focused from code with `ui.focus(id)`. Escape unfocuses unless the element asks to stay focused. `ui.focused()` tells you who has it.
-
 ## Window-wide input
 
 These run for every event, whatever is focused or under the cursor:
 
 ```rust,ignore
+// close the window with Escape
 ui.on_keyboard_event(|ui, event| {
-    if event.state == ElementState::Pressed && event.logical_key == Key::Named(NamedKey::Escape) {
+    let pressed = event.state == ElementState::Pressed;
+
+    if pressed && event.logical_key == Key::Named(NamedKey::Escape) {
         ui.close();
     }
 });
 
+// print the files dropped on the window
 ui.on_file_drop(|_, drop| {
     if let FileDrop::Drop(path) = drop {
         println!("dropped {}", path.display());
@@ -94,6 +32,26 @@ There is also `on_mouse_event`, `on_window_focus`, and `on_close`, which keeps t
 
 While a handler runs, `ui.shift()`, `ui.ctrl()`, `ui.shortcut()` and `ui.clicks()` describe what is held and how many clicks in a row this is.
 
+## Shortcuts
+
+`on_shortcut` runs for a key with its modifiers, whatever has the focus:
+
+```rust,ignore
+ui.on_shortcut(Shortcut::cmd('s'), |ui| save(ui));
+ui.on_shortcut(Shortcut::cmd('z').shift(), |ui| redo(ui));
+ui.on_shortcut(Shortcut::named(NamedKey::F5), |ui| refresh(ui));
+```
+
+`cmd` is Ctrl, or Command on macOS. A field to type in keeps the keys it edits with, such as Ctrl+Z and the arrows. Of two handlers for the same keys the newer runs, so a dialog can take one over and give it back with `remove_event`.
+
+## One move per frame
+
+While frames are being drawn, `on_move`, `on_drag`, `on_mouse` and `on_mouse_event` get one move per frame, however often the mouse reports. A drag has the whole way moved in `delta`. Where every point counts, as in a drawing app, turn it off:
+
+```rust,ignore
+ui.set_move_coalescing(false);
+```
+
 ## The mouse cursor
 
 Clickable widgets show a hand and text shows an I-beam. `.change_cursor(..)` sets what an element shows, and `ui.set_cursor(Cursor::Hidden)` sets it from code. There are resize, grab, wait, zoom and other cursors in `yoru::utils::Cursor`.
@@ -102,7 +60,10 @@ Clickable widgets show a hand and text shows an I-beam. `.change_cursor(..)` set
 
 ```rust,ignore
 yoru::clipboard::set("copied");
-let pasted = yoru::clipboard::get();
+
+if let Some(text) = yoru::clipboard::get() {
+    println!("{text}");
+}
 ```
 
 Images can be copied too, with `get_image` and `set_image`. They are behind the `clipboard-image` feature, which is on by default.

@@ -1,6 +1,6 @@
 [package]
 name = "yoru-core"
-version = "0.1.2"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.96"
 description = "The core of the yoru GUI framework: elements, layout, input and the GPU renderer"
@@ -23,9 +23,15 @@ etagere = "=0.3"
 unicode-segmentation = "1"
 arboard = { version = "3", default-features = false }
 enum_dispatch = "0.3"
+thiserror = "2"
+accesskit = { version = "0.25", optional = true }
+png = { version = "0.18", optional = true }
+tray-icon = { version = "0.29", default-features = false, optional = true }
 
 [features]
-default = ["clipboard-image", "icons"]
+# an icon in the system tray, see `Ui::set_tray`
+tray = ["dep:tray-icon"]
+default = ["clipboard-image", "headless", "icons"]
 clipboard-image = ["arboard/image-data"]
 # the `Icon` enum and its font
 icons = []
@@ -34,9 +40,31 @@ profile = []
 thread-pool = []
 # internals the tests of yoru need, not API
 testing = []
+# screenshots of a UI without a window, see `Headless`
+headless = ["dep:png"]
+# screen readers, through AccessKit
+accessibility = [
+    "dep:accesskit",
+    "dep:accesskit_unix",
+    "dep:accesskit_windows",
+    "dep:accesskit_macos",
+    "dep:windows",
+]
 
 [target.'cfg(target_os = "linux")'.dependencies]
 arboard = { version = "3", default-features = false, features = ["wayland-data-control"] }
+accesskit_unix = { version = "0.24", optional = true }
+
+# the tray without GTK
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+tray-icon = { version = "0.29", default-features = false, features = ["ksni"], optional = true }
+
+[target.'cfg(windows)'.dependencies]
+accesskit_windows = { version = "0.35", optional = true }
+windows = { version = "=0.62", features = ["Win32_Foundation"], optional = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+accesskit_macos = { version = "0.27", optional = true }
 
 [dev-dependencies]
 yoru = { path = ".." }

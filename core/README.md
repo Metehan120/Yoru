@@ -6,7 +6,7 @@ The core of [Yoru](https://crates.io/crates/yoru), a GPU-accelerated, retained-m
 
 ```toml
 [dependencies]
-yoru-core = "0.1"
+yoru-core = "0.2"
 ```
 
 You need Rust 1.96 or newer.
@@ -24,7 +24,7 @@ A window is a tree of these, and so is every widget in `yoru`, which uses only w
 
 ## A button from scratch
 
-Adding an element returns its id, and any handler can use that id to change it later:
+Adding an element returns a handle, which is its id with its kind (`FrameHandle`, `TextHandle`, ..), and any handler can use it to change the element later:
 
 ```rust,no_run
 use yoru_core::{
@@ -61,7 +61,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-The [Yoru website](https://metehan120.github.io/Yoru/) has the documentation. Its book has a chapter on [custom widgets](https://metehan120.github.io/Yoru/book/custom-widgets.html), and explains [how Yoru works inside](https://metehan120.github.io/Yoru/book/internals/overview.html).
+The [Yoru website](https://yoru-gui.dev/) has the documentation. Its book has a chapter on [custom widgets](https://yoru-gui.dev/book/custom-widgets.html), and explains [how Yoru works inside](https://yoru-gui.dev/book/internals/overview.html).
 
 ## Features
 
@@ -71,6 +71,9 @@ The [Yoru website](https://metehan120.github.io/Yoru/) has the documentation. It
 | `clipboard-image` | yes | Images on the clipboard |
 | `thread-pool` | no | Image uploads on a thread of their own |
 | `profile` | no | The CPU time of each part of a frame |
+| `headless` | yes | [`Headless`](https://yoru-gui.dev/book/debugging.html): screenshots, input and the tree of a UI without a window |
+| `tray` | no | An icon in the system tray, see `Ui::set_tray` |
+| `accessibility` | no | A [screen reader tree](https://yoru-gui.dev/book/accessibility.html) you build yourself with `Ui::access` |
 
 `testing` is for Yoru's own tests, and can change at any time.
 

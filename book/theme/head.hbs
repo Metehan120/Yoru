@@ -1,0 +1,9 @@
+<!-- The theme chosen on the website, or the system's, before the page is drawn. -->
+<script>
+  {
+    let theme = null;
+    try { theme = localStorage.getItem("theme"); } catch { /* blocked */ }
+    theme ??= matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+    document.documentElement.dataset.theme = theme;
+  }
+</script>

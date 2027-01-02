@@ -7,6 +7,7 @@
 //! - `hooks`: the draw and layout hooks and `on_update`.
 //! - `nodes` and `arena`: the tree. Ids are a slot and a generation, so a lookup is an array index
 //!   and the id of a removed node finds nothing.
+//! - `colors`: the colors of each `ColorId`, in an arena of the same kind.
 //! - `layout` and `draw`: measuring, and the pass that places every node and fills the `Scene`. It
 //!   runs again, up to three times, when a result depends on the layout it feeds.
 //! - `scene`: what a layout produces, the draw layers and hit targets.
@@ -21,6 +22,7 @@
 
 pub mod animation;
 pub mod arena;
+pub mod colors;
 pub mod debug;
 pub mod draw;
 pub mod hooks;

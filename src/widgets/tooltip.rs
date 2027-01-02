@@ -1,14 +1,15 @@
+use crate::widgets::motion::Motion;
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
+use crate::widgets::theme::{Widget, WidgetColor};
 use crate::{
-    Ui,
+    EventId, FrameHandle, TaskId, Ui,
     input::MouseKind,
     raw_elements::{
         NodeId,
         frame::{Frame, Shadow},
         text,
     },
-    EventId, TaskId,
     utils::{Backdrop, Color, Direction, Font, Size, Vec2},
     widgets::common::{glass, text_box},
 };
@@ -36,9 +37,9 @@ pub struct TooltipStyle {
 impl Default for TooltipStyle {
     fn default() -> Self {
         Self {
-            background: Color::hex(0x2E313B),
-            text: Color::WHITE,
-            border_color: Color::hex(0x3A3D48),
+            background: WidgetColor::Card.of(Widget::Tooltip, Color::hex(0x2E313B)),
+            text: Widget::Tooltip.text(),
+            border_color: WidgetColor::Border.of(Widget::Tooltip, Color::hex(0x3A3D48)),
             border_width: 1.0,
             radius: 6,
             font_size: 13.0,
@@ -56,6 +57,7 @@ impl Default for TooltipStyle {
 }
 
 struct State {
+    motion: Motion,
     text: String,
     style: TooltipStyle,
     backdrop: Option<Backdrop>,
@@ -63,7 +65,7 @@ struct State {
     side: Direction,
     /// Waiting for the delay to pass.
     waiting: Option<TaskId>,
-    shown: Option<NodeId>,
+    shown: Option<FrameHandle>,
     /// Hides it on a press or the wheel.
     listener: Option<EventId>,
 }
@@ -76,6 +78,18 @@ pub struct TooltipHandle {
 }
 
 impl TooltipHandle {
+    pub(crate) fn target(&self) -> NodeId {
+        self.target
+    }
+
+    pub fn set_style(&self, ui: &mut Ui, style: TooltipStyle) {
+        self.state.borrow_mut().style = style;
+        if self.is_shown() {
+            self.remove(ui);
+            self.show(ui);
+        }
+    }
+
     pub fn set_text(&self, ui: &mut Ui, text: impl Into<String>) {
         self.state.borrow_mut().text = text.into();
         if self.is_shown() {
@@ -95,10 +109,10 @@ impl TooltipHandle {
             (state.waiting.take(), state.listener.take())
         };
         if let Some(task) = waiting {
-            ui.cancel(task);
+            let _ = ui.cancel(task);
         }
         if let Some(event) = listener {
-            ui.remove_event(event);
+            let _ = ui.remove_event(event);
         }
         self.remove(ui);
     }
@@ -124,7 +138,7 @@ impl TooltipHandle {
     fn remove(&self, ui: &mut Ui) {
         let shown = self.state.borrow_mut().shown.take();
         if let Some(id) = shown {
-            ui.remove_element(id);
+            let _ = id.remove(ui);
         }
     }
 
@@ -156,20 +170,27 @@ impl TooltipHandle {
         panel = glass(panel, backdrop);
         panel.style.shadow = style.shadow;
         panel.geometry.layer = LAYER;
-        let label =
-            text::RawText::new(content, Size::Px(text.x()), Size::Px(text.y()), size, style.text)
-                .font(style.font)
-                .at(style.padding);
+        let label = text::RawText::new(
+            content,
+            Size::Px(text.x()),
+            Size::Px(text.y()),
+            size,
+            style.text,
+        )
+        .font(style.font)
+        .at(style.padding);
 
         // a root of its own, so no parent clips it
         let ui = &mut ui.at_root();
         let panel = ui.frame(panel);
-        ui.child_of(panel, |ui| {
+        let motion = self.state.borrow().motion;
+        motion.slide(ui, panel, at, Vec2::new(0.0, 4.0));
+        panel.add(ui, |ui| {
             ui.text(label);
         });
         // a removed target never gets a leave
         let handle = self.clone();
-        ui.on_update(panel, move |ui, _| {
+        panel.on_update(ui, move |ui, _| {
             if ui.position_of(handle.target).is_none() {
                 handle.hide(ui);
             }
@@ -239,6 +260,7 @@ pub(crate) fn place(
 /// # }
 /// ```
 pub struct Tooltip {
+    motion: Motion,
     text: String,
     delay: Duration,
     side: Direction,
@@ -252,6 +274,7 @@ impl Tooltip {
             text: text.into(),
             delay: Duration::from_millis(500),
             side: Direction::Up,
+            motion: Motion::default(),
             style: TooltipStyle::default(),
             backdrop: None,
         }
@@ -268,6 +291,8 @@ impl Tooltip {
         self.side = side;
         self
     }
+
+    animated_builder!(motion);
 
     backdrop_builder!("the tooltip", backdrop);
 
@@ -291,6 +316,7 @@ impl Tooltip {
                 waiting: None,
                 shown: None,
                 listener: None,
+                motion: self.motion,
             })),
         };
         let (enter, leave) = (handle.clone(), handle.clone());

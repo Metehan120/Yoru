@@ -18,7 +18,7 @@ use std::{
 };
 
 use yoru::{
-    App, NodeId, Ui,
+    App, FrameHandle, TextHandle, Ui,
     input::{ElementState, Key, MouseButton, MouseEvent, MouseKind, NamedKey},
     raw_elements::frame::Frame,
     utils::{Backdrop, Color, Ease, Icon, Size, TextAlign, Vec2},
@@ -77,10 +77,10 @@ enum Grab {
 
 /// The elements.
 struct View {
-    scene: NodeId,
+    scene: FrameHandle,
     /// All pages, which move inside of `scene`, and the texts on them with their places.
-    pages: NodeId,
-    titles: Vec<(NodeId, Vec2, f32)>,
+    pages: FrameHandle,
+    titles: Vec<(TextHandle, Vec2, f32)>,
     bar: Glass,
     search: Glass,
     menu: Glass,
@@ -88,14 +88,14 @@ struct View {
     loupe: Glass,
     lens: Glass,
     knob: Glass,
-    track: [NodeId; 2],
-    frost_label: NodeId,
-    tabs: [[NodeId; 2]; TABS.len()],
-    search_icon: NodeId,
+    track: [FrameHandle; 2],
+    frost_label: TextHandle,
+    tabs: [[TextHandle; 2]; TABS.len()],
+    search_icon: TextHandle,
     input: TextInputHandle,
-    menu_icon: NodeId,
-    rows: [[NodeId; 2]; MENU.len()],
-    highlight: NodeId,
+    menu_icon: TextHandle,
+    rows: [[TextHandle; 2]; MENU.len()],
+    highlight: FrameHandle,
 }
 
 struct Glasses {
@@ -148,7 +148,7 @@ fn tab_center(tab: usize) -> f32 {
 }
 
 impl Glasses {
-    fn new(ui: &mut Ui, scene: NodeId) -> Self {
+    fn new(ui: &mut Ui, scene: FrameHandle) -> Self {
         let window = ui.window_size();
         let written = |ui: &mut Ui, text: Text, layer: u16| {
             let id = text.selectable(false).block_under(false).build(ui);
@@ -641,7 +641,7 @@ impl Glasses {
 
     fn place_labels(&self, ui: &mut Ui) {
         let view = &self.view;
-        let icon = |ui: &mut Ui, id: NodeId, center: Vec2, size: f32, color: Color| {
+        let icon = |ui: &mut Ui, id: TextHandle, center: Vec2, size: f32, color: Color| {
             if let Some(mut text) = ui.text_mut(id) {
                 text.geometry.offset = center - Vec2::splat(size / 2.0);
                 text.geometry.width = Size::Px(size);
@@ -651,7 +651,7 @@ impl Glasses {
             }
         };
         // `at` is the middle of its left side
-        let label = |ui: &mut Ui, id: NodeId, at: Vec2, width: f32, color: Color| {
+        let label = |ui: &mut Ui, id: TextHandle, at: Vec2, width: f32, color: Color| {
             if let Some(mut text) = ui.text_mut(id) {
                 let height = text.style.font_size * 1.4;
                 text.geometry.offset = at - Vec2::new(0.0, height / 2.0);
@@ -769,7 +769,7 @@ fn wake(ui: &mut Ui, glasses: &Shared) {
         if !moves {
             own.running = false;
             if let Some(task) = *running.borrow() {
-                ui.cancel(task);
+                let _ = ui.cancel(task);
             }
         }
     });
@@ -782,7 +782,7 @@ fn close_search(ui: &mut Ui, glasses: &Shared) {
         own.search.to = 0.0;
         own.view.input.clone()
     };
-    if ui.focused() == Some(input.root) {
+    if ui.focused() == Some(input.root.id) {
         ui.blur();
     }
     input.set_text(ui, "");
@@ -805,7 +805,7 @@ fn build(ui: &mut Ui) -> Shared {
                     if let Some(mut frame) = ui.frame_mut(input.root) {
                         frame.visible = true;
                     }
-                    input.focus(ui);
+                    let _ = input.focus(ui);
                 }
                 Some(false) => close_search(ui, &own),
                 None => {}

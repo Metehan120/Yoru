@@ -7,7 +7,7 @@ let title = Text::new("Merhaba, 世界 👋")
     .color(Color::WHITE)
     .build(ui);
 
-Text::set_text(ui, title, "Changed");
+title.set_text(ui, "Changed");
 ```
 
 Text is shaped with cosmic-text, so Turkish, CJK, emoji and right-to-left scripts work.
@@ -19,6 +19,7 @@ A text wraps at words inside its box and is cut off outside it. `.width(..)` and
 To cut a text short, `.max_lines(n)` shows at most `n` lines and ends the last in "…" if there is more, and `.ellipsis()` does the same at the last line that fits the box. Without a `.height(..)`, a text with `max_lines` is made that many lines high:
 
 ```rust,ignore
+// three lines at most, 220 wide
 Text::new(&synopsis)
     .width(Size::Px(220.0))
     .max_lines(3)
@@ -28,6 +29,7 @@ Text::new(&synopsis)
 A text is one line high unless set. `Size::Auto` sizes the box to the text instead: an `Auto` width is its widest line, unwrapped, and an `Auto` height is all of its lines, wrapped to its width. A `Fill` width with an `Auto` height wraps to the width the layout gives it, so a note in a column takes as many lines as it needs:
 
 ```rust,ignore
+// as high as its lines
 Text::new(&notes).height(Size::Auto).build(ui);
 ```
 
@@ -40,14 +42,15 @@ Text::new(&notes).height(Size::Auto).build(ui);
 A text can mix colors, fonts and styles, one `Span` for each. A span can set its color, font, size, weight, italic, underline, strikethrough and a background, and what it leaves out follows the text:
 
 ```rust,ignore
+let red = Color::hex(0xE5484D);
+
 let line = Text::rich([
-    Span::new("error: ").color(Color::hex(0xE5484D)).bold(),
+    Span::new("error: ").color(red).bold(),
     Span::new("file not found").italic(),
-    Span::new(" 404 ").font_size(12.0).background(Color::hex(0x3A1D1D)),
 ])
 .build(ui);
 
-Text::set_rich(ui, line, [Span::new("fixed")]);
+line.set_rich(ui, [Span::new("fixed")]);
 ```
 
 ### Links
@@ -55,12 +58,14 @@ Text::set_rich(ui, line, [Span::new("fixed")]);
 `.link(..)` makes a span clickable, with a hand cursor over it. The text's `on_link` gets what the link holds, a URL or anything else that tells the spans apart:
 
 ```rust,ignore
-Text::rich([
-    Span::new("read the "),
-    Span::new("changelog").underline().color(Color::hex(0x7AA2F7)).link("changelog"),
-])
-.on_link(|ui, link| open(ui, link))
-.build(ui);
+let link = Span::new("changelog")
+    .underline()
+    .color(Color::hex(0x7AA2F7))
+    .link("https://example.com/changelog");
+
+Text::rich([Span::new("read the "), link])
+    .on_link(|_, url| println!("open {url}"))
+    .build(ui);
 ```
 
 ## Icons
@@ -68,9 +73,13 @@ Text::rich([
 Yoru comes with 170 common icons from [Lucide](https://lucide.dev/icons), as the `Icon` enum. They are drawn as text, so they take a text's color, handlers and animations, and stay sharp at any size:
 
 ```rust,ignore
+// on its own
 Text::icon(Icon::Search, 20.0).color(Color::WHITE).build(ui);
+
+// inside a line
 Text::rich([Span::icon(Icon::Star), Span::new(" 4.8")]).build(ui);
 
+// on a button
 let play = Button::new("Play", 100.0, 36.0).icon(Icon::Play).build(ui);
 play.set_icon(ui, Icon::Pause);
 ```
@@ -81,42 +90,26 @@ A `Button` with an empty label shows its icon alone. `Icon::ALL` lists them, and
 
 A `Text` can be selected with the mouse and copied: a double click takes a word, a triple click a block. `.selectable(false)` turns that off. `.selection_color(..)` changes the highlight, and `ui.selected_text()` reads it.
 
+Selecting can go on from one text into the next. To keep it inside one text:
+
+```rust,ignore
+ui.set_global_select(false);
+```
+
 ## Fonts
 
 `Font` is `SansSerif`, `Serif`, `Monospace`, a font by name, or `Default`. You can set one per text, change what `Default` means for the app, or load your own files:
 
 ```rust,ignore
-if let Some(font) = ui.load_font(std::fs::read("assets/Inter.ttf").unwrap_or_default()) {
+if let Ok(file) = std::fs::read("assets/Inter.ttf")
+    && let Ok(font) = ui.load_font(file)
+{
     ui.set_default_font(font);
 }
+
 Text::new("in the new font").build(ui);
 ```
 
 ## Measuring
 
 `ui.text_width` and `ui.text_layout` shape a text without showing it, for placing things around it. A layout knows where each line, caret position and selection rect is. Both return `None` before the window exists.
-
-## Markdown
-
-`Markdown` draws formatted text from Markdown source. It is a widget of its own, made of `Text`, frames and stacks, so it wraps to its width, can be selected like any other text, and takes no special support from the core.
-
-```rust,ignore
-let notes = Markdown::new("# Notes\n\nSome **bold** text and a [link](https://example.com).")
-    .width(Size::Px(420.0))
-    .on_link(|_, url| println!("open {url}"))
-    .build(ui);
-
-notes.set_source(ui, "# Notes\n\n- milk\n- eggs");
-```
-
-- **Supported:** headings 1 to 6, paragraphs, **bold**, *italic*, ~~strikethrough~~, `inline code`, links, fenced and indented code blocks, block quotes, ordered and unordered lists (nested, with `- [x]` tasks) and rules.
-- **Not drawn as such:** tables, images and raw HTML. An image shows its description, and HTML shows as text.
-- **Links** are underlined and colored. A click gives the address as written to `on_link`. Yoru does not open anything itself, so you decide what a link does.
-- **It is as high as its text**, so put it in a `ScrollArea` for a long document. `set_source` replaces everything drawn.
-- **Style:** `MarkdownStyle` has the colors, fonts, size, spacing and the code block look. Headings are scaled from `font_size`.
-
-It is read with [`pulldown-cmark`](https://crates.io/crates/pulldown-cmark), behind the `markdown` feature, which is on by default. Turn default features off and keep `clipboard-image` and `icons` if you do not want the dependency:
-
-```toml
-yoru = { version = "0.1", default-features = false, features = ["clipboard-image", "icons"] }
-```

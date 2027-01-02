@@ -108,6 +108,19 @@ fn asked(size: Size) -> String {
     }
 }
 
+/// How much of `area` is lost to `clip`, as a flag.
+fn cut(area: Bounds, clip: Bounds) -> &'static str {
+    let seen = clip.intersect(area);
+    let size = seen.end() - seen.start();
+    if size.x() <= 0.0 || size.y() <= 0.0 {
+        " OUTSIDE"
+    } else if seen.start() != area.start() || seen.end() != area.end() {
+        " CUT"
+    } else {
+        ""
+    }
+}
+
 /// What a node takes and asks for, as short words.
 fn flags(element: &Element) -> String {
     let mut out = String::new();
@@ -206,16 +219,29 @@ impl RenderTree {
         line
     }
 
-    /// The tree, one node a line, indented by depth.
+    /// The tree, one node a line, indented by depth. What is shown is flagged when it sticks out
+    /// of what clips it, the window being the first to.
     pub fn debug_tree(&self) -> String {
         let mut out = String::new();
-        let mut stack: Vec<(NodeId, usize)> =
-            self.nodes.roots.iter().rev().map(|&id| (id, 0)).collect();
-        while let Some((id, depth)) = stack.pop() {
-            writeln!(out, "{}{}", "  ".repeat(depth), self.describe(id)).ok();
+        let window = Bounds::new(Vec2::ZERO, self.window.size());
+        // the clip around each node, or `None` under a hidden one
+        let mut stack: Vec<(NodeId, usize, Option<Bounds>)> = (self.nodes.roots.iter().rev())
+            .map(|&id| (id, 0, Some(window)))
+            .collect();
+        while let Some((id, depth, mut clip)) = stack.pop() {
+            write!(out, "{}{}", "  ".repeat(depth), self.describe(id)).ok();
             if let Some(node) = self.nodes.get(id) {
-                stack.extend(node.children.iter().rev().map(|&child| (child, depth + 1)));
+                let geometry = node.element.geometry();
+                clip = clip.filter(|_| node.element.visible());
+                if let Some(clip) = clip {
+                    out.push_str(cut(geometry.area().bounds(), clip));
+                }
+                if geometry.scrolls() || geometry.clip {
+                    clip = clip.map(|clip| clip.intersect(geometry.area().bounds()));
+                }
+                stack.extend((node.children.iter().rev()).map(|&child| (child, depth + 1, clip)));
             }
+            out.push('\n');
         }
         out
     }

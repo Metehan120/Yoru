@@ -1,10 +1,10 @@
-//! Many changes to the element arena, one after another, all by `NodeId`.
+//! Many changes to the element arena, one after another, all by handle.
 //!
-//! An id is `Copy`, so it can be kept anywhere. Each `*_mut` call borrows the arena only while its
+//! A handle is `Copy`, so it can be kept anywhere. Each `*_mut` call borrows the arena only while its
 //! result lives, so one callback can add, change and remove as much as it likes in order.
 
 use yoru::{
-    App, NodeId, Ui,
+    App, FrameHandle, StackHandle, TextHandle, Ui,
     layout::StackLayout,
     utils::{Color, Size, Vec2},
     widgets::{ACCENT, Button, Panel, Text},
@@ -16,8 +16,8 @@ const ROW: Color = Color::hex(0x242424);
 /// The ids of one row: its box and the text inside.
 #[derive(Clone, Copy)]
 struct Row {
-    frame: NodeId,
-    label: NodeId,
+    frame: FrameHandle,
+    label: TextHandle,
 }
 
 #[derive(Default)]
@@ -28,7 +28,7 @@ struct List {
     added: u32,
 }
 
-fn add(ui: &mut Ui, parent: NodeId, list: &mut List) {
+fn add(ui: &mut Ui, parent: StackHandle, list: &mut List) {
     list.added += 1;
     let name = format!("row {}", list.added);
     ui.child_of(parent, |ui| {
@@ -46,7 +46,7 @@ fn remove_first(ui: &mut Ui, list: &mut List) {
     if !list.rows.is_empty() {
         let row = list.rows.remove(0);
         // takes the children with it
-        ui.remove_element(row.frame);
+        let _ = ui.remove_element(row.frame);
         list.removed = Some(row);
     }
 }
@@ -55,7 +55,7 @@ fn remove_first(ui: &mut Ui, list: &mut List) {
 fn renumber(ui: &mut Ui, list: &List) {
     for (i, row) in list.rows.iter().enumerate() {
         let last = i + 1 == list.rows.len();
-        Text::set_text(ui, row.label, &format!("position {i}"));
+        row.label.set_text(ui, &format!("position {i}"));
         if let Some(mut frame) = ui.frame_mut(row.frame) {
             frame.style.color = if last { ACCENT } else { ROW };
         }
@@ -65,14 +65,14 @@ fn renumber(ui: &mut Ui, list: &List) {
     }
 }
 
-fn report(ui: &mut Ui, status: NodeId, list: &List) {
+fn report(ui: &mut Ui, status: TextHandle, list: &List) {
     let stale = match list.removed {
         // a slot may be used again, but an old id never reaches the new element
         Some(row) if ui.text_mut(row.label).is_none() => "removed id answers None",
         Some(_) => "removed id is still alive",
         None => "nothing removed yet",
     };
-    Text::set_text(ui, status, &format!("{} rows, {stale}", list.rows.len()));
+    status.set_text(ui, &format!("{} rows, {stale}", list.rows.len()));
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {

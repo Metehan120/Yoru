@@ -1,10 +1,15 @@
 //! `Ui`, the only way to read or change a window's tree. Handlers get one, and so does `App::setup`.
 
+use crate::UiError;
 use crate::{
     Theme,
     app::Mailbox,
+    dnd::DragOut,
+    input::MouseButton,
     raw_elements::ElementKind,
+    shared::Shareds,
     states::{SharedState, State, StateId},
+    utils::{Color, ColorId},
 };
 use std::{
     cell::{RefCell, UnsafeCell},
@@ -19,15 +24,16 @@ pub use crate::renderer::profile::Recording;
 pub use crate::renderer::{hooks::HookId, input::EventId, tasks::TaskId};
 
 use crate::{
+    FrameHandle, GridHandle, StackHandle, TextHandle,
     mutable::{ElementMut, FrameMut, GridMut, StackMut, TextMut},
     raw_elements::{
-        Element, FileDrop, MouseEvent, NodeId,
+        DropEvent, Element, FileDrop, MouseEvent, NodeId,
         events::Interest,
         frame::Frame,
         layout::{GridLayout, StackLayout},
         text::RawText,
     },
-    renderer::{draw::scroll_for, render_tree::RenderTree},
+    renderer::{draw::scroll_for, input::Dragging, render_tree::RenderTree},
     utils::{Area, Cursor, Ease, Font, TextAlign, TextLayout, Vec2},
     window::{Request, WindowId, WindowOptions},
 };
@@ -85,8 +91,10 @@ impl Ui<'_> {
     /// let card = ui.frame(Frame::new(Size::Px(200.0), Size::Px(120.0), Color::hex(0x181A20)));
     /// # }
     /// ```
-    pub fn frame(&mut self, frame: Frame) -> NodeId {
-        self.add(Element::Frame(frame))
+    pub fn frame(&mut self, frame: Frame) -> FrameHandle {
+        FrameHandle {
+            id: self.add(Element::Frame(frame)),
+        }
     }
 
     /// Adds a text under the current parent.
@@ -98,8 +106,10 @@ impl Ui<'_> {
     /// let label = ui.text(label);
     /// # }
     /// ```
-    pub fn text(&mut self, text: RawText) -> NodeId {
-        self.add(Element::Text(text))
+    pub fn text(&mut self, text: RawText) -> TextHandle {
+        TextHandle {
+            id: self.add(Element::Text(text)),
+        }
     }
 
     /// Under a parent that was removed nothing is added, and the id returned finds nothing, like
@@ -125,7 +135,8 @@ impl Ui<'_> {
 
     /// Where `id` was placed by the last layout, in window coordinates, or `None` if there is no
     /// such node.
-    pub fn area(&self, id: NodeId) -> Option<Area> {
+    pub fn area(&self, id: impl Into<NodeId>) -> Option<Area> {
+        let id = id.into();
         self.tree
             .nodes
             .get(id)
@@ -143,7 +154,8 @@ impl Ui<'_> {
     /// });
     /// # }
     /// ```
-    pub fn child_of(&mut self, id: NodeId, f: impl FnOnce(&mut Ui)) {
+    pub fn child_of(&mut self, id: impl Into<NodeId>, f: impl FnOnce(&mut Ui)) {
+        let id = id.into();
         f(&mut Ui {
             tree: self.tree.reborrow(),
             parent: Some(id),
@@ -152,13 +164,20 @@ impl Ui<'_> {
     }
 
     /// The top level node `id` is under, or `id` itself if it is one.
-    pub fn root_of(&self, id: NodeId) -> Option<NodeId> {
+    pub fn root_of(&self, id: impl Into<NodeId>) -> Option<NodeId> {
+        let id = id.into();
         self.tree.nodes.root_of(id)
+    }
+
+    /// What the node is a child of. `None` for a root, and once it is removed.
+    pub fn parent_of(&self, id: impl Into<NodeId>) -> Option<NodeId> {
+        self.tree.nodes.get(id.into())?.parent
     }
 
     /// Whether a node exists, and neither it nor a parent is hidden. It may still be scrolled out of
     /// view.
-    pub fn is_shown(&self, id: NodeId) -> bool {
+    pub fn is_shown(&self, id: impl Into<NodeId>) -> bool {
+        let id = id.into();
         self.tree.nodes.is_shown(id)
     }
 
@@ -174,7 +193,7 @@ impl Ui<'_> {
     /// # use yoru::{widgets::{Button, ButtonStyle, Text}, utils::Font};
     /// # fn demo(ui: &mut yoru::Ui) {
     /// if let Ok(data) = std::fs::read("Inter.ttf")
-    ///     && let Some(inter) = ui.load_font(data)
+    ///     && let Ok(inter) = ui.load_font(data)
     /// {
     ///     ui.set_default_font(inter);
     /// }
@@ -185,14 +204,15 @@ impl Ui<'_> {
     ///     .build(ui);
     /// # }
     /// ```
-    pub fn load_font(&mut self, data: Vec<u8>) -> Option<Font> {
+    pub fn load_font(&mut self, data: Vec<u8>) -> Result<Font, UiError> {
         let mut found = cosmic_text::fontdb::Database::new();
         found.load_font_data(data.clone());
-        let font = Font::named(&found.faces().next()?.families.first()?.0);
+        let family = found.faces().next().and_then(|face| face.families.first());
+        let font = Font::named(&family.ok_or(UiError::BadFont)?.0);
         self.tree.requests.push(Request::Font(data.clone()));
         self.tree.new_fonts.push(data);
         self.tree.apply_fonts();
-        Some(font)
+        Ok(font)
     }
 
     /// What `Font::Default` stands for, in all windows.
@@ -247,7 +267,8 @@ impl Ui<'_> {
     }
 
     /// Where the last layout put a node, in window coordinates.
-    pub fn position_of(&self, id: NodeId) -> Option<Vec2> {
+    pub fn position_of(&self, id: impl Into<NodeId>) -> Option<Vec2> {
+        let id = id.into();
         Some(self.tree.nodes.get(id)?.element.geometry().pos)
     }
 
@@ -263,7 +284,7 @@ impl Ui<'_> {
     }
 
     /// Makes the window borderless fullscreen on its current monitor, or restores it. The change
-    /// is reported back as a resize. Nothing happens before the window exists.
+    /// is reported back as a resize. Before the window exists it is kept, and done when it opens.
     ///
     /// ```
     /// # fn demo(ui: &mut yoru::Ui) {
@@ -272,6 +293,7 @@ impl Ui<'_> {
     /// ```
     pub fn set_fullscreen(&mut self, on: bool) {
         use winit::monitor::Fullscreen;
+        self.tree.window.wanted.fullscreen = Some(on);
         if let Some(w) = &self.tree.window.handle {
             w.set_fullscreen(on.then_some(Fullscreen::Borderless(None)));
         }
@@ -279,15 +301,17 @@ impl Ui<'_> {
 
     /// Whether the window is fullscreen.
     pub fn is_fullscreen(&self) -> bool {
-        self.tree
-            .window
-            .handle
-            .as_ref()
-            .is_some_and(|w| w.fullscreen().is_some())
+        let window = &self.tree.window;
+        window.handle.as_ref().map_or_else(
+            // what was asked for, until there is a window
+            || window.wanted.fullscreen == Some(true),
+            |w| w.fullscreen().is_some(),
+        )
     }
 
     /// Maximizes the window or restores it.
     pub fn set_maximized(&mut self, on: bool) {
+        self.tree.window.wanted.maximized = Some(on);
         if let Some(w) = &self.tree.window.handle {
             w.set_maximized(on);
         }
@@ -295,11 +319,12 @@ impl Ui<'_> {
 
     /// Whether the window is maximized.
     pub fn is_maximized(&self) -> bool {
-        self.tree
-            .window
-            .handle
-            .as_ref()
-            .is_some_and(|w| w.is_maximized())
+        let window = &self.tree.window;
+        window.handle.as_ref().map_or_else(
+            // what was asked for, until there is a window
+            || window.wanted.maximized == Some(true),
+            |w| w.is_maximized(),
+        )
     }
 
     /// Minimizes the window, which the desktop may ignore (Wayland cannot restore it).
@@ -311,6 +336,7 @@ impl Ui<'_> {
 
     /// Shows or hides the title bar and borders.
     pub fn set_decorations(&mut self, on: bool) {
+        self.tree.window.wanted.decorations = Some(on);
         if let Some(w) = &self.tree.window.handle {
             w.set_decorations(on);
         }
@@ -318,6 +344,7 @@ impl Ui<'_> {
 
     /// Lets the user resize the window or not.
     pub fn set_resizable(&mut self, on: bool) {
+        self.tree.window.wanted.resizable = Some(on);
         if let Some(w) = &self.tree.window.handle {
             w.set_resizable(on);
         }
@@ -325,13 +352,199 @@ impl Ui<'_> {
 
     /// Changes the window title.
     pub fn set_title(&mut self, title: &str) {
+        self.tree.window.wanted.title = Some(title.to_string());
         if let Some(w) = &self.tree.window.handle {
             w.set_title(title);
         }
     }
 
-    /// Gives a node the focus, which key events go to. False if it does not exist or has no key
-    /// handler.
+    /// Keeps the window over or under the others, which Wayland has no way to ask for.
+    pub fn set_window_level(&mut self, level: winit::window::WindowLevel) {
+        self.tree.window.wanted.level = Some(level);
+        if let Some(w) = &self.tree.window.handle {
+            w.set_window_level(level);
+        }
+    }
+
+    /// The smallest the window can be made, in logical pixels. `None` takes the limit away.
+    pub fn set_min_window_size(&mut self, size: Option<Vec2>) {
+        self.tree.window.wanted.min_size = Some(size);
+        if let Some(w) = &self.tree.window.handle {
+            w.set_min_surface_size(size.map(logical));
+        }
+    }
+
+    /// The biggest the window can be made, in logical pixels. `None` takes the limit away.
+    pub fn set_max_window_size(&mut self, size: Option<Vec2>) {
+        self.tree.window.wanted.max_size = Some(size);
+        if let Some(w) = &self.tree.window.handle {
+            w.set_max_surface_size(size.map(logical));
+        }
+    }
+
+    /// Asks the desktop for another window size, in logical pixels. It may say no, and what it
+    /// gives is reported back as a resize.
+    pub fn request_window_size(&mut self, size: Vec2) {
+        if let Some(w) = &self.tree.window.handle {
+            // an answer at once comes as an event too
+            let _ = w.request_surface_size(logical(size));
+        }
+    }
+
+    /// Hides the window, or shows it again. The app keeps running, with its UI, timers and other
+    /// windows, so have something that shows it, such as a [tray icon](Self::set_tray) or a timer.
+    ///
+    /// The OS window is closed and a new one is made, as Wayland can not hide one. Its title, size
+    /// and whether it was maximized are kept. Size limits and the window level changed while
+    /// running go back to those of its `WindowOptions`.
+    ///
+    /// ```
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// ui.on_close(|ui| {
+    ///     ui.set_window_visible(false);
+    ///     ui.timeout(std::time::Duration::from_secs(5), |ui| ui.set_window_visible(true));
+    ///     false
+    /// });
+    /// # }
+    /// ```
+    pub fn set_window_visible(&mut self, visible: bool) {
+        self.tree.window.hidden = !visible;
+        self.tree.requests.push(Request::Visible(visible));
+    }
+
+    /// Makes closing this window hide it and leave the app running, until `close` is called. Its
+    /// `on_close` handlers are still asked first. No tray icon is needed, and
+    /// `Tray::run_in_background` is not changed by this.
+    ///
+    /// # Safety
+    ///
+    /// No memory safety is at stake. The caller promises that the app has a way of its own to show
+    /// the window again or to quit, such as a timer or a message from another thread. Without one,
+    /// closing the window leaves a process running that the user cannot see.
+    ///
+    /// ```
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// // SAFETY: the window is back in an hour
+    /// unsafe { ui.set_run_in_background(true) };
+    /// ui.on_close(|ui| {
+    ///     ui.timeout(std::time::Duration::from_secs(3600), |ui| ui.set_window_visible(true));
+    ///     true
+    /// });
+    /// # }
+    /// ```
+    pub unsafe fn set_run_in_background(&mut self, on: bool) {
+        self.tree.window.run_in_background = on;
+    }
+
+    /// False after `set_window_visible(false)`.
+    pub fn window_visible(&self) -> bool {
+        !self.tree.window.hidden
+    }
+
+    /// Puts an icon with a menu in the system tray, in place of the one there. The app has one.
+    /// It goes away with the app, or with the window that asked for it.
+    ///
+    /// The error is [`UiError::ImageSize`], for pixels that do not match the size. An icon the
+    /// system will not take is reported on standard error, once the app runs.
+    #[cfg(feature = "tray")]
+    pub fn set_tray(&mut self, tray: crate::Tray) -> Result<(), UiError> {
+        use crate::tray::{TrayEvent, TraySpec};
+
+        let crate::Tray {
+            rgba,
+            width,
+            height,
+            tooltip,
+            entries,
+            mut on_click,
+            mut on_select,
+            mut on_error,
+            background,
+        } = tray;
+        let icon = tray_icon::Icon::from_rgba(rgba, width, height)
+            .map_err(|_| UiError::ImageSize { width, height })?;
+        if let Some(old) = self.tree.tray.take() {
+            let _ = self.cancel(old);
+        }
+        let events = self.on_message(move |ui, event| match event {
+            TrayEvent::Click => {
+                if let Some(f) = &mut on_click {
+                    f(ui);
+                }
+            }
+            TrayEvent::Item(item) => {
+                if let Some(f) = &mut on_select {
+                    f(ui, item);
+                }
+            }
+            TrayEvent::Refused(reason) => match &mut on_error {
+                Some(f) => f(ui, &reason),
+                None => eprintln!("yoru: no tray icon: {reason}"),
+            },
+        });
+        self.tree.tray = Some(events.task());
+        self.tree
+            .requests
+            .push(Request::Tray(Some(Box::new(TraySpec {
+                icon,
+                tooltip,
+                entries,
+                events,
+                background,
+            }))));
+        Ok(())
+    }
+
+    /// Takes the icon out of the system tray.
+    #[cfg(feature = "tray")]
+    pub fn remove_tray(&mut self) {
+        if let Some(old) = self.tree.tray.take() {
+            let _ = self.cancel(old);
+        }
+        self.tree.requests.push(Request::Tray(None));
+    }
+
+    /// Brings the window to the front with the keyboard, where the desktop allows it.
+    pub fn focus_window(&mut self) {
+        if let Some(w) = &self.tree.window.handle {
+            w.focus_window();
+        }
+    }
+
+    /// Moves the window with the pointer until the button is let go, for a title bar of the app's
+    /// own. Call it on the press.
+    ///
+    /// ```
+    /// # use yoru::{input::{MouseButton, MouseKind}, widgets::Button};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// Button::new("My title bar", 400.0, 32.0)
+    ///     .on_mouse(|ui, _, event| {
+    ///         if event.kind == MouseKind::Press(MouseButton::Left) {
+    ///             ui.drag_window();
+    ///         }
+    ///     })
+    ///     .build(ui);
+    /// # }
+    /// ```
+    pub fn drag_window(&mut self) -> Result<(), UiError> {
+        let moving = self
+            .tree
+            .window
+            .handle
+            .as_ref()
+            .is_some_and(|w| w.drag_window().is_ok());
+        if !moving {
+            return Err(UiError::WindowNotMoved);
+        }
+        // the release goes to the desktop
+        self.tree.input.held.clear();
+        self.tree.input.captured = None;
+        self.tree.input.dragging = None;
+        Ok(())
+    }
+
+    /// Gives a node the focus, which key events go to. It has to have a key or a click
+    /// handler. Enter and Space click a focused node that has no key handler.
     ///
     /// Keys go to the focused element:
     ///
@@ -340,28 +553,247 @@ impl Ui<'_> {
     /// # fn demo(ui: &mut yoru::Ui) {
     /// let board = HoverArea::new(Size::Fill, Size::Fill)
     ///     .on_key(|_, _, event| println!("{:?}", event.logical_key))
-    ///     .build(ui, |_| {});
+    ///     .build(ui, |_| {})
+    ///     .root
+    ///     .id;
     ///
     /// ui.focus(board);
     /// assert_eq!(ui.focused(), Some(board));
     /// ui.blur();
     /// # }
     /// ```
-    pub fn focus(&mut self, id: NodeId) -> bool {
+    pub fn focus(&mut self, id: impl Into<NodeId>) -> Result<(), UiError> {
+        let id = id.into();
         if self.tree.input.focused == Some(id) {
-            return self.tree.nodes.contains(id);
+            return match self.tree.nodes.contains(id) {
+                true => Ok(()),
+                false => Err(UiError::NoNode),
+            };
         }
-        let node = self.tree.nodes.get(id);
-        if !node.is_some_and(|n| n.element.listens(Interest::Focus)) {
-            return false;
+        let node = self.tree.nodes.get(id).ok_or(UiError::NoNode)?;
+        let takes = |n: &crate::renderer::nodes::Node| {
+            n.element.listens(Interest::Focus) || n.element.listens(Interest::Activate)
+        };
+        if !takes(node) {
+            return Err(UiError::NotFocusable);
         }
         self.tree.set_focus(Some(id));
-        true
+        Ok(())
+    }
+
+    /// Makes a frame or a text a drop target, told of what `set_drag_data` gave a drag. A node
+    /// that follows the pointer while dragged needs `block_under(false)`, or to be inside the
+    /// dragged one, so it does not hide the targets. Layouts cannot be targets.
+    ///
+    /// ```
+    /// # use yoru::{input::{DragPhase, DropPhase}, raw_elements::frame::Frame, utils::{Color, Size}};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let mut card = Frame::new(Size::Px(80.0), Size::Px(40.0), Color::hex(0xFFB454));
+    /// card.set_on_drag(|ui, _, drag| {
+    ///     if drag.phase == DragPhase::Start {
+    ///         ui.set_drag_data(7_usize);
+    ///     }
+    /// });
+    /// ui.frame(card);
+    ///
+    /// let bin = ui.frame(Frame::new(Size::Px(80.0), Size::Px(80.0), Color::hex(0x181A20)));
+    /// ui.on_drop(bin, |_, _, event| {
+    ///     if event.phase == DropPhase::Drop
+    ///         && let Some(card) = event.data::<usize>()
+    ///     {
+    ///         println!("dropped {card}");
+    ///     }
+    /// });
+    /// # }
+    /// ```
+    pub fn on_drop<F>(&mut self, id: impl Into<NodeId>, f: F) -> Result<(), UiError>
+    where
+        F: FnMut(&mut Ui, NodeId, &DropEvent) + 'static,
+    {
+        let id = id.into();
+        match self.tree.element_mut(id) {
+            Some(Element::Frame(frame)) => frame.set_on_drop(f),
+            Some(Element::Text(text)) => text.set_on_drop(f),
+            Some(_) => return Err(UiError::Layout),
+            None => return Err(UiError::NoNode),
+        }
+        // it has to be found under the cursor from now on
+        self.tree.nodes.repaint_mutator();
+        Ok(())
+    }
+
+    /// What the drag going on carries to drop targets, usually given in its `DragPhase::Start`.
+    pub fn set_drag_data<T: 'static>(&mut self, data: T) -> Result<(), UiError> {
+        let dragging = matches!(self.tree.input.dragging, Some(Dragging::Frame { .. }));
+        if !dragging {
+            return Err(UiError::NotDragging);
+        }
+        self.tree.input.carried = Some(Rc::new(data));
+        Ok(())
+    }
+
+    /// Drags text or files out to another app. Call it with the left button down, usually from
+    /// `on_drag` once the pointer has moved a little. The desktop takes over the pointer, so that
+    /// drag ends there and then, along with what it carried to drop targets. The button
+    /// has to be down.
+    ///
+    /// It takes Wayland, Windows or macOS: on X11 `DragOut::on_end` hears false at once. Files
+    /// dropped back on a window of the app arrive at `on_file_drop`.
+    ///
+    /// ```
+    /// # use yoru::{input::{DragOut, DragPhase}, raw_elements::frame::Frame, utils::{Color, Size}};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let mut file = Frame::new(Size::Px(80.0), Size::Px(40.0), Color::hex(0xFFB454));
+    /// file.set_on_drag(|ui, _, drag| {
+    ///     if drag.phase == DragPhase::Move && drag.total.abs().max_element() > 4.0 {
+    ///         ui.start_drag(DragOut::files(["report.pdf"]).on_end(|_, dropped| {
+    ///             println!("dropped: {dropped}");
+    ///         }));
+    ///     }
+    /// });
+    /// ui.frame(file);
+    /// # }
+    /// ```
+    pub fn start_drag(&mut self, drag: DragOut) -> Result<(), UiError> {
+        let held = self.tree.input.held.contains(&MouseButton::Left);
+        if !held {
+            return Err(UiError::ButtonUp);
+        }
+        self.tree.requests.push(Request::Drag(drag));
+        Ok(())
+    }
+
+    /// Focuses the next node in line, as Tab does. False if there is none.
+    pub fn focus_next(&mut self) -> bool {
+        self.tree.focus_step(false)
+    }
+
+    /// Like `focus_next`, going back as Shift+Tab does.
+    pub fn focus_previous(&mut self) -> bool {
+        self.tree.focus_step(true)
+    }
+
+    /// Gives the focus ring a color of its own on this node and everything inside it, in place of
+    /// `WindowColor::FocusRing`. `None` takes it back. Layouts have no ring of their own.
+    ///
+    /// ```
+    /// # use yoru::{raw_elements::frame::Frame, utils::{Color, Size}};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let card = ui.frame(Frame::new(Size::Px(200.0), Size::Px(80.0), Color::hex(0x181A20)));
+    /// ui.set_focus_ring(card, Color::WHITE);
+    /// # }
+    /// ```
+    pub fn set_focus_ring(
+        &mut self,
+        id: impl Into<NodeId>,
+        color: impl Into<Option<Color>>,
+    ) -> Result<(), UiError> {
+        let id = id.into();
+        let color = color.into();
+        match self.tree.element_mut(id) {
+            Some(Element::Frame(frame)) => frame.handlers_mut().input.ring = color,
+            Some(Element::Text(text)) => text.handlers_mut().input.ring = color,
+            Some(_) => return Err(UiError::Layout),
+            None => return Err(UiError::NoNode),
+        }
+        self.tree.nodes.repaint_mutator();
+        Ok(())
+    }
+
+    /// Whether Tab stops at a node that takes keys or is clicked, which it does unless told not
+    /// to here. The node has to have handlers.
+    pub fn set_tab_stop(&mut self, id: impl Into<NodeId>, stops: bool) -> Result<(), UiError> {
+        let id = id.into();
+        let element = self.tree.element_mut(id).ok_or(UiError::NoNode)?;
+        let input = element.input_mut().ok_or(UiError::NoHandlers)?;
+        input.skip_tab = !stops;
+        Ok(())
+    }
+
+    /// Gives Tab to the node's key handler instead of moving the focus on, for what types it,
+    /// such as a code editor. The node has to have handlers.
+    pub fn set_keeps_tab(&mut self, id: impl Into<NodeId>, keeps: bool) -> Result<(), UiError> {
+        let id = id.into();
+        let element = self.tree.element_mut(id).ok_or(UiError::NoNode)?;
+        let input = element.input_mut().ok_or(UiError::NoHandlers)?;
+        input.keeps_tab = keeps;
+        Ok(())
     }
 
     /// Takes the focus away from whatever has it.
     pub fn blur(&mut self) -> bool {
         self.tree.set_focus(None)
+    }
+
+    /// Puts a node in the tree a screen reader is told, or changes what is told of it. Nothing
+    /// is in that tree unless you put it there, with `access_root` at its top and
+    /// `Access::children` below. A click from the screen reader runs the node's `on_click`.
+    ///
+    /// Only with the `accessibility` feature.
+    ///
+    /// ```
+    /// # use yoru_core::{NodeId, Ui, access::{Access, Role}};
+    /// # fn demo(ui: &mut Ui, panel: NodeId, save: NodeId) {
+    /// ui.access(save, Access::new(Role::Button).label("Save"));
+    /// ui.access(panel, Access::new("toolbar").children([save]));
+    /// ui.access_root([panel]);
+    /// # }
+    /// ```
+    #[cfg(any(feature = "accessibility", doc))]
+    pub fn access(&mut self, id: impl Into<NodeId>, access: crate::access::Access) {
+        #[cfg(all(
+            feature = "accessibility",
+            any(target_os = "linux", windows, target_os = "macos")
+        ))]
+        if let Some(node) = self.tree.nodes.get_mut(id.into())
+            && node.access.as_deref() != Some(&access)
+        {
+            node.access = Some(Box::new(access));
+            self.tree.nodes.repaint_mutator();
+        }
+        #[cfg(not(all(
+            feature = "accessibility",
+            any(target_os = "linux", windows, target_os = "macos")
+        )))]
+        let _ = (id.into(), access);
+    }
+
+    /// Takes a node out of that tree again.
+    #[cfg(any(feature = "accessibility", doc))]
+    pub fn clear_access(&mut self, id: impl Into<NodeId>) {
+        #[cfg(all(
+            feature = "accessibility",
+            any(target_os = "linux", windows, target_os = "macos")
+        ))]
+        if let Some(node) = self.tree.nodes.get_mut(id.into())
+            && node.access.take().is_some()
+        {
+            self.tree.nodes.repaint_mutator();
+        }
+        #[cfg(not(all(
+            feature = "accessibility",
+            any(target_os = "linux", windows, target_os = "macos")
+        )))]
+        let _ = id.into();
+    }
+
+    /// The nodes at the top of that tree, in the order they are read.
+    #[cfg(any(feature = "accessibility", doc))]
+    pub fn access_root<I: Into<NodeId>>(&mut self, ids: impl IntoIterator<Item = I>) {
+        let ids: Vec<NodeId> = ids.into_iter().map(Into::into).collect();
+        #[cfg(all(
+            feature = "accessibility",
+            any(target_os = "linux", windows, target_os = "macos")
+        ))]
+        if self.tree.nodes.access_roots != ids {
+            self.tree.nodes.access_roots = ids;
+            self.tree.nodes.repaint_mutator();
+        }
+        #[cfg(not(all(
+            feature = "accessibility",
+            any(target_os = "linux", windows, target_os = "macos")
+        )))]
+        let _ = ids;
     }
 
     /// The node with the focus.
@@ -381,14 +813,16 @@ impl Ui<'_> {
     /// ui.change_cursor(save.root, Cursor::Normal);
     /// # }
     /// ```
-    pub fn change_cursor(&mut self, id: NodeId, cursor: Cursor) -> bool {
+    pub fn change_cursor(&mut self, id: impl Into<NodeId>, cursor: Cursor) -> Result<(), UiError> {
+        let id = id.into();
         self.tree.nodes.relayout(id);
         match self.tree.element_mut(id) {
             Some(Element::Frame(f)) => f.cursor = Some(cursor),
             Some(Element::Text(l)) => l.cursor = Some(cursor),
-            _ => return false,
+            Some(_) => return Err(UiError::Layout),
+            None => return Err(UiError::NoNode),
         }
-        true
+        Ok(())
     }
 
     /// Asks the input method to treat typing as a password: no suggestions, no history.
@@ -476,10 +910,10 @@ impl Ui<'_> {
     /// );
     /// # }
     /// ```
-    pub fn stack(&mut self, layout: StackLayout, f: impl FnOnce(&mut Ui)) -> NodeId {
+    pub fn stack(&mut self, layout: StackLayout, f: impl FnOnce(&mut Ui)) -> StackHandle {
         let id = self.add(Element::Stack(layout));
         self.child_of(id, f);
-        id
+        StackHandle { id }
     }
 
     /// Adds a grid, with the children `f` adds.
@@ -499,10 +933,10 @@ impl Ui<'_> {
     /// );
     /// # }
     /// ```
-    pub fn grid(&mut self, layout: GridLayout, f: impl FnOnce(&mut Ui)) -> NodeId {
+    pub fn grid(&mut self, layout: GridLayout, f: impl FnOnce(&mut Ui)) -> GridHandle {
         let id = self.add(Element::Grid(layout));
         self.child_of(id, f);
-        id
+        GridHandle { id }
     }
 
     /// A frame to read or change. Writing to it marks the tree to be laid out and drawn again.
@@ -518,7 +952,8 @@ impl Ui<'_> {
     /// }
     /// # }
     /// ```
-    pub fn frame_mut(&mut self, id: NodeId) -> Option<FrameMut<'_>> {
+    pub fn frame_mut(&mut self, id: impl Into<NodeId>) -> Option<FrameMut<'_>> {
+        let id = id.into();
         let tree = self.tree.get_mut();
         match self.tree.element_mut(id)? {
             Element::Frame(f) => Some(FrameMut::new(f, unsafe { &mut *tree })),
@@ -537,7 +972,8 @@ impl Ui<'_> {
     /// }
     /// # }
     /// ```
-    pub fn text_mut(&mut self, id: NodeId) -> Option<TextMut<'_>> {
+    pub fn text_mut(&mut self, id: impl Into<NodeId>) -> Option<TextMut<'_>> {
+        let id = id.into();
         let tree = self.tree.get_mut();
         match self.tree.element_mut(id)? {
             Element::Text(t) => Some(TextMut::new(t, unsafe { &mut *tree })),
@@ -556,7 +992,8 @@ impl Ui<'_> {
     /// }
     /// # }
     /// ```
-    pub fn stack_mut(&mut self, id: NodeId) -> Option<StackMut<'_>> {
+    pub fn stack_mut(&mut self, id: impl Into<NodeId>) -> Option<StackMut<'_>> {
+        let id = id.into();
         let tree: *mut RenderTree = self.tree.get_mut();
         match self.tree.element_mut(id)? {
             Element::Stack(s) => Some(StackMut::new(s, unsafe { &mut *tree })),
@@ -565,7 +1002,8 @@ impl Ui<'_> {
     }
 
     /// `frame_mut` for a grid.
-    pub fn grid_mut(&mut self, id: NodeId) -> Option<GridMut<'_>> {
+    pub fn grid_mut(&mut self, id: impl Into<NodeId>) -> Option<GridMut<'_>> {
+        let id = id.into();
         let tree: *mut RenderTree = self.tree.get_mut();
         match self.tree.element_mut(id)? {
             Element::Grid(g) => Some(GridMut::new(g, unsafe { &mut *tree })),
@@ -574,7 +1012,8 @@ impl Ui<'_> {
     }
 
     /// The children of a node, in the order they were added. Empty if there is no such node.
-    pub fn children(&self, id: NodeId) -> &[NodeId] {
+    pub fn children(&self, id: impl Into<NodeId>) -> &[NodeId] {
+        let id = id.into();
         self.tree.nodes.get(id).map_or(&[], |node| &node.children)
     }
 
@@ -593,7 +1032,8 @@ impl Ui<'_> {
     /// }
     /// # }
     /// ```
-    pub fn child_mut(&mut self, id: NodeId, index: usize) -> Option<ElementMut<'_>> {
+    pub fn child_mut(&mut self, id: impl Into<NodeId>, index: usize) -> Option<ElementMut<'_>> {
+        let id = id.into();
         let child = *self.children(id).get(index)?;
         self.any_mut(child)
     }
@@ -636,13 +1076,18 @@ impl Ui<'_> {
     }
 
     /// Removes a frame's image. False if there was none.
-    pub fn unload_texture(&mut self, id: NodeId) -> bool {
-        self.frame_mut(id)
-            .is_some_and(|mut f| f.borrow_mut().unload_texture())
+    pub fn unload_texture(&mut self, id: impl Into<NodeId>) -> Result<(), UiError> {
+        let id = id.into();
+        if !self.tree.nodes.contains(id) {
+            return Err(UiError::NoNode);
+        }
+        let mut frame = self.frame_mut(id).ok_or(UiError::NotFrame)?;
+        // one without an image is as asked already
+        frame.borrow_mut().unload_texture();
+        Ok(())
     }
 
-    /// Gives a frame an image of RGBA pixels, replacing any it had. False if the length does not match
-    /// the size.
+    /// Gives a frame an image of RGBA pixels, replacing any it had. The length has to match the size.
     ///
     /// ```
     /// # use yoru::{raw_elements::frame::Frame, utils::{Color, Size}};
@@ -653,9 +1098,25 @@ impl Ui<'_> {
     /// ui.unload_texture(frame);
     /// # }
     /// ```
-    pub fn load_texture(&mut self, id: NodeId, rgba: Vec<u8>, width: u32, height: u32) -> bool {
-        self.frame_mut(id)
-            .is_some_and(|mut f| f.borrow_mut().load_texture(Arc::new(rgba), width, height))
+    pub fn load_texture(
+        &mut self,
+        id: impl Into<NodeId>,
+        rgba: Vec<u8>,
+        width: u32,
+        height: u32,
+    ) -> Result<(), UiError> {
+        let id = id.into();
+        if !self.tree.nodes.contains(id) {
+            return Err(UiError::NoNode);
+        }
+        let mut frame = self.frame_mut(id).ok_or(UiError::NotFrame)?;
+        match frame
+            .borrow_mut()
+            .load_texture(Arc::new(rgba), width, height)
+        {
+            true => Ok(()),
+            false => Err(UiError::ImageSize { width, height }),
+        }
     }
 
     /// Runs `f` before every frame that is drawn. It does not cause frames: for continuous motion,
@@ -707,8 +1168,12 @@ impl Ui<'_> {
     /// });
     /// # }
     /// ```
-    pub fn remove_element(&mut self, id: NodeId) -> bool {
-        self.tree.remove_element(id)
+    pub fn remove_element(&mut self, id: impl Into<NodeId>) -> Result<(), UiError> {
+        let id = id.into();
+        self.tree
+            .remove_element(id)
+            .then_some(())
+            .ok_or(UiError::NoNode)
     }
 
     /// Whether the node `id` names is gone: removed, itself or with a parent. A hidden node is not
@@ -723,7 +1188,8 @@ impl Ui<'_> {
     /// notes.retain(|&id| !ui.is_stale(id));
     /// # }
     /// ```
-    pub fn is_stale(&self, id: NodeId) -> bool {
+    pub fn is_stale(&self, id: impl Into<NodeId>) -> bool {
+        let id = id.into();
         !self.tree.nodes.contains(id)
     }
 
@@ -751,9 +1217,10 @@ impl Ui<'_> {
     /// ```
     pub fn on_update<F: FnMut(&mut Ui, NodeId) + 'static>(
         &mut self,
-        id: NodeId,
+        id: impl Into<NodeId>,
         f: F,
     ) -> Option<HookId> {
+        let id = id.into();
         self.tree.nodes.get(id)?;
         Some(self.tree.hooks.add_update(id, Rc::new(RefCell::new(f))))
     }
@@ -776,10 +1243,11 @@ impl Ui<'_> {
     /// ```
     pub fn after<F: FnOnce(&mut Ui, NodeId) + 'static>(
         &mut self,
-        id: NodeId,
+        id: impl Into<NodeId>,
         delay: Duration,
         f: F,
     ) -> TaskId {
+        let id = id.into();
         let mut f = Some(f);
         let once = move |ui: &mut Ui| {
             if let Some(f) = f.take() {
@@ -787,8 +1255,9 @@ impl Ui<'_> {
             }
         };
         let tree = &mut *self.tree;
+        let now = tree.clock.now();
         tree.tasks
-            .schedule(&tree.nodes, Some(id), delay, None, Box::new(once))
+            .schedule(&tree.nodes, Some(id), delay, None, Box::new(once), now)
     }
 
     /// Runs `f` every `period`, at least a millisecond, until cancelled or the node `id` is removed.
@@ -805,18 +1274,21 @@ impl Ui<'_> {
     /// ```
     pub fn every<F: FnMut(&mut Ui, NodeId) + 'static>(
         &mut self,
-        id: NodeId,
+        id: impl Into<NodeId>,
         period: Duration,
         f: F,
     ) -> TaskId {
+        let id = id.into();
         let mut f = f;
         let tree = &mut *self.tree;
+        let now = tree.clock.now();
         tree.tasks.schedule(
             &tree.nodes,
             Some(id),
             period,
             Some(period),
             Box::new(move |ui| f(ui, id)),
+            now,
         )
     }
 
@@ -836,8 +1308,9 @@ impl Ui<'_> {
             }
         };
         let tree = &mut *self.tree;
+        let now = tree.clock.now();
         tree.tasks
-            .schedule(&tree.nodes, None, delay, None, Box::new(once))
+            .schedule(&tree.nodes, None, delay, None, Box::new(once), now)
     }
 
     /// `every` for a task of no node: it runs until cancelled or the window closes.
@@ -851,8 +1324,9 @@ impl Ui<'_> {
     /// ```
     pub fn interval<F: FnMut(&mut Ui) + 'static>(&mut self, period: Duration, f: F) -> TaskId {
         let tree = &mut *self.tree;
+        let now = tree.clock.now();
         tree.tasks
-            .schedule(&tree.nodes, None, period, Some(period), Box::new(f))
+            .schedule(&tree.nodes, None, period, Some(period), Box::new(f), now)
     }
 
     /// Calls `f` once per frame for `duration`, with the progress from 0 to 1 shaped by `ease`. The
@@ -873,11 +1347,12 @@ impl Ui<'_> {
     /// ```
     pub fn animate<F: FnMut(&mut Ui, NodeId, f32) + 'static>(
         &mut self,
-        id: NodeId,
+        id: impl Into<NodeId>,
         duration: Duration,
         ease: Ease,
         f: F,
     ) -> TaskId {
+        let id = id.into();
         let start = self.tree.window.handle.is_some().then(Instant::now);
         let tree = &mut *self.tree;
         tree.animations
@@ -923,8 +1398,10 @@ impl Ui<'_> {
     }
 
     /// Stops a task or an animation. False if it already finished.
-    pub fn cancel(&mut self, task: TaskId) -> bool {
-        self.tree.tasks.cancel(task) || self.tree.animations.cancel(task)
+    pub fn cancel(&mut self, task: TaskId) -> Result<(), UiError> {
+        (self.tree.tasks.cancel(task) || self.tree.animations.cancel(task))
+            .then_some(())
+            .ok_or(UiError::NoTask)
     }
 
     /// Every key event of the window, whatever has the focus.
@@ -949,6 +1426,44 @@ impl Ui<'_> {
         F: FnMut(&mut Ui, &crate::input::KeyEvent) + 'static,
     {
         self.tree.globals.add_key(Rc::new(RefCell::new(f)))
+    }
+
+    /// Runs `f` when these keys are pressed, whatever has the focus. A field to type in keeps the
+    /// keys it edits with, such as Ctrl+Z. Of two for the same keys the newer runs, so a dialog can
+    /// take one over and give it back with `remove_event`. The press goes no further.
+    ///
+    /// ```
+    /// # use yoru::input::Shortcut;
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// ui.on_shortcut(Shortcut::cmd('s'), |_| println!("save"));
+    /// # }
+    /// ```
+    pub fn on_shortcut<F>(&mut self, shortcut: crate::input::Shortcut, mut f: F) -> EventId
+    where
+        F: FnMut(&mut Ui) + 'static,
+    {
+        let f = move |ui: &mut Ui, _: &crate::input::KeyEvent| f(ui);
+        self.tree
+            .globals
+            .add_shortcut(shortcut, Rc::new(RefCell::new(f)))
+    }
+
+    /// A press of Escape, for what it closes. Only the newest of these handlers runs, so one press
+    /// closes what was opened last, such as a list in a modal and not the modal too. Take it away
+    /// with `remove_event` when it closes.
+    ///
+    /// ```
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let escape = ui.on_escape(|_| println!("close"));
+    /// ui.remove_event(escape);
+    /// # }
+    /// ```
+    pub fn on_escape<F>(&mut self, mut f: F) -> EventId
+    where
+        F: FnMut(&mut Ui) + 'static,
+    {
+        let f = move |ui: &mut Ui, _: &crate::input::KeyEvent| f(ui);
+        self.tree.globals.add_escape(Rc::new(RefCell::new(f)))
     }
 
     /// Every mouse event of the window, whatever is under the cursor.
@@ -1026,7 +1541,7 @@ impl Ui<'_> {
     /// ui.open_window(WindowOptions::new("Settings").size(320.0, 200.0), move |ui| {
     ///     Button::new("Done", 120.0, 36.0)
     ///         .on_click(move |ui| {
-    ///             ui.in_window(WindowId::MAIN, move |ui| Text::set_text(ui, status, "done"));
+    ///             ui.in_window(WindowId::MAIN, move |ui| status.set_text(ui, "done"));
     ///             ui.close();
     ///         })
     ///         .build(ui);
@@ -1089,8 +1604,12 @@ impl Ui<'_> {
     }
 
     /// Removes a window-wide handler. False if it was gone already.
-    pub fn remove_event(&mut self, id: EventId) -> bool {
-        self.tree.globals.remove(id)
+    pub fn remove_event(&mut self, id: EventId) -> Result<(), UiError> {
+        self.tree
+            .globals
+            .remove(id)
+            .then_some(())
+            .ok_or(UiError::NoEvent)
     }
 
     /// Turns the debug overlay of this window on or off. Only a `DebugApp` has one, and F12
@@ -1108,7 +1627,8 @@ impl Ui<'_> {
     }
 
     /// The tree as text, one node a line and indented by depth: id, kind, box as of the last
-    /// layout, the size it asked for, and what it takes. Flags what is hidden or has no size, and
+    /// layout, the size it asked for, and what it takes. Flags what is hidden or has no size, what
+    /// a clip or the window cuts (`CUT`) or leaves nothing of (`OUTSIDE`), and
     /// the layer of the nodes that are hit targets.
     pub fn debug_tree(&self) -> String {
         self.tree.debug_tree()
@@ -1166,6 +1686,81 @@ impl Ui<'_> {
         self.tree.window.display_scale
     }
 
+    /// What the color `id` is drawn as in this window, see [`ColorId`](crate::utils::ColorId).
+    /// `None` goes back to its fallback, and another variable makes it follow that. Everything with it follows on the next frame.
+    ///
+    /// ```
+    /// # use yoru::{Theme, utils::Color, widgets::WidgetColor};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// // every widget that is amber by default is blue in the light theme
+    /// ui.on_system_theme(|ui, theme| {
+    ///     let blue = (theme == Theme::Light).then_some(Color::hex(0x2F6FED));
+    ///     let _ = ui.set_color(WidgetColor::Accent, blue);
+    /// });
+    /// # }
+    /// ```
+    pub fn set_color(
+        &mut self,
+        id: impl Into<ColorId>,
+        color: impl Into<Option<Color>>,
+    ) -> Result<(), UiError> {
+        let (id, color) = (id.into().number(), color.into());
+        let changed = self.tree.scene.colors.set(id, color);
+        self.repaint_if(changed.ok_or(UiError::NoColor)?);
+        Ok(())
+    }
+
+    /// Makes a color of this window while the app runs, to change with `set_color` and to
+    /// `remove_color` when it is done with.
+    ///
+    /// ```
+    /// # use yoru::utils::Color;
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let tag = ui.add_color(Color::hex(0xE5484D));
+    /// // `tag.color()` goes wherever a color does
+    /// let _ = ui.set_color(tag, Color::hex(0x40C878));
+    /// let _ = ui.remove_color(tag);
+    /// # }
+    /// ```
+    pub fn add_color(&mut self, color: Color) -> ColorId {
+        // nothing has it yet, so there is nothing to repaint
+        self.tree.scene.colors.add(color)
+    }
+
+    /// What still has it draws what it was added with.
+    pub fn remove_color(&mut self, color: ColorId) -> Result<(), UiError> {
+        if !self.tree.scene.colors.remove(color) {
+            return Err(UiError::NoColor);
+        }
+        self.repaint_if(true);
+        Ok(())
+    }
+
+    pub(crate) fn shareds(&mut self) -> &mut Shareds {
+        &mut self.tree.shared
+    }
+
+    fn repaint_if(&mut self, changed: bool) {
+        if changed {
+            self.tree.nodes.repaint_mutator();
+        }
+    }
+
+    /// The color this window draws for `color`, which is another one only for a variable.
+    pub fn color(&self, color: Color) -> Color {
+        self.tree.scene.colors.get(color)
+    }
+
+    /// `Color::lerp` between what this window draws for the two. At 0 and 1 it is the color as it
+    /// was given, so an animation ends on the variable and not on what it was at the time.
+    pub fn mix(&self, from: Color, to: Color, t: f32) -> Color {
+        if t == 0.0 || t == 1.0 {
+            from.lerp(to, t)
+        } else {
+            self.color(from).lerp(self.color(to), t)
+        }
+    }
+
     /// The color of the window's scrollbar thumbs. The default is a translucent white, which a
     /// light background needs changed.
     ///
@@ -1174,7 +1769,7 @@ impl Ui<'_> {
     /// ui.set_scroll_bar_color(yoru::utils::Color::rgba(0, 0, 0, 90));
     /// # }
     /// ```
-    pub fn set_scroll_bar_color(&mut self, color: crate::utils::Color) {
+    pub fn set_scroll_bar_color(&mut self, color: Color) {
         self.tree.scene.bar_color = Some(color);
         self.relayout();
     }
@@ -1200,17 +1795,75 @@ impl Ui<'_> {
         }
     }
 
-    /// Turns off selecting across texts. By default a drag that starts in one selectable text
-    /// and ends in another selects everything between them, and a copy joins the pieces with
-    /// new lines. Disabled, a selection stays inside the text it started in.
+    /// Selecting across texts, on by default: a drag that starts in one selectable text and ends
+    /// in another selects everything between them, and a copy joins the pieces with new lines.
+    /// Off, a selection stays inside the text it started in.
     ///
     /// ```
     /// # fn demo(ui: &mut yoru::Ui) {
-    /// ui.disable_global_select(true);
+    /// ui.set_global_select(false);
     /// # }
     /// ```
-    pub fn disable_global_select(&mut self, disable: bool) {
-        self.tree.input.global_select = !disable;
+    pub fn set_global_select(&mut self, on: bool) {
+        self.tree.input.global_select = on;
+    }
+
+    /// Moving the focus with Tab and Shift+Tab in this window, on by default. Off, key handlers
+    /// get Tab like any other key. `focus_next` and `focus_previous` still work.
+    ///
+    /// ```
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// ui.set_tab_focus(false);
+    /// # }
+    /// ```
+    pub fn set_tab_focus(&mut self, on: bool) {
+        self.tree.input.tab_focus = on;
+    }
+
+    /// Makes a mouse wheel glide to where each notch takes it, instead of jumping there. Off
+    /// unless turned on, but in a window with glass widgets, and for this window. A touchpad is smooth already, and what takes the
+    /// wheel with `on_wheel` still gets it at once.
+    ///
+    /// ```
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// ui.set_smooth_scrolling(true);
+    /// # }
+    /// ```
+    pub fn set_smooth_scrolling(&mut self, on: bool) {
+        self.tree.input.smooth_scroll = Some(on);
+    }
+
+    /// How long a wheel notch takes to mostly arrive with `set_smooth_scrolling`, 180 ms
+    /// unless set. A shorter time is snappier, a longer one floats more. It is for this window.
+    ///
+    /// ```
+    /// # use std::time::Duration;
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// ui.set_smooth_scroll_time(Duration::from_millis(300));
+    /// # }
+    /// ```
+    pub fn set_smooth_scroll_time(&mut self, time: Duration) {
+        // what is left shrinks to a third three times in that. Never none, which would divide by it
+        self.tree.input.notch = (time.as_secs_f32() / 3.0).max(0.001);
+    }
+
+    /// Enables it where the app has not said either way.
+    pub(crate) fn default_smooth_scrolling(&mut self) {
+        self.tree.input.smooth_scroll.get_or_insert(true);
+    }
+
+    /// Keeping one move of the mouse per frame in this window, on by default: while a frame is on
+    /// its way only where the pointer got to is kept, and `on_mouse`, `on_mouse_event`,
+    /// `on_move`, `on_drag` and hover hear of it once, before that frame. Turn it off where every
+    /// move counts, as in a drawing app.
+    ///
+    /// ```
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// ui.set_move_coalescing(false);
+    /// # }
+    /// ```
+    pub fn set_move_coalescing(&mut self, on: bool) {
+        self.tree.input.coalesce = on;
     }
 
     /// Goes back to the scale factor of the display.
@@ -1281,13 +1934,15 @@ impl Ui<'_> {
     }
 
     /// How far a node's content is scrolled.
-    pub fn scroll_of(&self, id: NodeId) -> Option<Vec2> {
+    pub fn scroll_of(&self, id: impl Into<NodeId>) -> Option<Vec2> {
+        let id = id.into();
         Some(self.tree.nodes.get(id)?.element.geometry().scroll)
     }
 
     /// The size a node would take if nothing constrained it, as `Size::Auto` uses. Text is
     /// measured once the window exists, and is empty before.
-    pub fn wanted_size(&mut self, id: NodeId) -> Option<Vec2> {
+    pub fn wanted_size(&mut self, id: impl Into<NodeId>) -> Option<Vec2> {
+        let id = id.into();
         let tree = &mut *self.tree;
         let node = tree.nodes.get(id)?;
         Some(tree.nodes.wanted_of(node, tree.gpu.as_mut()))
@@ -1310,7 +1965,8 @@ impl Ui<'_> {
     /// ui.set_scroll(page, (0.0, f32::MAX));
     /// # }
     /// ```
-    pub fn set_scroll(&mut self, id: NodeId, scroll: impl Into<Vec2>) {
+    pub fn set_scroll(&mut self, id: impl Into<NodeId>, scroll: impl Into<Vec2>) {
+        let id = id.into();
         let Some(node) = self.tree.nodes.get_mut(id) else {
             return;
         };
@@ -1321,7 +1977,7 @@ impl Ui<'_> {
     /// Scrolls everything a node is in just far enough to show it. The next layout does it, so it
     /// also works for a node that was only just added. What is larger than the view is shown from
     /// its start, and a hidden node is not scrolled to. Of several calls before a frame the last
-    /// one counts. False if there is no such node.
+    /// one counts.
     ///
     /// ```
     /// # use yoru::{widgets::{ScrollArea, Text}, utils::Size};
@@ -1334,13 +1990,14 @@ impl Ui<'_> {
     /// });
     /// # }
     /// ```
-    pub fn scroll_to(&mut self, id: NodeId) -> bool {
+    pub fn scroll_to(&mut self, id: impl Into<NodeId>) -> Result<(), UiError> {
+        let id = id.into();
         if self.is_stale(id) {
-            return false;
+            return Err(UiError::NoNode);
         }
         self.tree.nodes.reveal = Some(id);
         self.tree.nodes.repaint(id);
-        true
+        Ok(())
     }
 
     /// Where `scroll_to` would scroll the nearest scrolling node around `id`, without doing it: what
@@ -1360,7 +2017,8 @@ impl Ui<'_> {
     /// }
     /// # }
     /// ```
-    pub fn scroll_offset_at(&mut self, id: NodeId) -> Option<Vec2> {
+    pub fn scroll_offset_at(&mut self, id: impl Into<NodeId>) -> Option<Vec2> {
+        let id = id.into();
         if !self.is_shown(id) {
             return None;
         }
@@ -1368,12 +2026,10 @@ impl Ui<'_> {
         scroll_for(&mut tree.nodes, tree.gpu.as_mut()?, id)
     }
 
-    /// Gives back memory kept for removed nodes and returns how many bytes. A live node keeps the room
-    /// before its slot. The image atlas goes too while no image is loaded, and is made again with
-    /// the next one.
+    /// Frees the GPU pages that hold no image now, without waiting for them to time out, and
+    /// returns how many bytes that gave back.
     pub fn shrink_memory(&mut self) -> usize {
-        let atlas = self.tree.gpu.as_mut().map_or(0, |gpu| gpu.shrink_images());
-        self.tree.nodes.arena.shrink() + atlas
+        self.tree.gpu.as_mut().map_or(0, |gpu| gpu.shrink_images())
     }
 
     /// Removes everything under a node.
@@ -1393,13 +2049,18 @@ impl Ui<'_> {
     /// });
     /// # }
     /// ```
-    pub fn clear_children(&mut self, id: NodeId) -> bool {
-        self.tree.clear_children(id)
+    pub fn clear_children(&mut self, id: impl Into<NodeId>) -> Result<(), UiError> {
+        let id = id.into();
+        self.tree
+            .clear_children(id)
+            .then_some(())
+            .ok_or(UiError::NoNode)
     }
 
     /// Draws again on the next frame, for a change nothing is told about, such as what a `Canvas`
     /// shows. It does not lay out again.
-    pub fn repaint(&mut self, id: NodeId) {
+    pub fn repaint(&mut self, id: impl Into<NodeId>) {
+        let id = id.into();
         self.tree.nodes.repaint(id);
     }
 
@@ -1455,7 +2116,15 @@ impl Ui<'_> {
 
     /// Drops a state. False if it was already removed. A handle from `shared_state` keeps the
     /// value alive until it is dropped.
-    pub fn remove_state(&mut self, id: StateId) -> bool {
-        self.tree.remove_state(id)
+    pub fn remove_state(&mut self, id: StateId) -> Result<(), UiError> {
+        self.tree
+            .remove_state(id)
+            .then_some(())
+            .ok_or(UiError::NoState)
     }
+}
+
+/// A size of ours as winit takes it.
+fn logical(size: Vec2) -> winit::dpi::Size {
+    winit::dpi::LogicalSize::new(size.x(), size.y()).into()
 }

@@ -28,12 +28,12 @@
 //!
 //! ```
 //! # use yoru::{
-//! #     NodeId, Ui,
+//! #     FrameHandle, Ui,
 //! #     raw_elements::frame::Frame,
 //! #     utils::{Color, Size},
 //! #     widgets::Text,
 //! # };
-//! fn badge(ui: &mut Ui, label: &str) -> NodeId {
+//! fn badge(ui: &mut Ui, label: &str) -> FrameHandle {
 //!     let mut frame = Frame::new(Size::Px(120.0), Size::Px(32.0), Color::hex(0x181A20)).radius(16);
 //!     frame.set_on_hover(|_, (mut style, _)| style.color = Color::hex(0x2E313B));
 //!     let badge = ui.frame(frame);
@@ -115,8 +115,8 @@ pub(crate) mod node_id;
 pub use node_id::NodeId;
 
 pub use events::{
-    Drag, DragPhase, FileDrop, MouseEvent, MouseKind, Pinch, Pointer, TextEvent, TouchpadEvent,
-    TouchpadKind,
+    Drag, DragPhase, DropEvent, DropPhase, FileDrop, MouseEvent, MouseKind, Pinch, Pointer,
+    TextEvent, TouchpadEvent, TouchpadKind,
 };
 pub use events::{
     DragHandler, Handler, KeyHandler, LinkHandler, MouseHandler, MoveHandler, PinchHandler,

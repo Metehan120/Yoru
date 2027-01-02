@@ -1,5 +1,7 @@
+use crate::widgets::motion::Motion;
+use crate::widgets::theme::{Widget, WidgetColor};
 use crate::{
-    NodeId, Ui,
+    FrameHandle, NodeId, Ui,
     layout::{Align, Justify},
     utils::{Backdrop, Color, Size, Vec2},
     widgets::{Modal, ModalHandle, ModalStyle, dropdown::place, menu::fit},
@@ -22,8 +24,8 @@ pub struct PopoverStyle {
 impl Default for PopoverStyle {
     fn default() -> Self {
         Self {
-            background: Color::hex(0x1B1D24),
-            border_color: Color::hex(0x3A3D48),
+            background: WidgetColor::Card.of(Widget::Popover, Color::hex(0x1B1D24)),
+            border_color: WidgetColor::Border.of(Widget::Popover, Color::hex(0x3A3D48)),
             border_width: 1.0,
             radius: 10,
             shadow: Color::rgba(0, 0, 0, 140),
@@ -31,17 +33,32 @@ impl Default for PopoverStyle {
     }
 }
 
+fn modal_style(style: PopoverStyle) -> ModalStyle {
+    ModalStyle {
+        backdrop: Color::TRANSPARENT,
+        card: style.background,
+        border_color: style.border_color,
+        border_width: style.border_width,
+        radius: style.radius,
+        shadow: style.shadow,
+    }
+}
+
 /// Opens and closes a built `Popover`.
 #[derive(Clone)]
 pub struct PopoverHandle {
     /// The box that holds the content.
-    pub card: NodeId,
+    pub card: FrameHandle,
     /// What the card is in, which is moved to where it opens.
     holder: NodeId,
     modal: ModalHandle,
 }
 
 impl PopoverHandle {
+    pub fn set_style(&self, ui: &mut Ui, style: PopoverStyle) {
+        self.modal.set_style(ui, modal_style(style));
+    }
+
     pub fn is_open(&self) -> bool {
         self.modal.is_open()
     }
@@ -52,7 +69,7 @@ impl PopoverHandle {
             return;
         };
         let window = ui.window_size();
-        let size = ui.wanted_size(self.card).unwrap_or(Vec2::ZERO);
+        let size = self.card.wanted_size(ui).unwrap_or(Vec2::ZERO);
         let at = place(anchor.pos, anchor.size.y(), size, window);
         if let Some(mut holder) = ui.stack_mut(self.holder) {
             holder.geometry.offset = fit(at, size, window);
@@ -105,6 +122,27 @@ impl Popover {
         }
     }
 
+    /// How long it takes to open, or `None` to open at once, see `Modal::animated`.
+    ///
+    /// ```
+    /// # use yoru::{utils::Size, widgets::Popover};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let menu = Popover::new(Size::Px(240.0), Size::Px(160.0))
+    ///     .animated(None)
+    ///     .build(ui, |_| {});
+    /// # }
+    /// ```
+    pub fn animated(mut self, duration: impl Into<Option<std::time::Duration>>) -> Self {
+        self.modal = self.modal.animated(duration);
+        self
+    }
+
+    /// `animated` for a widget that passes on what it was told, or that it was not.
+    pub(crate) fn motion(mut self, motion: Motion) -> Self {
+        self.modal.motion = motion;
+        self
+    }
+
     /// Makes the box glass, see `Modal::backdrop`.
     pub fn backdrop(mut self, backdrop: Backdrop) -> Self {
         self.modal = self.modal.backdrop(backdrop);
@@ -127,18 +165,8 @@ impl Popover {
     pub fn build(self, ui: &mut Ui, content: impl FnOnce(&mut Ui)) -> PopoverHandle {
         let style = self.style;
         // a modal without the shade, whose card is not in the middle
-        let modal = self
-            .modal
-            .style(ModalStyle {
-                backdrop: Color::TRANSPARENT,
-                card: style.background,
-                border_color: style.border_color,
-                border_width: style.border_width,
-                radius: style.radius,
-                shadow: style.shadow,
-            })
-            .build(ui, content);
-        let holder = ui.children(modal.root)[0];
+        let modal = self.modal.style(modal_style(style)).build(ui, content);
+        let holder = modal.root.children(ui)[0];
         if let Some(mut stack) = ui.stack_mut(holder) {
             stack.align = Align::Start;
             stack.justify = Justify::Start;

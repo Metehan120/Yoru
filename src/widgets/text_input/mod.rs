@@ -6,13 +6,13 @@ mod field;
 #[cfg(test)]
 mod test;
 
+use crate::UiError;
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
-use crate::widgets::ACCENT;
+use crate::widgets::theme::{Widget, WidgetColor};
 use crate::{
-    Ui, clipboard,
+    FrameHandle, Ui, clipboard,
     input::KeyEvent,
-    raw_elements::NodeId,
     utils::{Color, Cursor, Font, TextAlign},
     widgets::common::{Callback, Placement, Shared},
 };
@@ -43,14 +43,21 @@ pub struct TextInputStyle {
 
 impl Default for TextInputStyle {
     fn default() -> Self {
+        Self::of(Widget::TextInput)
+    }
+}
+
+impl TextInputStyle {
+    /// The default with the colors of another widget, which looks like this one.
+    pub(crate) fn of(widget: Widget) -> Self {
         Self {
-            background: Color::hex(0x22242C),
-            text: Color::WHITE,
-            placeholder: Color::hex(0x9A9DAA),
-            caret: Color::WHITE,
-            selection: Color::rgba(255, 180, 84, 90),
-            focus: ACCENT,
-            border_color: Color::hex(0x22242C),
+            background: WidgetColor::Surface.of(widget, Color::hex(0x22242C)),
+            text: widget.text(),
+            placeholder: WidgetColor::Faint.of(widget, Color::hex(0x9A9DAA)),
+            caret: widget.text(),
+            selection: widget.accent().alpha(90),
+            focus: widget.accent(),
+            border_color: WidgetColor::Surface.of(widget, Color::hex(0x22242C)),
             border_width: 0.0,
             focus_width: 2.0,
             radius: 8,
@@ -69,7 +76,7 @@ impl Default for TextInputStyle {
 /// Reads and changes a built `TextInput`.
 #[derive(Clone)]
 pub struct TextInputHandle {
-    pub root: NodeId,
+    pub root: FrameHandle,
     field: Rc<RefCell<Field>>,
     on_change: Callback<str>,
     on_submit: Callback<str>,
@@ -106,8 +113,8 @@ impl TextInputHandle {
         field.restyle(ui);
     }
 
-    pub fn focus(&self, ui: &mut Ui) -> bool {
-        ui.focus(self.root)
+    pub fn focus(&self, ui: &mut Ui) -> Result<(), UiError> {
+        self.root.focus(ui)
     }
 
     pub fn text(&self) -> String {
@@ -156,7 +163,7 @@ impl TextInputHandle {
     }
 
     pub fn change_cursor(&self, ui: &mut Ui, cursor: Cursor) {
-        ui.change_cursor(self.root, cursor);
+        let _ = self.root.set_cursor(ui, cursor);
     }
 
     /// ```
@@ -164,11 +171,29 @@ impl TextInputHandle {
     /// # fn demo(ui: &mut yoru::Ui) {
     /// let search = TextInput::new(240.0).build(ui);
     /// let hint = Text::new("").build(ui);
-    /// search.set_on_change(move |ui, text| Text::set_text(ui, hint, &format!("looking for {text}")));
+    /// search.set_on_change(move |ui, text| hint.set_text(ui, &format!("looking for {text}")));
     /// # }
     /// ```
     pub fn set_on_change<F: FnMut(&mut Ui, &str) + 'static>(&self, f: F) {
         self.on_change.set(f);
+    }
+
+    /// The field got the focus, with `true`, or lost it:
+    ///
+    /// ```
+    /// # use yoru::{widgets::TextInput};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let age = TextInput::new(80.0).build(ui);
+    /// let typed = age.clone();
+    /// age.set_on_focus(move |ui, focused| {
+    ///     if !focused && typed.text().parse::<u8>().is_err() {
+    ///         typed.set_text(ui, "");
+    ///     }
+    /// });
+    /// # }
+    /// ```
+    pub fn set_on_focus<F: FnMut(&mut Ui, bool) + 'static>(&self, mut f: F) {
+        self.on_focus.set(move |ui, &focused| f(ui, focused));
     }
 
     /// Enter was pressed:
@@ -282,7 +307,7 @@ impl TextInput {
     /// # fn demo(ui: &mut yoru::Ui) {
     /// let count = Text::new("0").build(ui);
     /// TextInput::new(240.0)
-    ///     .on_change(move |ui, text| Text::set_text(ui, count, &text.chars().count().to_string()))
+    ///     .on_change(move |ui, text| count.set_text(ui, &text.chars().count().to_string()))
     ///     .build(ui);
     /// # }
     /// ```
@@ -338,7 +363,7 @@ impl TextInput {
         handle.field.borrow_mut().refresh(ui);
         // again once there is a window, whose fonts measure the text
         let field = handle.field.clone();
-        ui.after(root, Duration::ZERO, move |ui, _| {
+        root.after(ui, Duration::ZERO, move |ui, _| {
             field.borrow_mut().refresh(ui);
         });
         listen(ui, &handle, self.clear_on_submit, self.multiline, on_key);
@@ -354,7 +379,7 @@ fn listen(
     on_key: Option<Shared<KeyEvent>>,
 ) {
     let root = handle.root;
-    let Some(mut frame) = ui.frame_mut(root) else {
+    let Some(mut frame) = root.get_mut(ui) else {
         return;
     };
 
@@ -412,7 +437,7 @@ fn listen(
         let blinking = field.clone();
         let mut field = field.borrow_mut();
         let period = field.focus(ui, &mut style);
-        field.blinking = Some(ui.every(root, period, move |ui, _| {
+        field.blinking = Some(root.every(ui, period, move |ui, _| {
             blinking.borrow_mut().blink(ui);
         }));
         drop(field);
@@ -426,7 +451,7 @@ fn listen(
     });
 
     let field = handle.field.clone();
-    ui.on_update(root, move |ui, _| field.borrow_mut().blink(ui));
+    root.on_update(ui, move |ui, _| field.borrow_mut().blink(ui));
 }
 
 /// Copy, cut, paste, select all, undo and redo. Returns true if the text changed.

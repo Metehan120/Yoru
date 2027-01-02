@@ -5,6 +5,7 @@
 use std::{
     sync::{
         Arc,
+        atomic::{AtomicUsize, Ordering},
         mpsc::{Sender, SyncSender, channel, sync_channel},
     },
     thread::JoinHandle,
@@ -34,6 +35,8 @@ pub struct Worker {
     /// `Some` until it is dropped, which is what ends the thread.
     jobs: Option<Sender<Job>>,
     thread: Option<JoinHandle<()>>,
+    /// The jobs that are not done.
+    left: Arc<AtomicUsize>,
 }
 
 /// The thread holds the device, and letting go of it while the process exits can crash.
@@ -49,11 +52,12 @@ impl Drop for Worker {
 impl Worker {
     pub fn new(
         device: wgpu::Device,
-        pipeline: wgpu::RenderPipeline,
-        screen: wgpu::Buffer,
+        layout: wgpu::BindGroupLayout,
         sampler: wgpu::Sampler,
     ) -> Self {
         let (jobs, queue) = channel();
+        let left = Arc::new(AtomicUsize::new(0));
+        let done_one = left.clone();
         let thread = std::thread::Builder::new()
             .name("yoru-images".into())
             .spawn(move || {
@@ -61,7 +65,7 @@ impl Worker {
                 for job in queue {
                     match job {
                         Job::Make { page, size } => {
-                            page.set(make_page(&device, &pipeline, &screen, &sampler, size));
+                            page.set(make_page(&device, &layout, &sampler, size));
                         }
                         Job::Upload {
                             page,
@@ -78,17 +82,20 @@ impl Worker {
                         }
                         Job::Waker(new) => waker = new,
                     }
+                    done_one.fetch_sub(1, Ordering::Release);
                 }
             })
             .expect("could not start the thread of the images");
         Self {
             jobs: Some(jobs),
             thread: Some(thread),
+            left,
         }
     }
 
     /// False if the thread is gone.
     fn send(&self, job: Job) -> bool {
+        self.left.fetch_add(1, Ordering::Relaxed);
         self.jobs
             .as_ref()
             .is_some_and(|jobs| jobs.send(job).is_ok())
@@ -119,8 +126,17 @@ impl Worker {
         self.send(Job::Waker(waker));
     }
 
+    /// Whether everything sent so far is done. Only the thread that sends can rely on it.
+    pub fn is_idle(&self) -> bool {
+        self.left.load(Ordering::Acquire) == 0
+    }
+
     /// Waits until everything sent so far is done.
     pub fn idle(&self) {
+        // a canvas asks on every redraw, which should not cost a trip to the thread
+        if self.is_idle() {
+            return;
+        }
         let (done, wait) = sync_channel(1);
         if self.send(Job::Fence(done)) {
             let _ = wait.recv();

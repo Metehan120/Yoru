@@ -2,6 +2,8 @@
 
 `gpu/`. One render pass per frame (more with [backdrops](#backdrops)), with three pipelines: rects, images and text. For each layer in order, each pipeline draws its instances, and state that is already bound is not bound again.
 
+What all of them read, the screen size, the transforms and the gradient stops, is one bind group (`gpu/pipeline.rs`), bound once a pass. Their shaders start with `wgsl/common.wgsl`, which has those bindings, the rounded clips and the color conversion.
+
 All positions come in as logical pixels and become physical ones here.
 
 ## Instance buffers
@@ -16,9 +18,15 @@ A shadow is a second instance of the same shape with a soft edge. Gradients with
 
 ## Backdrops
 
-`gpu/backdrop.rs`, `wgsl/backdrop.wgsl`. A `Backdrop` is one more rect instance, drawn by its own pipeline between the frame's shadow and its color. It has to read what is already drawn, which a window's texture often does not allow, so a frame with a backdrop in it is drawn into a texture of ours. Before each layer that has one, the render pass ends, that texture is copied, and the copy is shrunk by halves as far as the widest blur needs. The layer then goes on in a new pass that reads the copy. At the end the result is drawn to the window.
+`gpu/backdrop.rs`, `wgsl/backdrop.wgsl`. A `Backdrop` is one more rect instance, between the frame's shadow and its color. A layer that has one is drawn by a second rect pipeline that knows glass too, so all its rects are still one draw.
 
-The pipelines are made for the first backdrop, and the textures are freed in the first frame without one.
+Glass reads a texture of what is below its layer. To make it, the render pass ends, and what is drawn so far is shrunk by halves as far as the widest blur needs, only in the box around the layer's glass that it can sample. Levels that no blur reads are skipped two at a time. Glass that is sharp or blurred less than 4 pixels reads the full size while it is drawn into, so for that the box is copied first. The layer then goes on in a new pass.
+
+**The texture is kept.** Each layer with glass has its own, and a copy of the layers it was made from. While those are the same, and the glass stays inside the box, nothing is copied or shrunk and the pass does not end. So a button that lights up over a still background costs no more passes than without glass. It is made again every frame when something below moves, when an image below is drawn in place or still being uploaded, or when there are more than 1024 items below. Each texture takes about 11 MB at 1920 × 1080.
+
+Reading what is drawn is not allowed for every window's texture. Where it is, the frame is drawn straight into the window. Elsewhere a frame that has to look is drawn into a texture of ours, which is drawn to the window at the end.
+
+The pipelines are made for the first backdrop, and the textures are freed in the first frame without one that can be seen.
 
 ## Rotation and clipping
 

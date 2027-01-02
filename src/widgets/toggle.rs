@@ -1,10 +1,10 @@
+use crate::widgets::motion::{Motion, POP};
 use std::{cell::Cell, rc::Rc, time::Duration};
 
-use crate::widgets::ACCENT;
+use crate::widgets::theme::{Widget, WidgetColor};
 use crate::{
-    Ui,
-    raw_elements::{NodeId, frame::Frame},
-    TaskId,
+    FrameHandle, TaskId, Ui,
+    raw_elements::frame::Frame,
     utils::{Color, Cursor, Ease, Shape, Size, Vec2},
     widgets::common::{Callback, Placement, part},
 };
@@ -25,9 +25,9 @@ pub struct ToggleStyle {
 impl Default for ToggleStyle {
     fn default() -> Self {
         Self {
-            off: Color::hex(0x3A3D49),
-            on: ACCENT,
-            knob: Color::WHITE,
+            off: WidgetColor::Track.of(Widget::Toggle, Color::hex(0x3A3D49)),
+            on: Widget::Toggle.accent(),
+            knob: WidgetColor::Knob.of(Widget::Toggle, Color::WHITE),
             width: 44.0,
             height: 24.0,
             knob_size: 18.0,
@@ -40,11 +40,11 @@ impl Default for ToggleStyle {
 /// Reads and changes a built `Toggle`.
 #[derive(Clone)]
 pub struct ToggleHandle {
-    pub root: NodeId,
-    knob: NodeId,
+    pub root: FrameHandle,
+    knob: FrameHandle,
     on: Rc<Cell<bool>>,
     style: Rc<Cell<ToggleStyle>>,
-    animated: Rc<Cell<Option<Duration>>>,
+    animated: Rc<Cell<Motion>>,
     running: Rc<Cell<Option<TaskId>>>,
     on_change: Callback<bool>,
 }
@@ -59,7 +59,7 @@ impl ToggleHandle {
     /// Does not call `on_change`.
     pub fn set_on(&self, ui: &mut Ui, on: bool) {
         self.on.set(on);
-        match self.animated.get() {
+        match self.animated.get().time(POP) {
             Some(duration) => self.slide(ui, duration),
             None => self.apply(ui),
         }
@@ -67,7 +67,7 @@ impl ToggleHandle {
 
     /// Slides the knob and fades the track on the next changes, or switches at once with `None`.
     pub fn set_animated(&self, duration: Option<Duration>) {
-        self.animated.set(duration);
+        self.animated.set(Motion::new(duration));
     }
 
     pub fn set_style(&self, ui: &mut Ui, style: ToggleStyle) {
@@ -76,7 +76,7 @@ impl ToggleHandle {
     }
 
     pub fn change_cursor(&self, ui: &mut Ui, cursor: Cursor) {
-        ui.change_cursor(self.root, cursor);
+        let _ = self.root.set_cursor(ui, cursor);
     }
 
     /// Replaces the handler:
@@ -94,26 +94,21 @@ impl ToggleHandle {
 
     /// Moves from what is on screen to the current state over `duration`.
     fn slide(&self, ui: &mut Ui, duration: Duration) {
-        let from_color = ui.frame_mut(self.root).map(|f| f.style.color);
-        let from_at = ui.frame_mut(self.knob).map(|k| k.geometry.offset);
+        let from_color = self.root.get_mut(ui).map(|f| f.style.color);
+        let from_at = self.knob.get_mut(ui).map(|k| k.geometry.offset);
         self.apply(ui);
         let (Some(from_color), Some(from_at)) = (from_color, from_at) else {
             return;
         };
         let (root, knob) = (self.root, self.knob);
         let (to_color, to_at) = self.target();
-        // `apply` already moved to the end, so start from where it was
-        if let Some(mut f) = ui.frame_mut(root) {
-            f.style.color = from_color;
-        }
-        if let Some(mut k) = ui.frame_mut(knob) {
-            k.geometry.offset = from_at;
-        }
-        let task = ui.animate(knob, duration, Ease::Out, move |ui, _, t| {
-            if let Some(mut f) = ui.frame_mut(root) {
-                f.style.color = from_color.lerp(to_color, t);
+        // `apply` already moved to the end, and the first step goes back to where it was
+        let task = knob.animate(ui, duration, Ease::Out, move |ui, _, t| {
+            let color = ui.mix(from_color, to_color, t);
+            if let Some(mut f) = root.get_mut(ui) {
+                f.style.color = color;
             }
-            if let Some(mut k) = ui.frame_mut(knob) {
+            if let Some(mut k) = knob.get_mut(ui) {
                 k.geometry.offset = from_at.lerp(to_at, t);
             }
         });
@@ -137,20 +132,20 @@ impl ToggleHandle {
     fn apply(&self, ui: &mut Ui) {
         // or it would go on to what it was before
         if let Some(task) = self.running.take() {
-            ui.cancel(task);
+            let _ = ui.cancel(task);
         }
         let style = self.style.get();
         let on = self.on.get();
         let inset = (style.height - style.knob_size) / 2.0;
 
-        if let Some(mut f) = ui.frame_mut(self.root) {
+        if let Some(mut f) = self.root.get_mut(ui) {
             f.style.color = if on { style.on } else { style.off };
             f.geometry.width = Size::Px(style.width);
             f.geometry.height = Size::Px(style.height);
             f.style.shape = pill(style.radius);
             f.style.radius = (style.radius.unwrap_or(0) as f32).into();
         }
-        if let Some(mut k) = ui.frame_mut(self.knob) {
+        if let Some(mut k) = self.knob.get_mut(ui) {
             k.style.color = style.knob;
             k.geometry.width = Size::Px(style.knob_size);
             k.geometry.height = Size::Px(style.knob_size);
@@ -180,7 +175,7 @@ impl ToggleHandle {
 pub struct Toggle {
     on: bool,
     style: ToggleStyle,
-    animated: Option<Duration>,
+    animated: Motion,
     on_change: Option<Box<dyn FnMut(&mut Ui, bool)>>,
     placement: Placement,
 }
@@ -191,7 +186,7 @@ impl Toggle {
             on: false,
             placement: Placement::new(Some(Cursor::Click)),
             style: ToggleStyle::default(),
-            animated: None,
+            animated: Motion::default(),
             on_change: None,
         }
     }
@@ -210,26 +205,14 @@ impl Toggle {
         self
     }
 
-    /// Slides the knob and fades the track over `duration` when the state changes. Off by default.
-    ///
-    /// ```
-    /// # use yoru::widgets::Toggle;
-    /// # fn demo(ui: &mut yoru::Ui) {
-    /// use std::time::Duration;
-    /// let dark = Toggle::new().animated(Duration::from_millis(150)).build(ui);
-    /// # }
-    /// ```
-    pub fn animated(mut self, duration: Duration) -> Self {
-        self.animated = Some(duration);
-        self
-    }
+    animated_builder!(animated);
 
     /// ```
     /// # use yoru::{widgets::{Text, Toggle}};
     /// # fn demo(ui: &mut yoru::Ui) {
     /// let state = Text::new("off").build(ui);
     /// Toggle::new()
-    ///     .on_change(move |ui, on| Text::set_text(ui, state, if on { "on" } else { "off" }))
+    ///     .on_change(move |ui, on| state.set_text(ui, if on { "on" } else { "off" }))
     ///     .build(ui);
     /// # }
     /// ```
@@ -266,13 +249,13 @@ impl Toggle {
         } = self;
 
         let mut knob = root;
-        ui.child_of(root, |ui| {
+        root.add(ui, |ui| {
             knob = ui.frame(part(style.knob));
         });
 
         let handle = ToggleHandle {
-            root,
-            knob,
+            root: root,
+            knob: knob,
             on: Rc::new(Cell::new(on)),
             style: Rc::new(Cell::new(style)),
             animated: Rc::new(Cell::new(animated)),
@@ -285,8 +268,8 @@ impl Toggle {
         handle.apply(ui);
 
         let inner = handle.clone();
-        if let Some(mut frame) = ui.frame_mut(root) {
-            frame.set_on_click(move |ui, _| {
+        if let Some(mut element) = root.get_mut(ui) {
+            element.set_on_click(move |ui, _| {
                 inner.set_on(ui, !inner.on.get());
                 inner.on_change.call(ui, &inner.on.get());
             });

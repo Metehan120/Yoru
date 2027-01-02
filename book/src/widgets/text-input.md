@@ -4,10 +4,13 @@
 let search = TextInput::new(240.0).placeholder("Search").build(ui);
 let hint = Text::new("").at(Vec2::new(0.0, 48.0)).build(ui);
 
+// while typing
 search.set_on_change(move |ui, text| {
-    Text::set_text(ui, hint, &format!("looking for {text}"));
+    hint.set_text(ui, format!("looking for {text}"));
 });
-search.set_on_submit(|_, text| println!("run {text}"));
+
+// on Enter
+search.set_on_submit(|_, text| println!("search for {text}"));
 ```
 
 The handle reads and writes the content with `text()` and `set_text(ui, ..)`, and `focus(ui)` gives it the keyboard.
@@ -24,14 +27,13 @@ The handle reads and writes the content with `text()` and `set_text(ui, ..)`, an
 A field for a number, with buttons to step it. The up and down arrow keys do the same:
 
 ```rust,ignore
-let zoom = NumberInput::new(120.0)
+// from 0.5 to 4, in steps of 0.25
+NumberInput::new(120.0)
     .range(0.5, 4.0)
     .step(0.25)
     .value(1.0)
-    .on_change(|_, zoom| println!("{zoom}"))
+    .on_change(|_, zoom| println!("zoom {zoom}"))
     .build(ui);
-
-zoom.set_value(ui, 2.0);
 ```
 
 What is typed counts as soon as it is a number in the range. Enter or leaving the field moves it into the range, or puts the last value back if it is no number. It has as many decimals as the step, unless `.decimals(n)` says otherwise, and a comma works as the point.

@@ -134,12 +134,7 @@ fn bench_text() {
         return;
     };
     let (device, queue) = pollster::block_on(adapter.request_device(&Default::default())).unwrap();
-    let screen = device.create_buffer(&wgpu::BufferDescriptor {
-        label: None,
-        size: 16,
-        usage: wgpu::BufferUsages::UNIFORM,
-        mapped_at_creation: false,
-    });
+    let globals = crate::gpu::pipeline::Globals::new(&device);
     let item = |text: String, y: f32, size: [f32; 2], font: Font, bold: bool| TextItem {
         text: Arc::new(text),
         pos: [10.0, y],
@@ -165,7 +160,7 @@ fn bench_text() {
     };
 
     let t = Instant::now();
-    let mut text = TextPipeline::new(&device, wgpu::TextureFormat::Bgra8UnormSrgb, &screen);
+    let mut text = TextPipeline::new(&device, wgpu::TextureFormat::Bgra8UnormSrgb, &globals);
     eprintln!("new pipeline                     {:>10.3?}", t.elapsed());
     let first = frame(
         &mut text,
@@ -496,14 +491,9 @@ fn the_size_of_a_text_is_that_of_its_layout() {
         return;
     };
     let (device, _) = gpu.device();
-    let screen = device.create_buffer(&wgpu::BufferDescriptor {
-        label: None,
-        size: 16,
-        usage: wgpu::BufferUsages::UNIFORM,
-        mapped_at_creation: false,
-    });
+    let globals = crate::gpu::pipeline::Globals::new(&device);
     let format = wgpu::TextureFormat::Rgba8UnormSrgb;
-    let mut pipeline = TextPipeline::new(&device, format, &screen);
+    let mut pipeline = TextPipeline::new(&device, format, &globals);
     for text in [
         "",
         "one line",
@@ -533,4 +523,32 @@ fn the_size_of_a_text_is_that_of_its_layout() {
             assert_eq!(size, expected, "{text:?} {align:?} in {width}");
         }
     }
+}
+
+#[test]
+fn a_layout_is_worked_out_again_only_when_something_changed() {
+    let mut fonts = cosmic_text::FontSystem::new();
+    let mut last = None;
+    let mut lines = |text: &str, width: f32, empty: bool| {
+        let layout = super::layout::layout_again(
+            &mut last,
+            &mut fonts,
+            text,
+            14.0,
+            width,
+            TextAlign::Left,
+            crate::utils::Font::Default.into(),
+            crate::utils::Font::Default,
+        );
+        // what is kept is emptied, to tell it from a new one
+        if empty {
+            last.as_mut().unwrap().forget_lines();
+        }
+        layout.lines.len()
+    };
+
+    assert_eq!(lines("one", 500.0, true), 1);
+    assert_eq!(lines("one", 500.0, false), 0);
+    assert_eq!(lines("two", 500.0, true), 1);
+    assert_eq!(lines("two", 400.0, false), 1);
 }

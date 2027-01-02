@@ -151,14 +151,14 @@ impl Texture {
 }
 
 /// A linear fade from the frame's color to `to`, `angle` in degrees.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub struct Gradient {
     pub to: Color,
     pub angle: f32,
 }
 
 /// A soft copy of the frame's shape drawn under it.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub struct Shadow {
     pub offset: Vec2,
     /// How far the edge fades, to both sides of it.
@@ -167,7 +167,7 @@ pub struct Shadow {
 }
 
 /// How a frame looks.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub struct Style {
     pub color: Color,
     pub gradient: Option<Gradient>,
@@ -214,7 +214,8 @@ pub struct Frame {
     pub block_under: bool,
     /// Whether a click gives it the focus. Without this only `Ui::focus` does.
     pub focus_on_click: bool,
-    /// See `round_clip`.
+    /// See `round_clip`. Set without `clip`, the children can leave the frame, and only those that
+    /// clip or scroll are cut at its corners.
     pub round_clip: bool,
 }
 
