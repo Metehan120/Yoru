@@ -37,6 +37,7 @@ impl GlassLoupe {
         }
     }
 
+    /// How much it magnifies.
     pub fn zoom(mut self, zoom: f32) -> Self {
         self.zoom = zoom;
         self
@@ -49,11 +50,13 @@ impl GlassLoupe {
         self
     }
 
+    /// Where it is, from its parent's top left corner.
     pub fn at(mut self, offset: impl Into<Vec2>) -> Self {
         self.at = offset.into();
         self
     }
 
+    /// Adds the loupe to `ui`. The handle is its frame.
     pub fn build(self, ui: &mut Ui) -> FrameHandle {
         let style = self.style.unwrap_or_else(|| GlassStyle {
             tint: Color::rgba(255, 255, 255, 10),

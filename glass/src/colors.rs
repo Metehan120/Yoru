@@ -19,13 +19,17 @@ pub enum GlassColor {
     Tint,
     /// The edge of the glass.
     Rim,
+    /// Text.
     Text,
     /// Placeholders, names of columns and arrows.
     Faint,
+    /// What is filled, on or chosen.
     Accent,
+    /// What is written on the accent.
     OnAccent,
     /// Goes over glass to mark what is chosen or under the mouse.
     Highlight,
+    /// The knob of a toggle or a slider.
     Knob,
     /// What a slider runs in.
     Track,

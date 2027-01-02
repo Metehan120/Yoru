@@ -22,6 +22,7 @@ const SHUT: Duration = Duration::from_millis(130);
 pub struct GlassPopoverHandle {
     motion: Motion,
     pub(crate) root: FrameHandle,
+    /// The glass card, which the content is in.
     pub card: FrameHandle,
     size: Vec2,
     escape: Rc<Cell<Option<EventId>>>,
@@ -31,6 +32,7 @@ pub struct GlassPopoverHandle {
 }
 
 impl GlassPopoverHandle {
+    /// Whether it is open.
     pub fn is_open(&self) -> bool {
         self.escape.get().is_some()
     }
@@ -148,6 +150,7 @@ pub struct GlassPopover {
 impl GlassPopover {
     animated_builder!();
 
+    /// A card of `width` by `height`, shown beside what it is opened at.
     pub fn new(width: f32, height: f32) -> Self {
         Self {
             motion: Motion::default(),

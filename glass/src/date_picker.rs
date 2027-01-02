@@ -296,6 +296,7 @@ struct Calendar {
 /// Reads and changes a built `GlassDatePicker`.
 #[derive(Clone)]
 pub struct GlassDatePickerHandle {
+    /// The frame of the whole widget.
     pub root: FrameHandle,
     pub(crate) input: TextInputHandle,
     arrow: FrameHandle,
@@ -313,6 +314,7 @@ impl GlassDatePickerHandle {
         self.input.focus(ui)
     }
 
+    /// The chosen date, or `None` while there is none.
     pub fn value(&self) -> Option<Date> {
         self.state.borrow().value
     }
@@ -331,6 +333,7 @@ impl GlassDatePickerHandle {
         self.paint(ui);
     }
 
+    /// Replaces what `on_change` runs. It is given `None` when the date is cleared.
     pub fn set_on_change(&self, f: impl FnMut(&mut Ui, Option<Date>) + 'static) {
         self.on_change.set(f);
     }
@@ -373,10 +376,12 @@ impl GlassDatePickerHandle {
         self.paint(ui);
     }
 
+    /// Changes what the empty field says.
     pub fn set_placeholder(&self, ui: &mut Ui, placeholder: &str) {
         self.input.set_placeholder(ui, placeholder);
     }
 
+    /// Resizes the field.
     pub fn set_width(&self, ui: &mut Ui, width: f32) {
         if let Some(mut root) = self.root.get_mut(ui) {
             root.geometry.width = Size::Px(width);
@@ -387,6 +392,7 @@ impl GlassDatePickerHandle {
         }
     }
 
+    /// Whether the calendar is open.
     pub fn is_open(&self) -> bool {
         self.popover.is_open()
     }
@@ -409,6 +415,7 @@ impl GlassDatePickerHandle {
         let _ = self.popover.card.focus(ui);
     }
 
+    /// Closes the calendar, and gives the focus back to what had it.
     pub fn close(&self, ui: &mut Ui) {
         if !self.is_open() {
             return;
@@ -744,6 +751,7 @@ pub struct GlassDatePicker {
 impl GlassDatePicker {
     animated_builder!();
 
+    /// An empty field `width` wide with a calendar.
     pub fn new(width: f32) -> Self {
         let today = Date::today_utc();
         Self {
@@ -783,6 +791,7 @@ impl GlassDatePicker {
         self
     }
 
+    /// The date it starts with.
     pub fn value(mut self, date: Date) -> Self {
         self.state.value = Some(date);
         self
@@ -845,6 +854,7 @@ impl GlassDatePicker {
         self
     }
 
+    /// Adds the date picker to `ui`.
     pub fn build(self, ui: &mut Ui) -> GlassDatePickerHandle {
         let root = ui.frame(area(self.width, FIELD));
         crate::colors::ringed(ui, root.into());

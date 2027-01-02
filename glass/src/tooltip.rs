@@ -68,6 +68,7 @@ impl GlassTooltipHandle {
         self.target
     }
 
+    /// Changes what it says.
     pub fn set_text(&self, ui: &mut Ui, text: impl Into<String>) {
         *self.state.text.borrow_mut() = text.into().into();
         if self.is_shown() {
@@ -76,6 +77,7 @@ impl GlassTooltipHandle {
         }
     }
 
+    /// Changes what it looks like.
     pub fn set_style(&self, ui: &mut Ui, style: GlassStyle) {
         self.state.style.set(Some(style));
         if self.is_shown() {
@@ -84,6 +86,7 @@ impl GlassTooltipHandle {
         }
     }
 
+    /// Whether it is on screen.
     pub fn is_shown(&self) -> bool {
         self.state.shown.get().is_some()
     }
@@ -184,6 +187,7 @@ pub struct GlassTooltip {
 }
 
 impl GlassTooltip {
+    /// A tooltip that says `text`. It is shown below what it is on, after a short wait.
     pub fn new(text: impl Into<String>) -> Self {
         Self {
             text: text.into(),

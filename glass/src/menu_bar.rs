@@ -26,6 +26,7 @@ const PADDING: f32 = 12.0;
 /// Opens the menus of a built `GlassMenuBar`.
 #[derive(Clone)]
 pub struct GlassMenuBarHandle {
+    /// The frame of the whole widget.
     pub root: FrameHandle,
     menus: Rc<[GlassMenuHandle]>,
     titles: Rc<[FrameHandle]>,
@@ -54,6 +55,7 @@ impl GlassMenuBarHandle {
         }
     }
 
+    /// Closes the menu that is open.
     pub fn close(&self, ui: &mut Ui) {
         if let Some(menu) = self.open.get().and_then(|at| self.menus.get(at)) {
             menu.close(ui);
@@ -172,6 +174,7 @@ impl Default for GlassMenuBar {
 }
 
 impl GlassMenuBar {
+    /// An empty bar. Add its menus with `menu`.
     pub fn new() -> Self {
         Self {
             menus: Vec::new(),
@@ -181,6 +184,7 @@ impl GlassMenuBar {
         }
     }
 
+    /// Adds a menu under `title`, right of the ones before it.
     pub fn menu(mut self, title: impl Into<String>, menu: GlassMenu) -> Self {
         self.menus.push((title.into(), menu));
         self
@@ -190,11 +194,13 @@ impl GlassMenuBar {
         /// The look of the bar.
     );
 
+    /// Where it is, from its parent's top left corner.
     pub fn at(mut self, offset: impl Into<Vec2>) -> Self {
         self.at = offset.into();
         self
     }
 
+    /// Whether it is shown, which it is unless set.
     pub fn visible(mut self, visible: bool) -> Self {
         self.visible = visible;
         self

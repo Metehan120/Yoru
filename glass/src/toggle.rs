@@ -31,6 +31,7 @@ fn target(on: bool, style: GlassStyle) -> (Vec2, Color) {
 /// Reads and changes a built `GlassToggle`.
 #[derive(Clone)]
 pub struct GlassToggleHandle {
+    /// The frame of the whole widget.
     pub root: FrameHandle,
     pub(crate) knob: FrameHandle,
     on: Rc<Cell<bool>>,
@@ -66,10 +67,12 @@ impl GlassToggleHandle {
         }
     }
 
+    /// Whether it is on.
     pub fn is_on(&self) -> bool {
         self.on.get()
     }
 
+    /// Replaces what `on_change` runs.
     pub fn set_on_change(&self, f: impl FnMut(&mut Ui, bool) + 'static) {
         self.on_change.set(f);
     }
@@ -124,6 +127,7 @@ pub struct GlassToggle {
 }
 
 impl GlassToggle {
+    /// A switch that starts off.
     pub fn new() -> Self {
         Self {
             on: false,
@@ -140,6 +144,7 @@ impl GlassToggle {
         }
     }
 
+    /// Whether it starts on.
     pub fn on(mut self, on: bool) -> Self {
         self.on = on;
         self
@@ -155,11 +160,13 @@ impl GlassToggle {
         self
     }
 
+    /// Runs with the new state when the user flips it.
     pub fn on_change(mut self, f: impl FnMut(&mut Ui, bool) + 'static) -> Self {
         self.on_change = Some(Box::new(f));
         self
     }
 
+    /// Adds the toggle to `ui`.
     pub fn build(self, ui: &mut Ui) -> GlassToggleHandle {
         let style = self.style;
         let (knob_at, tint) = target(self.on, style);

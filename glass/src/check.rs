@@ -137,6 +137,7 @@ fn row(
 /// Reads and changes a built `GlassCheckbox`.
 #[derive(Clone)]
 pub struct GlassCheckboxHandle {
+    /// The frame of the whole widget.
     pub root: FrameHandle,
     mark: Option<Mark>,
     checked: Rc<Cell<bool>>,
@@ -151,16 +152,19 @@ impl GlassCheckboxHandle {
         }
     }
 
+    /// Whether it is checked.
     pub fn is_checked(&self) -> bool {
         self.checked.get()
     }
 
+    /// Renames it.
     pub fn set_text(&self, ui: &mut Ui, text: &str) {
         if let Some(mark) = &self.mark {
             mark.rename(ui, text);
         }
     }
 
+    /// Replaces what `on_change` runs.
     pub fn set_on_change(&self, f: impl FnMut(&mut Ui, bool) + 'static) {
         self.on_change.set(f);
     }
@@ -198,6 +202,7 @@ pub struct GlassCheckbox {
 impl GlassCheckbox {
     animated_builder!();
 
+    /// A box with `label` beside it, `width` wide with the label.
     pub fn new(label: impl Into<String>, width: f32) -> Self {
         Self {
             motion: Motion::default(),
@@ -214,6 +219,7 @@ impl GlassCheckbox {
         /// The look of the box.
     );
 
+    /// Whether it starts checked.
     pub fn checked(mut self, checked: bool) -> Self {
         self.checked = checked;
         self
@@ -221,11 +227,13 @@ impl GlassCheckbox {
 
     placement_builders!();
 
+    /// Runs with the new state when the user checks or unchecks it.
     pub fn on_change(mut self, f: impl FnMut(&mut Ui, bool) + 'static) -> Self {
         self.on_change = Some(Box::new(f));
         self
     }
 
+    /// Adds the checkbox to `ui`.
     pub fn build(self, ui: &mut Ui) -> GlassCheckboxHandle {
         let (root, mark) = row(
             ui,
@@ -259,6 +267,7 @@ impl GlassCheckbox {
 /// Reads and changes a built `GlassRadioGroup`.
 #[derive(Clone)]
 pub struct GlassRadioGroupHandle {
+    /// The frame of the whole widget.
     pub root: FrameHandle,
     pub(crate) rows: Rc<[FrameHandle]>,
     marks: Rc<[Mark]>,
@@ -267,6 +276,7 @@ pub struct GlassRadioGroupHandle {
 }
 
 impl GlassRadioGroupHandle {
+    /// The index of the chosen option, or `None` if there are no options.
     pub fn selected(&self) -> Option<usize> {
         self.selected.get()
     }
@@ -285,6 +295,7 @@ impl GlassRadioGroupHandle {
         }
     }
 
+    /// Replaces what `on_change` runs.
     pub fn set_on_change(&self, f: impl FnMut(&mut Ui, usize) + 'static) {
         self.on_change.set(f);
     }
@@ -334,6 +345,7 @@ pub struct GlassRadioGroup {
 impl GlassRadioGroup {
     animated_builder!();
 
+    /// One option per row, `width` wide. The first starts chosen.
     pub fn new<S: Into<String>>(options: impl IntoIterator<Item = S>, width: f32) -> Self {
         Self {
             motion: Motion::default(),
@@ -350,6 +362,7 @@ impl GlassRadioGroup {
         /// The look of the circles.
     );
 
+    /// The option that starts chosen, by index.
     pub fn selected(mut self, index: usize) -> Self {
         self.selected = index;
         self
@@ -357,11 +370,13 @@ impl GlassRadioGroup {
 
     placement_builders!();
 
+    /// Runs with the index when the user chooses another option.
     pub fn on_change(mut self, f: impl FnMut(&mut Ui, usize) + 'static) -> Self {
         self.on_change = Some(Box::new(f));
         self
     }
 
+    /// Adds the radio group to `ui`.
     pub fn build(self, ui: &mut Ui) -> GlassRadioGroupHandle {
         let count = self.options.len();
         let selected = self.selected.min(count.saturating_sub(1));

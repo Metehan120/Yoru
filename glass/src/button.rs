@@ -26,6 +26,7 @@ const FLASH: f32 = 0.45;
 /// Changes a built `GlassButton`.
 #[derive(Clone)]
 pub struct GlassButtonHandle {
+    /// The frame of the whole widget. The label is inside it.
     pub root: FrameHandle,
     label: TextHandle,
     fade: Fade,
@@ -66,6 +67,7 @@ impl GlassButtonHandle {
         }
     }
 
+    /// Resizes the button. A pill stays one, and a radius that was asked for is kept.
     pub fn set_size(&self, ui: &mut Ui, width: f32, height: f32) {
         if let Some(mut frame) = self.root.get_mut(ui) {
             // a pill stays one, and a radius that was asked for stays as it is
@@ -83,6 +85,7 @@ impl GlassButtonHandle {
         }
     }
 
+    /// Replaces what a click runs.
     pub fn set_on_click(&self, ui: &mut Ui, mut f: impl FnMut(&mut Ui) + 'static) {
         if let Some(mut element) = self.root.get_mut(ui) {
             element.set_on_click(move |ui, _| f(ui));
@@ -170,6 +173,8 @@ pub struct GlassButton {
 impl GlassButton {
     animated_builder!();
 
+    /// A button of `width` by `height` with `label` on it, shaped as a pill unless given another
+    /// radius.
     pub fn new(label: &str, width: f32, height: f32) -> Self {
         Self {
             motion: Motion::default(),
@@ -195,22 +200,26 @@ impl GlassButton {
         self
     }
 
+    /// What this one looks like, instead of the glass of the theme.
     pub fn style(mut self, style: GlassStyle) -> Self {
         self.style = style;
         self
     }
 
+    /// An icon beside the label.
     #[cfg(feature = "icons")]
     pub fn icon(mut self, icon: Icon) -> Self {
         self.icon = Some(icon);
         self
     }
 
+    /// Runs on each click.
     pub fn on_click(mut self, f: impl FnMut(&mut Ui) + 'static) -> Self {
         self.on_click = Some(Box::new(f));
         self
     }
 
+    /// Adds the button to `ui`.
     pub fn build(self, ui: &mut Ui) -> GlassButtonHandle {
         let style = self.style;
         let mut frame = style.frame(Size::Px(self.width), Size::Px(self.height));

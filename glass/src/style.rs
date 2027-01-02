@@ -14,11 +14,17 @@ pub struct GlassStyle {
     pub tint: Color,
     /// The light on the top and bottom edges, from 0 to 1.
     pub sheen: f32,
+    /// The line around the edge.
     pub rim: Color,
+    /// How wide the rim is.
     pub rim_width: f32,
+    /// How round the corners are.
     pub radius: u32,
+    /// The color of the shadow.
     pub shadow: Color,
+    /// How far the shadow fades out.
     pub shadow_blur: f32,
+    /// What the glass does to what is behind it, such as blurring and bending it.
     pub backdrop: Backdrop,
     /// The colors of the parts of a widget. `None` is the color the theme has for it.
     pub text: Option<Color>,
@@ -30,6 +36,7 @@ pub struct GlassStyle {
     pub on_accent: Option<Color>,
     /// Goes over glass to mark what is chosen or under the mouse.
     pub highlight: Option<Color>,
+    /// The knob of a toggle or a slider.
     pub knob: Option<Color>,
     /// What a slider runs in.
     pub track: Option<Color>,

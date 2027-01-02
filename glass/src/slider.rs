@@ -27,6 +27,7 @@ const LENS: Backdrop = Backdrop::CLEAR.bend(1.0).zoom(1.3);
 #[derive(Clone)]
 pub struct GlassSliderHandle {
     motion: Motion,
+    /// The frame of the whole widget.
     pub root: FrameHandle,
     fill: FrameHandle,
     rail: FrameHandle,
@@ -54,10 +55,12 @@ impl GlassSliderHandle {
         self.place(ui);
     }
 
+    /// Where it is, from 0 to 1.
     pub fn value(&self) -> f32 {
         self.value.get()
     }
 
+    /// Resizes it.
     pub fn set_width(&self, ui: &mut Ui, width: f32) {
         self.width.set(width);
         if let Some(mut root) = self.root.get_mut(ui) {
@@ -70,6 +73,7 @@ impl GlassSliderHandle {
         self.place(ui);
     }
 
+    /// Replaces what `on_change` runs.
     pub fn set_on_change(&self, f: impl FnMut(&mut Ui, f32) + 'static) {
         self.on_change.set(f);
     }
@@ -158,6 +162,7 @@ pub struct GlassSlider {
 impl GlassSlider {
     animated_builder!();
 
+    /// A slider `width` wide, starting at 0.
     pub fn new(width: f32) -> Self {
         Self {
             motion: Motion::default(),
@@ -173,6 +178,7 @@ impl GlassSlider {
         /// The look of the knob: its radius, rim and shadow. Its color is `GlassColor::Knob`.
     );
 
+    /// Where it starts, clamped to 0..1.
     pub fn value(mut self, value: f32) -> Self {
         self.value = value.clamp(0.0, 1.0);
         self
@@ -180,11 +186,13 @@ impl GlassSlider {
 
     placement_builders!();
 
+    /// Runs with the new value, from 0 to 1, as the user moves it.
     pub fn on_change(mut self, f: impl FnMut(&mut Ui, f32) + 'static) -> Self {
         self.on_change = Some(Box::new(f));
         self
     }
 
+    /// Adds the slider to `ui`.
     pub fn build(self, ui: &mut Ui) -> GlassSliderHandle {
         let mut area = Frame::new(Size::Px(self.width), Size::Px(HEIGHT), Color::TRANSPARENT);
         area.cursor = Some(Cursor::Click);

@@ -21,6 +21,7 @@ const SLIDE: Duration = Duration::from_millis(220);
 #[derive(Clone)]
 pub struct GlassCollapsibleHandle {
     motion: Motion,
+    /// The frame of the whole widget. It holds the header and the content.
     pub root: FrameHandle,
     /// The title row, which opens and closes it.
     pub header: FrameHandle,
@@ -48,10 +49,12 @@ impl GlassCollapsibleHandle {
         }
     }
 
+    /// Whether the content is shown.
     pub fn is_open(&self) -> bool {
         self.open.get()
     }
 
+    /// Replaces what `on_change` runs. It runs when it is opened or closed.
     pub fn set_on_change(&self, f: impl FnMut(&mut Ui, bool) + 'static) {
         self.on_change.set(f);
     }
@@ -155,6 +158,7 @@ impl GlassCollapsible {
         /// The look of the surface.
     );
 
+    /// Whether it starts open.
     pub fn open(mut self, open: bool) -> Self {
         self.open = open;
         self
@@ -168,6 +172,7 @@ impl GlassCollapsible {
         self
     }
 
+    /// Adds it to `ui`. `content` builds what is under the header.
     pub fn build(self, ui: &mut Ui, content: impl FnOnce(&mut Ui)) -> GlassCollapsibleHandle {
         let style = self.style.unwrap_or_else(|| GlassStyle {
             radius: 16,

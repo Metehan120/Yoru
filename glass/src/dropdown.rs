@@ -36,6 +36,7 @@ pub(crate) fn below(anchor: Vec2, button: f32, list: Vec2, window: Vec2) -> Vec2
 #[derive(Clone)]
 pub struct GlassDropdownHandle {
     motion: Motion,
+    /// The frame of the whole widget.
     pub root: FrameHandle,
     arrow: FrameHandle,
     style: Rc<Cell<GlassStyle>>,
@@ -50,10 +51,12 @@ pub struct GlassDropdownHandle {
 }
 
 impl GlassDropdownHandle {
+    /// The index of the chosen option, or `None` while none is.
     pub fn selected(&self) -> Option<usize> {
         self.selected.get()
     }
 
+    /// Replaces what `on_change` runs.
     pub fn set_on_change(&self, f: impl FnMut(&mut Ui, usize) + 'static) {
         self.on_change.set(f);
     }
@@ -107,14 +110,17 @@ impl GlassDropdownHandle {
         self.list_style.set(Some(style));
     }
 
+    /// Whether the list is open.
     pub fn is_open(&self) -> bool {
         self.popup.is_open()
     }
 
+    /// Closes the list.
     pub fn close(&self, ui: &mut Ui) {
         self.popup.close(ui);
     }
 
+    /// Opens the list. It does nothing without options.
     pub fn open(&self, ui: &mut Ui) {
         let Some(button) = self.root.area(ui) else {
             return;
@@ -174,6 +180,7 @@ pub struct GlassDropdown {
 impl GlassDropdown {
     animated_builder!();
 
+    /// A button `width` wide that opens a list of `options`.
     pub fn new<S: Into<String>>(options: impl IntoIterator<Item = S>, width: f32) -> Self {
         Self {
             motion: Motion::default(),
@@ -198,6 +205,7 @@ impl GlassDropdown {
         self
     }
 
+    /// The option that starts chosen, by index.
     pub fn selected(mut self, index: usize) -> Self {
         self.selected = Some(index);
         self
@@ -211,11 +219,13 @@ impl GlassDropdown {
 
     placement_builders!();
 
+    /// Runs with the index of the option the user chooses.
     pub fn on_change(mut self, f: impl FnMut(&mut Ui, usize) + 'static) -> Self {
         self.on_change = Some(Box::new(f));
         self
     }
 
+    /// Adds the dropdown to `ui`.
     pub fn build(self, ui: &mut Ui) -> GlassDropdownHandle {
         let style = self.style.unwrap_or_else(|| GlassStyle {
             radius: (HEIGHT / 2.0) as u32,

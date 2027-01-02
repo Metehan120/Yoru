@@ -37,6 +37,7 @@ pub(crate) fn matching(options: &[String], typed: &str) -> Vec<usize> {
 #[derive(Clone)]
 pub struct GlassComboBoxHandle {
     motion: Motion,
+    /// The frame of the whole widget.
     pub root: FrameHandle,
     pub(crate) input: TextInputHandle,
     arrow: FrameHandle,
@@ -49,6 +50,7 @@ pub struct GlassComboBoxHandle {
 }
 
 impl GlassComboBoxHandle {
+    /// The index of the chosen option, or `None` while none is.
     pub fn selected(&self) -> Option<usize> {
         self.selected.get()
     }
@@ -89,6 +91,7 @@ impl GlassComboBoxHandle {
         self.list_style.set(Some(style));
     }
 
+    /// Changes what the empty field says.
     pub fn set_placeholder(&self, ui: &mut Ui, placeholder: &str) {
         self.input.set_placeholder(ui, placeholder);
     }
@@ -106,14 +109,17 @@ impl GlassComboBoxHandle {
         }
     }
 
+    /// Gives the field the focus.
     pub fn focus(&self, ui: &mut Ui) -> Result<(), UiError> {
         self.input.focus(ui)
     }
 
+    /// Whether the list is open.
     pub fn is_open(&self) -> bool {
         self.popup.is_open()
     }
 
+    /// Closes the list.
     pub fn close(&self, ui: &mut Ui) {
         self.popup.close(ui);
     }
@@ -182,6 +188,7 @@ pub struct GlassComboBox {
 impl GlassComboBox {
     animated_builder!();
 
+    /// A field `width` wide that shows the options fitting what is typed.
     pub fn new<S: Into<String>>(options: impl IntoIterator<Item = S>, width: f32) -> Self {
         Self {
             motion: Motion::default(),
@@ -206,11 +213,13 @@ impl GlassComboBox {
         self
     }
 
+    /// The option that starts chosen, by index.
     pub fn selected(mut self, index: usize) -> Self {
         self.selected = Some(index);
         self
     }
 
+    /// What the empty field says.
     pub fn placeholder(mut self, placeholder: impl Into<String>) -> Self {
         self.placeholder = placeholder.into();
         self
@@ -218,11 +227,13 @@ impl GlassComboBox {
 
     placement_builders!();
 
+    /// Runs with the index of the option the user chooses.
     pub fn on_change(mut self, f: impl FnMut(&mut Ui, usize) + 'static) -> Self {
         self.on_change = Some(Box::new(f));
         self
     }
 
+    /// Adds the combo box to `ui`.
     pub fn build(self, ui: &mut Ui) -> GlassComboBoxHandle {
         let area = Frame::new(Size::Px(self.width), Size::Px(HEIGHT), Color::TRANSPARENT);
         let root = ui.frame(area);

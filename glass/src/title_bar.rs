@@ -16,6 +16,7 @@ const ICON: f32 = 10.0;
 /// Changes a built `GlassTitleBar`.
 #[derive(Clone)]
 pub struct GlassTitleBarHandle {
+    /// The frame of the whole widget.
     pub root: FrameHandle,
     label: TextHandle,
     buttons: Rc<[GlassButtonHandle]>,
@@ -84,6 +85,7 @@ pub struct GlassTitleBar {
 }
 
 impl GlassTitleBar {
+    /// A bar that says `title`, with buttons to minimize, maximize and close the window.
     pub fn new(title: impl Into<String>) -> Self {
         Self {
             title: title.into(),
@@ -126,6 +128,7 @@ impl GlassTitleBar {
         self
     }
 
+    /// Adds the title bar to `ui`. It fills the width of its parent.
     pub fn build(self, ui: &mut Ui) -> GlassTitleBarHandle {
         let style = self.style.unwrap_or_else(|| GlassStyle {
             radius: 14,

@@ -75,14 +75,17 @@ impl GlassMenuHandle {
         self.style.set(Some(style));
     }
 
+    /// Replaces what choosing an item runs.
     pub fn set_on_select(&self, f: impl FnMut(&mut Ui, usize) + 'static) {
         self.on_select.set(f);
     }
 
+    /// Whether the menu is open.
     pub fn is_open(&self) -> bool {
         self.popup.is_open()
     }
 
+    /// Closes the menu.
     pub fn close(&self, ui: &mut Ui) {
         self.popup.close(ui);
     }
@@ -130,6 +133,7 @@ pub struct GlassMenu {
 impl GlassMenu {
     animated_builder!();
 
+    /// An empty menu, `width` wide. Add its items with `item`.
     pub fn new(width: f32) -> Self {
         Self {
             motion: Motion::default(),
@@ -144,6 +148,7 @@ impl GlassMenu {
         /// The look of the list.
     );
 
+    /// Adds an item under the ones before it.
     pub fn item(mut self, label: impl Into<String>) -> Self {
         self.items.push(Some((label.into(), true, None)));
         self
@@ -176,11 +181,13 @@ impl GlassMenu {
         self
     }
 
+    /// Runs with the number of the chosen item, counted from 0.
     pub fn on_select(mut self, f: impl FnMut(&mut Ui, usize) + 'static) -> Self {
         self.on_select = Some(Box::new(f));
         self
     }
 
+    /// Gives the handle that opens it. Nothing is shown until then.
     pub fn build(self) -> GlassMenuHandle {
         GlassMenuHandle {
             motion: self.motion,

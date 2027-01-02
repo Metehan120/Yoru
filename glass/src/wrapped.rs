@@ -32,6 +32,7 @@ const HEIGHT: f32 = 40.0;
 macro_rules! forward {
     ($inner:ident: $($(#[$doc:meta])* $name:ident($($arg:ident: $ty:ty),*);)*) => {$(
         $(#[$doc])*
+        #[doc = concat!("The `", stringify!($name), "` of the widget of `yoru` it is built on.")]
         pub fn $name(mut self, $($arg: $ty),*) -> Self {
             self.$inner = self.$inner.$name($($arg),*);
             self
@@ -120,6 +121,7 @@ pub struct GlassPasswordInput {
 }
 
 impl GlassPasswordInput {
+    /// An empty password field `width` wide.
     pub fn new(width: f32) -> Self {
         Self {
             input: PasswordInput::new(width),
@@ -150,6 +152,7 @@ impl GlassPasswordInput {
         on_submit(f: impl FnMut(&mut Ui, &str) + 'static);
     }
 
+    /// Adds the field to `ui`. The handle is the one of `yoru`.
     pub fn build(self, ui: &mut Ui) -> TextInputHandle {
         let glass = self.style.unwrap_or_else(|| field_glass(Widget::TextInput));
         let handle = self
@@ -181,6 +184,7 @@ pub struct GlassTable {
 }
 
 impl GlassTable {
+    /// An empty table of this size.
     pub fn new(width: Size, height: Size) -> Self {
         Self {
             table: Table::new(width, height),
@@ -218,6 +222,7 @@ impl GlassTable {
         on_select(f: impl FnMut(&mut Ui, usize) + 'static);
     }
 
+    /// Adds the table to `ui`. The handle is the one of `yoru`.
     pub fn build(self, ui: &mut Ui) -> TableHandle {
         let glass = self.style.unwrap_or_else(|| GlassStyle {
             radius: 16,
@@ -324,11 +329,13 @@ impl GlassColorPicker {
         self
     }
 
+    /// Whether it is shown, which it is unless set.
     pub fn visible(mut self, visible: bool) -> Self {
         self.visible = visible;
         self
     }
 
+    /// Adds the color picker, on a panel of glass, to `ui`. The handle is the one of `yoru`.
     pub fn build(self, ui: &mut Ui) -> ColorPickerHandle {
         let mut built = None;
         let mut panel = GlassPanel::new(Size::Auto, Size::Auto);
@@ -382,6 +389,7 @@ pub struct GlassSplitter {
 }
 
 impl GlassSplitter {
+    /// Two panes side by side, with a divider to drag.
     pub fn horizontal(width: Size, height: Size) -> Self {
         Self {
             splitter: Splitter::horizontal(width, height),
@@ -389,6 +397,7 @@ impl GlassSplitter {
         }
     }
 
+    /// Two panes, one over the other, with a divider to drag.
     pub fn vertical(width: Size, height: Size) -> Self {
         Self {
             splitter: Splitter::vertical(width, height),
@@ -416,6 +425,7 @@ impl GlassSplitter {
         on_resize(f: impl FnMut(&mut Ui, f32) + 'static);
     }
 
+    /// Adds it to `ui`. `first` and `second` build the panes.
     pub fn build(
         self,
         ui: &mut Ui,
@@ -441,10 +451,12 @@ pub struct GlassText {
 }
 
 impl GlassText {
+    /// Text in the colors of glass.
     pub fn new(text: &str) -> Self {
         Self::glass(Text::new(text))
     }
 
+    /// Text made of spans, each with a style of its own.
     pub fn rich(spans: impl IntoIterator<Item = Span>) -> Self {
         Self::glass(Text::rich(spans))
     }
@@ -511,6 +523,7 @@ impl GlassText {
         selection_color(color: Color);
     }
 
+    /// Adds the text to `ui`. The handle is the one of `yoru`.
     pub fn build(self, ui: &mut Ui) -> TextHandle {
         let mut text = self.text;
         if let Some(style) = self.style {
@@ -542,6 +555,7 @@ pub struct GlassMarkdown {
 
 #[cfg(feature = "markdown")]
 impl GlassMarkdown {
+    /// The Markdown in `source`, in the colors of glass.
     pub fn new(source: &str) -> Self {
         Self {
             markdown: Markdown::new(source),
@@ -575,6 +589,7 @@ impl GlassMarkdown {
         on_mouse(f: impl FnMut(&mut Ui, NodeId, &MouseEvent) + 'static);
     }
 
+    /// Adds it to `ui`. The handle is the one of `yoru`.
     pub fn build(self, ui: &mut Ui) -> MarkdownHandle {
         let glass = self
             .style
@@ -632,6 +647,7 @@ pub struct GlassScrollArea {
 }
 
 impl GlassScrollArea {
+    /// A scroll area of this size, on glass.
     pub fn new(width: Size, height: Size) -> Self {
         Self {
             area: ScrollArea::new(width, height),
@@ -668,6 +684,7 @@ impl GlassScrollArea {
         self
     }
 
+    /// Adds it to `ui`. `children` builds what scrolls.
     pub fn build(self, ui: &mut Ui, children: impl FnOnce(&mut Ui)) -> ScrollAreaHandle {
         let handle = self.area.round_clip(self.round_clip).build(ui, children);
         glaze(ui, handle.root, Widget::ScrollArea, self.style);
@@ -696,6 +713,7 @@ pub struct GlassVirtualList {
 }
 
 impl GlassVirtualList {
+    /// A list on glass, of `width` by `height`, that builds only the rows near the view.
     pub fn new(width: f32, height: f32) -> Self {
         Self {
             list: VirtualList::new(width, height),
@@ -734,6 +752,7 @@ impl GlassVirtualList {
         self
     }
 
+    /// Adds the list to `ui`. The handle is the one of `yoru`.
     pub fn build(self, ui: &mut Ui) -> VirtualHandle {
         let handle = self.list.round_clip(self.round_clip).build(ui);
         glaze(ui, handle.list, Widget::VirtualList, self.style);
@@ -762,6 +781,7 @@ pub struct GlassTreeView {
 }
 
 impl GlassTreeView {
+    /// A tree on glass, of `width` by `height`.
     pub fn new(width: f32, height: f32) -> Self {
         Self {
             tree: TreeView::new(width, height),
@@ -795,6 +815,7 @@ impl GlassTreeView {
         visible(visible: bool);
     }
 
+    /// Adds the tree to `ui`. The handle is the one of `yoru`.
     pub fn build(self, ui: &mut Ui) -> TreeViewHandle {
         let glass = self.style.unwrap_or_else(|| tree_glass(Widget::TreeView));
         let handle = self.tree.style(tree_style(&glass)).build(ui);

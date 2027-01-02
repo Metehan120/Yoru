@@ -25,6 +25,7 @@ pub struct GlassModalHandle {
     motion: Motion,
     /// The shade over the window.
     pub root: FrameHandle,
+    /// The glass card in the middle, which the content is in.
     pub card: FrameHandle,
     height: f32,
     open: Rc<Cell<bool>>,
@@ -42,10 +43,12 @@ impl From<GlassModalHandle> for NodeId {
 }
 
 impl GlassModalHandle {
+    /// Whether it is shown.
     pub fn is_open(&self) -> bool {
         self.open.get()
     }
 
+    /// Shows it.
     pub fn open(&self, ui: &mut Ui) {
         if self.open.replace(true) {
             return;
@@ -76,6 +79,7 @@ impl GlassModalHandle {
         style.restyle(ui, self.card);
     }
 
+    /// Closes it if it is open, and opens it if not.
     pub fn toggle(&self, ui: &mut Ui) {
         if self.is_open() {
             self.close(ui);
@@ -161,6 +165,7 @@ pub struct GlassModal {
 impl GlassModal {
     animated_builder!();
 
+    /// A card of `width` by `height` over the middle of the window, closed until opened.
     pub fn new(width: f32, height: f32) -> Self {
         Self {
             motion: Motion::default(),

@@ -20,6 +20,7 @@ const MOVE: Duration = Duration::from_millis(350);
 #[derive(Clone)]
 pub struct GlassProgressBarHandle {
     motion: Motion,
+    /// The frame of the whole widget.
     pub root: FrameHandle,
     pub(crate) fill: FrameHandle,
     width: f32,
@@ -36,6 +37,7 @@ impl GlassProgressBarHandle {
         }
     }
 
+    /// How far it is, from 0 to 1.
     pub fn value(&self) -> f32 {
         self.value.get()
     }
@@ -83,6 +85,7 @@ pub struct GlassProgressBar {
 impl GlassProgressBar {
     animated_builder!();
 
+    /// An empty bar `width` wide.
     pub fn new(width: f32) -> Self {
         Self {
             motion: Motion::default(),
@@ -97,6 +100,7 @@ impl GlassProgressBar {
         /// The look of the bar under the fill.
     );
 
+    /// How far it starts, clamped to 0..1.
     pub fn value(mut self, value: f32) -> Self {
         self.value = value.clamp(0.0, 1.0);
         self
@@ -104,6 +108,7 @@ impl GlassProgressBar {
 
     placement_builders!();
 
+    /// Adds the progress bar to `ui`.
     pub fn build(self, ui: &mut Ui) -> GlassProgressBarHandle {
         let style = self.style.unwrap_or_else(|| GlassStyle {
             radius: (HEIGHT / 2.0) as u32,

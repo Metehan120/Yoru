@@ -27,6 +27,7 @@ pub struct GlassTextInput {
 }
 
 impl GlassTextInput {
+    /// An empty field `width` wide.
     pub fn new(width: f32) -> Self {
         Self {
             input: TextInput::new(width),
@@ -44,16 +45,19 @@ impl GlassTextInput {
         /// The look of the field.
     );
 
+    /// What the empty field says.
     pub fn placeholder(mut self, placeholder: &str) -> Self {
         self.input = self.input.placeholder(placeholder);
         self
     }
 
+    /// Where it is, from its parent's top left corner.
     pub fn at(mut self, offset: impl Into<Vec2>) -> Self {
         self.input = self.input.at(offset);
         self
     }
 
+    /// Whether it is shown, which it is unless set.
     pub fn visible(mut self, visible: bool) -> Self {
         self.input = self.input.visible(visible);
         self
@@ -71,26 +75,31 @@ impl GlassTextInput {
         self
     }
 
+    /// Whether a click gives it the focus.
     pub fn focus_on_click(mut self, focus: bool) -> Self {
         self.input = self.input.focus_on_click(focus);
         self
     }
 
+    /// Keeps the focus on it when Escape is pressed.
     pub fn stay_focused_on_escape(mut self, stay: bool) -> Self {
         self.input = self.input.stay_focused_on_escape(stay);
         self
     }
 
+    /// The mouse cursor over it.
     pub fn change_cursor(mut self, cursor: Cursor) -> Self {
         self.input = self.input.change_cursor(cursor);
         self
     }
 
+    /// Runs with the whole text after each change.
     pub fn on_change(mut self, f: impl FnMut(&mut Ui, &str) + 'static) -> Self {
         self.input = self.input.on_change(f);
         self
     }
 
+    /// Runs with the text when Enter is pressed.
     pub fn on_submit(mut self, f: impl FnMut(&mut Ui, &str) + 'static) -> Self {
         self.input = self.input.on_submit(f);
         self
@@ -103,6 +112,7 @@ impl GlassTextInput {
         self
     }
 
+    /// Empties the field after `on_submit`.
     pub fn clear_on_submit(mut self, clear: bool) -> Self {
         self.input = self.input.clear_on_submit(clear);
         self
@@ -114,6 +124,7 @@ impl GlassTextInput {
         self
     }
 
+    /// Adds the field to `ui`. The handle is the one of `yoru`.
     pub fn build(self, ui: &mut Ui) -> TextInputHandle {
         let glass = self.style.unwrap_or_else(|| {
             let mut glass = field_glass(Widget::TextInput);

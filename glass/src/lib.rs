@@ -1,7 +1,154 @@
-//! Glass widgets for Yoru: see-through surfaces that blur and bend what is behind them.
+//! Yoru Glass: widgets on glass for [Yoru](https://crates.io/crates/yoru), see-through surfaces
+//! that blur and bend what is behind them. Add it next to `yoru`, whose `App` and `Ui` it is used
+//! with.
 //!
-//! Glass sees only the layers below its own, see [`Backdrop`](yoru_core::utils::Backdrop). The
-//! widgets here sit one layer above their parent unless given another `layer`.
+//! The widgets work like those of `yoru`: `Widget::new(..)` describes one, `.build(ui)` adds it,
+//! and what comes back is a handle to change it later from any callback. They use only the public
+//! API of `yoru-core` and `yoru`, and have no shader of their own.
+//!
+//! # A first program
+//!
+//! Glass shows what is behind it, so this puts a circle under a panel. The button on the panel
+//! counts its clicks:
+//!
+//! ```no_run
+//! use yoru::{
+//!     App,
+//!     raw_elements::frame::Frame,
+//!     utils::{Color, Size, Vec2},
+//! };
+//! use yoru_glass::{GlassButton, GlassPanel};
+//!
+//! fn main() -> Result<(), Box<dyn std::error::Error>> {
+//!     let mut app = App::new().set_app_title("Glass");
+//!
+//!     app.setup(|ui| {
+//!         ui.frame(
+//!             Frame::new(Size::Px(240.0), Size::Px(240.0), Color::hex(0xFFB454))
+//!                 .circle()
+//!                 .at(Vec2::new(40.0, 40.0)),
+//!         );
+//!
+//!         GlassPanel::new(Size::Px(300.0), Size::Px(160.0))
+//!             .at(Vec2::new(140.0, 120.0))
+//!             .build(ui, |ui| {
+//!                 let mut count = 0;
+//!                 let button = GlassButton::new("Click me", 180.0, 44.0)
+//!                     .at(Vec2::new(60.0, 58.0))
+//!                     .build(ui);
+//!                 let label = button.clone();
+//!                 button.set_on_click(ui, move |ui| {
+//!                     count += 1;
+//!                     label.set_text(ui, &format!("Clicked {count} times"));
+//!                 });
+//!             });
+//!     });
+//!
+//!     app.run()
+//! }
+//! ```
+//!
+//! # Widgets
+//!
+//! - **Controls:** [`GlassButton`], [`GlassToggle`], [`GlassSlider`], [`GlassCheckbox`],
+//!   [`GlassRadioGroup`], [`GlassTabBar`] and [`GlassTabs`].
+//! - **Inputs and pickers:** [`GlassTextInput`], [`GlassPasswordInput`], [`GlassNumberInput`],
+//!   [`GlassDropdown`], [`GlassComboBox`], [`GlassDatePicker`] and [`GlassColorPicker`].
+//! - **Surfaces and popups:** [`GlassPanel`], [`GlassCollapsible`], [`GlassSplitter`],
+//!   [`GlassScrollArea`], [`GlassModal`], [`GlassPopover`] and [`GlassTooltip`].
+//! - **Menus and the window:** [`GlassMenu`], [`GlassMenuBar`] and [`GlassTitleBar`].
+//! - **Data and text:** [`GlassTable`], [`GlassTreeView`], [`GlassVirtualList`], [`GlassText`]
+//!   and, with the `markdown` feature, `GlassMarkdown`.
+//! - **Feedback:** [`GlassToasts`], [`GlassProgressBar`] and [`GlassSpinner`].
+//! - **[`GlassLoupe`]:** a magnifying glass that can be dragged around.
+//!
+//! Shapes, images, canvases, hover areas, plain panels and plain text have no glass look. They are
+//! the ones of `yoru`, here under `Plain` names such as [`PlainRect`] and [`PlainImage`]. All of
+//! `yoru` itself is also [`yoru_std`].
+//!
+//! # Layers
+//!
+//! Glass sees only the layers **below** its own, see [`Backdrop`](yoru_core::utils::Backdrop). A
+//! widget sits one layer above its parent, so it sees what the parent drew. Widgets built inside a
+//! [`GlassPanel`] or [`GlassModal`] are tinted only, with no backdrop of their own. Give one a
+//! higher `layer` to see its siblings too. Each layer with glass in it adds a render pass.
+//!
+//! # Looks
+//!
+//! A `style` given to a widget changes that one. It is a [`GlassStyle`]:
+//!
+//! ```
+//! # use yoru_glass::{GlassSlider, GlassStyle};
+//! # fn demo(ui: &mut yoru::Ui) {
+//! let volume = GlassSlider::new(240.0)
+//!     .style(GlassStyle {
+//!         radius: 8,
+//!         ..GlassStyle::default()
+//!     })
+//!     .build(ui);
+//! # }
+//! ```
+//!
+//! Many widgets change at once through a shared look. What is built on a widget of `yoru`, such as
+//! [`GlassTextInput`], gives the handle of that one: wrap it in [`AsGlass`] for it to take a
+//! [`GlassStyle`].
+//!
+//! ```
+//! # use yoru_glass::{AsGlass, GlassButton, GlassStyle, GlassTextInput};
+//! # fn demo(ui: &mut yoru::Ui) -> Result<(), yoru::UiError> {
+//! let save = GlassButton::new("Save", 100.0, 40.0).build(ui);
+//! let name = GlassTextInput::new(240.0).build(ui);
+//!
+//! let look = ui.create_shared();
+//! look.attach_widget(ui, &save)?;
+//! look.attach_widget(ui, &AsGlass(name))?;
+//! look.set_value(ui, GlassStyle { radius: 8, ..GlassStyle::default() })?;
+//! # Ok(())
+//! # }
+//! ```
+//!
+//! # Theme
+//!
+//! Glass has a theme of its own, apart from the one of `yoru`: [`GlobalGlassTheme::set_theme`]
+//! takes a [`GlassTheme`], which is `light()` (the default), `dark()`, `frosted()`, `clear()` or
+//! your own, with colors named by [`GlassColor`].
+//!
+//! ```
+//! use yoru::{utils::Color, widgets::Widget};
+//! use yoru_glass::{GlassColor, GlassTheme, GlobalGlassTheme};
+//!
+//! GlobalGlassTheme::set_theme(
+//!     GlassTheme::dark().color(GlassColor::Accent.on(Widget::Slider), Color::hex(0x2F9E5B)),
+//! );
+//! ```
+//!
+//! Colors change at once in every window. Opacity, blur, shine, rim and shadow are taken when a
+//! widget is built, so set the theme first.
+//!
+//! # Features
+//!
+//! | Feature | Default | What it adds |
+//! |---|---|---|
+//! | `icons` | yes | The `Icon` enum, and icons on buttons |
+//! | `markdown` | yes | `GlassMarkdown` |
+//! | `headless` | yes | Screenshots and input without a window |
+//! | `clipboard-image` | yes | Images on the clipboard |
+//! | `thread-pool` | no | Image uploads on a thread of their own |
+//! | `tray` | no | An icon in the system tray, with `Ui::set_tray` |
+//! | `accessibility` | no | A screen reader tree you build yourself, with `Ui::access` |
+//! | `profile` | no | The CPU time of each part of a frame |
+//!
+//! # Where to look next
+//!
+//! - The `studio` example shows every widget with its source:
+//!   `cargo run --release -p yoru-glass --example studio --features profile`.
+//! - The examples `basic` and `more` are smaller.
+//! - The [book](https://yoru-gui.dev/book/widgets/glass.html) has a chapter on glass.
+//!
+//! # Platforms
+//!
+//! Linux (Wayland and X11, with a Vulkan driver), Windows 11 and macOS. macOS support is new, and
+//! has not been run on a Mac yet.
 
 #[macro_use]
 mod common;

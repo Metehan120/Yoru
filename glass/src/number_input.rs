@@ -28,6 +28,7 @@ const GAP: f32 = 6.0;
 /// Reads and changes a built `GlassNumberInput`.
 #[derive(Clone)]
 pub struct GlassNumberInputHandle {
+    /// The frame of the whole widget. It holds the field and the two buttons.
     pub root: FrameHandle,
     pub(crate) input: TextInputHandle,
     buttons: Rc<[GlassButtonHandle]>,
@@ -38,6 +39,7 @@ pub struct GlassNumberInputHandle {
 }
 
 impl GlassNumberInputHandle {
+    /// The number it has.
     pub fn value(&self) -> f64 {
         self.value.get()
     }
@@ -55,6 +57,7 @@ impl GlassNumberInputHandle {
         self.set_value(ui, self.value());
     }
 
+    /// Resizes it. The buttons keep their size.
     pub fn set_width(&self, ui: &mut Ui, width: f32) {
         if let Some(mut root) = self.root.get_mut(ui) {
             root.geometry.width = Size::Px(width);
@@ -78,6 +81,7 @@ impl GlassNumberInputHandle {
         }
     }
 
+    /// Gives the field the focus.
     pub fn focus(&self, ui: &mut Ui) -> Result<(), UiError> {
         self.input.focus(ui)
     }
@@ -143,6 +147,7 @@ pub struct GlassNumberInput {
 impl GlassNumberInput {
     animated_builder!();
 
+    /// A field `width` wide with buttons to step it, starting at 0.
     pub fn new(width: f32) -> Self {
         Self {
             motion: Motion::default(),
@@ -161,11 +166,13 @@ impl GlassNumberInput {
         /// The look of the field and its buttons.
     );
 
+    /// The number it starts with.
     pub fn value(mut self, value: f64) -> Self {
         self.value = value;
         self
     }
 
+    /// The smallest and largest numbers it takes.
     pub fn range(mut self, min: f64, max: f64) -> Self {
         self.range = (min, max);
         self
@@ -177,6 +184,7 @@ impl GlassNumberInput {
         self
     }
 
+    /// How much a button or an arrow key changes it.
     pub fn step(mut self, step: f64) -> Self {
         self.step = step;
         self
@@ -184,11 +192,13 @@ impl GlassNumberInput {
 
     placement_builders!();
 
+    /// Runs with the new number when the user changes it.
     pub fn on_change(mut self, f: impl FnMut(&mut Ui, f64) + 'static) -> Self {
         self.on_change = Some(Box::new(f));
         self
     }
 
+    /// Adds the number input to `ui`.
     pub fn build(self, ui: &mut Ui) -> GlassNumberInputHandle {
         let area = Frame::new(Size::Px(self.width), Size::Px(HEIGHT), Color::TRANSPARENT);
         let root = ui.frame(area);

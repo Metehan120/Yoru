@@ -37,6 +37,7 @@ pub(crate) fn lens(from: (f32, f32), to: f32, tab: f32, bar: f32, t: f32) -> (f3
 #[derive(Clone)]
 pub struct GlassTabBarHandle {
     motion: Motion,
+    /// The frame of the whole widget.
     pub root: FrameHandle,
     lens: FrameHandle,
     pub(crate) tabs: Rc<[FrameHandle]>,
@@ -48,6 +49,7 @@ pub struct GlassTabBarHandle {
 }
 
 impl GlassTabBarHandle {
+    /// The index of the chosen tab.
     pub fn selected(&self) -> usize {
         self.selected.get()
     }
@@ -66,6 +68,7 @@ impl GlassTabBarHandle {
         }
     }
 
+    /// Replaces what `on_change` runs.
     pub fn set_on_change(&self, f: impl FnMut(&mut Ui, usize) + 'static) {
         self.on_change.set(f);
     }
@@ -138,6 +141,7 @@ pub struct GlassTabBar {
 impl GlassTabBar {
     animated_builder!();
 
+    /// A bar with a tab per title, each `tab_width` wide. The first starts chosen.
     pub fn new<T: Into<String>>(titles: impl IntoIterator<Item = T>, tab_width: f32) -> Self {
         Self {
             motion: Motion::default(),
@@ -150,6 +154,7 @@ impl GlassTabBar {
         }
     }
 
+    /// The tab that starts chosen, by index.
     pub fn selected(mut self, index: usize) -> Self {
         self.selected = index;
         self
@@ -157,16 +162,19 @@ impl GlassTabBar {
 
     placement_builders!();
 
+    /// What this one looks like, instead of the glass of the theme.
     pub fn style(mut self, style: GlassStyle) -> Self {
         self.style = style;
         self
     }
 
+    /// Runs with the index when the user chooses another tab.
     pub fn on_change(mut self, f: impl FnMut(&mut Ui, usize) + 'static) -> Self {
         self.on_change = Some(Box::new(f));
         self
     }
 
+    /// Adds the tab bar to `ui`.
     pub fn build(self, ui: &mut Ui) -> GlassTabBarHandle {
         let tab = self.tab_width;
         let count = self.titles.len();
@@ -254,6 +262,7 @@ const PAGE_GAP: f32 = 8.0;
 /// Reads and changes a built `GlassTabs`.
 #[derive(Clone)]
 pub struct GlassTabsHandle {
+    /// The frame of the whole widget. It holds the bar and the pages.
     pub root: FrameHandle,
     pub(crate) bar: GlassTabBarHandle,
     pages: Rc<[FrameHandle]>,
@@ -261,6 +270,7 @@ pub struct GlassTabsHandle {
 }
 
 impl GlassTabsHandle {
+    /// The index of the page shown.
     pub fn selected(&self) -> usize {
         self.bar.selected()
     }
@@ -276,6 +286,7 @@ impl GlassTabsHandle {
         self.show(ui);
     }
 
+    /// Renames a tab. One that is not there is ignored.
     pub fn set_label(&self, ui: &mut Ui, index: usize, label: &str) {
         self.bar.set_label(ui, index, label);
     }
@@ -285,6 +296,7 @@ impl GlassTabsHandle {
         self.bar.set_style(ui, style);
     }
 
+    /// Replaces what `on_change` runs.
     pub fn set_on_change(&self, f: impl FnMut(&mut Ui, usize) + 'static) {
         self.on_change.set(f);
     }
@@ -354,6 +366,7 @@ impl<'a> GlassTabs<'a> {
         self
     }
 
+    /// The page shown at first, by index.
     pub fn selected(mut self, index: usize) -> Self {
         self.selected = index;
         self
@@ -367,6 +380,7 @@ impl<'a> GlassTabs<'a> {
         self
     }
 
+    /// Adds the tabs and their pages to `ui`.
     pub fn build(self, ui: &mut Ui) -> GlassTabsHandle {
         let (titles, contents): (Vec<_>, Vec<_>) = self.tabs.into_iter().unzip();
         let tab_width = (self.width - 2.0 * PAD) / titles.len().max(1) as f32;

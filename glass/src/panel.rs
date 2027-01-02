@@ -33,6 +33,7 @@ pub struct GlassPanel {
 }
 
 impl GlassPanel {
+    /// A panel of glass of this size.
     pub fn new(width: Size, height: Size) -> Self {
         Self {
             width,
@@ -108,11 +109,13 @@ impl GlassPanel {
         self
     }
 
+    /// What this one looks like, instead of the glass of the theme.
     pub fn style(mut self, style: GlassStyle) -> Self {
         self.style = style;
         self
     }
 
+    /// Adds the panel to `ui`. `children` builds what is on it. The handle is its frame.
     pub fn build(self, ui: &mut Ui, children: impl FnOnce(&mut Ui)) -> FrameHandle {
         let mut frame = self.style.frame(self.width, self.height);
         frame.geometry.layer = self.layer;

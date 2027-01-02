@@ -72,6 +72,7 @@ impl GlassSpinner {
         }
     }
 
+    /// A ring this wide that turns.
     pub fn new(diameter: f32) -> Self {
         Self {
             diameter,
@@ -87,16 +88,19 @@ impl GlassSpinner {
         self
     }
 
+    /// Where it is, from its parent's top left corner.
     pub fn at(mut self, offset: impl Into<Vec2>) -> Self {
         self.at = offset.into();
         self
     }
 
+    /// Whether it is shown, which it is unless set.
     pub fn visible(mut self, visible: bool) -> Self {
         self.visible = visible;
         self
     }
 
+    /// Adds the spinner to `ui`. The handle is its frame.
     pub fn build(self, ui: &mut Ui) -> FrameHandle {
         let diameter = self.diameter;
         let thickness = (diameter / 9.0).max(2.5);

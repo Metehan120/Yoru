@@ -35,8 +35,11 @@ pub struct GlassTheme {
     pub opacity: u8,
     /// The light on the top and bottom edges, from 0 to 1.
     pub sheen: f32,
+    /// How wide the rim is.
     pub rim_width: f32,
+    /// The color of the shadow.
     pub shadow: Color,
+    /// What the glass does to what is behind it, such as blurring and bending it.
     pub backdrop: Backdrop,
     /// By id, see [`color`](Self::color).
     pub colors: Vec<(ColorId, Color)>,

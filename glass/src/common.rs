@@ -143,11 +143,13 @@ macro_rules! animated_builder {
 /// The builders of a widget with a `place`.
 macro_rules! placement_builders {
     () => {
+        /// Where it is, from its parent's top left corner.
         pub fn at(mut self, offset: impl Into<yoru_core::utils::Vec2>) -> Self {
             self.place.at = offset.into();
             self
         }
 
+        /// Whether it is shown, which it is unless set.
         pub fn visible(mut self, visible: bool) -> Self {
             self.place.visible = visible;
             self
@@ -178,11 +180,13 @@ macro_rules! placement_builders {
             self
         }
 
+        /// Keeps the focus on it when Escape is pressed.
         pub fn stay_focused_on_escape(mut self, stay: bool) -> Self {
             self.place.stay_focused_on_escape = stay;
             self
         }
 
+        /// The mouse cursor over it.
         pub fn change_cursor(mut self, cursor: yoru_core::utils::Cursor) -> Self {
             self.place.cursor = Some(cursor);
             self
@@ -222,12 +226,14 @@ macro_rules! handle_methods {
                 }
             }
 
+            /// Shows or hides it.
             pub fn set_visible(&self, ui: &mut yoru_core::Ui, visible: bool) {
                 if let Some(mut element) = self.root.get_mut(ui) {
                     element.visible = visible;
                 }
             }
 
+            /// Changes the mouse cursor over it.
             pub fn change_cursor(
                 &self,
                 ui: &mut yoru_core::Ui,

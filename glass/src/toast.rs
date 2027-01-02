@@ -41,6 +41,7 @@ impl Default for GlassToasts {
 }
 
 impl GlassToasts {
+    /// Messages that stay for 3 seconds, stacked at the bottom of the window, in the middle.
     pub fn new() -> Self {
         Self {
             stack: Rc::default(),
