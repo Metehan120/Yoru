@@ -23,7 +23,7 @@ cargo run --release -p yoru-glass --example basic
 cargo run --release -p yoru-glass --example more
 ```
 
-The system tray of `yoru` is there too, with the `tray` feature, on by default, see [Windows](https://yoru-gui.dev/book/windows.html).
+The system tray of `yoru` is there too, with the `tray` feature, see [Windows](https://yoru-gui.dev/book/windows.html).
 
 With the `headless` feature, on by default, the studio runs without a window and does what its arguments say, in order, see [Debugging](https://yoru-gui.dev/book/debugging.html):
 

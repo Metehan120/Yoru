@@ -88,7 +88,7 @@ For an overlay that shows each node's box and what input goes where, see [Debugg
 
 `ui.set_window_visible(false)` hides the window and keeps the app running, and `true` brings it back. The OS window is closed and a new one made, as Wayland can not hide one. Its title, size and whether it was maximized are kept. Size limits and the window level changed while running go back to those of its `WindowOptions`.
 
-With the `tray` feature, on by default, `ui.set_tray` puts an icon with a menu in the system tray, which is what brings a hidden window back:
+With the `tray` feature, `ui.set_tray` puts an icon with a menu in the system tray, which is what brings a hidden window back:
 
 ```rust,ignore
 let tray = Tray::new(rgba, 32, 32)

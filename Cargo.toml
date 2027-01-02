@@ -21,7 +21,7 @@ resvg = { version = "0.51.0", default-features = false, optional = true }
 yoru-core = { version = "0.2.0", path = "core", default-features = false }
 
 [features]
-default = ["clipboard-image", "icons", "markdown", "headless", "tray"]
+default = ["clipboard-image", "icons", "markdown", "headless"]
 clipboard-image = ["yoru-core/clipboard-image"]
 # the `Icon` enum and its font, 58 KB
 icons = ["yoru-core/icons"]

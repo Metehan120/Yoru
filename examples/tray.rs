@@ -1,7 +1,7 @@
 //! An app that runs in the background: closing the window hides it, and the icon in the system
 //! tray brings it back or quits.
 //!
-//! `cargo run --example tray`
+//! `cargo run --example tray --features tray`
 
 use std::time::Duration;
 use yoru::{

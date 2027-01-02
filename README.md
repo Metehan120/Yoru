@@ -176,7 +176,7 @@ The design has a name, **F.R.A.M.E.**:
 | `icons` | yes | 170 [Lucide](https://lucide.dev) icons, drawn as text |
 | `markdown` | yes | The `Markdown` widget |
 | `svg` | no | The `Svg` widget |
-| `tray` | yes | An icon with a menu in the system tray |
+| `tray` | no | An icon with a menu in the system tray |
 | `clipboard-image` | yes | Images on the clipboard |
 | `thread-pool` | no | Image uploads on a thread of their own |
 | `accessibility` | no | A screen reader tree you build yourself |
@@ -217,7 +217,7 @@ Clone the repository and run one with `cargo run --release --example <name>`:
 | `screen_reader` | A screen reader tree built by hand, with `--features accessibility` |
 | `theme` | Yoru's white theme, with a switch back to the dark one |
 | `app_shell` | A menu bar with shortcuts, a tree and SVG icons, with `--features svg` |
-| `tray` | An app that stays in the system tray when closed |
+| `tray` | An app that stays in the system tray when closed, with `--features tray` |
 | `liquid_glass` | Apple's "Liquid Glass" look, bending what is behind it, with no shader of its own |
 | `bad_apple` | A video where every pixel is a `Frame`, as a stress test. Needs `ffmpeg` and a video: `-- bad_apple.mp4 [columns]` |
 

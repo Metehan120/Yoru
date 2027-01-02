@@ -161,7 +161,7 @@ See [Events](input.md#shortcuts), [MenuBar](widgets/pickers.md#menubar), [TreeVi
 
 ## Tray
 
-An icon in the system tray, on by default, and hiding the window while the app keeps running. Closing the window can leave the app in the background:
+An icon in the system tray, with the `tray` feature, and hiding the window while the app keeps running. Closing the window can leave the app in the background:
 
 ```rust,ignore
 ui.set_tray(Tray::new(rgba, 32, 32).item("Quit").run_in_background())?;

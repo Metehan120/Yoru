@@ -31,7 +31,7 @@ tray-icon = { version = "0.29", default-features = false, optional = true }
 [features]
 # an icon in the system tray, see `Ui::set_tray`
 tray = ["dep:tray-icon"]
-default = ["clipboard-image", "headless", "icons", "tray"]
+default = ["clipboard-image", "headless", "icons"]
 clipboard-image = ["arboard/image-data"]
 # the `Icon` enum and its font
 icons = []
