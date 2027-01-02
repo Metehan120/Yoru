@@ -100,7 +100,7 @@ Yoru is a middle ground: it keeps a tree, and you can still rebuild parts of it.
 | Toggle, virtual list | 0.43 ms, 93 MiB | | 0.56 ms, 101 MiB | **0.42 ms**, 94 MiB |
 | Rebuild every row | 71 ms, 224 MiB | **57 ms**, 613 MiB | 602 ms, 1192 MiB | 145 ms, 486 MiB |
 
-One Linux machine, one run each. [BENCHMARKS.md](BENCHMARKS.md) has the rest.
+One Linux machine, three runs each. [BENCHMARKS.md](BENCHMARKS.md) has the rest.
 
 ## Showcase
 

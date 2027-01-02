@@ -15,9 +15,7 @@ Yoru is a middle ground. It keeps a tree, as a retained toolkit does, so scrolli
 | Versions | Yoru 0.2.0, Iced 0.14.0, GPUI 0.3.0, egui 0.38.1 (eframe) |
 | Build | release, fat LTO, one codegen unit |
 
-One run of each, with 5,150 todos unless said otherwise. "Core" is the share of one CPU core, and "p99 gap" is the time between frames that 99% stay under.
-
-The egui numbers are from a separate run on the same day and machine. Each toolkit draws its widgets its own way, so the apps look close but not identical.
+Three runs of each, with 5,150 todos unless said otherwise. "Core" is the share of one CPU core, and "p99 gap" is the time between frames that 99% stay under.
 
 "Virtual list" builds only the rows in view. "Every row" builds all of them. The Iced app has one version, which is listed under "every row".
 
@@ -58,7 +56,7 @@ With every row built, Yoru's app clears the list and builds all 5,150 rows again
 
 ### 36,000 todos
 
-A separate run on the same day and machine, with all four in one go.
+Three runs on the same day and machine, with all four in one go.
 
 #### Scrolling
 
