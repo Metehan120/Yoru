@@ -2275,6 +2275,14 @@ fn a_tree_view_selects_and_opens_without_building_rows_for_a_selection() {
     assert_eq!(view.selected(), Some(10));
     headless.click(10.0, 14.0);
     assert_eq!(view.selected(), Some(1));
+
+    // a double click on a row opens it, and the next one closes it
+    for open in [true, false] {
+        headless.advance(Duration::from_secs(1));
+        headless.click(60.0, 14.0);
+        headless.click(60.0, 14.0);
+        assert_eq!(view.is_open(1), open);
+    }
 }
 
 #[cfg(feature = "svg")]

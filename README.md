@@ -68,7 +68,7 @@ The best way to see Yoru is to run the studio. Pick any widget to try it live, w
 ```sh
 git clone https://github.com/Metehan120/Yoru
 cd Yoru
-cargo run --release --example studio   # add --features svg for the icons and the SVG example
+cargo run --release --example studio
 ```
 
 The source of each example is in [`examples/studio/code.rs`](examples/studio/code.rs). There is one for [glass](glass) too:

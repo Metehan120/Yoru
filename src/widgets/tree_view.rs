@@ -162,6 +162,10 @@ impl Tree {
         back.set_on_click(move |ui, _| {
             let _ = own.list.focus(ui);
             tree.pick(ui, &own, row.key);
+            // a double click does what the arrow does
+            if ui.clicks() == 2 && (tree.has_children)(row.key) {
+                tree.toggle(ui, &own, row.key, !open);
+            }
         });
         let tree = self.clone();
         back.set_on_hover(move |_, (mut frame, _)| {
@@ -395,7 +399,8 @@ impl TreeViewHandle {
 /// your choosing, and the tree asks for the ones under it when it opens. Only the rows on screen
 /// are built, so a large tree costs what a small one does.
 ///
-/// Right and Left open and close, the arrows, Home and End move.
+/// A double click on a row opens or closes it. Right and Left do too, and the arrows, Home and End
+/// move.
 ///
 /// ```
 /// # use yoru::widgets::{Text, TreeView};

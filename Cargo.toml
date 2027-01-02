@@ -40,6 +40,8 @@ tray = ["yoru-core/tray"]
 svg = ["dep:resvg"]
 
 [dev-dependencies]
+# the examples draw SVGs without a flag, which leaves `svg` optional for users
+yoru = { path = ".", default-features = false, features = ["svg"] }
 # the studio shows frame times
 yoru-core = { path = "core", features = ["testing", "profile"] }
 pollster = "1"

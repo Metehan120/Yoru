@@ -4802,6 +4802,7 @@ dependencies = [
  "rfd",
  "serde_json",
  "ureq",
+ "yoru",
  "yoru-core",
 ]
 

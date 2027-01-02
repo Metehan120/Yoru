@@ -62,6 +62,8 @@ examples! {
         "A section that folds away.";
     "Navigation", "Menu" => menu,
         "Actions in a list that opens at a point.";
+    "Navigation", "Menu bar" => menu_bar,
+        "Menus along the top of a window, with their shortcuts.";
     "Overlays", "Modal" => modal,
         "A card over the window that takes all the input.";
     "Overlays", "Popover" => popover,
@@ -82,6 +84,8 @@ examples! {
         "Headings, emphasis, code and tables from a string.";
     "Layout", "Splitter" => splitter,
         "Two sides with a divider to drag.";
+    "Layout", "Hover area" => hover_area,
+        "Knows when the mouse is over it.";
     "Layout", "Panel" => panel,
         "A surface that takes children.";
     "Graphics", "Shapes" => shapes,
@@ -90,6 +94,8 @@ examples! {
         "Pixels, fitted and rounded.";
     "Graphics", "Canvas" => canvas,
         "A place to draw with wgpu itself.";
+    "Graphics", "SVG" => svg,
+        "A vector picture, tinted and sharp at the window's scale.";
     "Graphics", "Loupe" => loupe,
         "A magnifying glass that can be dragged around.";
     "Graphics", "Theme" => theme,
@@ -265,6 +271,26 @@ pub fn menu(ui: &mut Ui) {
         .build();
     let button = GlassButton::new("Open menu", 140.0, 40.0).build(ui);
     button.set_on_click(ui, move |ui| menu.open_below(ui, button.root.id));
+}
+
+pub fn menu_bar(ui: &mut Ui) {
+    use yoru::{
+        input::Shortcut,
+        widgets::{Menu, MenuBar},
+    };
+
+    // the one of `yoru`, which glass has no look of its own for
+    let file = Menu::new(200.0)
+        .item("Open")
+        .shortcut(Shortcut::cmd('o'))
+        .item("Print")
+        .shortcut(Shortcut::cmd('p'))
+        .on_select(|_, index| println!("File: {index}"));
+    let help = Menu::new(200.0).item("About");
+    MenuBar::new()
+        .menu("File", file)
+        .menu("Help", help)
+        .build(ui);
 }
 
 pub fn modal(ui: &mut Ui) {
@@ -524,4 +550,31 @@ pub fn canvas(ui: &mut Ui) {
     })
     .radius(12)
     .build(ui);
+}
+
+pub fn hover_area(ui: &mut Ui) {
+    use yoru_core::utils::Size;
+    use yoru_glass::{GlassText, PlainHoverArea};
+
+    PlainHoverArea::new(Size::Px(280.0), Size::Px(48.0))
+        .on_enter(|_| println!("hovering"))
+        .build(ui, |ui| {
+            // the pointer goes through to the area
+            GlassText::new("Hover area")
+                .selectable(false)
+                .block_under(false)
+                .at((12.0, 14.0))
+                .build(ui);
+        });
+}
+
+pub fn svg(ui: &mut Ui) {
+    use yoru::widgets::Svg;
+    use yoru_core::utils::Color;
+
+    const STAR: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M8 1l2 5h5l-4 3 2 6-5-4-5 4 2-6-4-3h5z"/></svg>"#;
+    Svg::new(STAR)
+        .size(96.0, 96.0)
+        .tint(Color::hex(0xFFB454))
+        .build(ui);
 }

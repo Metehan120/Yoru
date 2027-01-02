@@ -34,7 +34,7 @@ yoru-core = { version = "0.2.0", path = "../core", default-features = false }
 [dev-dependencies]
 # the examples print frame times
 yoru-core = { path = "../core", features = ["testing"] }
-yoru = { path = "..", default-features = false, features = ["markdown"] }
+yoru = { path = "..", default-features = false, features = ["markdown", "svg"] }
 
 [[example]]
 name = "studio"

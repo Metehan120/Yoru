@@ -78,7 +78,7 @@ Widgets on glass: see-through, blurred, bent and animated.
 - `Menu::shortcut` shows keys beside an item.
 - `MenuBar`, `MenuBarStyle` and `MenuBarHandle`: menus that switch under the pointer and with Left and Right, and run the shortcuts of their items.
 - `TreeView`, `TreeViewStyle` and `TreeViewHandle`, and `Widget::TreeView` for its theme colors. `TreeViewHandle::set_style` restyles a built one.
-- The studios have a tree view, as a card and in the Code tab. The one of `yoru` also has a menu bar with zoom, and an SVG example and folder icons with `--features svg`.
+- The studios have a tree view, as a card and in the Code tab. The one of `yoru` also has a menu bar with zoom, and an SVG example and folder icons.
 - `Svg`, behind the new `svg` feature.
 - `Tray`, `Ui::set_tray` and `remove_tray`, behind the new `tray` feature. On Linux without GTK. `Tray::run_in_background` hides the window instead of closing it.
 - `Ui::set_window_visible` and `window_visible`.

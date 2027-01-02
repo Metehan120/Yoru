@@ -1,8 +1,9 @@
 //! Every widget, in cards that fill the window, with a switch between the dark theme and the white
-//! one.
+//! one. The first card plays by itself, to show the animations, which it can turn off. The Titlebar
+//! switch trades the title bar of the system for the one of `yoru`.
 //! The line at the bottom says what the last one did. The Code tab shows how to build each widget.
 //!
-//! `cargo run --example studio`, with `--features svg` for the icons and the SVG example.
+//! `cargo run --example studio`
 
 #[path = "studio/browser.rs"]
 mod browser;
@@ -17,12 +18,13 @@ use yoru::{
     input::Shortcut,
     layout::{Align, GridLayout, Justify, StackLayout},
     raw_elements::frame::Frame,
-    utils::{Color, Size, TextAlign},
+    utils::{Color, Ease, Size, TextAlign},
     widgets::{
         Button, Checkbox, Collapsible, ColorPicker, ComboBox, DatePicker, Dropdown,
         GlobalWidgetTheme, HoverArea, Markdown, Menu, MenuBar, Modal, NumberInput, PasswordInput,
         Popover, ProgressBar, RadioGroup, ScrollArea, Slider, Spinner, Splitter, Table, Tabs, Text,
-        TextInput, Toast, Toggle, Tooltip, TreeView, Widget, WidgetColor, WidgetTheme,
+        TextInput, TitleBar, Toast, Toggle, ToggleHandle, Tooltip, TreeView, Widget, WidgetColor,
+        WidgetTheme,
     },
 };
 
@@ -31,8 +33,12 @@ const CARD_WIDTH: f32 = 292.0;
 const CARD_HEIGHT: f32 = 640.0;
 const GAP: f32 = 16.0;
 const PADDING: f32 = 20.0;
+/// The room at each end of the header, the same so that the tabs are in the middle.
+const SIDE: f32 = 280.0;
 /// How wide what is in a card can be.
 const WIDTH: f32 = CARD_WIDTH - 2.0 * PADDING;
+/// How often the animated card moves on.
+const STEP: Duration = Duration::from_millis(1200);
 
 // colors of the theme, so the cards change with the widgets
 const CARD: Color = WidgetColor::Card.of(Widget::Modal, Color::hex(0x181A20));
@@ -133,6 +139,52 @@ fn choices(ui: &mut Ui, status: TextHandle) {
         .tab("Two", |ui| page(ui, "The second page"))
         .on_change(move |ui, i| say(ui, status, format!("tab: {i}")))
         .build(ui);
+}
+
+/// Widgets that change by themselves, so their animations can be watched. Returns the switch that
+/// it flips, for the tests. Its checkbox turns the animations of all widgets off, and stops it.
+fn animated(ui: &mut Ui) -> ToggleHandle {
+    let animations = Checkbox::new("Animations", WIDTH)
+        .checked(true)
+        .on_change(|_, on| GlobalWidgetTheme::set_animations(on))
+        .build(ui);
+
+    caption(ui, "Switches");
+    let toggle = Toggle::new().build(ui);
+    let checkbox = Checkbox::new("Checkbox", WIDTH).build(ui);
+    let radio = RadioGroup::new(["One", "Two", "Three"], WIDTH)
+        .selected(0)
+        .build(ui);
+
+    caption(ui, "Progress");
+    let progress = ProgressBar::new(WIDTH).build(ui);
+    Spinner::new(28.0).build(ui);
+
+    let folding = Collapsible::new("Collapsible", Size::Px(WIDTH))
+        .build(ui, |ui| {
+            Text::new("Opens and closes").build(ui);
+        });
+
+    let (flipped, mut step) = (toggle.clone(), 0);
+    ui.every(toggle.root, STEP, move |ui, id| {
+        // nothing to watch on the other page
+        if !animations.is_checked() || !ui.is_shown(id) {
+            return;
+        }
+        step += 1;
+        let on = step % 2 == 1;
+        toggle.set_on(ui, on);
+        checkbox.set_checked(ui, on);
+        radio.set_selected(ui, Some(step % 3));
+        folding.set_open(ui, on);
+        // the bar has no animation of its own
+        let (from, to) = if on { (0.0, 1.0) } else { (1.0, 0.0) };
+        let progress = progress.clone();
+        ui.animate(progress.bar, STEP / 2, Ease::InOut, move |ui, _, t| {
+            progress.set(ui, from + (to - from) * t);
+        });
+    });
+    flipped
 }
 
 fn inputs(ui: &mut Ui, status: TextHandle) {
@@ -305,6 +357,9 @@ fn widgets(ui: &mut Ui, status: TextHandle) {
                 .min_cell(CARD_WIDTH)
                 .gap(GAP);
             ui.grid(grid, |ui| {
+                card(ui, "Animated", |ui| {
+                    animated(ui);
+                });
                 card(ui, "Choices", |ui| choices(ui, status));
                 card(ui, "Inputs", |ui| inputs(ui, status));
                 card(ui, "Color", |ui| popups(ui, status));
@@ -373,6 +428,11 @@ fn setup(ui: &mut Ui) -> [FrameHandle; 2] {
     // see-through, so the window's color of the theme shows
     let window = StackLayout::vertical(Size::Fill, Size::Fill);
     ui.stack(window, |ui| {
+        // for when the switch in the header takes the system's away
+        let bar = TitleBar::new("studio").build(ui);
+        if let Some(mut frame) = ui.frame_mut(bar.root) {
+            frame.visible = false;
+        }
         menus(ui);
         let mut header = StackLayout::horizontal(Size::Fill, Size::Px(68.0)).padding(GAP);
         header.align = Align::Center;
@@ -382,7 +442,7 @@ fn setup(ui: &mut Ui) -> [FrameHandle; 2] {
             Text::new("Yoru studio")
                 .font_size(22.0)
                 .bold()
-                .width(Size::Px(140.0))
+                .width(Size::Px(SIDE))
                 .build(ui);
             // only the headers: the pages are under the whole row
             tabs = Some(
@@ -392,12 +452,27 @@ fn setup(ui: &mut Ui) -> [FrameHandle; 2] {
                     .tab("Code", |_| {})
                     .build(ui),
             );
-            let mut light = false;
-            let theme = Button::new("White theme", 140.0, 36.0).build(ui);
-            theme.set_on_click(ui, move |ui| {
-                light = !light;
-                GlobalWidgetTheme::set_theme(light.then(WidgetTheme::light));
-                theme.set_text(ui, if light { "Dark theme" } else { "White theme" });
+            let mut end = StackLayout::horizontal(Size::Px(SIDE), Size::Px(36.0)).gap(10.0);
+            end.align = Align::Center;
+            end.justify = Justify::End;
+            ui.stack(end, |ui| {
+                Text::new("Titlebar").width(Size::Px(60.0)).build(ui);
+                Toggle::new()
+                    .on_change(move |ui, on| {
+                        ui.set_decorations(!on);
+                        if let Some(mut frame) = ui.frame_mut(bar.root) {
+                            frame.visible = on;
+                        }
+                    })
+                    .build(ui);
+
+                let mut light = false;
+                let theme = Button::new("White theme", 140.0, 36.0).build(ui);
+                theme.set_on_click(ui, move |ui| {
+                    light = !light;
+                    GlobalWidgetTheme::set_theme(light.then(WidgetTheme::light));
+                    theme.set_text(ui, if light { "Dark theme" } else { "White theme" });
+                });
             });
         });
 
@@ -473,6 +548,15 @@ mod test {
             assert!(source.starts_with(&format!("pub fn {name}(")), "{name}");
             assert!(source.ends_with("\n}"), "{name}");
         }
+    }
+
+    #[test]
+    fn the_animated_card_moves_on_by_itself() {
+        let mut tree = RenderTree::new();
+        let toggle = animated(&mut tree.ui());
+        assert!(!toggle.is_on());
+        tree.run_tasks(std::time::Instant::now() + STEP);
+        assert!(toggle.is_on());
     }
 
     #[test]

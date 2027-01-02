@@ -6,7 +6,7 @@ Clone the repository and run an example with `cargo run --release --example <nam
 |---|---|
 | `anime` | A sidebar and a wrapping grid of cards with hover and click, inside a scroll area |
 | `todo` | A todo app from the widgets: text input, tabs, checkboxes and a virtual list. Pass `36k` or `250k` for a very large list, and `plain` to turn the virtual list off |
-| `studio` | Every widget on one screen, with its code and a switch to the white theme. `--features svg` adds the icons |
+| `studio` | Every widget on one screen, with its code and a switch to the white theme. |
 | `drag_and_drop` | Cards dragged between boxes, text and files dragged out to other apps, and files dropped in |
 | `tray` | An app that stays in the system tray when closed, with `--features tray` |
 | `app_shell` | A menu bar with shortcuts and zoom, a tree and SVG icons, with `--features svg` |

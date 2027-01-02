@@ -1,5 +1,6 @@
 //! Every glass widget, in cards that fill the window. The Code tab shows how to build each one.
-//! The line at the bottom says what the last one did.
+//! The line at the bottom says what the last one did. The first card plays by itself, to show the
+//! animations, and the Titlebar switch trades the title bar of glass for the one of the system.
 
 #[path = "studio/browser.rs"]
 mod browser;
@@ -11,19 +12,22 @@ mod highlight;
 use std::time::Duration;
 use yoru_core::input::{MouseButton, MouseKind};
 
-use yoru::widgets::{GlobalWidgetTheme, ScrollArea, Text, Widget, WidgetColor, WidgetTheme};
+use yoru::widgets::{
+    GlobalWidgetTheme, ScrollArea, Svg, Text, Widget, WidgetColor, WidgetTheme,
+};
 use yoru_core::{
-    App, FrameHandle, TextHandle, Ui, WindowOptions,
+    App, FrameHandle, StackHandle, TextHandle, Ui, WindowOptions,
     layout::{Align, GridLayout, Justify, StackLayout},
     raw_elements::{frame::Frame, text::RawText},
     utils::{Color, Size, TextAlign, Vec2, Weight, WindowColor},
 };
 use yoru_glass::{
     GlassButton, GlassCheckbox, GlassCollapsible, GlassColorPicker, GlassComboBox, GlassDatePicker,
-    GlassDropdown, GlassLoupe, GlassMenu, GlassModal, GlassNumberInput, GlassPanel,
-    GlassPasswordInput, GlassPopover, GlassProgressBar, GlassRadioGroup, GlassSlider, GlassTabBar,
-    GlassTable, GlassText, GlassTextInput, GlassTheme, GlassTitleBar, GlassToasts, GlassToggle,
-    GlassTooltip, GlassTreeView, GlobalGlassTheme,
+    GlassDropdown, GlassLoupe, GlassMarkdown, GlassMenu, GlassModal, GlassNumberInput, GlassPanel,
+    GlassPasswordInput, GlassPopover, GlassProgressBar, GlassRadioGroup, GlassSlider, GlassSpinner,
+    GlassSplitter, GlassTabBar, GlassTable, GlassTabs, GlassText, GlassTextInput, GlassTheme,
+    GlassTitleBar, GlassToasts, GlassToggle, GlassToggleHandle, GlassTooltip, GlassTreeView,
+    GlobalGlassTheme, PlainHoverArea,
 };
 
 const QUALITY: [&str; 3] = ["Low", "Medium", "High"];
@@ -36,6 +40,9 @@ const TEXT: Color = WidgetColor::Text.of(Widget::Text, Color::WHITE);
 const CARD_WIDTH: f32 = 330.0;
 const CARD_HEIGHT: f32 = 380.0;
 const GAP: f32 = 16.0;
+/// How often the animated card moves on.
+const STEP: Duration = Duration::from_millis(1200);
+const FOLDER: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M1 3h5l2 2h7v8H1z"/></svg>"#;
 /// The window colors of the two themes, see-through so that the desktop shows.
 const LIGHT_WINDOW: Color = Color::rgba(0xF6, 0xF7, 0xF9, 170);
 const DARK_WINDOW: Color = Color::rgba(0x0F, 0x10, 0x14, 170);
@@ -86,6 +93,93 @@ fn card(ui: &mut Ui, title: &str, children: impl FnOnce(&mut Ui)) {
         }
         children(ui);
     });
+}
+
+/// Widgets that change by themselves, so their animations can be watched. Returns the switch that
+/// it flips, for the tests.
+fn animated(ui: &mut Ui) -> GlassToggleHandle {
+    // glass has no switch for all animations, so this stops the card only
+    let playing = GlassCheckbox::new("Play", 200.0)
+        .checked(true)
+        .at(Vec2::new(24.0, 50.0))
+        .build(ui);
+    let toggle = GlassToggle::new().at(Vec2::new(24.0, 92.0)).build(ui);
+    GlassSpinner::new(28.0).at((270.0, 88.0)).build(ui);
+    let checkbox = GlassCheckbox::new("Checkbox", 200.0)
+        .at(Vec2::new(24.0, 130.0))
+        .build(ui);
+    let radio = GlassRadioGroup::new(["One", "Two", "Three"], 200.0)
+        .selected(0)
+        .at(Vec2::new(24.0, 166.0))
+        .build(ui);
+    let progress = GlassProgressBar::new(282.0)
+        .at(Vec2::new(24.0, 276.0))
+        .build(ui);
+    let folding = GlassCollapsible::new("Collapsible", 282.0, 34.0)
+        .at((24.0, 296.0))
+        .build(ui, |ui| {
+            text(ui, "Opens and closes", 14.0, (16.0, 6.0));
+        });
+
+    let (flipped, mut step) = (toggle.clone(), 0);
+    ui.every(toggle.root, STEP, move |ui, id| {
+        // nothing to watch on the other page
+        if !playing.is_checked() || !ui.is_shown(id) {
+            return;
+        }
+        step += 1;
+        let on = step % 2 == 1;
+        toggle.set_on(ui, on);
+        checkbox.set_checked(ui, on);
+        radio.set_selected(ui, Some(step % 3));
+        progress.set(ui, if on { 1.0 } else { 0.0 });
+        folding.set_open(ui, on);
+    });
+    flipped
+}
+
+fn layout(ui: &mut Ui, status: TextHandle) {
+    GlassSplitter::horizontal(Size::Px(282.0), Size::Px(70.0))
+        .first_size(141.0)
+        .min_sizes(60.0, 60.0)
+        .at((24.0, 54.0))
+        .build(
+            ui,
+            |ui| {
+                text(ui, "Drag the", 14.0, (8.0, 24.0));
+            },
+            |ui| {
+                text(ui, "divider", 14.0, (12.0, 24.0));
+            },
+        );
+    PlainHoverArea::new(Size::Px(282.0), Size::Px(48.0))
+        .at(Vec2::new(24.0, 136.0))
+        .on_enter(move |ui| say(ui, status, "Hovering".into()))
+        .build(ui, |ui| {
+            // the pointer goes through to the area
+            GlassText::new("Hover area")
+                .selectable(false)
+                .block_under(false)
+                .at((12.0, 14.0))
+                .build(ui);
+        });
+    GlassTabs::new(282.0, 150.0)
+        .tab("One", |ui| {
+            text(ui, "The first page", 14.0, (8.0, 12.0));
+        })
+        .tab("Two", |ui| {
+            text(ui, "The second page", 14.0, (8.0, 12.0));
+        })
+        .at((24.0, 204.0))
+        .on_change(move |ui, i| say(ui, status, format!("Page: {i}")))
+        .build(ui);
+}
+
+fn markdown(ui: &mut Ui) {
+    GlassMarkdown::new("### Markdown\n\n**Bold**, `code`, and\n\n| a | b |\n|---|---|\n| 1 | 2 |")
+        .width(Size::Px(282.0))
+        .at((24.0, 56.0))
+        .build(ui);
 }
 
 fn controls(ui: &mut Ui, status: TextHandle, toasts: GlassToasts) {
@@ -235,6 +329,12 @@ fn tree(ui: &mut Ui, status: TextHandle) {
         })
         .row(|ui, node| {
             let kind = if node < 100 { "Folder" } else { "File" };
+            if node < 100 {
+                Svg::new(FOLDER)
+                    .size(16.0, 16.0)
+                    .tint(Color::hex(0xFFB454))
+                    .build(ui);
+            }
             GlassText::new(&format!("{kind} {node}"))
                 .font_size(14.0)
                 .build(ui);
@@ -267,6 +367,9 @@ fn widgets(ui: &mut Ui, status: TextHandle, toasts: GlassToasts) {
                 .min_cell(CARD_WIDTH)
                 .gap(GAP);
             ui.grid(grid, |ui| {
+                card(ui, "Animated", |ui| {
+                    animated(ui);
+                });
                 card(ui, "Controls", |ui| controls(ui, status, toasts));
                 card(ui, "Values", |ui| values(ui, status));
                 card(ui, "Pickers", pickers);
@@ -275,6 +378,8 @@ fn widgets(ui: &mut Ui, status: TextHandle, toasts: GlassToasts) {
                 });
                 card(ui, "Table", table);
                 card(ui, "Tree view", |ui| tree(ui, status));
+                card(ui, "Layout", |ui| layout(ui, status));
+                card(ui, "Markdown", markdown);
                 card(ui, "Loupe", loupe);
             });
         });
@@ -296,6 +401,23 @@ fn theme_button(ui: &mut Ui) {
         );
         label.set_text(ui, if dark { "White theme" } else { "Dark theme" });
     });
+}
+
+/// The switch between the title bar of glass and that of the system, and the theme.
+fn title_switch(ui: &mut Ui, title_bar: StackHandle) {
+    GlassText::new("Titlebar")
+        .width(Size::Px(60.0))
+        .build(ui);
+    GlassToggle::new()
+        .on(true)
+        .on_change(move |ui, on| {
+            ui.set_decorations(!on);
+            if let Some(mut stack) = ui.stack_mut(title_bar) {
+                stack.visible = on;
+            }
+        })
+        .build(ui);
+    theme_button(ui);
 }
 
 /// How many times some stages of a frame had run at the last look, and how long they took together.
@@ -361,7 +483,7 @@ fn setup(ui: &mut Ui) -> [FrameHandle; 2] {
     ui.stack(window, |ui| {
         // the window has no decorations, so this is what moves and closes it
         let bar = StackLayout::vertical(Size::Fill, Size::Px(52.0)).padding(8.0);
-        ui.stack(bar, |ui| {
+        let title_bar = ui.stack(bar, |ui| {
             GlassTitleBar::new("yoru-glass studio").build(ui);
         });
         let mut header = StackLayout::horizontal(Size::Fill, Size::Px(64.0)).padding(GAP);
@@ -371,7 +493,10 @@ fn setup(ui: &mut Ui) -> [FrameHandle; 2] {
         ui.stack(header, |ui| {
             let bar = GlassTabBar::new(["Widgets", "Code"], 120.0).selected(1);
             tabs = Some(bar.build(ui));
-            theme_button(ui);
+            let mut end = StackLayout::horizontal(Size::Px(280.0), Size::Px(40.0)).gap(10.0);
+            end.align = Align::Center;
+            end.justify = Justify::End;
+            ui.stack(end, |ui| title_switch(ui, title_bar));
         });
 
         let mut body = None;
@@ -494,6 +619,15 @@ mod test {
     }
 
     #[test]
+    fn the_animated_card_moves_on_by_itself() {
+        let mut tree = RenderTree::new();
+        let toggle = animated(&mut tree.ui());
+        assert!(!toggle.is_on());
+        tree.run_tasks(std::time::Instant::now() + STEP);
+        assert!(toggle.is_on());
+    }
+
+    #[test]
     fn the_studio_fits_windows_of_any_size() {
         for (width, height) in [(900, 640), (1200, 780), (1920, 1040)] {
             let Some(mut tree) = tree_with_gpu(width, height) else {
@@ -511,7 +645,7 @@ mod test {
             let column = tree.ui().children(scroll)[0];
             let grid = tree.ui().children(column)[0];
             let cards = tree.ui().children(grid).to_vec();
-            assert_eq!(cards.len(), 7);
+            assert_eq!(cards.len(), 10);
             for card in cards {
                 let area = tree.ui().area(card).unwrap();
                 // one that is scrolled out of view has no area
