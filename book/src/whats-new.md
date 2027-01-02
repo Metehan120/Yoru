@@ -159,6 +159,16 @@ ui.on_shortcut(Shortcut::cmd('f'), move |ui| search.focus(ui));
 
 See [Events](input.md#shortcuts), [MenuBar](widgets/pickers.md#menubar), [TreeView](widgets/lists.md#treeview) and, with the `svg` feature, [SVG](widgets/images-and-shapes.md#svg). The tree is on [glass](widgets/glass.md) too, as `GlassTreeView`.
 
+## Tray
+
+An icon in the system tray, on by default, and hiding the window while the app keeps running. With a tray or without one, closing the window can leave the app in the background:
+
+```rust,ignore
+ui.set_run_in_background(true);
+```
+
+See [Windows](windows.md#hiding-and-the-system-tray).
+
 ## Also new
 
 - [Glass widgets](widgets/glass.md), in the new `yoru-glass` crate.

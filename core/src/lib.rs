@@ -172,7 +172,11 @@ mod gpu;
 pub use error::UiError;
 mod handles;
 mod shortcut;
+#[cfg(feature = "tray")]
+mod tray;
 pub use handles::*;
+#[cfg(feature = "tray")]
+pub use tray::Tray;
 #[cfg(feature = "headless")]
 mod headless;
 #[cfg(feature = "headless")]

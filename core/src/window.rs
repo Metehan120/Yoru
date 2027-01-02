@@ -181,4 +181,9 @@ pub enum Request {
     Overlay(bool),
     Font(Vec<u8>),
     DefaultFont(Font),
+    /// Shows or hides the window.
+    Visible(bool),
+    /// Puts an icon in the tray, or takes the one there away.
+    #[cfg(feature = "tray")]
+    Tray(Option<Box<crate::tray::TraySpec>>),
 }

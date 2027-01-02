@@ -303,6 +303,24 @@ impl Gpu {
         }
     }
 
+    /// Lets go of the window, and keeps what was uploaded for the next one.
+    pub fn detach(&mut self) {
+        self.surface = None;
+    }
+
+    /// Draws to a new window, after `detach`.
+    pub fn attach(&mut self, window: Arc<dyn Window>) -> Result<(), Box<dyn Error>> {
+        let size = window.surface_size();
+        let surface = self
+            .shared
+            .instance
+            .create_surface(window)
+            .map_err(|e| format!("could not create a surface for the window: {e}"))?;
+        self.surface = Some(surface);
+        self.resize(size.width.max(1), size.height.max(1));
+        Ok(())
+    }
+
     /// Reconfigures the surface to a size in physical pixels. A zero size, from minimizing, is
     /// ignored.
     pub fn resize(&mut self, width: u32, height: u32) {

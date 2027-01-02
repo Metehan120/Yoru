@@ -374,6 +374,106 @@ impl Ui<'_> {
         }
     }
 
+    /// Hides the window, or shows it again. The app keeps running, with its UI, timers and other
+    /// windows, so have something that shows it, such as a [tray icon](Self::set_tray) or a timer.
+    ///
+    /// The OS window is closed and a new one is made, as Wayland can not hide one. Its title, size
+    /// and whether it was maximized are kept. Size limits and the window level changed while
+    /// running go back to those of its `WindowOptions`.
+    ///
+    /// ```
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// ui.on_close(|ui| {
+    ///     ui.set_window_visible(false);
+    ///     ui.timeout(std::time::Duration::from_secs(5), |ui| ui.set_window_visible(true));
+    ///     false
+    /// });
+    /// # }
+    /// ```
+    pub fn set_window_visible(&mut self, visible: bool) {
+        self.tree.window.hidden = !visible;
+        self.tree.requests.push(Request::Visible(visible));
+    }
+
+    /// With `true`, closing this window hides it instead, and the app keeps running until
+    /// `Ui::close`. The `on_close` handlers are still asked first. Have something that shows the
+    /// window again or quits, such as a tray icon, a timer or a thread with a `Mailbox`.
+    ///
+    /// ```
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let window = ui.on_message(|ui, ()| ui.set_window_visible(true));
+    /// ui.set_run_in_background(true);
+    /// std::thread::spawn(move || {
+    ///     std::thread::sleep(std::time::Duration::from_secs(60));
+    ///     window.send(()).ok();
+    /// });
+    /// # }
+    /// ```
+    pub fn set_run_in_background(&mut self, on: bool) {
+        self.tree.window.run_in_background = on;
+    }
+
+    /// False after `set_window_visible(false)`.
+    pub fn window_visible(&self) -> bool {
+        !self.tree.window.hidden
+    }
+
+    /// Puts an icon with a menu in the system tray, in place of the one there. The app has one.
+    /// It goes away with the app, or with the window that asked for it.
+    ///
+    /// The error is [`UiError::ImageSize`], for pixels that do not match the size. An icon the
+    /// system will not take is reported on standard error, once the app runs.
+    #[cfg(feature = "tray")]
+    pub fn set_tray(&mut self, tray: crate::Tray) -> Result<(), UiError> {
+        use crate::tray::{TrayEvent, TraySpec};
+
+        let crate::Tray {
+            rgba,
+            width,
+            height,
+            tooltip,
+            entries,
+            mut on_click,
+            mut on_select,
+        } = tray;
+        let icon = tray_icon::Icon::from_rgba(rgba, width, height)
+            .map_err(|_| UiError::ImageSize { width, height })?;
+        if let Some(old) = self.tree.tray.take() {
+            self.cancel(old);
+        }
+        let events = self.on_message(move |ui, event| match event {
+            TrayEvent::Click => {
+                if let Some(f) = &mut on_click {
+                    f(ui);
+                }
+            }
+            TrayEvent::Item(item) => {
+                if let Some(f) = &mut on_select {
+                    f(ui, item);
+                }
+            }
+        });
+        self.tree.tray = Some(events.task());
+        self.tree
+            .requests
+            .push(Request::Tray(Some(Box::new(TraySpec {
+                icon,
+                tooltip,
+                entries,
+                events,
+            }))));
+        Ok(())
+    }
+
+    /// Takes the icon out of the system tray.
+    #[cfg(feature = "tray")]
+    pub fn remove_tray(&mut self) {
+        if let Some(old) = self.tree.tray.take() {
+            self.cancel(old);
+        }
+        self.tree.requests.push(Request::Tray(None));
+    }
+
     /// Brings the window to the front with the keyboard, where the desktop allows it.
     pub fn focus_window(&mut self) {
         if let Some(w) = &self.tree.window.handle {

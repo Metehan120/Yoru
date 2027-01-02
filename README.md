@@ -157,12 +157,13 @@ The design has a name, **F.R.A.M.E.**:
 
 ## Features
 
-- **Widgets:** buttons, checkboxes, toggles, radio groups, dropdowns, searchable combo boxes, date pickers, number fields, sliders, color pickers, progress bars, spinners, tabs, tooltips, toasts, menus, popovers, modals, collapsibles, splitters, tables, scroll areas and a title bar
+- **Widgets:** buttons, checkboxes, toggles, radio groups, dropdowns, searchable combo boxes, date pickers, number fields, sliders, color pickers, progress bars, spinners, tabs, tooltips, toasts, menus and a menu bar, popovers, modals, collapsibles, splitters, tables, tree views, scroll areas, a title bar and, with the `svg` feature, SVG pictures
 - **Text input:** single and multi-line, passwords, selection, clipboard, undo and redo, and input methods for CJK
 - **Text:** wrapping, rich spans, links, right-to-left and mixed scripts, emoji, custom fonts, and selection across several texts
 - **Long lists:** `VirtualList` builds only the rows near the view, and rows can differ in height. `Table` adds columns to sort and resize
 - **Drawing:** rounded corners, clips that follow them, borders, gradients, shadows, shapes, rotation, images, and backdrops that blur and bend what is behind
 - **Your own GPU work:** show a wgpu texture, or draw into a `Canvas`
+- **System tray:** an icon with a menu, hiding the window, and running on in the background when it is closed
 - **Windows:** several of them, with or without decorations, see-through and blurred where the desktop allows it, always on top or bottom, and title bars of your own
 - **Input:** click, hover, drag, wheel, pinch, touchpad, key and focus handlers on elements, touchpad scrolling that glides on, shortcuts for the whole window, drag and drop inside the window and out to other apps, and file drop
 - **Time:** timers, eased animations, and hooks that run on every frame drawn
@@ -175,6 +176,7 @@ The design has a name, **F.R.A.M.E.**:
 | `icons` | yes | 170 [Lucide](https://lucide.dev) icons, drawn as text |
 | `markdown` | yes | The `Markdown` widget |
 | `svg` | no | The `Svg` widget |
+| `tray` | yes | An icon with a menu in the system tray |
 | `clipboard-image` | yes | Images on the clipboard |
 | `thread-pool` | no | Image uploads on a thread of their own |
 | `accessibility` | no | A screen reader tree you build yourself |
@@ -215,6 +217,7 @@ Clone the repository and run one with `cargo run --release --example <name>`:
 | `screen_reader` | A screen reader tree built by hand, with `--features accessibility` |
 | `theme` | Yoru's white theme, with a switch back to the dark one |
 | `app_shell` | A menu bar with shortcuts, a tree and SVG icons, with `--features svg` |
+| `tray` | An app that stays in the system tray when closed |
 | `liquid_glass` | Apple's "Liquid Glass" look, bending what is behind it, with no shader of its own |
 | `bad_apple` | A video where every pixel is a `Frame`, as a stress test. Needs `ffmpeg` and a video: `-- bad_apple.mp4 [columns]` |
 

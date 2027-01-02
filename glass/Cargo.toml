@@ -20,6 +20,8 @@ profile = ["yoru/profile"]
 headless = ["yoru/headless"]
 # image pages and uploads run off the UI thread
 thread-pool = ["yoru/thread-pool"]
+# an icon in the system tray, see `Ui::set_tray`
+tray = ["yoru/tray"]
 # screen readers, see `Ui::access`
 accessibility = ["yoru/accessibility"]
 # the `Markdown` widget

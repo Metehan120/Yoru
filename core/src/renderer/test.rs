@@ -2539,3 +2539,39 @@ fn a_shortcut_matches_its_keys_and_no_more() {
     assert!(Shortcut::cmd('z').edits_text() && !save.edits_text());
     assert!(Shortcut::named(NamedKey::Delete).edits_text() && !refresh.edits_text());
 }
+
+#[test]
+fn a_window_is_hidden_and_shown_by_asking() {
+    let mut tree = RenderTree::new();
+    let mut ui = tree.ui();
+    assert!(ui.window_visible());
+    ui.set_window_visible(false);
+    assert!(!ui.window_visible());
+    ui.set_window_visible(true);
+    assert!(ui.window_visible());
+}
+
+#[cfg(feature = "tray")]
+#[test]
+fn a_tray_icon_needs_pixels_for_its_size() {
+    let mut tree = RenderTree::new();
+    let mut ui = tree.ui();
+    let wrong = crate::Tray::new(vec![0; 4], 2, 2);
+    assert!(matches!(
+        ui.set_tray(wrong),
+        Err(crate::UiError::ImageSize { .. })
+    ));
+    assert!(ui.set_tray(crate::Tray::new(vec![0; 16], 2, 2)).is_ok());
+}
+
+#[test]
+fn a_window_that_runs_in_the_background_hides_when_closed() {
+    let mut tree = RenderTree::new();
+    tree.ui().set_run_in_background(true);
+    tree.close_asked();
+    assert!(!tree.quit && !tree.ui().window_visible());
+
+    tree.ui().set_run_in_background(false);
+    tree.close_asked();
+    assert!(tree.quit);
+}

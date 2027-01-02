@@ -84,6 +84,33 @@ ui.focus_window();
 
 For an overlay that shows each node's box and what input goes where, see [Debugging](debugging.md).
 
+## Hiding and the system tray
+
+`ui.set_window_visible(false)` hides the window and keeps the app running, and `true` brings it back. The OS window is closed and a new one made, as Wayland can not hide one. Its title, size and whether it was maximized are kept. Size limits and the window level changed while running go back to those of its `WindowOptions`.
+
+With the `tray` feature, on by default, `ui.set_tray` puts an icon with a menu in the system tray, which is what brings a hidden window back:
+
+```rust,ignore
+let tray = Tray::new(rgba, 32, 32)
+    .tooltip("Player")
+    .item("Show")
+    .item("Quit")
+    .on_click(|ui| ui.set_window_visible(true))
+    .on_select(|ui, item| match item {
+        0 => ui.set_window_visible(true),
+        _ => ui.close(),
+    });
+ui.set_tray(tray)?;
+// closing the window leaves the app running in the tray
+ui.set_run_in_background(true);
+```
+
+`ui.set_run_in_background(true)` makes closing the window hide it, and only `ui.close()` quits. Its `on_close` handlers are still asked first. It needs no tray: a timer, or a thread with a `Mailbox`, can bring the window back too.
+
+On Linux the icon is a StatusNotifierItem, over D-Bus and without GTK. KDE, COSMIC and most panels show it, GNOME only with an extension. Where nothing shows it a hidden window can not be brought back. Some panels open the menu on a left click and report no click, so keep a "Show" item in the menu.
+
+The icon of the app itself, in the taskbar and the launcher, is not this: on Linux the `.desktop` file names it, and on Windows it is built into the `.exe`, with a crate such as `winresource`.
+
 ## Scale
 
 `ui.scale_factor()` is how many physical pixels one logical pixel is, which sizes and input are in. It follows the display, and again when the window moves to another one. `ui.set_scale_factor(1.5)` overrides that at run time, like a zoom setting: everything is half as big again, the window has less logical room, and text and edges stay sharp since they are drawn at full resolution. The value stays when the window moves to another display, until `ui.reset_scale_factor()`. `ui.display_scale_factor()` is always the display's own. Values outside 0.25 to 8.0, and NaN, are ignored.

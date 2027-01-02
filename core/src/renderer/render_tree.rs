@@ -4,6 +4,8 @@ use std::{error::Error, sync::Arc, time::Instant};
 
 use winit::window::Window;
 
+#[cfg(feature = "tray")]
+use crate::renderer::tasks::TaskId;
 use crate::{
     app::Waker,
     dnd::DragEnd,
@@ -77,6 +79,9 @@ pub struct RenderTree {
     pub hooks: Hooks,
     /// How a thread wakes this window, set by the app.
     pub waker: Waker,
+    /// Runs what is done with the tray icon, see `Ui::set_tray`.
+    #[cfg(feature = "tray")]
+    pub tray: Option<TaskId>,
     /// Set by `Ui::close`, the event loop exits when it sees it.
     pub quit: bool,
     pub gpu: Option<Gpu>,
@@ -119,9 +124,19 @@ impl RenderTree {
         config: &WgpuConfig,
         shared: Option<&Shared>,
     ) -> Result<(), Box<dyn Error>> {
-        let mut gpu = Gpu::new(window.clone(), config, shared, self.window.transparent)?;
-        gpu.set_waker(self.waker.clone());
-        self.gpu = Some(gpu);
+        match &mut self.gpu {
+            // it was hidden, and this is its new window
+            Some(gpu) => {
+                gpu.attach(window.clone())?;
+                self.scene.fresh = true;
+                self.nodes.dirty = true;
+            }
+            None => {
+                let mut gpu = Gpu::new(window.clone(), config, shared, self.window.transparent)?;
+                gpu.set_waker(self.waker.clone());
+                self.gpu = Some(gpu);
+            }
+        }
 
         let size = window.surface_size();
         self.window.physical = [size.width, size.height];
@@ -139,6 +154,37 @@ impl RenderTree {
             self.set_focus(Some(id));
         }
         Ok(())
+    }
+}
+
+// Hiding.
+impl RenderTree {
+    /// The desktop asked to close the window: asks the handlers, then quits or hides.
+    pub fn close_asked(&mut self) {
+        if !self.close_requested() {
+            return;
+        }
+        if self.window.run_in_background {
+            self.ui().set_window_visible(false);
+        } else {
+            self.quit = true;
+        }
+    }
+
+    /// Lets go of the window. The UI stays as it is, and `run` gives it another one.
+    pub fn close_window_surface(&mut self) {
+        // what would have come from the window, which will not now
+        self.drop_mouse();
+        self.window_focus(false);
+        self.hover(Vec2::splat(-1.0));
+        self.input.touchpad.stop();
+        self.input.modifiers = Default::default();
+        self.input.frame_due = false;
+        self.window.occluded = false;
+        if let Some(gpu) = &mut self.gpu {
+            gpu.detach();
+        }
+        self.window.handle = None;
     }
 }
 

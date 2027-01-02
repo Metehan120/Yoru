@@ -26,9 +26,12 @@ enum_dispatch = "0.3"
 thiserror = "2"
 accesskit = { version = "0.25", optional = true }
 png = { version = "0.18", optional = true }
+tray-icon = { version = "0.29", default-features = false, optional = true }
 
 [features]
-default = ["clipboard-image", "headless", "icons"]
+# an icon in the system tray, see `Ui::set_tray`
+tray = ["dep:tray-icon"]
+default = ["clipboard-image", "headless", "icons", "tray"]
 clipboard-image = ["arboard/image-data"]
 # the `Icon` enum and its font
 icons = []
@@ -51,6 +54,10 @@ accessibility = [
 [target.'cfg(target_os = "linux")'.dependencies]
 arboard = { version = "3", default-features = false, features = ["wayland-data-control"] }
 accesskit_unix = { version = "0.24", optional = true }
+
+# the tray without GTK
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+tray-icon = { version = "0.29", default-features = false, features = ["ksni"], optional = true }
 
 [target.'cfg(windows)'.dependencies]
 accesskit_windows = { version = "0.35", optional = true }

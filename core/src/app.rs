@@ -248,6 +248,34 @@ impl Screen {
         self.request_redraw();
     }
 
+    /// Closes the OS window and keeps the UI, until `open` makes another.
+    fn hide(&mut self) {
+        let Some(window) = self.tree.window.handle.clone() else {
+            return;
+        };
+        // how it is now, for when it is back
+        let scale = window.scale_factor();
+        let size = window.surface_size().to_logical::<f32>(scale);
+        self.options.title = window.title();
+        self.options.maximized = window.is_maximized();
+        if !self.options.maximized && size.width > 0.0 && size.height > 0.0 {
+            self.options.size = Some(Vec2::new(size.width, size.height));
+        }
+        if let Ok(at) = window.outer_position() {
+            let at = at.to_logical::<f32>(scale);
+            self.options.position = Some(Vec2::new(at.x, at.y));
+        }
+        #[cfg(all(
+            feature = "accessibility",
+            any(target_os = "linux", windows, target_os = "macos")
+        ))]
+        {
+            self.reader = None;
+        }
+        self.cursor = Vec2::splat(-1.0);
+        self.tree.close_window_surface();
+    }
+
     /// Creates the OS window, if there is none yet.
     fn open(
         &mut self,
@@ -361,6 +389,9 @@ pub struct App<const DEBUG: bool = false> {
     waker: Waker,
     wgpu: WgpuConfig,
     error: Option<Box<dyn Error>>,
+    /// The icon in the tray, and the window that asked for it.
+    #[cfg(feature = "tray")]
+    tray: Option<(WindowId, tray_icon::TrayIcon)>,
     #[cfg(all(
         feature = "accessibility",
         any(target_os = "linux", windows, target_os = "macos")
@@ -428,6 +459,8 @@ impl App {
     pub fn get_as_debug_overlay(self) -> DebugApp {
         App {
             screens: self.screens,
+            #[cfg(feature = "tray")]
+            tray: self.tray,
             app_id: self.app_id,
             fonts: self.fonts,
             default_font: self.default_font,
@@ -477,6 +510,8 @@ impl<const DEBUG: bool> App<DEBUG> {
             ))]
             hub: screen_reader::Hub::new(proxy.clone()),
             screens: vec![main],
+            #[cfg(feature = "tray")]
+            tray: None,
             app_id: None,
             fonts: Vec::new(),
             default_font: None,
@@ -616,6 +651,10 @@ impl<const DEBUG: bool> App<DEBUG> {
         el.run_on_demand_ext()
             .ok_or("this platform cannot run the loop on demand")?
             .run_app_on_demand(self)?;
+        #[cfg(feature = "tray")]
+        {
+            self.tray = None;
+        }
         #[cfg(feature = "profile")]
         crate::renderer::profile::print();
         match self.error.take() {
@@ -689,6 +728,46 @@ impl<const DEBUG: bool> App<DEBUG> {
                 Request::Drag(drag) => {
                     if let Some(screen) = self.screens.iter_mut().find(|s| s.tree.id == from) {
                         screen.start_drag(el, drag);
+                    }
+                }
+                Request::Visible(visible) => {
+                    let app_id = self.app_id();
+                    let Some(screen) = self.screens.iter_mut().find(|s| s.tree.id == from) else {
+                        continue;
+                    };
+                    if !visible {
+                        screen.hide();
+                    } else if let Some(window) = &screen.tree.window.handle {
+                        window.set_minimized(false);
+                        window.focus_window();
+                    } else {
+                        let opened = screen.open(
+                            el,
+                            &self.wgpu,
+                            None,
+                            &app_id,
+                            #[cfg(all(
+                                feature = "accessibility",
+                                any(target_os = "linux", windows, target_os = "macos")
+                            ))]
+                            &self.hub,
+                        );
+                        if let Err(error) = opened {
+                            return self.fail(el, error);
+                        }
+                    }
+                }
+                #[cfg(feature = "tray")]
+                Request::Tray(spec) => {
+                    // the old one first, or both would show for a moment
+                    self.tray = None;
+                    if let Some(spec) = spec {
+                        match spec.show() {
+                            Ok(icon) => {
+                                self.tray = Some((from, icon));
+                            }
+                            Err(error) => eprintln!("yoru: no tray icon: {error}"),
+                        }
                     }
                 }
                 Request::Close(id) => {
@@ -781,6 +860,12 @@ impl<const DEBUG: bool> ApplicationHandler for App<DEBUG> {
         // a closing window is kept until its last requests are served
         self.screens
             .retain(|s| s.tree.id == WindowId::MAIN || !s.tree.quit || !s.tree.requests.is_empty());
+        #[cfg(feature = "tray")]
+        if let Some((owner, _)) = &self.tray
+            && !self.screens.iter().any(|s| s.tree.id == *owner)
+        {
+            self.tray = None;
+        }
 
         let pending = self.screens.iter().any(|s| !s.tree.requests.is_empty());
         let next = self
@@ -837,9 +922,8 @@ impl<const DEBUG: bool> ApplicationHandler for App<DEBUG> {
 
         let redraw = match event {
             WindowEvent::CloseRequested => {
-                let close = screen.close_requested();
-                screen.quit |= close;
-                !close && screen.nodes.is_dirty()
+                screen.close_asked();
+                !screen.quit && screen.nodes.is_dirty()
             }
             WindowEvent::SurfaceResized(size) => {
                 screen.resize(size.width, size.height);
