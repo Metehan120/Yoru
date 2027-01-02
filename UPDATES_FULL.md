@@ -111,6 +111,14 @@ Widgets on glass: see-through, blurred, bent and animated.
 - Selecting text in an input no longer lags with fonts that are slow to shape: the last text layout is kept.
 - `GlassLoupe` no longer folds what is near its rim back over itself.
 
+### Markdown
+
+- Images: `Markdown::images`, `MarkdownHandle::set_images` and `GlassMarkdown::images` take a function that gives the pixels of an address as a `MarkdownImage`. An image is made smaller where it does not fit.
+- Footnotes, listed at the end.
+- GitHub alerts, such as `> [!NOTE]`.
+- Definition lists.
+- Front matter and HTML comments are left out, and `<br>` breaks the line.
+
 ### Typed handles
 
 - `Ui::frame`, `Ui::text`, `Ui::stack` and `Ui::grid` return `FrameHandle`, `TextHandle`, `StackHandle` and `GridHandle`, each the `NodeId` with its kind in the type. This breaks code that keeps the result as a `NodeId`: use its `id`.

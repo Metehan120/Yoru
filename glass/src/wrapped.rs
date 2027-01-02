@@ -13,7 +13,7 @@ use yoru::widgets::{
     TextInputHandle, TextInputStyle, VirtualHandle, VirtualList,
 };
 #[cfg(feature = "markdown")]
-use yoru::widgets::{Markdown, MarkdownHandle, MarkdownStyle};
+use yoru::widgets::{Markdown, MarkdownHandle, MarkdownImage, MarkdownStyle};
 use yoru_core::{
     NodeId, Ui,
     input::{KeyEvent, MouseEvent},
@@ -420,6 +420,8 @@ impl GlassMarkdown {
         visible(visible: bool);
         /// Called with the address of a link that is clicked.
         on_link(f: impl FnMut(&mut Ui, &str) + 'static);
+        /// Gives the pixels of an image by its address, see `Markdown::images`.
+        images(f: impl FnMut(&str) -> Option<MarkdownImage> + 'static);
     }
 
     pub fn build(self, ui: &mut Ui) -> MarkdownHandle {

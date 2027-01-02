@@ -6,7 +6,7 @@ The core of [Yoru](https://crates.io/crates/yoru), a GPU-accelerated, retained-m
 
 ```toml
 [dependencies]
-yoru-core = "0.1"
+yoru-core = "0.2"
 ```
 
 You need Rust 1.96 or newer.

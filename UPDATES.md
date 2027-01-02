@@ -86,6 +86,7 @@ app.screenshot()?.save_png("ui.png")?;
 - Glass that is far apart, such as a toolbar and a tab bar, no longer pays for the window between them.
 - Mouse moves are handled at most once per frame, however often the mouse reports.
 - A color change only paints again.
+- `Markdown` draws images (you give the pixels with `images`), footnotes, GitHub alerts and definition lists, and leaves out front matter and HTML comments.
 
 ### Fixed
 

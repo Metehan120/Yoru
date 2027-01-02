@@ -415,7 +415,7 @@ mod toggle;
 pub(crate) mod tooltip;
 mod virtual_list;
 #[cfg(feature = "markdown")]
-pub use markdown::{Markdown, MarkdownHandle, MarkdownStyle};
+pub use markdown::{Markdown, MarkdownHandle, MarkdownImage, MarkdownStyle};
 pub use {
     button::*,
     canvas::*,

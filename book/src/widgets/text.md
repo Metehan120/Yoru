@@ -109,14 +109,30 @@ let notes = Markdown::new("# Notes\n\nSome **bold** text and a [link](https://ex
 notes.set_source(ui, "# Notes\n\n- milk\n- eggs");
 ```
 
-- **Supported:** headings 1 to 6, paragraphs, **bold**, *italic*, ~~strikethrough~~, `inline code`, links, fenced and indented code blocks, block quotes, ordered and unordered lists (nested, with `- [x]` tasks) and rules.
-- **Not drawn as such:** tables, images and raw HTML. An image shows its description, and HTML shows as text.
+- **Supported:** headings 1 to 6, paragraphs, **bold**, *italic*, ~~strikethrough~~, `inline code`, links, fenced and indented code blocks, block quotes and alerts (`> [!NOTE]`, `TIP`, `IMPORTANT`, `WARNING`, `CAUTION`), ordered and unordered lists (nested, with `- [x]` tasks), definition lists, tables, footnotes, images and rules.
+- **Tables** have columns of equal width.
+- **Footnotes** are numbered as they are referred to, and listed at the end.
+- **Images** show their description until `images` gives their pixels, see below.
+- **Left out or as text:** front matter and HTML comments are left out, `<br>` breaks the line, and other HTML shows as text. Code is not highlighted.
 - **Links** are underlined and colored. A click gives the address as written to `on_link`. Yoru does not open anything itself, so you decide what a link does.
 - **It is as high as its text**, so put it in a `ScrollArea` for a long document. `set_source` replaces everything drawn.
 - **Style:** `MarkdownStyle` has the colors, fonts, size, spacing and the code block look. Headings are scaled from `font_size`.
 
+Yoru does not read files or fetch anything, so you give an image its pixels by the address written in the source. Where you return `None`, the description shows.
+
+```rust,ignore
+let page = Markdown::new("![a cat](cat.png)")
+    .images(|url| {
+        let (rgba, width, height) = load(url)?;
+        Some(MarkdownImage { rgba: Arc::new(rgba), width, height })
+    })
+    .build(ui);
+```
+
+An image is on a line of its own, at its own size, and smaller where that does not fit. It is asked for each time the Markdown is drawn again, so keep what is slow to decode. When one arrives later, as from the network, `page.set_images` draws it all again.
+
 It is read with [`pulldown-cmark`](https://crates.io/crates/pulldown-cmark), behind the `markdown` feature, which is on by default. Turn default features off and keep `clipboard-image` and `icons` if you do not want the dependency:
 
 ```toml
-yoru = { version = "0.1", default-features = false, features = ["clipboard-image", "icons"] }
+yoru = { version = "0.2", default-features = false, features = ["clipboard-image", "icons"] }
 ```
