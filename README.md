@@ -91,16 +91,16 @@ The [website](https://yoru-gui.dev/) is the place to start for documentation, ex
 
 ## Benchmarks
 
-Yoru is a middle ground: it keeps a tree, and you can still rebuild parts of it whenever that is easier. CPU time per frame in milliseconds with 36,000 todos, lower is better:
+Yoru is a middle ground: it keeps a tree, and you can still rebuild parts of it. A todo app with 36,000 rows, as CPU time per frame and memory:
 
 | Test | Yoru | Iced | GPUI | egui |
 |---|---|---|---|---|
-| Scroll, virtual list | **0.27** | | 0.53 | 0.41 |
-| Scroll, every row built | **1.46** | 62.2 | 591 | 149 |
-| Toggle a row, virtual list | 0.43 | | 0.56 | **0.42** |
-| Toggle a row, every row rebuilt | 70.7 | **57.3** | 602 | 145 |
+| Scroll, virtual list | **0.27 ms**, 92 MiB | | 0.53 ms, 101 MiB | 0.41 ms, 94 MiB |
+| Scroll, every row | **1.46 ms**, 223 MiB | 62 ms, 613 MiB | 591 ms, 1183 MiB | 149 ms, 486 MiB |
+| Toggle, virtual list | 0.43 ms, 93 MiB | | 0.56 ms, 101 MiB | **0.42 ms**, 94 MiB |
+| Rebuild every row | 71 ms, 224 MiB | **57 ms**, 613 MiB | 602 ms, 1192 MiB | 145 ms, 486 MiB |
 
-The Iced app has no virtual list. One run each on one Linux machine, so read [BENCHMARKS.md](BENCHMARKS.md) for the setup and the rest of the numbers.
+One Linux machine, one run each. [BENCHMARKS.md](BENCHMARKS.md) has the rest.
 
 ## Showcase
 
