@@ -401,6 +401,30 @@ impl Ui<'_> {
         self.tree.requests.push(Request::Visible(visible));
     }
 
+    /// Makes closing this window hide it and leave the app running, until `close` is called. Its
+    /// `on_close` handlers are still asked first. No tray icon is needed, and
+    /// `Tray::run_in_background` is not changed by this.
+    ///
+    /// # Safety
+    ///
+    /// No memory safety is at stake. The caller promises that the app has a way of its own to show
+    /// the window again or to quit, such as a timer or a message from another thread. Without one,
+    /// closing the window leaves a process running that the user cannot see.
+    ///
+    /// ```
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// // SAFETY: the window is back in an hour
+    /// unsafe { ui.set_run_in_background(true) };
+    /// ui.on_close(|ui| {
+    ///     ui.timeout(std::time::Duration::from_secs(3600), |ui| ui.set_window_visible(true));
+    ///     true
+    /// });
+    /// # }
+    /// ```
+    pub unsafe fn set_run_in_background(&mut self, on: bool) {
+        self.tree.window.run_in_background = on;
+    }
+
     /// False after `set_window_visible(false)`.
     pub fn window_visible(&self) -> bool {
         !self.tree.window.hidden

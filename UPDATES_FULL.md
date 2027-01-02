@@ -86,6 +86,7 @@ Widgets on glass: see-through, blurred, bent and animated.
 - The studios have a tree view, as a card and in the Code tab. The one of `yoru` also has a menu bar with zoom, and an SVG example and folder icons.
 - `Svg`, behind the new `svg` feature.
 - `Tray`, `Ui::set_tray` and `remove_tray`, behind the new `tray` feature. On Linux without GTK. `Tray::run_in_background` hides the window instead of closing it.
+- `unsafe Ui::set_run_in_background`, the same without a tray icon. The caller promises a way to show the window again or to quit.
 - `Ui::set_window_visible` and `window_visible`.
 - Examples: `app_shell` and `tray`.
 

@@ -762,7 +762,7 @@ impl<const DEBUG: bool> App<DEBUG> {
                     // the old one first, or both would show for a moment
                     self.tray = None;
                     for screen in &mut self.screens {
-                        screen.tree.window.run_in_background = false;
+                        screen.tree.window.tray_background = false;
                     }
                     if let Some(spec) = spec {
                         let background = spec.background;
@@ -772,7 +772,7 @@ impl<const DEBUG: bool> App<DEBUG> {
                                 // only with an icon there to bring the window back
                                 let owner = self.screens.iter_mut().find(|s| s.tree.id == from);
                                 if let Some(screen) = owner {
-                                    screen.tree.window.run_in_background = background;
+                                    screen.tree.window.tray_background = background;
                                 }
                             }
                             Err(error) => eprintln!("yoru: no tray icon: {error}"),

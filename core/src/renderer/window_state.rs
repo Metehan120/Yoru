@@ -26,9 +26,11 @@ pub struct WindowState {
     pub occluded: bool,
     /// Asked to be hidden, see `Ui::set_window_visible`.
     pub hidden: bool,
-    /// Closing it only hides it, see `Tray::run_in_background`.
-    #[cfg(feature = "tray")]
+    /// Closing it only hides it, see `Ui::set_run_in_background`.
     pub run_in_background: bool,
+    /// The same, asked for with `Tray::run_in_background`, which goes away with the icon.
+    #[cfg(feature = "tray")]
+    pub tray_background: bool,
     /// Asked to show what is behind it, see `WindowOptions::transparent`.
     pub transparent: bool,
     /// In physical pixels. Everything else is in logical ones, see `size`.
@@ -65,8 +67,9 @@ impl Default for WindowState {
             theme: None,
             occluded: false,
             hidden: false,
-            #[cfg(feature = "tray")]
             run_in_background: false,
+            #[cfg(feature = "tray")]
+            tray_background: false,
             transparent: false,
             physical: [0, 0],
             asked: WindowOptions::DEFAULT_SIZE,

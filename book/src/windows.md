@@ -107,6 +107,8 @@ ui.set_tray(tray)?;
 
 With `run_in_background`, closing the window that set the icon hides it, and only `ui.close()` quits. Its `on_close` handlers are still asked first.
 
+A window can also do this without an icon, with `unsafe { ui.set_run_in_background(true) }`. It is `unsafe` not for memory, but because you promise a way back: something that shows the window again or quits, such as a timer or a message from another thread.
+
 On Linux the icon is a StatusNotifierItem, over D-Bus and without GTK. KDE, COSMIC and most panels show it, GNOME only with an extension. Where nothing shows it a hidden window can not be brought back. Some panels open the menu on a left click and report no click, so keep a "Show" item in the menu.
 
 The icon of the app itself, in the taskbar and the launcher, is not this: on Linux the `.desktop` file names it, and on Windows it is built into the `.exe`, with a crate such as `winresource`.

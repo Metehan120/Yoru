@@ -171,8 +171,10 @@ impl RenderTree {
         if !self.close_requested() {
             return;
         }
+        let hides = self.window.run_in_background;
         #[cfg(feature = "tray")]
-        if self.window.run_in_background {
+        let hides = hides || self.window.tray_background;
+        if hides {
             self.ui().set_window_visible(false);
             return;
         }

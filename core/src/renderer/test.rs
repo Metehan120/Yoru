@@ -2653,3 +2653,17 @@ fn what_is_attached_to_a_shared_look_follows_it() {
     assert_eq!(shared.attach(&mut ui, second), Err(UiError::NoShared));
     assert_ne!(ui.create_shared(), shared);
 }
+
+#[test]
+fn closing_a_window_that_runs_in_the_background_only_hides_it() {
+    let mut tree = RenderTree::new();
+    // SAFETY: there is no process to leave behind
+    unsafe { tree.ui().set_run_in_background(true) };
+    tree.close_asked();
+    assert!(!tree.quit && !tree.ui().window_visible());
+
+    // SAFETY: as above
+    unsafe { tree.ui().set_run_in_background(false) };
+    tree.close_asked();
+    assert!(tree.quit);
+}
