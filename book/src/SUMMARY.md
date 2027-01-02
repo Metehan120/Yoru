@@ -5,9 +5,8 @@
 # Start here
 
 - [Getting started](getting-started.md)
-- [Layout](layout.md)
 - [Elements and handles](elements.md)
-- [Shared looks](shared-looks.md)
+- [Layout](layout.md)
 
 # Input
 
@@ -47,6 +46,7 @@
 
 # Going further
 
+- [Shared looks](shared-looks.md)
 - [Custom widgets](custom-widgets.md)
 - [Drawing with the GPU](gpu-drawing.md)
 - [Screen readers](accessibility.md)

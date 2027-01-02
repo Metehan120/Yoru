@@ -1,5 +1,7 @@
 # Layout
 
+Layout decides where elements go and how big they are. `StackLayout`, `GridLayout`, `Align`, `Justify` and `Padding` are in `yoru::layout`, and `Size` and `Vec2` in `yoru::utils`.
+
 ## Sizes
 
 Every element asks for a width and a height, as a `Size`:
