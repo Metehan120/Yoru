@@ -117,7 +117,7 @@ fn it_can_be_used_with_the_mouse() {
     let search = glasses.borrow().search_shape().center;
     click(&mut tree, search);
     let input = glasses.borrow().view.input.clone();
-    assert!(tree.ui().focused() == Some(input.root));
+    assert!(tree.ui().focused() == Some(input.root.into()));
     settle(&mut tree.ui(), &glasses);
     let bar = glasses.borrow().bar_shape().center;
     click(&mut tree, bar);
