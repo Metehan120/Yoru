@@ -1,3 +1,5 @@
+use std::sync::atomic::{AtomicU32, Ordering};
+
 /// An sRGB color with alpha, or a variable that a window has a color for, see [`ColorId`].
 #[repr(transparent)]
 #[derive(Debug, Clone, Copy, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
@@ -188,7 +190,8 @@ impl From<WindowColor> for ColorId {
 /// A color a window can change: what `Ui::set_color` takes. [`color`](Self::color) is what goes
 /// where a color does, and everything that has it changes at once.
 ///
-/// Yoru hands out the ids: `Ui::add_color` makes a color of a window, and the built-in ones, such
+/// Yoru hands out the ids: `Ui::add_color` makes a color of a window, `ColorId::new` one of all
+/// windows, and the built-in ones, such
 /// as `WindowColor`, turn into one. Like a `NodeId` it is a slot and the generation of the slot, so
 /// the id of a removed color finds nothing.
 ///
@@ -208,6 +211,29 @@ pub struct ColorId {
 }
 
 impl ColorId {
+    /// A color of every window, made before there is one and on any thread, as in a `LazyLock`.
+    /// It is drawn as `color` until `set_global_colors` gives it another one for all windows, or
+    /// `Ui::set_color` for one. It is never removed, so make it once.
+    ///
+    /// ```
+    /// # use std::sync::LazyLock;
+    /// # use yoru::utils::{Color, ColorId, ColorLayer, set_global_colors};
+    /// static CANVAS: LazyLock<ColorId> = LazyLock::new(|| ColorId::new(Color::hex(0x181A20)));
+    ///
+    /// // `CANVAS.color()` goes wherever a color does, and this is a light theme
+    /// set_global_colors(ColorLayer::App, [(*CANVAS, Color::hex(0xF4F4F6))]);
+    /// ```
+    pub fn new(color: Color) -> Self {
+        static COUNT: AtomicU32 = AtomicU32::new(0);
+        let index = COUNT.fetch_add(1, Ordering::Relaxed);
+        assert!(index < 1 << INDEX_BITS, "too many colors");
+        Self {
+            index,
+            generation: EVERYWHERE,
+            fallback: color,
+        }
+    }
+
     pub(crate) const fn builtin(id: u32) -> Self {
         Self {
             index: id,
@@ -231,8 +257,11 @@ impl ColorId {
 
 /// How much of the number of a color is its slot, the rest is the generation.
 pub(crate) const INDEX_BITS: u32 = 20;
-/// One short of where the number of a color would have the bits of a NaN.
-pub(crate) const GENERATIONS: u32 = 2040;
+/// The generation of the colors of no window. 2040 is where the number of a color would have the
+/// bits of a NaN.
+pub(crate) const EVERYWHERE: u32 = 2039;
+/// How many generations the colors of a window have.
+pub(crate) const GENERATIONS: u32 = EVERYWHERE;
 
 /// The first slots are those of the built-in colors: the window's from 0, then `yoru`'s, then
 /// `yoru-glass`'s. Added colors come after them.

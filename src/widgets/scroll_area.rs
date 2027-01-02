@@ -5,6 +5,7 @@ use crate::{
     raw_elements::frame::Frame,
     utils::{Color, Size, Vec2},
 };
+use std::time::Duration;
 
 /// Fills and scrolls a built `ScrollArea`.
 #[derive(Clone, Copy)]
@@ -115,6 +116,19 @@ impl ScrollArea {
 
     pub fn scroll_bar(mut self, scroll_bar: bool) -> Self {
         self.frame = self.frame.scroll_bar(scroll_bar);
+        self
+    }
+
+    /// Scrolls with a drag of its content too, see `Frame::drag_scroll`.
+    pub fn drag_scroll(mut self, drag_scroll: bool) -> Self {
+        self.frame = self.frame.drag_scroll(drag_scroll);
+        self
+    }
+
+    /// How long it goes on after a drag is let go, instead of the window's
+    /// `Ui::set_drag_scroll_time`.
+    pub fn drag_scroll_time(mut self, time: Duration) -> Self {
+        self.frame = self.frame.drag_scroll_time(time);
         self
     }
 

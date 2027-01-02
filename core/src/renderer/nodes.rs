@@ -56,8 +56,9 @@ pub struct Nodes {
     pub dirty: bool,
     /// Bumping it drops every cached size at once.
     pub sizes: u64,
-    /// The node the next layout scrolls into view, see `Ui::scroll_to`.
-    pub reveal: Option<NodeId>,
+    /// The node the next layout scrolls into view, and whether to the top of it, see
+    /// `Ui::scroll_to` and `Ui::scroll_to_top`.
+    pub reveal: Option<(NodeId, bool)>,
     /// The node the focus ring is drawn around.
     pub ring: Option<NodeId>,
 }

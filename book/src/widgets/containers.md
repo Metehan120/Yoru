@@ -16,7 +16,7 @@ Panel::new(Size::Px(400.0), Size::Px(300.0), Color::hex(0x181A20))
     });
 ```
 
-`ui.scroll_to(id)` scrolls an element into view, however deep it is inside scrolling panels, areas or stacks, and also right after it was added. `ui.scroll_offset_at(id)` only returns the offset that would take, to animate to it with `ui.set_scroll`.
+`ui.scroll_to(id)` scrolls an element into view, however deep it is inside scrolling panels, areas or stacks, and also right after it was added. `ui.scroll_offset_at(id)` only returns the offset that would take, to animate to it with `ui.set_scroll`. Both move no further than they have to. `ui.scroll_to_top(id)` and `ui.scroll_offset_at_top(id)` put it at the top instead, for a jump to a section.
 
 `.block_input(true)` stops clicks, hover and the wheel from reaching what is behind it, for popups and modals. `.hover(color)` changes color under the pointer, and `.on_hover(..)` and `.on_leave(..)` run your own code. They work together.
 

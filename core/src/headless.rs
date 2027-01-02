@@ -77,6 +77,12 @@ impl Headless {
         })
     }
 
+    /// The same as `App::waker`, for code that asks for one. There is no window to ask a frame of,
+    /// but a task it wakes runs with the next call.
+    pub fn waker(&self) -> Waker {
+        self.tree.waker.clone()
+    }
+
     /// Builds the UI, like `App::setup`.
     pub fn setup(&mut self, f: impl FnOnce(&mut Ui)) {
         f(&mut self.tree.ui());

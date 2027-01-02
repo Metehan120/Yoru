@@ -51,6 +51,7 @@ println!("{}", app.debug_tree());
 | `scroll` | The wheel where the pointer is |
 | `key`, `type_text`, `set_modifiers` | The keyboard, to whatever has the focus |
 | `advance` | Lets time pass, for animations and timers |
+| `waker` | The `Waker` that `App::waker` gives, for code that needs one |
 | `screenshot` | A `Screenshot`: its size and RGBA bytes, `pixel` and `save_png` |
 | `debug_tree`, `debug_at` | The reports above, after a layout |
 

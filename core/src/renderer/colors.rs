@@ -1,9 +1,11 @@
-//! Where the colors of the variables are kept: an arena of each window, and two more for the colors
+//! Where the colors of the variables are kept: an arena of each window, and three more for the colors
 //! of all windows.
 
 use std::cell::{Cell, RefCell};
 
-use crate::utils::{BUILTIN_IDS, Color, ColorId, GENERATIONS, INDEX_BITS, toward_white};
+use crate::utils::{
+    BUILTIN_IDS, Color, ColorId, EVERYWHERE, GENERATIONS, INDEX_BITS, toward_white,
+};
 
 #[derive(Default, Clone, Copy)]
 struct Slot {
@@ -18,6 +20,8 @@ struct Slot {
 #[derive(Default)]
 pub(crate) struct Colors {
     slots: Vec<Slot>,
+    /// What was given for the ids of `ColorId::new`, which are of no window.
+    everywhere: Vec<Option<Color>>,
     /// Slots of removed colors, used before the vec grows.
     free: Vec<u32>,
     /// The generation new slots start at.
@@ -28,6 +32,7 @@ impl Colors {
     const fn new() -> Self {
         Self {
             slots: Vec::new(),
+            everywhere: Vec::new(),
             free: Vec::new(),
             floor: 0,
         }
@@ -64,8 +69,8 @@ impl Colors {
 
     /// Whether there was a color to remove.
     pub fn remove(&mut self, color: ColorId) -> bool {
-        // the built-in ones are not of this arena to remove
-        if color.index < BUILTIN_IDS {
+        // the built-in ones and those of all windows are not of this arena to remove
+        if color.index < BUILTIN_IDS || color.generation == EVERYWHERE {
             return false;
         }
         let slot = self.slots.get_mut(color.index as usize);
@@ -86,6 +91,13 @@ impl Colors {
     /// one, or else whether this changed it.
     pub fn set(&mut self, id: u32, color: Option<Color>) -> Option<bool> {
         let (index, generation) = place(id);
+        if generation == EVERYWHERE {
+            if index >= self.everywhere.len() {
+                self.everywhere.resize(index + 1, None);
+            }
+            let old = std::mem::replace(&mut self.everywhere[index], color);
+            return Some(old != color);
+        }
         let slot = if index >= BUILTIN_IDS as usize {
             // past the built-in ones, slots are only made by `add`
             let slot = self.slots.get_mut(index)?;
@@ -107,6 +119,9 @@ impl Colors {
 
     fn own(&self, id: u32) -> Option<Color> {
         let (index, generation) = place(id);
+        if generation == EVERYWHERE {
+            return *self.everywhere.get(index)?;
+        }
         let slot = self.slots.get(index)?;
         slot.color.filter(|_| slot.generation == generation)
     }
@@ -163,8 +178,8 @@ const fn place(id: u32) -> (usize, u32) {
 thread_local! {
     /// What every window has for the variables it has no color of its own for. Of the UI thread, as
     /// the windows are.
-    static GLOBAL: RefCell<[Colors; 2]> =
-        const { RefCell::new([Colors::new(), Colors::new()]) };
+    static GLOBAL: RefCell<[Colors; 3]> =
+        const { RefCell::new([Colors::new(), Colors::new(), Colors::new()]) };
     /// Counts the changes of `GLOBAL`, so windows can tell.
     static GLOBAL_VERSION: Cell<u32> = const { Cell::new(0) };
 }
@@ -174,16 +189,21 @@ fn change_global(layer: ColorLayer, change: impl FnOnce(&mut Colors)) {
     GLOBAL_VERSION.set(GLOBAL_VERSION.get().wrapping_add(1));
 }
 
-/// Which of the two sets of global colors to give, so that one does not take the place of the
-/// other. Where both have an id, `Glass` goes first.
+/// Which of the sets of global colors to give, so that one does not take the place of another. Where
+/// several have an id, the first of these goes first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ColorLayer {
+    /// The app's own, such as those of `ColorId::new`.
+    App,
+    /// What `GlobalGlassTheme` gives.
     Glass,
+    /// What `GlobalWidgetTheme` gives.
     Widgets,
 }
 
 /// Gives variables colors for all windows, in place of what this layer had before. `Ui::set_color`
-/// of a window goes over these. Call it on the UI thread, before the app runs or from a handler.
+/// of a window goes over these. An id of `Ui::add_color` is only known to its window and is left
+/// out: make one with `ColorId::new` instead. Call it on the UI thread, before the app runs or from a handler.
 pub fn set_global_colors(layer: ColorLayer, colors: impl IntoIterator<Item = (ColorId, Color)>) {
     let mut new = Colors::new();
     for (id, color) in colors {

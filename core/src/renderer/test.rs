@@ -6,7 +6,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use winit::event::TouchPhase;
+use winit::event::{MouseButton, TouchPhase};
 
 use crate::{
     Ui,
@@ -1536,6 +1536,29 @@ fn the_scroll_to_a_node_is_known_without_scrolling() {
 }
 
 #[test]
+fn a_section_is_scrolled_to_the_top() {
+    let Some(mut tree) = tree_with_gpu(400, 600) else {
+        return;
+    };
+    let mut rows = Vec::new();
+    let page = StackLayout::vertical(Size::Px(100.0), Size::Px(200.0)).scrollable(true);
+    let page = tree.ui().stack(page, |ui| {
+        let row = || Frame::new(Size::Px(20.0), Size::Px(50.0), BLACK);
+        rows.extend((0..20).map(|_| ui.frame(row())));
+    });
+    tree.prepare();
+    // one in view already, one further down, and one too close to the end
+    for (row, to) in [(2, 100.0), (10, 500.0), (19, 800.0)] {
+        let offset = tree.ui().scroll_offset_at_top(rows[row]);
+        assert!(tree.ui().scroll_to_top(rows[row]).is_ok());
+        tree.prepare();
+        assert!(!tree.nodes.is_dirty());
+        assert_eq!(tree.ui().scroll_of(page).unwrap().get(), [0.0, to]);
+        assert_eq!(offset, tree.ui().scroll_of(page));
+    }
+}
+
+#[test]
 fn a_wrapped_text_is_scrolled_to_where_it_ends_up() {
     let Some(mut tree) = tree_with_gpu(400, 600) else {
         return;
@@ -1828,6 +1851,143 @@ fn a_glide_stays_with_what_was_scrolled() {
     assert!(!tree.input.touchpad.gliding());
 }
 
+/// A `scroller` that can be dragged, full of a row that counts its clicks.
+fn draggable(tree: &mut RenderTree) -> (NodeId, Rc<Cell<i32>>) {
+    let id = scroller(tree);
+    let clicks = Rc::new(Cell::new(0));
+    let count = clicks.clone();
+    let mut row = Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK);
+    row.set_on_click(move |_, _| count.set(count.get() + 1));
+    let mut row_id = None;
+    let _ = tree.ui().child_of(id, |ui| row_id = Some(ui.frame(row).id));
+    targets(tree, &[id, row_id.unwrap()]);
+    let geometry = tree.nodes.node_mut(id).element.geometry_mut();
+    geometry.drag_scroll = true;
+    // it would be under the pointer
+    geometry.scroll_bar = false;
+    tree.clock.held = Some(Instant::now());
+    (id, clicks)
+}
+
+fn wait(tree: &mut RenderTree, millis: u64) -> Instant {
+    let now = tree.clock.now() + Duration::from_millis(millis);
+    tree.clock.held = Some(now);
+    now
+}
+
+#[test]
+fn a_drag_scrolls_and_a_press_that_stays_clicks() {
+    let mut tree = RenderTree::new();
+    let (id, clicks) = draggable(&mut tree);
+    let (at, left) = (Vec2::splat(5.0), MouseButton::Left);
+    tree.button(left, true, at);
+    assert_eq!(clicks.get(), 0);
+    tree.pointer_moved(at + Vec2::new(0.0, 2.0));
+    tree.button(left, false, at);
+    assert_eq!(clicks.get(), 1);
+    assert_eq!(tree.ui().scroll_of(id).unwrap().y(), 0.0);
+
+    tree.button(left, true, at);
+    for i in 1..=5 {
+        wait(&mut tree, 10);
+        tree.pointer_moved(at - Vec2::new(0.0, 10.0 * i as f32));
+    }
+    assert_eq!(tree.ui().scroll_of(id).unwrap().y(), 50.0);
+    tree.button(left, false, at);
+    assert_eq!(clicks.get(), 1);
+    let now = wait(&mut tree, 16);
+    assert!(tree.glide(now), "it goes on");
+
+    // catching it is not a click, and neither is a release that never came
+    tree.button(left, true, at);
+    tree.button(left, false, at);
+    assert!(!tree.input.touchpad.gliding());
+    tree.button(left, true, at);
+    tree.drop_mouse();
+    assert_eq!(clicks.get(), 1);
+}
+
+#[test]
+fn the_glide_after_a_drag_lasts_as_long_as_set() {
+    let ends = [(0, None), (500, None), (1000, None), (0, Some(1000))].map(|(millis, own)| {
+        let mut tree = RenderTree::new();
+        let (id, _) = draggable(&mut tree);
+        tree.ui()
+            .set_drag_scroll_time(Duration::from_millis(millis));
+        let geometry = tree.nodes.node_mut(id).element.geometry_mut();
+        geometry.drag_scroll_time = own.map(Duration::from_millis);
+        let at = Vec2::splat(5.0);
+        tree.button(MouseButton::Left, true, at);
+        for i in 1..=5 {
+            wait(&mut tree, 10);
+            tree.pointer_moved(at - Vec2::new(0.0, 10.0 * i as f32));
+        }
+        tree.button(MouseButton::Left, false, at);
+        let now = tree.clock.now();
+        settle(&mut tree, id, now, Duration::from_millis(16))
+    });
+    assert_eq!(ends[0], 50.0, "zero stops at once");
+    assert_eq!(ends[3], ends[2], "its own time goes before the window's");
+    // twice the time goes twice as far
+    let ratio = (ends[2] - 50.0) / (ends[1] - 50.0);
+    assert!((ratio - 2.0).abs() < 0.1, "{ends:?}");
+}
+
+#[test]
+fn an_inner_drag_is_kept_from_the_scrolling() {
+    let mut tree = RenderTree::new();
+    let (id, _) = draggable(&mut tree);
+    let row = tree.nodes.node(id).children[0];
+    let drags = Rc::new(Cell::new(0));
+    let count = drags.clone();
+    frame_of(&mut tree, row).set_on_drag(move |_, _, _| count.set(count.get() + 1));
+    let at = Vec2::splat(5.0);
+    tree.button(MouseButton::Left, true, at);
+    tree.pointer_moved(at - Vec2::new(0.0, 50.0));
+    assert_eq!(tree.ui().scroll_of(id).unwrap().y(), 0.0);
+    assert_eq!(drags.get(), 2, "its start and its move");
+}
+
+#[test]
+fn the_middle_button_scrolls_faster_further_away() {
+    let mut tree = RenderTree::new();
+    let (id, clicks) = draggable(&mut tree);
+    let (at, middle) = (Vec2::splat(5.0), MouseButton::Middle);
+    let scroll = |tree: &mut RenderTree| tree.ui().scroll_of(id).unwrap().y();
+    tree.button(middle, true, at);
+    assert!(!tree.input.touchpad.autoscrolling(), "it is off");
+    tree.button(middle, false, at);
+
+    // a click keeps it going, 50 px past the dead zone for 0.1 seconds
+    tree.ui().set_autoscroll(true);
+    tree.button(middle, true, at);
+    tree.button(middle, false, at);
+    assert!(!tree.input.touchpad.gliding(), "no frames while it stands");
+    tree.pointer_moved(at + Vec2::new(0.0, 60.0));
+    let now = wait(&mut tree, 100);
+    assert!(tree.glide(now));
+    assert!((scroll(&mut tree) - 50.0).abs() < 0.01);
+
+    // the press that ends it clicks nothing
+    tree.button(MouseButton::Left, true, at);
+    tree.button(MouseButton::Left, false, at);
+    assert!(!tree.input.touchpad.autoscrolling());
+    assert_eq!(clicks.get(), 0);
+
+    // held, it ends with the button, also at the end of the content
+    tree.button(middle, true, at);
+    let up = at - Vec2::new(0.0, 500.0);
+    tree.pointer_moved(up);
+    for _ in 0..2 {
+        let now = wait(&mut tree, 1000);
+        tree.glide(now);
+    }
+    assert_eq!(scroll(&mut tree), 0.0);
+    assert!(!tree.input.touchpad.gliding());
+    tree.button(middle, false, up);
+    assert!(!tree.input.touchpad.autoscrolling());
+}
+
 #[test]
 fn a_pinch_goes_down_until_it_is_used() {
     let mut tree = RenderTree::new();
@@ -2037,6 +2197,22 @@ fn global_colors_are_under_those_of_a_window() {
     // one kind goes over all of them, wherever it was given
     set_global_colors(ColorLayer::Widgets, [(second, green)]);
     assert_eq!(tree.ui().color(kind), green);
+
+    // one of an app, made without a window, in two windows
+    let own = ColorId::new(red);
+    let mut other = RenderTree::new();
+    assert_eq!(tree.ui().color(own.color()), red);
+    set_global_colors(ColorLayer::App, [(own, green)]);
+    // a theme does not take it away
+    set_global_colors(ColorLayer::Widgets, [(second, green)]);
+    assert_eq!(tree.ui().color(own.color()), green);
+    assert_eq!(other.ui().color(own.color()), green);
+    assert!(other.ui().set_color(own, blue).is_ok());
+    assert_eq!(other.ui().color(own.color()), blue);
+    assert_eq!(tree.ui().color(own.color()), green);
+    assert_eq!(tree.ui().color(ColorId::new(red).color()), red);
+    set_global_colors(ColorLayer::App, []);
+    assert_eq!(tree.ui().color(own.color()), red);
 
     set_global_colors(ColorLayer::Widgets, []);
     assert!(tree.follow_global_colors());
@@ -2338,7 +2514,7 @@ fn a_screen_reader_is_told_the_tree_you_built_and_then_what_changed() {
         ..click
     };
     assert!(tree.access_action(&focus));
-    assert_eq!(tree.nodes.reveal, Some(button.id));
+    assert_eq!(tree.nodes.reveal, Some((button.id, false)));
     assert_eq!(tree.nodes.ring, Some(button.id));
 
     // a label with a value reads both

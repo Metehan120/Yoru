@@ -1,4 +1,5 @@
 use crate::common::Place;
+use std::time::Duration;
 use yoru_core::FrameHandle;
 use yoru_core::{
     NodeId, Ui,
@@ -30,6 +31,8 @@ pub struct GlassPanel {
     block_input: bool,
     hover: Option<Color>,
     round_clip: Option<bool>,
+    drag_scroll: bool,
+    drag_scroll_time: Option<Duration>,
 }
 
 impl GlassPanel {
@@ -48,6 +51,8 @@ impl GlassPanel {
             block_input: false,
             hover: None,
             round_clip: None,
+            drag_scroll: false,
+            drag_scroll_time: None,
         }
     }
 
@@ -74,6 +79,19 @@ impl GlassPanel {
     /// Whether one that scrolls shows where it is. It does unless told not to.
     pub fn scroll_bar(mut self, scroll_bar: bool) -> Self {
         self.scroll_bar = scroll_bar;
+        self
+    }
+
+    /// Scrolls with a drag of its content too, see `Frame::drag_scroll`.
+    pub fn drag_scroll(mut self, drag_scroll: bool) -> Self {
+        self.drag_scroll = drag_scroll;
+        self
+    }
+
+    /// How long it goes on after a drag is let go, instead of the window's
+    /// `Ui::set_drag_scroll_time`.
+    pub fn drag_scroll_time(mut self, time: Duration) -> Self {
+        self.drag_scroll_time = Some(time);
         self
     }
 
@@ -125,13 +143,16 @@ impl GlassPanel {
         if self.scrollable_x {
             frame = frame.scrollable_x(true).round_clip(true);
         }
+        frame.geometry.drag_scroll_time = self.drag_scroll_time;
         if self.block_input {
             frame = frame.block_input(true);
         }
         if self.clip {
             frame = frame.clip(true);
         }
-        frame = frame.scroll_bar(self.scroll_bar);
+        frame = frame
+            .scroll_bar(self.scroll_bar)
+            .drag_scroll(self.drag_scroll);
         match self.round_clip {
             Some(true) => frame = frame.round_clip(true),
             // without `clip`, so that what does not clip, such as a loupe, can leave the panel

@@ -78,6 +78,11 @@ macro_rules! handle {
                 ui.scroll_to(self.id)
             }
 
+            /// See `Ui::scroll_to_top`.
+            pub fn scroll_to_top(self, ui: &mut Ui) -> Result<(), UiError> {
+                ui.scroll_to_top(self.id)
+            }
+
             /// See `Ui::focus`.
             pub fn focus(self, ui: &mut Ui) -> Result<(), UiError> {
                 ui.focus(self.id)

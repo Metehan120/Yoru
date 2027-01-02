@@ -110,6 +110,8 @@ struct Pass<'a> {
     path: &'a [NodeId],
     /// Where that node is, once the walk got to it.
     revealed: Option<Area>,
+    /// Whether it goes to the top of the view, and not just into it.
+    top: bool,
 }
 
 /// Lays the tree out into the scene. If it does not settle, the tree stays dirty so the next
@@ -117,8 +119,10 @@ struct Pass<'a> {
 pub fn layout(nodes: &mut Nodes, scene: &mut Scene, gpu: &mut Gpu, window: Vec2) {
     nodes.dirty = false;
     let mut unsettled = false;
-    let reveal = nodes.reveal.filter(|&id| nodes.contains(id));
-    let path: Vec<NodeId> = successors(reveal, |&id| nodes.node(id).parent).collect();
+    let reveal = nodes.reveal.filter(|&(id, _)| nodes.contains(id));
+    let top = reveal.is_some_and(|(_, top)| top);
+    let path: Vec<NodeId> =
+        successors(reveal.map(|(id, _)| id), |&id| nodes.node(id).parent).collect();
     for _ in 0..MAX_PASSES {
         scene.begin(window);
         let mut pass = Pass {
@@ -131,6 +135,7 @@ pub fn layout(nodes: &mut Nodes, scene: &mut Scene, gpu: &mut Gpu, window: Vec2)
             under: None,
             path: &path,
             revealed: None,
+            top,
         };
         pass.roots(window);
         unsettled = pass.unsettled;
@@ -148,7 +153,7 @@ pub fn layout(nodes: &mut Nodes, scene: &mut Scene, gpu: &mut Gpu, window: Vec2)
 
 /// The scroll that brings `id` into view in the nearest node around it that scrolls. Nothing is
 /// drawn or scrolled: only the way from there to `id` is walked, as everything else is culled.
-pub fn scroll_for(nodes: &mut Nodes, gpu: &mut Gpu, id: NodeId) -> Option<Vec2> {
+pub fn scroll_for(nodes: &mut Nodes, gpu: &mut Gpu, id: NodeId, top: bool) -> Option<Vec2> {
     nodes.get(id)?;
     let mut path = vec![id];
     let around = loop {
@@ -174,6 +179,7 @@ pub fn scroll_for(nodes: &mut Nodes, gpu: &mut Gpu, id: NodeId) -> Option<Vec2> 
             under: None,
             path: &path,
             revealed: None,
+            top,
         };
         // far from everything, so nothing reaches into it
         let nowhere = Vec2::splat(-1e9);
@@ -192,7 +198,7 @@ pub fn scroll_for(nodes: &mut Nodes, gpu: &mut Gpu, id: NodeId) -> Option<Vec2> 
         }
     }
     let geometry = nodes.node(around).element.geometry();
-    Some(geometry.scroll_by(into_view(revealed?, view.area())).0)
+    Some(geometry.scroll_by(into_view(revealed?, view.area(), top)).0)
 }
 
 /// Whether an element's size was measured at another width than the `size` it is given now, and
@@ -217,11 +223,11 @@ fn is_stale(element: &Element, size: Vec2) -> bool {
 }
 
 /// How far to scroll so that `target` is inside `view`, as little as it takes. What is larger than
-/// the view is shown from its start.
-fn into_view(target: Area, view: Area) -> Vec2 {
+/// the view is shown from its start, and with `top` everything is, vertically.
+fn into_view(target: Area, view: Area, top: bool) -> Vec2 {
     let (start, end) = (target.pos - view.pos, target.end() - view.end());
-    let along = |start: f32, end: f32| {
-        let by = if start < 0.0 || end > start {
+    let along = |start: f32, end: f32, top: bool| {
+        let by = if top || start < 0.0 || end > start {
             start
         } else {
             end.max(0.0)
@@ -229,7 +235,10 @@ fn into_view(target: Area, view: Area) -> Vec2 {
         // positions far down are rounded, and correcting that would never end
         if by.abs() < 0.5 { 0.0 } else { by }
     };
-    Vec2::new(along(start.x(), end.x()), along(start.y(), end.y()))
+    Vec2::new(
+        along(start.x(), end.x(), false),
+        along(start.y(), end.y(), top),
+    )
 }
 
 /// Where the first child of a stack starts, and the room added between two children.
@@ -391,7 +400,7 @@ impl Pass<'_> {
         // neither does a pass whose sizes are not final
         let target = self.revealed.as_mut().filter(|_| self.path.contains(&id));
         let view = geometry.area();
-        let by = (target.as_ref()).map_or(Vec2::ZERO, |target| into_view(**target, view));
+        let by = (target.as_ref()).map_or(Vec2::ZERO, |target| into_view(**target, view, self.top));
         let (scroll, _) = geometry.scroll_by(by);
         if scroll != geometry.scroll && !self.stale {
             // what this is in looks for the target where it will be

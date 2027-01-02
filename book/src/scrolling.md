@@ -15,6 +15,34 @@ ui.set_smooth_scrolling(true);
 ui.set_smooth_scroll_time(Duration::from_millis(300));
 ```
 
+## Drag to scroll
+
+With `.drag_scroll(true)` the content can be dragged too, and glides on when you let go:
+
+```rust,ignore
+ScrollArea::new(Size::Px(320.0), Size::Px(200.0))
+    .drag_scroll(true)
+    .build(ui, |ui| { /* .. */ });
+```
+
+How long it goes on is up to you, about a second unless set. A longer time also takes it further, and `Duration::ZERO` stops it where you let go:
+
+```rust,ignore
+ui.set_drag_scroll_time(Duration::from_millis(500));
+```
+
+That is for the window. `.drag_scroll_time(..)` on an element, next to its `.drag_scroll(true)`, goes before it.
+
+What is in it is then clicked when the button comes up instead of when it goes down, so dragging a list does not click the row under the pointer. Sliders, text inputs and everything else with an `on_drag` keep their own drag. Text in it cannot be selected with the mouse while there is something to scroll.
+
+`Panel`, `ScrollArea`, `VirtualList`, their glass versions and your own frames have it.
+
+## Autoscroll
+
+`ui.set_autoscroll(true)` scrolls with the middle mouse button, as in a browser. It is off unless you turn it on, and for one window. Click something that scrolls with it and move away: the further, the faster. The next click, a key or the wheel ends it. Or hold the button while you move, and let go to end it.
+
+It does not start on an element with an `on_mouse` of its own, which may want the middle button for something else, such as closing a tab.
+
 ## The touchpad
 
 Two fingers scroll in any direction. When they are lifted, the scrolling goes on and slows down, until it reaches the end or you scroll again, click, press a key or lay two fingers on the touchpad. macOS and Windows do this themselves, and on Wayland Yoru does it. X11 does not tell a touchpad from a wheel, so there it stops with the fingers. A wheel handler gets this movement too.

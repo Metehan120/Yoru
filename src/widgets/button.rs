@@ -59,6 +59,7 @@ pub struct ButtonHandle {
     label: TextHandle,
     width: f32,
     height: f32,
+    hover_border: Option<Color>,
 }
 
 handle_methods!(ButtonHandle);
@@ -100,8 +101,7 @@ impl ButtonHandle {
             frame.style.radius = style.radius.into();
             frame.style.border = style.border_width;
             frame.style.border_color = style.border_color;
-            self.motion
-                .hover(&mut frame, self.root, style.background, style.hover);
+            self.set_hover(&mut frame, style);
         }
         self.layout_label(ui, style);
     }
@@ -135,6 +135,16 @@ impl ButtonHandle {
         if let Some(mut element) = self.root.get_mut(ui) {
             element.set_on_click(move |ui, _| f(ui));
         }
+    }
+
+    fn set_hover(&self, frame: &mut Frame, style: ButtonStyle) {
+        let border = style.border_color;
+        self.motion.hover_border(
+            frame,
+            self.root,
+            [style.background, border],
+            [style.hover, self.hover_border.unwrap_or(border)],
+        );
     }
 
     fn layout_label(&self, ui: &mut Ui, style: ButtonStyle) {
@@ -189,6 +199,7 @@ pub struct Button {
     width: f32,
     height: f32,
     style: ButtonStyle,
+    hover_border: Option<Color>,
     on_click: Option<Box<dyn FnMut(&mut Ui)>>,
     placement: Placement,
 }
@@ -204,6 +215,7 @@ impl Button {
             height,
             placement: Placement::new(Some(Cursor::Click)),
             style: ButtonStyle::default(),
+            hover_border: None,
             on_click: None,
         }
     }
@@ -231,6 +243,27 @@ impl Button {
 
     pub fn style(mut self, style: ButtonStyle) -> Self {
         self.style = style;
+        self
+    }
+
+    /// Another color for the border while the mouse is over it, for a style with a `border_width`.
+    /// It stays when the style is changed later.
+    ///
+    /// ```
+    /// # use yoru::{utils::Color, widgets::{Button, ButtonStyle}};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// Button::new("Open", 120.0, 36.0)
+    ///     .style(ButtonStyle {
+    ///         border_width: 1.0,
+    ///         border_color: Color::hex(0x2E313B),
+    ///         ..ButtonStyle::default()
+    ///     })
+    ///     .hover_border(Color::WHITE)
+    ///     .build(ui);
+    /// # }
+    /// ```
+    pub fn hover_border(mut self, color: Color) -> Self {
+        self.hover_border = Some(color);
         self
     }
 
@@ -274,13 +307,13 @@ impl Button {
             width,
             height,
             style,
+            hover_border,
             mut on_click,
             motion,
             ..
         } = self;
 
         if let Some(mut frame) = root.get_mut(ui) {
-            motion.hover(&mut frame, root, style.background, style.hover);
             frame.set_on_click(move |ui, _| {
                 if let Some(f) = on_click.as_mut() {
                     f(ui);
@@ -304,7 +337,11 @@ impl Button {
             width,
             height,
             motion,
+            hover_border,
         };
+        if let Some(mut frame) = root.get_mut(ui) {
+            handle.set_hover(&mut frame, style);
+        }
         #[cfg(feature = "icons")]
         if let Some(icon) = icon {
             handle.set_icon(ui, icon);

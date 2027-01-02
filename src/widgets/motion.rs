@@ -50,6 +50,35 @@ impl Motion {
         frame.set_on_leave(move |ui, _| self.fade(ui, id, rest));
     }
 
+    /// `hover` for the color of the border too: `rest` and `over` are the frame's and its border's.
+    pub fn hover_border(
+        self,
+        frame: &mut Frame,
+        id: FrameHandle,
+        rest: [Color; 2],
+        over: [Color; 2],
+    ) {
+        let fade = move |ui: &mut Ui, [color, border]: [Color; 2]| {
+            self.fade(ui, id, color);
+            self.fade_border(ui, id, border);
+        };
+        frame.set_on_hover(move |ui, _| fade(ui, over));
+        frame.set_on_leave(move |ui, _| fade(ui, rest));
+    }
+
+    fn fade_border(self, ui: &mut Ui, id: FrameHandle, to: Color) {
+        let Some(from) = id.get_mut(ui).map(|f| f.style.border_color) else {
+            return;
+        };
+        let time = self.time(FADE).unwrap_or_default();
+        id.animate(ui, time, Ease::Out, move |ui, id, t| {
+            let color = ui.mix(from, to, t);
+            if let Some(style) = id.get_style(ui) {
+                style.border_color = color;
+            }
+        });
+    }
+
     /// Fades a frame from the color it has to `to`.
     pub fn fade(self, ui: &mut Ui, id: FrameHandle, to: Color) {
         let Some(from) = id.get_mut(ui).map(|f| f.style.color) else {

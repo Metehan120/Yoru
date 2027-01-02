@@ -2489,3 +2489,103 @@ fn a_removed_widget_frees_what_its_handlers_hold() {
 
     assert_eq!(leaked, Vec::<&str>::new());
 }
+
+#[test]
+fn an_indeterminate_bar_runs_until_it_is_set() {
+    use crate::widgets::ProgressBar;
+    let Ok(mut app) = crate::Headless::new(300.0, 100.0, 1.0) else {
+        return;
+    };
+    let mut bar = None;
+    app.setup(|ui| bar = Some(ProgressBar::new(200.0).indeterminate(true).build(ui)));
+    let bar = bar.unwrap();
+    // where the fill is, from its left to its right end
+    let fill = |app: &mut crate::Headless| {
+        let mut at = [0.0; 2];
+        app.setup(|ui| {
+            let fill = ui.children(bar.bar)[0];
+            let geometry = ui.frame_mut(fill).unwrap().geometry;
+            let Size::Px(width) = geometry.width else {
+                panic!("it has a fixed width");
+            };
+            at = [geometry.offset.x(), geometry.offset.x() + width];
+        });
+        at
+    };
+    let mut seen = Vec::new();
+    for _ in 0..40 {
+        app.advance(Duration::from_millis(100));
+        seen.push(fill(&mut app));
+    }
+    assert!(
+        seen.iter()
+            .all(|at| at[1] <= 200.0 && at[1] - at[0] <= 70.01),
+        "{seen:?}"
+    );
+    // three times across in four seconds
+    let back = seen.windows(2).filter(|at| at[1][0] < at[0][0]).count();
+    assert!((2..=4).contains(&back), "{seen:?}");
+
+    app.setup(|ui| bar.set(ui, 0.5));
+    app.advance(Duration::from_millis(3000));
+    assert_eq!(fill(&mut app), [0.0, 100.0]);
+    app.setup(|ui| bar.set_indeterminate(ui));
+    app.advance(Duration::from_millis(500));
+    assert_ne!(fill(&mut app), [0.0, 100.0]);
+}
+
+#[test]
+fn a_button_has_another_border_under_the_mouse() {
+    use crate::widgets::ButtonStyle;
+    let Ok(mut app) = crate::Headless::new(200.0, 100.0, 1.0) else {
+        return;
+    };
+    let style = ButtonStyle {
+        border_width: 1.0,
+        border_color: Color::BLACK,
+        ..ButtonStyle::default()
+    };
+    let mut button = None;
+    app.setup(|ui| {
+        let new = Button::new("", 100.0, 40.0).style(style);
+        button = Some(new.hover_border(Color::WHITE).build(ui));
+    });
+    let button = button.unwrap();
+    let border = |app: &mut crate::Headless| {
+        app.advance(Duration::from_millis(300));
+        let mut color = Color::TRANSPARENT;
+        app.setup(|ui| color = button.root.get_mut(ui).unwrap().style.border_color);
+        color
+    };
+    for _ in 0..2 {
+        app.move_to(50.0, 20.0);
+        assert_eq!(border(&mut app), Color::WHITE);
+        app.move_to(150.0, 80.0);
+        assert_eq!(border(&mut app), Color::BLACK);
+        // it outlasts a new style
+        app.setup(|ui| button.set_style(ui, style));
+    }
+}
+
+#[test]
+fn a_headless_waker_wakes_a_task() {
+    let Ok(mut app) = crate::Headless::new(50.0, 50.0, 1.0) else {
+        return;
+    };
+    let got = Rc::new(Cell::new(0));
+    let (seen, mut task) = (got.clone(), None);
+    app.setup(|ui| {
+        let mail = ui.on_message(move |_, n: i32| seen.set(seen.get() + n));
+        task = Some(mail);
+    });
+    let (waker, mail) = (app.waker(), task.unwrap());
+    std::thread::spawn(move || {
+        mail.send(3).unwrap();
+        waker.wake_task(mail.task());
+        waker.request_redraw();
+    })
+    .join()
+    .unwrap();
+    app.advance(Duration::from_millis(16));
+    assert_eq!(got.get(), 3);
+}

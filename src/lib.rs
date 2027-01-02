@@ -164,6 +164,7 @@ pub use yoru_core::*;
 #[doc(hidden)]
 pub mod __private {
     pub use crate::widgets::motion::Motion;
+    pub use crate::widgets::progress_bar::run_across;
     use crate::widgets::{GlobalWidgetTheme, WidgetTheme};
 
     /// A theme for the widgets of `yoru`, unless the app chose one.

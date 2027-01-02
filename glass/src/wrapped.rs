@@ -674,6 +674,8 @@ impl GlassScrollArea {
         gap(gap: f32);
         padding(padding: impl Into<Padding>);
         scroll_bar(scroll_bar: bool);
+        drag_scroll(drag_scroll: bool);
+        drag_scroll_time(time: Duration);
         at(offset: impl Into<Vec2>);
         visible(visible: bool);
     }
@@ -736,6 +738,8 @@ impl GlassVirtualList {
     forward! { list:
         count(count: usize);
         fill();
+        drag_scroll(drag_scroll: bool);
+        drag_scroll_time(time: Duration);
         at(offset: impl Into<Vec2>);
         visible(visible: bool);
         focus_on_click(focus: bool);

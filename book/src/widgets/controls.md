@@ -11,6 +11,8 @@ Button::new("Save", 120.0, 36.0)
     .build(ui);
 ```
 
+`.hover_border(color)` gives the border another color under the mouse, next to the `hover` of its style.
+
 ## Checkbox and Toggle
 
 ```rust,ignore
@@ -51,6 +53,19 @@ Slider::new(240.0)
     .on_change(move |ui, value| progress.set(ui, value))
     .build(ui);
 ```
+
+For work that cannot tell how far it is, a part of a progress bar runs across it, until the next `set`:
+
+```rust,ignore
+let bar = ProgressBar::new(240.0).indeterminate(true).build(ui);
+
+// once it is known
+bar.set(ui, 0.25);
+// and back
+bar.set_indeterminate(ui);
+```
+
+`GlassProgressBar` does the same.
 
 ## RadioGroup
 

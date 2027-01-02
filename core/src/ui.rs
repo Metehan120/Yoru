@@ -1847,6 +1847,38 @@ impl Ui<'_> {
         self.tree.input.notch = (time.as_secs_f32() / 3.0).max(0.001);
     }
 
+    /// How long what has `drag_scroll` mostly goes on after a drag is let go, about a second unless
+    /// set. A longer time also takes it further, and zero stops it at once. It is for this window,
+    /// and a touchpad keeps its own. `drag_scroll_time` on an element goes before it.
+    ///
+    /// ```
+    /// # use std::time::Duration;
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// ui.set_drag_scroll_time(Duration::from_millis(500));
+    /// # }
+    /// ```
+    pub fn set_drag_scroll_time(&mut self, time: Duration) {
+        self.tree.input.coast = time;
+    }
+
+    /// Scrolling with the middle mouse button, as in a browser, off unless turned on and for this
+    /// window. A middle click on something that scrolls starts it, and then the further the
+    /// pointer is from there, the faster it goes. The next click, a key or the wheel ends it, and
+    /// so does letting go of the button after moving with it held. It does not start on what has an
+    /// `on_mouse` of its own inside of what scrolls.
+    ///
+    /// ```
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// ui.set_autoscroll(true);
+    /// # }
+    /// ```
+    pub fn set_autoscroll(&mut self, on: bool) {
+        self.tree.input.autoscroll = on;
+        if !on {
+            self.tree.input.touchpad.end_autoscroll();
+        }
+    }
+
     /// Enables it where the app has not said either way.
     pub(crate) fn default_smooth_scrolling(&mut self) {
         self.tree.input.smooth_scroll.get_or_insert(true);
@@ -1991,11 +2023,26 @@ impl Ui<'_> {
     /// # }
     /// ```
     pub fn scroll_to(&mut self, id: impl Into<NodeId>) -> Result<(), UiError> {
-        let id = id.into();
+        self.reveal(id.into(), false)
+    }
+
+    /// `scroll_to`, but it goes to the top of what it is in, also when it is in view already: for
+    /// a jump to a section. Near the end of the content it goes as far up as that allows.
+    ///
+    /// ```
+    /// # fn demo(ui: &mut yoru::Ui, heading: yoru::NodeId) {
+    /// let _ = ui.scroll_to_top(heading);
+    /// # }
+    /// ```
+    pub fn scroll_to_top(&mut self, id: impl Into<NodeId>) -> Result<(), UiError> {
+        self.reveal(id.into(), true)
+    }
+
+    fn reveal(&mut self, id: NodeId, top: bool) -> Result<(), UiError> {
         if self.is_stale(id) {
             return Err(UiError::NoNode);
         }
-        self.tree.nodes.reveal = Some(id);
+        self.tree.nodes.reveal = Some((id, top));
         self.tree.nodes.repaint(id);
         Ok(())
     }
@@ -2018,12 +2065,20 @@ impl Ui<'_> {
     /// # }
     /// ```
     pub fn scroll_offset_at(&mut self, id: impl Into<NodeId>) -> Option<Vec2> {
-        let id = id.into();
+        self.offset_at(id.into(), false)
+    }
+
+    /// `scroll_offset_at` for `scroll_to_top`, to go there smoothly.
+    pub fn scroll_offset_at_top(&mut self, id: impl Into<NodeId>) -> Option<Vec2> {
+        self.offset_at(id.into(), true)
+    }
+
+    fn offset_at(&mut self, id: NodeId, top: bool) -> Option<Vec2> {
         if !self.is_shown(id) {
             return None;
         }
         let tree = &mut *self.tree;
-        scroll_for(&mut tree.nodes, tree.gpu.as_mut()?, id)
+        scroll_for(&mut tree.nodes, tree.gpu.as_mut()?, id, top)
     }
 
     /// Frees the GPU pages that hold no image now, without waiting for them to time out, and

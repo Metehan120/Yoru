@@ -1,3 +1,5 @@
+use std::{cell::Cell, rc::Rc, time::Duration};
+
 use crate::widgets::motion::{Motion, POP};
 use crate::widgets::theme::{Widget, WidgetColor};
 use crate::{
@@ -29,6 +31,70 @@ impl Default for ProgressBarStyle {
             radius: None,
         }
     }
+}
+
+/// How much of the track the moving part of an indeterminate bar takes, and the time it needs to
+/// get across.
+const RUNNER: f32 = 0.35;
+const CROSSING: Duration = Duration::from_millis(1300);
+
+/// Shared with `yoru-glass`, not API.
+///
+/// Lets `fill` run across a track that is `width` wide and starts at `at`, over and over while it
+/// is shown. It ends for good once something else has moved or sized the fill.
+pub fn run_across(ui: &mut Ui, fill: FrameHandle, at: Vec2, width: f32) {
+    let place = move |t: f32| {
+        let long = width * RUNNER;
+        let start = (width + long) * t - long;
+        let end = (start + long).min(width);
+        // not where a bar at 0 is, even while there is nothing of it to see
+        let from = if end > 0.0 { start.max(0.0) } else { start };
+        (
+            at + Vec2::new(from, 0.0),
+            Size::Px((end - from.max(0.0)).max(0.0)),
+        )
+    };
+    let last = Rc::new(Cell::new(place(0.0)));
+    let put = move |ui: &mut Ui, now: (Vec2, Size)| {
+        if let Some(mut fill) = fill.get_mut(ui) {
+            (fill.geometry.offset, fill.geometry.width) = now;
+        }
+    };
+    put(ui, last.get());
+    let kept = last.clone();
+    let untouched = move |ui: &mut Ui| {
+        fill.get_mut(ui)
+            .is_some_and(|fill| (fill.geometry.offset, fill.geometry.width) == kept.get())
+    };
+
+    // as in `Spinner`: an update runs after the animations of its frame
+    let crossing = Rc::new(Cell::new(false));
+    let hook = Rc::new(Cell::new(None));
+    let own = hook.clone();
+    let id = fill.on_update(ui, move |ui, fill| {
+        if crossing.get() {
+            return;
+        }
+        if !untouched(ui) {
+            if let Some(id) = own.take() {
+                ui.remove_on_update(id);
+            }
+            return;
+        }
+        if !fill.is_shown(ui) {
+            return;
+        }
+        crossing.set(true);
+        let (crossing, untouched, last) = (crossing.clone(), untouched.clone(), last.clone());
+        fill.animate(ui, CROSSING, Ease::Linear, move |ui, _, t| {
+            crossing.set(t < 1.0);
+            if untouched(ui) {
+                last.set(place(t));
+                put(ui, place(t));
+            }
+        });
+    });
+    hook.set(id);
 }
 
 /// Moves a built `ProgressBar`.
@@ -63,6 +129,12 @@ impl ProgressHandle {
         }
     }
 
+    /// For work that cannot tell how far it is: a part of the bar runs across it, until the next
+    /// `set`. Frames are drawn as long as it does and is shown.
+    pub fn set_indeterminate(&self, ui: &mut Ui) {
+        run_across(ui, self.fill, Vec2::ZERO, self.width);
+    }
+
     /// From 0 (empty) to 1 (full).
     pub fn set(&self, ui: &mut Ui, value: f32) {
         let to = value.clamp(0.0, 1.0) * self.width;
@@ -74,6 +146,7 @@ impl ProgressHandle {
             _ => to,
         };
         f.geometry.width = Size::Px(to);
+        f.geometry.offset = Vec2::ZERO;
         let Some(time) = self.motion.time(POP) else {
             return;
         };
@@ -100,6 +173,7 @@ pub struct ProgressBar {
     motion: Motion,
     width: f32,
     value: f32,
+    indeterminate: bool,
     at: Vec2,
     visible: bool,
     on_mouse: Option<MouseHandler>,
@@ -112,6 +186,7 @@ impl ProgressBar {
         Self {
             width,
             value: 0.0,
+            indeterminate: false,
             motion: Motion::default(),
             at: Vec2::ZERO,
             visible: true,
@@ -124,6 +199,21 @@ impl ProgressBar {
     /// From 0 (empty) to 1 (full).
     pub fn value(mut self, value: f32) -> Self {
         self.value = value.clamp(0.0, 1.0);
+        self
+    }
+
+    /// Starts as `ProgressHandle::set_indeterminate` makes it, for a loading line:
+    ///
+    /// ```
+    /// # use yoru::widgets::ProgressBar;
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let bar = ProgressBar::new(240.0).indeterminate(true).build(ui);
+    /// // once it is known how far it is
+    /// bar.set(ui, 0.25);
+    /// # }
+    /// ```
+    pub fn indeterminate(mut self, indeterminate: bool) -> Self {
+        self.indeterminate = indeterminate;
         self
     }
 
@@ -170,6 +260,7 @@ impl ProgressBar {
         let ProgressBar {
             width,
             value,
+            indeterminate,
             at,
             visible,
             style,
@@ -205,11 +296,15 @@ impl ProgressBar {
             fill = Some(ui.frame(rounded(frame)));
         });
 
-        ProgressHandle {
-            bar: bar,
+        let handle = ProgressHandle {
+            bar,
             fill: fill.expect("child_of runs its closure"),
             width,
             motion,
+        };
+        if indeterminate {
+            handle.set_indeterminate(ui);
         }
+        handle
     }
 }

@@ -1,7 +1,7 @@
 use crate::common::Place;
 use crate::common::time;
 use std::{cell::Cell, rc::Rc, time::Duration};
-use yoru::__private::Motion;
+use yoru::__private::{Motion, run_across};
 use yoru::widgets::Widget;
 
 use yoru_core::{
@@ -42,6 +42,15 @@ impl GlassProgressBarHandle {
         self.value.get()
     }
 
+    /// For work that cannot tell how far it is: a part of the bar runs across it, until the next
+    /// `set`. Frames are drawn as long as it does and is shown.
+    pub fn set_indeterminate(&self, ui: &mut Ui) {
+        if let Some(task) = self.task.take() {
+            let _ = ui.cancel(task);
+        }
+        run_across(ui, self.fill, Vec2::splat(INSET), self.width - 2.0 * INSET);
+    }
+
     /// Clamped to 0..1, and the bar moves there.
     pub fn set(&self, ui: &mut Ui, value: f32) {
         let value = value.clamp(0.0, 1.0);
@@ -49,10 +58,13 @@ impl GlassProgressBarHandle {
         if let Some(task) = self.task.take() {
             let _ = ui.cancel(task);
         }
-        let Some(Size::Px(from)) = self.fill.get_mut(ui).map(|fill| fill.geometry.width) else {
+        let to = value * (self.width - 2.0 * INSET);
+        let Some(Size::Px(from)) = self.fill.get_mut(ui).map(|mut fill| {
+            fill.geometry.offset = Vec2::splat(INSET);
+            fill.geometry.width
+        }) else {
             return;
         };
-        let to = value * (self.width - 2.0 * INSET);
         let bar = self.fill;
         let task = self
             .fill
@@ -78,6 +90,7 @@ pub struct GlassProgressBar {
     motion: Motion,
     width: f32,
     value: f32,
+    indeterminate: bool,
     place: Place,
     style: Option<GlassStyle>,
 }
@@ -91,6 +104,7 @@ impl GlassProgressBar {
             motion: Motion::default(),
             width,
             value: 0.0,
+            indeterminate: false,
             place: Place::default(),
             style: None,
         }
@@ -103,6 +117,12 @@ impl GlassProgressBar {
     /// How far it starts, clamped to 0..1.
     pub fn value(mut self, value: f32) -> Self {
         self.value = value.clamp(0.0, 1.0);
+        self
+    }
+
+    /// Starts as `GlassProgressBarHandle::set_indeterminate` makes it.
+    pub fn indeterminate(mut self, indeterminate: bool) -> Self {
+        self.indeterminate = indeterminate;
         self
     }
 
@@ -127,14 +147,18 @@ impl GlassProgressBar {
         .at(Vec2::splat(INSET));
         let mut fill = root;
         root.add(ui, |ui| fill = ui.frame(bar));
-        GlassProgressBarHandle {
+        let handle = GlassProgressBarHandle {
             motion: self.motion,
-            root: root,
-            fill: fill,
+            root,
+            fill,
             width: self.width,
             value: Rc::new(Cell::new(self.value)),
             task: Rc::default(),
+        };
+        if self.indeterminate {
+            handle.set_indeterminate(ui);
         }
+        handle
     }
 }
 

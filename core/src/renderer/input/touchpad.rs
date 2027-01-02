@@ -1,5 +1,5 @@
 //! The touchpad: scrolling that goes on after the fingers are lifted, pinches, and raw gestures.
-//! A smooth wheel glides the same way.
+//! A smooth wheel and a drag of the content glide the same way, and the middle button scrolls.
 
 use std::{
     collections::VecDeque,
@@ -9,7 +9,9 @@ use std::{
 use winit::event::TouchPhase;
 
 use crate::{
-    raw_elements::{ElementKind, NodeId, Pinch, TouchpadEvent, TouchpadKind, events::Interest},
+    raw_elements::{
+        ElementKind, Geometry, NodeId, Pinch, TouchpadEvent, TouchpadKind, events::Interest,
+    },
     renderer::render_tree::RenderTree,
     utils::Vec2,
 };
@@ -23,6 +25,8 @@ const STILL: Duration = Duration::from_millis(50);
 /// Seconds until a glide has slowed to about a third. It goes this many seconds of its first
 /// speed far.
 const SLOWDOWN: f32 = 0.325;
+/// How long a glide after a drag mostly takes, unless the app set another time.
+pub const COAST: Duration = Duration::from_millis(975);
 /// In pixels a second. A glide starts at no more than the fastest, and ends at the slowest.
 const FASTEST: f32 = 8000.0;
 const SLOWEST: f32 = 30.0;
@@ -30,10 +34,16 @@ const SLOWEST: f32 = 30.0;
 /// another time.
 pub const NOTCH: f32 = 0.06;
 
+/// Pixels around where an autoscroll started in which it stands still.
+const DEAD_ZONE: f32 = 10.0;
+/// Pixels a second an autoscroll gains for every pixel further out.
+const PULL: f32 = 10.0;
+
 pub struct Touchpad {
     /// The latest moves of the scroll under way.
     moves: VecDeque<(Instant, Vec2)>,
     glide: Option<Glide>,
+    auto: Option<Autoscroll>,
     /// How far the pinch under way has zoomed.
     pinched: f32,
     /// The `on_touchpad` node the gesture under way started on, which gets the rest of it.
@@ -45,6 +55,7 @@ impl Default for Touchpad {
         Self {
             moves: VecDeque::new(),
             glide: None,
+            auto: None,
             pinched: 1.0,
             captured: None,
         }
@@ -58,18 +69,97 @@ struct Glide {
     /// Pixels a second.
     speed: Vec2,
     last: Instant,
+    /// The `SLOWDOWN` or `NOTCH` of this one.
+    slowdown: f32,
     /// Of a wheel, which has to arrive all the way, and not of fingers.
     wheel: bool,
 }
 
+/// Scrolling with the middle button, faster the further the pointer is from `origin`.
+struct Autoscroll {
+    targets: Vec<(NodeId, bool)>,
+    origin: Vec2,
+    /// Pixels a second. Zero while there is nothing to do, so that no frames are drawn for it.
+    speed: Vec2,
+    last: Instant,
+}
+
+impl Autoscroll {
+    fn speed_at(&self, cursor: Vec2) -> Vec2 {
+        let away = cursor - self.origin;
+        let pull = |v: f32| ((v.abs() - DEAD_ZONE).max(0.0) * PULL).min(FASTEST) * v.signum();
+        Vec2::new(pull(away.x()), pull(away.y()))
+    }
+}
+
 impl Touchpad {
     pub fn gliding(&self) -> bool {
-        self.glide.is_some()
+        self.glide.is_some() || self.auto.as_ref().is_some_and(|a| a.speed != Vec2::ZERO)
+    }
+
+    /// Whether it goes on by itself after fingers or a drag.
+    pub fn coasting(&self) -> bool {
+        self.glide.as_ref().is_some_and(|glide| !glide.wheel)
+    }
+
+    pub fn autoscrolling(&self) -> bool {
+        self.auto.is_some()
+    }
+
+    pub fn end_autoscroll(&mut self) {
+        self.auto = None;
+    }
+
+    /// The middle button came up. Away from where it went down that is the end, and otherwise the
+    /// autoscroll goes on until the next press.
+    pub fn release_autoscroll(&mut self, cursor: Vec2) {
+        self.auto
+            .take_if(|auto| auto.speed_at(cursor) != Vec2::ZERO);
+    }
+
+    pub fn steer(&mut self, cursor: Vec2, now: Instant) {
+        if let Some(auto) = &mut self.auto {
+            if auto.speed == Vec2::ZERO {
+                auto.last = now;
+            }
+            auto.speed = auto.speed_at(cursor);
+        }
     }
 
     pub fn stop(&mut self) {
         self.moves.clear();
         self.glide = None;
+        self.auto = None;
+    }
+
+    /// Keeps a move, to know how fast it was in the end.
+    pub fn track(&mut self, by: Vec2, now: Instant) {
+        self.moves.push_back((now, by));
+        while let Some(&(at, _)) = self.moves.front()
+            && now.saturating_duration_since(at) > MEASURED
+        {
+            self.moves.pop_front();
+        }
+    }
+
+    /// Glides on as fast as the moves were. With `shift` a vertical glide goes sideways.
+    pub fn let_go(
+        &mut self,
+        targets: Vec<(NodeId, bool)>,
+        shift: bool,
+        slowdown: f32,
+        now: Instant,
+    ) {
+        if let Some(speed) = self.take_speed(now).filter(|_| slowdown > 0.0) {
+            self.glide = Some(Glide {
+                targets,
+                shifted: shift && speed.x() == 0.0,
+                speed,
+                last: now,
+                slowdown,
+                wheel: false,
+            });
+        }
     }
 
     /// How fast the fingers were when they were lifted, and forgets their moves.
@@ -98,44 +188,69 @@ impl RenderTree {
         match phase {
             TouchPhase::Started | TouchPhase::Moved => {
                 touchpad.glide = None;
+                touchpad.auto = None;
                 if phase == TouchPhase::Started {
                     touchpad.moves.clear();
                 }
-                touchpad.moves.push_back((now, wheel));
-                while let Some(&(at, _)) = touchpad.moves.front()
-                    && now.saturating_duration_since(at) > MEASURED
-                {
-                    touchpad.moves.pop_front();
-                }
+                touchpad.track(wheel, now);
             }
             // each axis can end on its own, and the second must not stop the glide of the first
             TouchPhase::Ended => {
-                if let Some(speed) = touchpad.take_speed(now) {
-                    self.input.touchpad.glide = Some(Glide {
-                        targets: self.scroll_targets(cursor),
-                        shifted: self.shifted(speed),
-                        speed,
-                        last: now,
-                        wheel: false,
-                    });
+                // nothing was scrolled since, so the other axis may be gliding
+                if !touchpad.moves.is_empty() {
+                    let (targets, shift) = (
+                        self.scroll_targets(cursor),
+                        self.input.modifiers.shift_key(),
+                    );
+                    self.input.touchpad.let_go(targets, shift, SLOWDOWN, now);
                 }
             }
             TouchPhase::Cancelled => touchpad.stop(),
         }
     }
 
+    pub(super) fn start_autoscroll(&mut self, cursor: Vec2) {
+        if !self.input.autoscroll {
+            return;
+        }
+        let targets = self.scrollers(cursor, Interest::Mouse, Geometry::overflows);
+        if !targets.is_empty() {
+            self.input.touchpad.auto = Some(Autoscroll {
+                targets,
+                origin: cursor,
+                speed: Vec2::ZERO,
+                last: self.clock.now(),
+            });
+        }
+    }
+
+    fn autoscroll(&mut self, mut auto: Autoscroll, now: Instant) -> bool {
+        let passed = now.saturating_duration_since(auto.last).as_secs_f32();
+        let step = auto.speed * passed;
+        auto.last = now;
+        let scrolled = self.scroll_through(&auto.targets, step, false);
+        // at the end, until the pointer moves again
+        if !scrolled && step != Vec2::ZERO {
+            auto.speed = Vec2::ZERO;
+        }
+        if self.nodes.contains(auto.targets[0].0) {
+            self.input.touchpad.auto = Some(auto);
+        }
+        scrolled
+    }
+
     /// Moves a glide on to `now`. It ends once it is slow, or nothing scrolls any further.
     pub fn glide(&mut self, now: Instant) -> bool {
+        if let Some(auto) = self.input.touchpad.auto.take() {
+            return self.autoscroll(auto, now);
+        }
         let Some(mut glide) = self.input.touchpad.glide.take() else {
             return false;
         };
         let passed = now.saturating_duration_since(glide.last).as_secs_f32();
         // exact for any time between frames, so the distance does not depend on the display
-        let (slowdown, slowest) = if glide.wheel {
-            (self.input.notch, 0.0)
-        } else {
-            (SLOWDOWN, SLOWEST)
-        };
+        let slowdown = glide.slowdown;
+        let slowest = if glide.wheel { 0.0 } else { SLOWEST };
         let kept = (-passed / slowdown).exp();
         let mut step = glide.speed * (slowdown * (1.0 - kept));
         glide.speed *= kept;
@@ -156,6 +271,7 @@ impl RenderTree {
     /// Scrolls by a wheel notch over the frames to come, see `Ui::set_smooth_scrolling`.
     /// Returns whether a frame is needed.
     pub fn smooth_scroll(&mut self, cursor: Vec2, wheel: Vec2, now: Instant) -> bool {
+        self.input.touchpad.auto = None;
         let targets = self.scroll_targets(cursor);
         // a handler counts the wheel in steps of its own, such as a month for each
         if targets.iter().any(|&(_, handles)| handles) {
@@ -183,6 +299,7 @@ impl RenderTree {
             shifted,
             speed,
             last,
+            slowdown: self.input.notch,
             wheel: true,
         });
         true

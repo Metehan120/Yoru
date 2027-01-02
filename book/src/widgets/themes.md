@@ -17,6 +17,16 @@ Button::new("Light", 100.0, 36.0)
 
 `canvas.color()` goes wherever a color does: a style, a frame, a gradient, a span. `set_color` can be called at any time, and everything that has the color follows on the next frame. `None` goes back to the color it was added with. Each window has its own colors, and `remove_color` drops one. Both return `Result`, which is an error for a color that was removed.
 
+A color for all windows is made without a `Ui`, once, and `set_global_colors` changes it everywhere. `set_color` goes over that for one window:
+
+```rust,ignore
+static CANVAS: LazyLock<ColorId> = LazyLock::new(|| ColorId::new(Color::hex(0x181A20)));
+
+set_global_colors(ColorLayer::App, [(*CANVAS, Color::hex(0xF4F4F6))]);
+```
+
+Each call replaces what its layer had, so give all of them at once. The other layers belong to the themes. An id of `ui.add_color` only works in its window.
+
 ## The widgets' own
 
 The default styles are made of built-in colors, named by `WidgetColor`. A color is set for all widgets, or for one kind of them:

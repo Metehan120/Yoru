@@ -83,7 +83,7 @@ impl RenderTree {
         let Some(&next) = next else {
             return false;
         };
-        self.nodes.reveal = Some(next);
+        self.nodes.reveal = Some((next, false));
         // before the handlers run, as they can move the focus on and the ring with it
         self.nodes.ring = Some(next);
         self.nodes.repaint_mutator();

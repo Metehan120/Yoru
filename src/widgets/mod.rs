@@ -398,7 +398,7 @@ mod number_input;
 mod panel;
 mod password_input;
 mod popover;
-mod progress_bar;
+pub(crate) mod progress_bar;
 mod radio;
 mod scroll_area;
 mod shapes;

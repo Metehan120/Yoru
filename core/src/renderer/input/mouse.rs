@@ -6,7 +6,7 @@ use winit::event::MouseButton;
 use super::{Dragging, Event};
 use crate::{
     raw_elements::{
-        Drag, DragPhase, Element, ElementKind, MouseEvent, MouseKind, NodeId, Pointer,
+        Drag, DragPhase, Element, ElementKind, Geometry, MouseEvent, MouseKind, NodeId, Pointer,
         events::Interest, layout::Axis,
     },
     renderer::render_tree::RenderTree,
@@ -18,10 +18,16 @@ const MULTI_CLICK: Duration = Duration::from_millis(500);
 const MULTI_CLICK_SLOP: f32 = 4.0;
 /// Extra room to each side of a scrollbar to make it easier to grab.
 const THUMB_SLACK: f32 = 4.0;
+/// A press that moved no further than this is a click, also where a drag scrolls.
+const DRAG_SLOP: f32 = 4.0;
 
 impl RenderTree {
     /// A mouse button going down or up at `cursor`.
     pub fn button(&mut self, button: MouseButton, pressed: bool, cursor: Vec2) -> bool {
+        let (auto, coasting) = (
+            self.input.touchpad.autoscrolling(),
+            self.input.touchpad.coasting(),
+        );
         if pressed {
             self.input.touchpad.stop();
         }
@@ -31,12 +37,22 @@ impl RenderTree {
             MouseKind::Release(button)
         };
         let mut changed = self.mouse(kind, cursor);
-        if button == MouseButton::Left {
-            changed |= if pressed {
-                self.press(cursor)
-            } else {
-                self.release()
-            };
+        // the press that ends an autoscroll does nothing else
+        if auto && pressed {
+            return changed;
+        }
+        match button {
+            MouseButton::Left if pressed => {
+                changed |= self.press(cursor);
+                // catching what glides is not a click
+                if let Some(Dragging::Scroll { moved, .. }) = &mut self.input.dragging {
+                    *moved = coasting;
+                }
+            }
+            MouseButton::Left => changed |= self.end_scroll_drag() | self.release(),
+            MouseButton::Middle if pressed => self.start_autoscroll(cursor),
+            MouseButton::Middle => self.input.touchpad.release_autoscroll(cursor),
+            _ => {}
         }
         changed
     }
@@ -56,7 +72,11 @@ impl RenderTree {
         if self.input.dragging.is_some() {
             return;
         }
-        self.window.hover_cursor = self.cursor_at(mouse);
+        self.window.hover_cursor = if self.input.touchpad.autoscrolling() {
+            Some(Cursor::AllScroll)
+        } else {
+            self.cursor_at(mouse)
+        };
         self.window.apply_cursor();
     }
 
@@ -79,6 +99,7 @@ impl RenderTree {
             return false;
         };
         let raw = self.mouse(MouseKind::Move, cursor);
+        self.input.touchpad.steer(cursor, self.clock.now());
         let changed = self.drag(cursor) || self.hover(cursor);
         self.update_cursor(cursor);
         changed || raw
@@ -137,6 +158,7 @@ impl RenderTree {
     pub fn drop_mouse(&mut self) -> bool {
         self.input.held.clear();
         self.input.captured = None;
+        self.input.touchpad.end_autoscroll();
         // the drag did not end over anything
         self.let_go(None) | self.release()
     }
@@ -204,6 +226,16 @@ impl RenderTree {
 
         self.count_click(cursor);
         let mut changed = self.clear_selection();
+        let targets = self.scrollers(cursor, Interest::Drag, |g| g.drag_scroll && g.overflows());
+        if !targets.is_empty() {
+            self.input.dragging = Some(Dragging::Scroll {
+                targets,
+                start: cursor,
+                last: cursor,
+                moved: false,
+            });
+            return changed;
+        }
         if let Some(id) = self.top(cursor, Interest::Drag) {
             self.input.dragging = Some(Dragging::Frame {
                 id,
@@ -241,6 +273,7 @@ impl RenderTree {
             None => false,
             Some(Dragging::Select { id, word }) => self.extend_selection(id, word, cursor),
             Some(Dragging::Thumb { id, axis, grab }) => self.drag_thumb(id, axis, grab, cursor),
+            Some(Dragging::Scroll { .. }) => self.drag_content(cursor),
             Some(Dragging::Frame { id, start, last }) => {
                 if !self.nodes.contains(id) {
                     self.input.dragging = None;
@@ -258,6 +291,90 @@ impl RenderTree {
                 let total = cursor - start;
                 let moved = self.drag_frame(id, DragPhase::Move, cursor, delta, total);
                 self.carry(cursor) || moved
+            }
+        }
+    }
+
+    /// What is scrolled from `cursor`, innermost first: the `wanted` ones the topmost node is in.
+    /// None if something closer wants `taken`.
+    pub(super) fn scrollers(
+        &self,
+        cursor: Vec2,
+        taken: Interest,
+        wanted: impl Fn(&Geometry) -> bool,
+    ) -> Vec<(NodeId, bool)> {
+        let mut found = Vec::new();
+        let mut at = self.top_where(cursor, |_| true);
+        while let Some(id) = at
+            && let Some(node) = self.nodes.get(id)
+        {
+            if wanted(node.element.geometry()) {
+                found.push((id, false));
+            } else if found.is_empty() && node.element.listens(taken) {
+                break;
+            }
+            at = node.parent;
+        }
+        found
+    }
+
+    fn drag_content(&mut self, cursor: Vec2) -> bool {
+        let Some(Dragging::Scroll {
+            targets,
+            start,
+            last,
+            moved,
+        }) = self.input.dragging.take()
+        else {
+            return false;
+        };
+        let moved = moved || (cursor - start).abs().max_element() > DRAG_SLOP;
+        let mut changed = false;
+        let mut reached = last;
+        if moved {
+            // the content follows the pointer, also when it is rotated
+            let id = targets[0].0;
+            let by = self.scene.local(id, last) - self.scene.local(id, cursor);
+            changed = self.scroll_through(&targets, by, false);
+            self.input.touchpad.track(by, self.clock.now());
+            self.window.hover_cursor = Some(Cursor::Grabbing);
+            self.window.apply_cursor();
+            reached = cursor;
+        }
+        self.input.dragging = Some(Dragging::Scroll {
+            targets,
+            start,
+            last: reached,
+            moved,
+        });
+        changed
+    }
+
+    /// The button came up: glides on, or is the click that `press` held back.
+    fn end_scroll_drag(&mut self) -> bool {
+        match self.input.dragging.take() {
+            Some(Dragging::Scroll {
+                targets,
+                start,
+                moved,
+                ..
+            }) => {
+                if !moved {
+                    return self.click(start);
+                }
+                let time = targets
+                    .iter()
+                    .find_map(|&(id, _)| self.nodes.get(id)?.element.geometry().drag_scroll_time)
+                    .unwrap_or(self.input.coast);
+                // the speed shrinks to a third three times in that
+                let slowdown = time.as_secs_f32() / 3.0;
+                let now = self.clock.now();
+                self.input.touchpad.let_go(targets, false, slowdown, now);
+                false
+            }
+            other => {
+                self.input.dragging = other;
+                false
             }
         }
     }

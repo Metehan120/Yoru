@@ -2,6 +2,15 @@
 
 Every change since 0.1.2. The short version is in [UPDATES.md](UPDATES.md).
 
+## 0.2.1
+
+- `.drag_scroll(true)` on what scrolls: drag the content, and it glides on when you let go. Clicks inside wait for the button to come up, so a drag clicks nothing. `ui.set_drag_scroll_time(..)` sets how long it glides, and `.drag_scroll_time(..)` does for one element.
+- `ui.set_autoscroll(true)`: scrolling with the middle mouse button, as in a browser.
+- `ColorId::new(color)`: a color for all windows, made without a `Ui`, which `set_global_colors` can change.
+- `ui.scroll_to_top(id)` and `ui.scroll_offset_at_top(id)`: to the top of the view, for a jump to a section.
+- `ProgressBar::indeterminate(true)`, for work that cannot tell how far it is, and for `GlassProgressBar`.
+- `Button::hover_border(color)`, and `Headless::waker()`.
+
 ## 0.2.0
 
 ### `yoru-glass`, a new crate

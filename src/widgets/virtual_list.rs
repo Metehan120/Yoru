@@ -502,6 +502,8 @@ pub struct VirtualList {
     row: Option<RowBuilder>,
     fill: bool,
     round_clip: bool,
+    drag_scroll: bool,
+    drag_scroll_time: Option<Duration>,
 }
 
 impl VirtualList {
@@ -518,6 +520,8 @@ impl VirtualList {
             on_key: None,
             fill: false,
             round_clip: false,
+            drag_scroll: false,
+            drag_scroll_time: None,
             style: VirtualListStyle::default(),
             backdrop: None,
             fit: None,
@@ -534,6 +538,19 @@ impl VirtualList {
     /// changes, as in a pane of a `Splitter`.
     pub fn fill(mut self) -> Self {
         self.fill = true;
+        self
+    }
+
+    /// Scrolls with a drag of its rows too, see `Frame::drag_scroll`.
+    pub fn drag_scroll(mut self, drag_scroll: bool) -> Self {
+        self.drag_scroll = drag_scroll;
+        self
+    }
+
+    /// How long it goes on after a drag is let go, instead of the window's
+    /// `Ui::set_drag_scroll_time`.
+    pub fn drag_scroll_time(mut self, time: Duration) -> Self {
+        self.drag_scroll_time = Some(time);
         self
     }
 
@@ -652,6 +669,8 @@ impl VirtualList {
             on_key,
             fill,
             round_clip,
+            drag_scroll,
+            drag_scroll_time,
         } = self;
 
         let (wide, tall) = if fill {
@@ -659,13 +678,15 @@ impl VirtualList {
         } else {
             (Size::Px(width), Size::Px(height))
         };
-        let frame = Frame::new(wide, tall, style.background)
+        let mut frame = Frame::new(wide, tall, style.background)
             .radius(style.radius)
             .scrollable(true)
             .scroll_bar(style.scroll_bar)
             .round_clip(round_clip)
+            .drag_scroll(drag_scroll)
             .visible(visible)
             .at(at);
+        frame.geometry.drag_scroll_time = drag_scroll_time;
         let list = ui.frame(glass(frame, backdrop));
         if let Some(mut frame) = list.get_mut(ui) {
             if on_mouse.is_some() {

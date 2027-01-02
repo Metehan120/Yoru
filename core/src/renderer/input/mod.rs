@@ -20,7 +20,13 @@ mod mouse;
 mod select;
 mod touchpad;
 
-use std::{any::Any, cell::Cell, cmp::Reverse, rc::Rc, time::Instant};
+use std::{
+    any::Any,
+    cell::Cell,
+    cmp::Reverse,
+    rc::Rc,
+    time::{Duration, Instant},
+};
 
 use winit::{event::MouseButton, keyboard::ModifiersState};
 
@@ -56,8 +62,12 @@ pub struct Input {
     pub tab_focus: bool,
     /// Whether a mouse wheel glides, see `Ui::set_smooth_scrolling`.
     pub smooth_scroll: Option<bool>,
+    /// Whether the middle button scrolls, see `Ui::set_autoscroll`.
+    pub autoscroll: bool,
     /// The `NOTCH` of a smooth wheel, see `Ui::set_smooth_scroll_time`.
     pub notch: f32,
+    /// How long a drag of the content goes on, see `Ui::set_drag_scroll_time`.
+    pub coast: Duration,
     pub dragging: Option<Dragging>,
     /// Whether a frame was asked for and has not come yet.
     pub frame_due: bool,
@@ -94,7 +104,9 @@ impl Default for Input {
             global_select: true,
             tab_focus: true,
             smooth_scroll: None,
+            autoscroll: false,
             notch: touchpad::NOTCH,
+            coast: touchpad::COAST,
             dragging: None,
             frame_due: false,
             coalesce: true,
@@ -131,6 +143,13 @@ pub enum Dragging {
     Frame { id: NodeId, start: Vec2, last: Vec2 },
     /// Text being selected, `word` being what a double click started on.
     Select { id: NodeId, word: (usize, usize) },
+    /// The content of what has `drag_scroll`, innermost first. It is a click until it has `moved`.
+    Scroll {
+        targets: Vec<(NodeId, bool)>,
+        start: Vec2,
+        last: Vec2,
+        moved: bool,
+    },
 }
 
 /// What `fire` delivers to a node.

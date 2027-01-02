@@ -48,6 +48,8 @@
 //! and redo the layout only if a size could have changed, otherwise just the drawing. See
 //! [`crate::mutable`].
 
+use std::time::Duration;
+
 use crate::{
     mutable::Change,
     utils::{Area, Corners, Cursor, Size, Vec2},
@@ -94,6 +96,21 @@ macro_rules! geometry_builders {
 
         pub fn scroll_bar(mut self, scroll_bar: bool) -> Self {
             self.geometry.scroll_bar = scroll_bar;
+            self
+        }
+
+        /// Scrolls with a drag of its content too, and glides on from it. What is in it is then
+        /// clicked as the button comes up, so that a drag clicks nothing. What has an `on_drag`
+        /// of its own, such as a slider, keeps it.
+        pub fn drag_scroll(mut self, drag_scroll: bool) -> Self {
+            self.geometry.drag_scroll = drag_scroll;
+            self
+        }
+
+        /// How long it goes on after a drag is let go, instead of the window's
+        /// `Ui::set_drag_scroll_time`.
+        pub fn drag_scroll_time(mut self, time: std::time::Duration) -> Self {
+            self.geometry.drag_scroll_time = Some(time);
             self
         }
 
@@ -150,6 +167,10 @@ pub struct Geometry {
     pub scrollable: bool,
     pub scrollable_x: bool,
     pub scroll_bar: bool,
+    /// With a drag of its content.
+    pub drag_scroll: bool,
+    /// How long it goes on after one, `None` for the time of the window.
+    pub drag_scroll_time: Option<Duration>,
     /// How far the content is scrolled.
     pub scroll: Vec2,
     /// The size of what it holds, set by layout.
@@ -174,6 +195,8 @@ impl Geometry {
             scrollable: false,
             scrollable_x: false,
             scroll_bar: true,
+            drag_scroll: false,
+            drag_scroll_time: None,
             scroll: Vec2::ZERO,
             content: Vec2::ZERO,
             round: Corners::ZERO,
@@ -207,6 +230,12 @@ impl Geometry {
 
     pub fn scrolls(&self) -> bool {
         self.scrollable || self.scrollable_x
+    }
+
+    /// Whether it scrolls and has more than it shows.
+    pub(crate) fn overflows(&self) -> bool {
+        let max = self.max_scroll();
+        self.scrollable && max.y() > 0.0 || self.scrollable_x && max.x() > 0.0
     }
 
     /// The furthest the content can be scrolled.

@@ -124,7 +124,7 @@ impl RenderTree {
             Action::Focus if focused => {
                 // into view and with the ring, as with Tab. Before the handlers run, as they can
                 // move the focus on
-                self.nodes.reveal = Some(id);
+                self.nodes.reveal = Some((id, false));
                 self.nodes.ring = Some(id);
                 self.nodes.repaint_mutator();
                 self.ui().focus(id).is_ok()
