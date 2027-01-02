@@ -362,7 +362,7 @@ impl Field {
         ui.set_ime_password(self.editor.secret);
         self.typed = Instant::now();
         if let Some(task) = self.blinking.take() {
-            ui.cancel(task);
+            let _ = ui.cancel(task);
         }
         self.style.blink
     }
@@ -372,7 +372,7 @@ impl Field {
         border(style, &self.style, false);
         ui.set_ime_password(false);
         if let Some(task) = self.blinking.take() {
-            ui.cancel(task);
+            let _ = ui.cancel(task);
         }
     }
 

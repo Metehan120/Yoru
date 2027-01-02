@@ -112,7 +112,7 @@ fn render(ui: &mut Ui, cx: &Cx) {
 
     let filter = cx.filter.get();
     if let Some(column) = cx.column.get() {
-        ui.clear_children(column);
+        let _ = ui.clear_children(column);
         ui.child_of(column, |ui| {
             for (i, todo) in todos.iter().enumerate() {
                 if shown(filter, todo) {

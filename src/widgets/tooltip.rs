@@ -109,10 +109,10 @@ impl TooltipHandle {
             (state.waiting.take(), state.listener.take())
         };
         if let Some(task) = waiting {
-            ui.cancel(task);
+            let _ = ui.cancel(task);
         }
         if let Some(event) = listener {
-            ui.remove_event(event);
+            let _ = ui.remove_event(event);
         }
         self.remove(ui);
     }
@@ -138,7 +138,7 @@ impl TooltipHandle {
     fn remove(&self, ui: &mut Ui) {
         let shown = self.state.borrow_mut().shown.take();
         if let Some(id) = shown {
-            id.remove(ui);
+            let _ = id.remove(ui);
         }
     }
 

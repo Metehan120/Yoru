@@ -259,8 +259,8 @@ impl Popup {
                 }
             }
         }
-        self.backdrop.remove(ui);
-        ui.remove_event(self.escape);
+        let _ = self.backdrop.remove(ui);
+        let _ = ui.remove_event(self.escape);
     }
 
     /// Moves the highlight.

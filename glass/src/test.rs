@@ -419,7 +419,7 @@ fn a_removed_combo_box_is_freed() {
     tree.prepare();
     let root = combo.root;
     drop(combo);
-    tree.ui().remove_element(root);
+    let _ = tree.ui().remove_element(root);
     tree.prepare();
     assert_eq!(Rc::strong_count(&alive), 1);
 }
@@ -542,7 +542,7 @@ fn the_calendar_picks_a_day_zooms_out_and_is_freed() {
 
     let root = picker.root;
     drop(picker);
-    tree.ui().remove_element(root);
+    let _ = tree.ui().remove_element(root);
     tree.prepare();
     assert_eq!(Rc::strong_count(&alive), 1);
 }
@@ -658,7 +658,7 @@ fn glass_tabs_show_the_page_of_the_selected_tab() {
 
     // removed, nothing holds the handlers any more
     let root = tabs.root;
-    root.remove(&mut tree.ui());
+    let _ = root.remove(&mut tree.ui());
     tree.prepare();
     drop(tabs);
     assert_eq!(Rc::strong_count(&picked), 1);
@@ -1010,7 +1010,7 @@ fn a_menu_bar_goes_between_its_menus_and_is_freed() {
     // the menus are told of the bar, which must not keep them for good
     let root = bar.root;
     drop(bar);
-    root.remove(&mut tree.ui());
+    let _ = root.remove(&mut tree.ui());
     tree.prepare();
     assert_eq!(Rc::strong_count(&alive), 1);
 }
@@ -1043,7 +1043,7 @@ fn a_removed_glass_widget_frees_what_its_handlers_hold() {
                 let mut ui = tree.ui();
                 let $ui = &mut ui;
                 let root = $build;
-                root.remove($ui);
+                let _ = root.remove($ui);
             }
             tree.prepare();
             if Rc::strong_count(&marker) != 1 {

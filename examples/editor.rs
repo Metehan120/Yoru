@@ -696,7 +696,7 @@ impl Editor {
             return;
         };
         self.clamp_scroll(ui);
-        ui.clear_children(view);
+        let _ = ui.clear_children(view);
 
         let (width, height) = (self.size.x(), self.page());
         let (mut line, offset) = self.top(ui);
@@ -955,7 +955,7 @@ fn show_dialog(ui: &mut Ui, state: &Shared, e: &mut Editor, root: NodeId, kind: 
             Err(TryRecvError::Empty) => return,
             Err(TryRecvError::Disconnected) => None,
         };
-        ui.cancel(task);
+        let _ = ui.cancel(task);
         e.dialog = None;
         if let Some(path) = picked {
             match kind {

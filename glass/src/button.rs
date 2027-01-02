@@ -36,7 +36,7 @@ impl GlassButtonHandle {
     pub fn set_style(&self, ui: &mut Ui, style: GlassStyle) {
         self.fade.style.set(style);
         if let Some(task) = self.fade.task.take() {
-            ui.cancel(task);
+            let _ = ui.cancel(task);
         }
         self.fade.tint.set(style.tint);
         style.restyle(ui, self.root);
@@ -130,7 +130,7 @@ impl Fade {
     fn to(&self, ui: &mut Ui, root: FrameHandle, to: Color) {
         let style = self.style.get();
         if let Some(task) = self.task.take() {
-            ui.cancel(task);
+            let _ = ui.cancel(task);
         }
         let from = self.tint.get();
         let tint = self.tint.clone();

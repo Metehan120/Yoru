@@ -42,7 +42,7 @@ log.add(ui, |ui| {
 log.scroll_to(ui, Vec2::ZERO);
 
 // remove every line
-log.clear(ui);
+let _ = log.clear(ui);
 ```
 
 ## Splitter

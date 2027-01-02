@@ -357,7 +357,7 @@ impl Table {
 
     fn rematch(&mut self, ui: &mut Ui) {
         if let Some((overlay, _)) = self.overlay.take() {
-            ui.remove_element(overlay);
+            let _ = ui.remove_element(overlay);
         }
         for (_, sprite) in self.sprites.drain() {
             sprite.remove(ui);
@@ -377,7 +377,7 @@ impl Table {
         let duration = Duration::from_secs_f32(life);
         ui.animate(node, duration, Ease::Linear, move |ui, node, t| {
             if t >= 1.0 {
-                ui.remove_element(node);
+                let _ = ui.remove_element(node);
                 return;
             }
             let age = t * life;
@@ -419,7 +419,7 @@ impl Table {
             Ease::Linear,
             move |ui, node, t| {
                 if t >= 1.0 {
-                    ui.remove_element(node);
+                    let _ = ui.remove_element(node);
                 } else if let Some(mut text) = ui.text_mut(node) {
                     text.geometry.offset = at.lerp(up, t);
                 }
@@ -818,7 +818,7 @@ fn welcome(ui: &mut Ui, table: &Shared, waker: &Waker) -> FrameHandle {
                 .on_click(move |ui| {
                     with(&table, &waker, |t| {
                         if let Some(menu) = t.menu.take() {
-                            ui.remove_element(menu);
+                            let _ = ui.remove_element(menu);
                             t.started = true;
                         }
                     });

@@ -35,7 +35,7 @@ use yoru::{
 
 /// Draws the list again from the data.
 fn show(ui: &mut Ui, list: FrameHandle, todos: &[String]) {
-    list.clear(ui);
+    let _ = list.clear(ui);
     list.add(ui, |ui| {
         for todo in todos {
             Text::new(todo).build(ui);
@@ -113,8 +113,8 @@ If a state belongs to one part of the UI, remove it where you remove that part:
 ```rust,ignore
 Button::new("Close", 100.0, 36.0)
     .on_click(move |ui| {
-        panel.remove(ui);
-        ui.remove_state(todos.id);
+        let _ = panel.remove(ui);
+        let _ = ui.remove_state(todos.id);
     })
     .build(ui);
 ```

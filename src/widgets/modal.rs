@@ -116,7 +116,7 @@ impl ModalHandle {
             element.visible = false;
         }
         if let Some(escape) = self.state.escape.take() {
-            ui.remove_event(escape);
+            let _ = ui.remove_event(escape);
         }
     }
 
@@ -131,7 +131,7 @@ impl ModalHandle {
     /// Closes it and removes it, with the content, from the window.
     pub fn remove(&self, ui: &mut Ui) {
         self.close(ui);
-        self.root.remove(ui);
+        let _ = self.root.remove(ui);
     }
 
     /// Replaces the handler, see `Modal::on_close`.

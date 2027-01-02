@@ -144,7 +144,7 @@ impl MarkdownHandle {
     }
 
     fn rebuild(&self, ui: &mut Ui) {
-        self.root.clear(ui);
+        let _ = self.root.clear(ui);
         let blocks = parse::parse(&self.source.borrow());
         let (style, handlers) = (self.style.get(), self.handlers.clone());
         self.root.add(ui, |ui| {

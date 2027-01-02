@@ -52,7 +52,7 @@ impl GlassToggleHandle {
     pub fn set_style(&self, ui: &mut Ui, style: GlassStyle) {
         self.style.set(style);
         if let Some(task) = self.task.take() {
-            ui.cancel(task);
+            let _ = ui.cancel(task);
         }
         let (at, tint) = target(self.is_on(), style);
         self.tint.set(tint);
@@ -80,7 +80,7 @@ impl GlassToggleHandle {
             return;
         }
         if let Some(task) = self.task.take() {
-            ui.cancel(task);
+            let _ = ui.cancel(task);
         }
         let Some(from) = self.knob.get_mut(ui).map(|knob| knob.geometry.offset) else {
             return;

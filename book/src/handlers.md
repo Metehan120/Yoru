@@ -17,7 +17,7 @@ if let Some(mut handlers) = card.set_handlers(ui) {
         .on_hover(move |_, _, (mut style, _)| style.color = hovered)
         .on_leave(move |_, _, (mut style, _)| style.color = idle)
         .on_click(|ui, card, _| {
-            card.remove(ui);
+            let _ = card.remove(ui);
         });
 }
 ```

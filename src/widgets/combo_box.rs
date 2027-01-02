@@ -457,10 +457,10 @@ impl ComboBoxHandle {
         let (open, escape) = (state.open.take(), state.escape.take());
         drop(state);
         if let Some(escape) = escape {
-            ui.remove_event(escape);
+            let _ = ui.remove_event(escape);
         }
         if let Some(list) = open {
-            list.list.remove(ui);
+            let _ = list.list.remove(ui);
         }
     }
 }

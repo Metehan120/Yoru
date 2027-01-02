@@ -145,7 +145,7 @@ impl Sprite {
     }
 
     pub fn remove(self, ui: &mut Ui) {
-        ui.remove_element(self.face);
+        let _ = ui.remove_element(self.face);
     }
 
     /// Moves toward the pose. Returns whether it is still moving.

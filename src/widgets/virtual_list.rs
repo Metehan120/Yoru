@@ -174,7 +174,7 @@ impl State {
     }
 
     fn reset(&mut self, ui: &mut Ui, count: usize) {
-        self.spacer.clear(ui);
+        let _ = self.spacer.clear(ui);
         self.rows.clear();
         self.range = None;
         self.count = count;
@@ -273,7 +273,7 @@ impl State {
                 .collect();
             for i in gone {
                 if let Some(row) = self.rows.remove(&i) {
-                    row.id.remove(ui);
+                    let _ = row.id.remove(ui);
                 }
             }
             for i in first..end {

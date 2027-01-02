@@ -60,7 +60,7 @@ impl Mark {
 
     fn set(&self, ui: &mut Ui, on: bool) {
         if let Some(task) = self.task.take() {
-            ui.cancel(task);
+            let _ = ui.cancel(task);
         }
         let (from, to) = (self.shown.get(), if on { 1.0 } else { 0.0 });
         let mark = self.clone();

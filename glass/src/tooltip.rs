@@ -91,10 +91,10 @@ impl GlassTooltipHandle {
     /// Takes it away, or stops it from showing, until the mouse comes over again.
     pub fn hide(&self, ui: &mut Ui) {
         if let Some(task) = self.state.waiting.take() {
-            ui.cancel(task);
+            let _ = ui.cancel(task);
         }
         if let Some(listener) = self.state.listener.take() {
-            ui.remove_event(listener);
+            let _ = ui.remove_event(listener);
         }
         self.remove(ui);
     }
@@ -118,7 +118,7 @@ impl GlassTooltipHandle {
 
     fn remove(&self, ui: &mut Ui) {
         if let Some((tip, hook)) = self.state.shown.take() {
-            tip.remove(ui);
+            let _ = tip.remove(ui);
             ui.remove_on_layout(hook);
         }
     }

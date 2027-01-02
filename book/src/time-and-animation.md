@@ -14,7 +14,7 @@ save.root.after(ui, Duration::from_secs(2), move |ui, _| {
 
 // again and again, until cancelled
 let blink = save.root.every(ui, Duration::from_millis(500), |_, _| println!("blink"));
-ui.cancel(blink);
+let _ = ui.cancel(blink);
 ```
 
 A task from `after` or `every` belongs to an element and is dropped with it. For one that belongs to the window, use `timeout` and `interval`:
@@ -24,7 +24,7 @@ A task from `after` or `every` belongs to an element and is dropped with it. For
 ui.timeout(Duration::from_secs(2), |ui| ui.set_title("still here"));
 
 let autosave = ui.interval(Duration::from_secs(60), |_| println!("saved"));
-ui.cancel(autosave);
+let _ = ui.cancel(autosave);
 ```
 
 ## Animations

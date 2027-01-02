@@ -26,4 +26,12 @@ pub enum UiError {
     ButtonUp,
     #[error("the desktop would not move the window")]
     WindowNotMoved,
+    #[error("there is no font in the data")]
+    BadFont,
+    #[error("the task is done or cancelled, or is of another window")]
+    NoTask,
+    #[error("the event handler was removed, or is of another window")]
+    NoEvent,
+    #[error("the state was removed, or is of another window")]
+    NoState,
 }

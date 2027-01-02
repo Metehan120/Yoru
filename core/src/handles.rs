@@ -29,7 +29,7 @@ macro_rules! handle {
             }
 
             /// Takes it away with everything under it, as `Ui::remove_element` does.
-            pub fn remove(self, ui: &mut Ui) -> bool {
+            pub fn remove(self, ui: &mut Ui) -> Result<(), UiError> {
                 ui.remove_element(self.id)
             }
 
@@ -195,7 +195,7 @@ macro_rules! container {
             }
 
             /// Removes the children.
-            pub fn clear(self, ui: &mut Ui) -> bool {
+            pub fn clear(self, ui: &mut Ui) -> Result<(), UiError> {
                 ui.clear_children(self.id)
             }
 

@@ -247,7 +247,7 @@ struct Tile {
 impl Tile {
     fn set(&self, ui: &mut Ui, color: Color) {
         if let Some(task) = self.fade.take() {
-            ui.cancel(task);
+            let _ = ui.cancel(task);
         }
         if let Some(mut frame) = self.frame.get_mut(ui) {
             frame.style.color = color;
@@ -256,7 +256,7 @@ impl Tile {
 
     fn fade_to(&self, ui: &mut Ui, to: Color) {
         if let Some(task) = self.fade.take() {
-            ui.cancel(task);
+            let _ = ui.cancel(task);
         }
         let Some(from) = self.frame.get_mut(ui).map(|frame| frame.style.color) else {
             return;
@@ -531,7 +531,7 @@ impl GlassDatePickerHandle {
     /// Stops a slide, and puts what slides back in place.
     fn rest_grids(&self, ui: &mut Ui) {
         if let Some(task) = self.calendar.slide.take() {
-            ui.cancel(task);
+            let _ = ui.cancel(task);
         }
         let Calendar { grids, days, .. } = self.calendar;
         for (id, at) in [

@@ -769,7 +769,7 @@ fn wake(ui: &mut Ui, glasses: &Shared) {
         if !moves {
             own.running = false;
             if let Some(task) = *running.borrow() {
-                ui.cancel(task);
+                let _ = ui.cancel(task);
             }
         }
     });

@@ -1432,7 +1432,7 @@ fn a_combo_box_shows_what_fits_and_picks_from_it() {
 
     // and the list goes with the field
     open(&mut tree);
-    tree.ui().remove_element(combo.root);
+    let _ = tree.ui().remove_element(combo.root);
     tree.prepare();
     assert!(tree.nodes.roots.is_empty() && !combo.is_open());
 }
@@ -1859,7 +1859,7 @@ fn a_removed_color_picker_is_freed() {
         .build(&mut tree.ui())
         .root;
     assert_eq!(Rc::strong_count(&alive), 2);
-    tree.ui().remove_element(root);
+    let _ = tree.ui().remove_element(root);
     assert_eq!(Rc::strong_count(&alive), 1);
 }
 
@@ -2223,7 +2223,7 @@ fn a_menu_bar_runs_shortcuts_until_it_is_removed() {
     bar.close(&mut ui);
     assert!(!bar.menu(0).unwrap().is_open());
 
-    bar.root.remove(&mut ui);
+    let _ = bar.root.remove(&mut ui);
     tree.run_hooks(|hooks| &hooks.layout);
     tree.keyboard(&event);
     assert_eq!(picked.take(), None);
@@ -2378,7 +2378,7 @@ fn a_removed_widget_frees_what_its_handlers_hold() {
                 let mut ui = tree.ui();
                 let $ui = &mut ui;
                 let root = $build;
-                root.remove($ui);
+                let _ = root.remove($ui);
             }
             tree.prepare();
             if Rc::strong_count(&marker) != 1 {

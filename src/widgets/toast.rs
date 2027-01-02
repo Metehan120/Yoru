@@ -124,11 +124,11 @@ impl ToastHandle {
             });
             if let Some(mut element) = id.get_mut(ui) {
                 element.set_on_click(move |ui, _| {
-                    id.remove(ui);
+                    let _ = id.remove(ui);
                 });
             }
             id.after(ui, self.duration, |ui, id| {
-                id.remove(ui);
+                let _ = id.remove(ui);
             });
         });
         shown.expect("child_of runs its closure")
@@ -136,7 +136,7 @@ impl ToastHandle {
 
     /// Takes away every message.
     pub fn clear(&self, ui: &mut Ui) {
-        self.root.clear(ui);
+        let _ = self.root.clear(ui);
     }
 }
 

@@ -150,7 +150,7 @@ fn a_tooltip_goes_with_its_target() {
         .attach(&mut tree.ui(), target);
     tooltip.enter(&mut tree.ui());
     tree.run_tasks(Instant::now());
-    tree.ui().remove_element(target);
+    let _ = tree.ui().remove_element(target);
     tree.run_updates();
     assert!(!tooltip.is_shown() && tree.nodes.roots.is_empty());
 }
@@ -394,7 +394,7 @@ fn a_filling_virtual_list_follows_the_size_of_its_parent() {
     assert!(tree.nodes.is_dirty());
 
     // a removed list lets go of its hook
-    tree.ui().remove_element(parent);
+    let _ = tree.ui().remove_element(parent);
     tree.prepare();
 }
 
@@ -510,7 +510,7 @@ fn a_scroll_position_is_kept_within_the_content_of_the_same_layout() {
         // content that shrinks takes the position with it
         assert_eq!(scroll(300.0, None), 200.0);
         assert_eq!(scroll(50.0, None), 0.0);
-        tree.ui().remove_element(root);
+        let _ = tree.ui().remove_element(root);
     }
 }
 

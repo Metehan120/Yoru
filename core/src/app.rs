@@ -766,6 +766,7 @@ impl<const DEBUG: bool> App<DEBUG> {
                     }
                     if let Some(spec) = spec {
                         let background = spec.background;
+                        let events = spec.events.clone();
                         match spec.show() {
                             Ok(icon) => {
                                 self.tray = Some((from, icon));
@@ -775,7 +776,11 @@ impl<const DEBUG: bool> App<DEBUG> {
                                     screen.tree.window.tray_background = background;
                                 }
                             }
-                            Err(error) => eprintln!("yoru: no tray icon: {error}"),
+                            Err(error) => {
+                                // the window that asked is gone if this is not taken
+                                let _ =
+                                    events.send(crate::tray::TrayEvent::Refused(error.to_string()));
+                            }
                         }
                     }
                 }

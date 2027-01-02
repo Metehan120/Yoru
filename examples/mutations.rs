@@ -46,7 +46,7 @@ fn remove_first(ui: &mut Ui, list: &mut List) {
     if !list.rows.is_empty() {
         let row = list.rows.remove(0);
         // takes the children with it
-        ui.remove_element(row.frame);
+        let _ = ui.remove_element(row.frame);
         list.removed = Some(row);
     }
 }

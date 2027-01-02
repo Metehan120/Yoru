@@ -17,6 +17,7 @@ const ITEM: &str = "yoru-tray-";
 
 type OnClick = Box<dyn FnMut(&mut Ui)>;
 type OnSelect = Box<dyn FnMut(&mut Ui, usize)>;
+type OnError = Box<dyn FnMut(&mut Ui, &str)>;
 
 pub(crate) enum Entry {
     Item { label: String, enabled: bool },
@@ -57,6 +58,7 @@ pub struct Tray {
     pub(crate) entries: Vec<Entry>,
     pub(crate) on_click: Option<OnClick>,
     pub(crate) on_select: Option<OnSelect>,
+    pub(crate) on_error: Option<OnError>,
     pub(crate) background: bool,
 }
 
@@ -71,6 +73,7 @@ impl Tray {
             entries: Vec::new(),
             on_click: None,
             on_select: None,
+            on_error: None,
             background: false,
         }
     }
@@ -123,12 +126,21 @@ impl Tray {
         self.on_select = Some(Box::new(f));
         self
     }
+
+    /// Called with the system's reason if it would not take the icon. That is only known once the
+    /// app runs, after `set_tray` returned. Without this it is written to standard error.
+    pub fn on_error(mut self, f: impl FnMut(&mut Ui, &str) + 'static) -> Self {
+        self.on_error = Some(Box::new(f));
+        self
+    }
 }
 
 /// What the user did with the icon.
 pub(crate) enum TrayEvent {
     Click,
     Item(usize),
+    /// The icon could not be made.
+    Refused(String),
 }
 
 /// What the app builds the icon from, on the thread of its event loop.

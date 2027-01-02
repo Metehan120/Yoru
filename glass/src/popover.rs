@@ -43,7 +43,7 @@ impl GlassPopoverHandle {
         self.close(ui);
         let at = below(area.pos, area.size.y(), self.size, ui.window_size());
         if let Some(task) = self.hiding.take() {
-            ui.cancel(task);
+            let _ = ui.cancel(task);
         }
         if let Some(mut shade) = self.root.get_mut(ui) {
             shade.visible = true;
@@ -87,9 +87,9 @@ impl GlassPopoverHandle {
     pub fn remove(&self, ui: &mut Ui) {
         self.close(ui);
         if let Some(task) = self.hiding.take() {
-            ui.cancel(task);
+            let _ = ui.cancel(task);
         }
-        self.root.remove(ui);
+        let _ = self.root.remove(ui);
     }
 
     /// The content is kept for the next time it opens.
@@ -97,7 +97,7 @@ impl GlassPopoverHandle {
         let Some(escape) = self.escape.take() else {
             return;
         };
-        ui.remove_event(escape);
+        let _ = ui.remove_event(escape);
         // or typing would go on in a field that cannot be seen
         if ui.focused().and_then(|id| ui.root_of(id)) == Some(self.root.id) {
             ui.blur();

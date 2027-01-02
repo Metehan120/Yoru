@@ -50,7 +50,7 @@ You control that space yourself: `ui.unload_texture(id)` frees it, and `ui.load_
 
 ```rust,ignore
 // drop the pixels while it is not needed
-ui.unload_texture(photo);
+let _ = ui.unload_texture(photo);
 
 // and give them back later
 ui.load_texture(photo, vec![255u8; 4], 1, 1)?;

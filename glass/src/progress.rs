@@ -45,7 +45,7 @@ impl GlassProgressBarHandle {
         let value = value.clamp(0.0, 1.0);
         self.value.set(value);
         if let Some(task) = self.task.take() {
-            ui.cancel(task);
+            let _ = ui.cancel(task);
         }
         let Some(Size::Px(from)) = self.fill.get_mut(ui).map(|fill| fill.geometry.width) else {
             return;

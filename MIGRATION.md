@@ -70,6 +70,20 @@ let _ = ui.focus(field);
 
 Where you only need yes or no, add `.is_ok()`. The `focus` of a widget handle, such as `TextInputHandle`, returns the same.
 
+Removing and cancelling say why they did nothing too: `remove_element`, `clear_children`, `unload_texture`, `cancel`, `remove_event`, `remove_state`, and `remove` and `clear` on a handle.
+
+```rust,ignore
+// 0.1.2
+if ui.remove_element(row) { /* ... */ }
+ui.cancel(blink);
+
+// 0.2
+if ui.remove_element(row).is_ok() { /* ... */ }
+let _ = ui.cancel(blink);
+```
+
+`load_font` returns `Result<Font, UiError>` instead of an `Option`.
+
 ### `disable_global_select` is `set_global_select`
 
 It takes whether selecting across texts is on, so the value turns around.
@@ -102,6 +116,7 @@ A `WindowOptions { .. }` with every field written out no longer builds. Start fr
 
 ## What behaves differently
 
+- **Window settings are kept.** `set_title`, `set_fullscreen` and the others like them now work in `setup`, before there is a window, where they did nothing. A window that is hidden and shown again keeps them.
 - **Widgets animate.** Hover colors fade, and marks, lists and popups move into place. `GlobalWidgetTheme::set_animations(false)` turns it off and `animated(None)` on a builder does for one widget, and a `Headless` screenshot needs `advance` first to show where an animation ends.
 - **Tab moves the focus.** A key handler that wants Tab for itself needs `ui.set_keeps_tab(id, true)`, and `ui.set_tab_focus(false)` turns it off for a window.
 - **Enter and Space** click a focused node that has only a click handler.
@@ -137,7 +152,7 @@ if let Some(mut handlers) = card.set_handlers(ui) {
         .on_hover(|_, _, (mut style, _)| style.color = hover)
         .on_leave(|_, _, (mut style, _)| style.color = normal)
         .on_click(|ui, card, _| {
-            card.remove(ui);
+            let _ = card.remove(ui);
         });
 }
 ```

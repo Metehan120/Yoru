@@ -173,7 +173,7 @@ impl Popup {
 
     pub fn close(&self, ui: &mut Ui) {
         if let Some((backdrop, escape)) = self.0.take() {
-            ui.remove_event(escape);
+            let _ = ui.remove_event(escape);
             let motion = self.1.borrow().motion;
             shut(ui, backdrop, time(motion, SHUT));
             let (before, list) = {
@@ -287,8 +287,8 @@ impl Popup {
         // a list that is only given other rows stays where it is
         let fresh = !self.is_open();
         if let Some((backdrop, escape)) = self.0.take() {
-            ui.remove_event(escape);
-            backdrop.remove(ui);
+            let _ = ui.remove_event(escape);
+            let _ = backdrop.remove(ui);
         }
         let height = height(rows);
         let scrolls = rows.iter().map(Row::height).sum::<f32>() > VISIBLE as f32 * ROW;
@@ -462,7 +462,7 @@ pub(crate) fn shut(ui: &mut Ui, shade: FrameHandle, time: Duration) {
         shrink(ui, card, time);
     }
     ui.timeout(time, move |ui| {
-        shade.remove(ui);
+        let _ = shade.remove(ui);
     });
 }
 

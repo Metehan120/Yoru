@@ -51,7 +51,7 @@ impl GlassModalHandle {
             return;
         }
         if let Some(task) = self.hiding.take() {
-            ui.cancel(task);
+            let _ = ui.cancel(task);
         }
         if let Some(mut element) = self.root.get_mut(ui) {
             element.visible = true;
@@ -88,9 +88,9 @@ impl GlassModalHandle {
     pub fn remove(&self, ui: &mut Ui) {
         self.close(ui);
         if let Some(task) = self.hiding.take() {
-            ui.cancel(task);
+            let _ = ui.cancel(task);
         }
-        self.root.remove(ui);
+        let _ = self.root.remove(ui);
     }
 
     /// Replaces the handler, see `GlassModal::on_close`.
@@ -131,7 +131,7 @@ impl GlassModalHandle {
         });
         self.hiding.set(Some(task));
         if let Some(escape) = self.escape.take() {
-            ui.remove_event(escape);
+            let _ = ui.remove_event(escape);
         }
     }
 }

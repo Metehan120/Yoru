@@ -193,7 +193,7 @@ impl Ui<'_> {
     /// # use yoru::{widgets::{Button, ButtonStyle, Text}, utils::Font};
     /// # fn demo(ui: &mut yoru::Ui) {
     /// if let Ok(data) = std::fs::read("Inter.ttf")
-    ///     && let Some(inter) = ui.load_font(data)
+    ///     && let Ok(inter) = ui.load_font(data)
     /// {
     ///     ui.set_default_font(inter);
     /// }
@@ -204,14 +204,15 @@ impl Ui<'_> {
     ///     .build(ui);
     /// # }
     /// ```
-    pub fn load_font(&mut self, data: Vec<u8>) -> Option<Font> {
+    pub fn load_font(&mut self, data: Vec<u8>) -> Result<Font, UiError> {
         let mut found = cosmic_text::fontdb::Database::new();
         found.load_font_data(data.clone());
-        let font = Font::named(&found.faces().next()?.families.first()?.0);
+        let family = found.faces().next().and_then(|face| face.families.first());
+        let font = Font::named(&family.ok_or(UiError::BadFont)?.0);
         self.tree.requests.push(Request::Font(data.clone()));
         self.tree.new_fonts.push(data);
         self.tree.apply_fonts();
-        Some(font)
+        Ok(font)
     }
 
     /// What `Font::Default` stands for, in all windows.
@@ -292,6 +293,7 @@ impl Ui<'_> {
     /// ```
     pub fn set_fullscreen(&mut self, on: bool) {
         use winit::monitor::Fullscreen;
+        self.tree.window.wanted.fullscreen = Some(on);
         if let Some(w) = &self.tree.window.handle {
             w.set_fullscreen(on.then_some(Fullscreen::Borderless(None)));
         }
@@ -299,15 +301,17 @@ impl Ui<'_> {
 
     /// Whether the window is fullscreen.
     pub fn is_fullscreen(&self) -> bool {
-        self.tree
-            .window
-            .handle
-            .as_ref()
-            .is_some_and(|w| w.fullscreen().is_some())
+        let window = &self.tree.window;
+        window.handle.as_ref().map_or_else(
+            // what was asked for, until there is a window
+            || window.wanted.fullscreen == Some(true),
+            |w| w.fullscreen().is_some(),
+        )
     }
 
     /// Maximizes the window or restores it.
     pub fn set_maximized(&mut self, on: bool) {
+        self.tree.window.wanted.maximized = Some(on);
         if let Some(w) = &self.tree.window.handle {
             w.set_maximized(on);
         }
@@ -315,11 +319,12 @@ impl Ui<'_> {
 
     /// Whether the window is maximized.
     pub fn is_maximized(&self) -> bool {
-        self.tree
-            .window
-            .handle
-            .as_ref()
-            .is_some_and(|w| w.is_maximized())
+        let window = &self.tree.window;
+        window.handle.as_ref().map_or_else(
+            // what was asked for, until there is a window
+            || window.wanted.maximized == Some(true),
+            |w| w.is_maximized(),
+        )
     }
 
     /// Minimizes the window, which the desktop may ignore (Wayland cannot restore it).
@@ -331,6 +336,7 @@ impl Ui<'_> {
 
     /// Shows or hides the title bar and borders.
     pub fn set_decorations(&mut self, on: bool) {
+        self.tree.window.wanted.decorations = Some(on);
         if let Some(w) = &self.tree.window.handle {
             w.set_decorations(on);
         }
@@ -338,6 +344,7 @@ impl Ui<'_> {
 
     /// Lets the user resize the window or not.
     pub fn set_resizable(&mut self, on: bool) {
+        self.tree.window.wanted.resizable = Some(on);
         if let Some(w) = &self.tree.window.handle {
             w.set_resizable(on);
         }
@@ -345,6 +352,7 @@ impl Ui<'_> {
 
     /// Changes the window title.
     pub fn set_title(&mut self, title: &str) {
+        self.tree.window.wanted.title = Some(title.to_string());
         if let Some(w) = &self.tree.window.handle {
             w.set_title(title);
         }
@@ -352,6 +360,7 @@ impl Ui<'_> {
 
     /// Keeps the window over or under the others, which Wayland has no way to ask for.
     pub fn set_window_level(&mut self, level: winit::window::WindowLevel) {
+        self.tree.window.wanted.level = Some(level);
         if let Some(w) = &self.tree.window.handle {
             w.set_window_level(level);
         }
@@ -359,6 +368,7 @@ impl Ui<'_> {
 
     /// The smallest the window can be made, in logical pixels. `None` takes the limit away.
     pub fn set_min_window_size(&mut self, size: Option<Vec2>) {
+        self.tree.window.wanted.min_size = Some(size);
         if let Some(w) = &self.tree.window.handle {
             w.set_min_surface_size(size.map(logical));
         }
@@ -366,6 +376,7 @@ impl Ui<'_> {
 
     /// The biggest the window can be made, in logical pixels. `None` takes the limit away.
     pub fn set_max_window_size(&mut self, size: Option<Vec2>) {
+        self.tree.window.wanted.max_size = Some(size);
         if let Some(w) = &self.tree.window.handle {
             w.set_max_surface_size(size.map(logical));
         }
@@ -447,12 +458,13 @@ impl Ui<'_> {
             entries,
             mut on_click,
             mut on_select,
+            mut on_error,
             background,
         } = tray;
         let icon = tray_icon::Icon::from_rgba(rgba, width, height)
             .map_err(|_| UiError::ImageSize { width, height })?;
         if let Some(old) = self.tree.tray.take() {
-            self.cancel(old);
+            let _ = self.cancel(old);
         }
         let events = self.on_message(move |ui, event| match event {
             TrayEvent::Click => {
@@ -465,6 +477,10 @@ impl Ui<'_> {
                     f(ui, item);
                 }
             }
+            TrayEvent::Refused(reason) => match &mut on_error {
+                Some(f) => f(ui, &reason),
+                None => eprintln!("yoru: no tray icon: {reason}"),
+            },
         });
         self.tree.tray = Some(events.task());
         self.tree
@@ -483,7 +499,7 @@ impl Ui<'_> {
     #[cfg(feature = "tray")]
     pub fn remove_tray(&mut self) {
         if let Some(old) = self.tree.tray.take() {
-            self.cancel(old);
+            let _ = self.cancel(old);
         }
         self.tree.requests.push(Request::Tray(None));
     }
@@ -1060,10 +1076,15 @@ impl Ui<'_> {
     }
 
     /// Removes a frame's image. False if there was none.
-    pub fn unload_texture(&mut self, id: impl Into<NodeId>) -> bool {
+    pub fn unload_texture(&mut self, id: impl Into<NodeId>) -> Result<(), UiError> {
         let id = id.into();
-        self.frame_mut(id)
-            .is_some_and(|mut f| f.borrow_mut().unload_texture())
+        if !self.tree.nodes.contains(id) {
+            return Err(UiError::NoNode);
+        }
+        let mut frame = self.frame_mut(id).ok_or(UiError::NotFrame)?;
+        // one without an image is as asked already
+        frame.borrow_mut().unload_texture();
+        Ok(())
     }
 
     /// Gives a frame an image of RGBA pixels, replacing any it had. The length has to match the size.
@@ -1147,9 +1168,12 @@ impl Ui<'_> {
     /// });
     /// # }
     /// ```
-    pub fn remove_element(&mut self, id: impl Into<NodeId>) -> bool {
+    pub fn remove_element(&mut self, id: impl Into<NodeId>) -> Result<(), UiError> {
         let id = id.into();
-        self.tree.remove_element(id)
+        self.tree
+            .remove_element(id)
+            .then_some(())
+            .ok_or(UiError::NoNode)
     }
 
     /// Whether the node `id` names is gone: removed, itself or with a parent. A hidden node is not
@@ -1374,8 +1398,10 @@ impl Ui<'_> {
     }
 
     /// Stops a task or an animation. False if it already finished.
-    pub fn cancel(&mut self, task: TaskId) -> bool {
-        self.tree.tasks.cancel(task) || self.tree.animations.cancel(task)
+    pub fn cancel(&mut self, task: TaskId) -> Result<(), UiError> {
+        (self.tree.tasks.cancel(task) || self.tree.animations.cancel(task))
+            .then_some(())
+            .ok_or(UiError::NoTask)
     }
 
     /// Every key event of the window, whatever has the focus.
@@ -1578,8 +1604,12 @@ impl Ui<'_> {
     }
 
     /// Removes a window-wide handler. False if it was gone already.
-    pub fn remove_event(&mut self, id: EventId) -> bool {
-        self.tree.globals.remove(id)
+    pub fn remove_event(&mut self, id: EventId) -> Result<(), UiError> {
+        self.tree
+            .globals
+            .remove(id)
+            .then_some(())
+            .ok_or(UiError::NoEvent)
     }
 
     /// Turns the debug overlay of this window on or off. Only a `DebugApp` has one, and F12
@@ -2019,9 +2049,12 @@ impl Ui<'_> {
     /// });
     /// # }
     /// ```
-    pub fn clear_children(&mut self, id: impl Into<NodeId>) -> bool {
+    pub fn clear_children(&mut self, id: impl Into<NodeId>) -> Result<(), UiError> {
         let id = id.into();
-        self.tree.clear_children(id)
+        self.tree
+            .clear_children(id)
+            .then_some(())
+            .ok_or(UiError::NoNode)
     }
 
     /// Draws again on the next frame, for a change nothing is told about, such as what a `Canvas`
@@ -2083,8 +2116,11 @@ impl Ui<'_> {
 
     /// Drops a state. False if it was already removed. A handle from `shared_state` keeps the
     /// value alive until it is dropped.
-    pub fn remove_state(&mut self, id: StateId) -> bool {
-        self.tree.remove_state(id)
+    pub fn remove_state(&mut self, id: StateId) -> Result<(), UiError> {
+        self.tree
+            .remove_state(id)
+            .then_some(())
+            .ok_or(UiError::NoState)
     }
 }
 

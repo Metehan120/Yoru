@@ -120,7 +120,7 @@ impl GlassSliderHandle {
 
     fn hold(&self, ui: &mut Ui, held: bool) {
         if let Some(task) = self.task.take() {
-            ui.cancel(task);
+            let _ = ui.cancel(task);
         }
         let (from, to) = (self.held.get(), if held { 1.0 } else { 0.0 });
         let inner = self.clone();

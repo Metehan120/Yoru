@@ -15,7 +15,7 @@ if let Some(style) = title.get_style(ui) {
     style.color = Color::hex(0xFFB454);
 }
 
-title.remove(ui);
+let _ = title.remove(ui);
 ```
 
 `get_mut` gives the whole element, `get_geometry` and `get_style` only that part. See [Elements and handles](elements.md).
@@ -33,7 +33,7 @@ if let Some(mut handlers) = card.set_handlers(ui) {
         .on_hover(move |_, _, (mut style, _)| style.color = hovered)
         .on_leave(move |_, _, (mut style, _)| style.color = idle)
         .on_click(|ui, card, _| {
-            card.remove(ui);
+            let _ = card.remove(ui);
         });
 }
 ```

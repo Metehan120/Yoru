@@ -85,7 +85,7 @@ impl GlassTabBarHandle {
             return;
         }
         if let Some(task) = self.task.take() {
-            ui.cancel(task);
+            let _ = ui.cancel(task);
         }
         let Some(from) = self.lens.get_mut(ui).map(|lens| {
             let Size::Px(width) = lens.geometry.width else {

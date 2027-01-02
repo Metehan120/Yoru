@@ -328,7 +328,7 @@ fn add_cards(ui: &mut Ui, cx: &Cx, grid: &Rc<RefCell<Grid>>, shows: &[Show]) {
 fn clear(ui: &mut Ui, grid: &Rc<RefCell<Grid>>) {
     let frame = grid.borrow().frame;
     grid.borrow_mut().cards.clear();
-    ui.clear_children(frame);
+    let _ = ui.clear_children(frame);
 }
 
 fn rebuild_favorites(ui: &mut Ui, cx: &Cx) {

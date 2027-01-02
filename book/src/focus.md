@@ -41,11 +41,11 @@ Escape closes only what was opened last, so a list in a modal closes without the
 
 ```rust,ignore
 let escape = ui.on_escape(move |ui| {
-    panel.remove(ui);
+    let _ = panel.remove(ui);
 });
 
 // when it is closed another way
-ui.remove_event(escape);
+let _ = ui.remove_event(escape);
 ```
 
 ## Keys of the widgets

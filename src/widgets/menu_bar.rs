@@ -329,7 +329,7 @@ fn shortcuts(ui: &mut Ui, bar: &MenuBarHandle) {
     hook.set(Some(ui.add_on_layout(move |ui| {
         if root.is_stale(ui) {
             for &event in &events {
-                ui.remove_event(event);
+                let _ = ui.remove_event(event);
             }
             if let Some(hook) = own.get() {
                 ui.remove_on_layout(hook);

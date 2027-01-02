@@ -24,7 +24,7 @@ impl ScrollAreaHandle {
 
     /// Removes all children.
     pub fn clear(&self, ui: &mut Ui) {
-        self.content.clear(ui);
+        let _ = self.content.clear(ui);
     }
 
     /// How far it is scrolled.

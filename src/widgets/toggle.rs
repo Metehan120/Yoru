@@ -132,7 +132,7 @@ impl ToggleHandle {
     fn apply(&self, ui: &mut Ui) {
         // or it would go on to what it was before
         if let Some(task) = self.running.take() {
-            ui.cancel(task);
+            let _ = ui.cancel(task);
         }
         let style = self.style.get();
         let on = self.on.get();

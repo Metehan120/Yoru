@@ -76,8 +76,8 @@ impl GlassCollapsibleHandle {
             return;
         }
         if let Some((slide, hide)) = self.tasks.take() {
-            ui.cancel(slide);
-            ui.cancel(hide);
+            let _ = ui.cancel(slide);
+            let _ = ui.cancel(hide);
         }
         if let Some(mut element) = self.body.get_mut(ui) {
             element.visible = true;

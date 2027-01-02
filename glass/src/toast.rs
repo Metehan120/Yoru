@@ -134,11 +134,11 @@ impl GlassToasts {
         let toast = toast.expect("child_of runs its closure");
         if let Some(mut element) = toast.get_mut(ui) {
             element.set_on_click(move |ui, _| {
-                toast.remove(ui);
+                let _ = toast.remove(ui);
             });
         }
         toast.after(ui, self.duration, |ui, id| {
-            id.remove(ui);
+            let _ = id.remove(ui);
         });
         toast
     }
@@ -146,7 +146,7 @@ impl GlassToasts {
     /// Takes away every message.
     pub fn clear(&self, ui: &mut Ui) {
         if let Some(stack) = self.stack.get().filter(|&id| !id.is_stale(ui)) {
-            stack.clear(ui);
+            let _ = stack.clear(ui);
         }
     }
 }

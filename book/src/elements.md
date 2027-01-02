@@ -11,7 +11,7 @@ if let Some(style) = title.get_style(ui) {
 }
 
 // remove it: the handle then finds nothing
-title.remove(ui);
+let _ = title.remove(ui);
 assert!(title.get_mut(ui).is_none());
 ```
 
@@ -52,7 +52,7 @@ let card = Rect::new(Size::Px(100.0), Size::Px(40.0), Color::hex(0x181A20)).buil
 let all = [title.id, card.id];
 
 for id in all {
-    ui.remove_element(id);
+    let _ = ui.remove_element(id);
 }
 ```
 
@@ -69,7 +69,7 @@ list.add(ui, |ui| {
 });
 
 // remove every row
-list.clear(ui);
+let _ = list.clear(ui);
 ```
 
 `child_of` adds under an existing element, `clear_children` empties it, and `remove_element` removes an element with everything under it, along with their tasks and animations. An id you kept may outlive its element: `ui.is_stale(id)` tells whether it is gone.

@@ -102,7 +102,7 @@ ui.set_global_select(false);
 
 ```rust,ignore
 if let Ok(file) = std::fs::read("assets/Inter.ttf")
-    && let Some(font) = ui.load_font(file)
+    && let Ok(font) = ui.load_font(file)
 {
     ui.set_default_font(font);
 }

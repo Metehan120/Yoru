@@ -88,6 +88,7 @@ app.screenshot()?.save_png("ui.png")?;
 - `ui.on_shortcut(Shortcut::cmd('s'), ..)` for keyboard shortcuts.
 - `MenuBar`, with shortcuts shown beside the items, and `TreeView`, which only builds the rows on screen and opens a node on a double click.
 - `Svg`, with the `svg` feature.
+- Failures say why: removing, cancelling and loading a font return `Result`. Window settings made in `setup` are no longer lost.
 - A system tray icon with a menu, and `ui.set_window_visible`. `Tray::run_in_background` keeps the app running when its window is closed, and `unsafe ui.set_run_in_background` does so without an icon.
 - `GlassTreeView` in `yoru-glass`.
 

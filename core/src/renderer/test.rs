@@ -371,9 +371,9 @@ fn animations_run_to_the_end_and_go_with_their_node() {
     assert!(tree.animations.is_empty());
 
     let cancelled = tree.ui().animate(id, duration, Ease::Out, step(&seen));
-    assert!(tree.ui().cancel(cancelled));
+    assert!(tree.ui().cancel(cancelled).is_ok());
     tree.ui().animate(id, duration, Ease::Out, step(&seen));
-    tree.ui().remove_element(id);
+    let _ = tree.ui().remove_element(id);
     assert!(tree.animations.is_empty());
 }
 
@@ -558,22 +558,6 @@ fn there_is_no_raw_window_before_the_window_exists() {
 }
 
 #[test]
-fn window_controls_do_nothing_before_the_window_exists() {
-    let mut tree = RenderTree::new();
-    let mut ui = tree.ui();
-    ui.set_fullscreen(true);
-    ui.set_maximized(true);
-    ui.set_title("x");
-    ui.set_window_level(crate::WindowLevel::AlwaysOnTop);
-    ui.set_min_window_size(Some(Vec2::splat(10.0)));
-    ui.set_max_window_size(None);
-    ui.request_window_size(Vec2::splat(100.0));
-    ui.focus_window();
-    assert!(ui.drag_window().is_err());
-    assert!(!ui.is_fullscreen() && !ui.is_maximized());
-}
-
-#[test]
 fn a_task_of_no_node_runs_and_outlives_nodes() {
     use std::time::{Duration, Instant};
 
@@ -590,7 +574,7 @@ fn a_task_of_no_node_runs_and_outlives_nodes() {
     assert!(tree.run_tasks(later));
     assert_eq!(runs.get(), 11);
 
-    assert!(tree.ui().cancel(repeating));
+    assert!(tree.ui().cancel(repeating).is_ok());
     assert!(!tree.run_tasks(later + Duration::from_secs(1)));
 }
 
@@ -635,7 +619,7 @@ fn a_message_handler_runs_only_when_woken_and_in_order() {
 fn a_message_handler_that_was_cancelled_hands_the_message_back() {
     let mut tree = RenderTree::new();
     let mailbox = tree.ui().on_message(|_, _: String| {});
-    assert!(tree.ui().cancel(mailbox.task()));
+    assert!(tree.ui().cancel(mailbox.task()).is_ok());
     assert!(!tree.tasks.wake(mailbox.task(), Instant::now()));
     assert_eq!(mailbox.send("late".to_string()), Err("late".to_string()));
 }
@@ -1317,8 +1301,8 @@ fn every_live_element_is_visited_once() {
         .ui()
         .frame(Frame::new(Size::Fill, Size::Fill, BLACK).visible(false));
     // a slot left empty, and one used again
-    tree.ui().remove_element(children[0]);
-    tree.ui().remove_element(children[1]);
+    let _ = tree.ui().remove_element(children[0]);
+    let _ = tree.ui().remove_element(children[1]);
     let size = Size::Px(10.0);
     let text = RawText::new("a".to_string(), size, size, 14.0, BLACK);
     let text = tree.ui().text(text);
@@ -1489,7 +1473,7 @@ fn a_node_is_scrolled_into_view_wherever_it_is() {
     let _ = tree.ui().scroll_to(large);
     settle(&mut tree);
     assert_eq!(scroll(&mut tree, page), [0.0, 30.0]);
-    tree.ui().remove_element(large);
+    let _ = tree.ui().remove_element(large);
     assert!(tree.ui().scroll_to(large).is_err());
 }
 
@@ -1659,7 +1643,7 @@ fn a_frame_can_have_several_updates() {
     tree.ui().on_update(frames[0], digit(4)).unwrap();
     tree.ui()
         .on_update(frames[0], move |ui, _| {
-            ui.remove_element(other);
+            let _ = ui.remove_element(other);
         })
         .unwrap();
     tree.ui().on_update(other, digit(5)).unwrap();
@@ -1700,14 +1684,14 @@ fn an_id_is_stale_once_its_node_is_gone() {
     assert!(!ui.is_stale(root) && !ui.is_stale(frames[0]) && !ui.is_stale(frames[1]));
     assert!(ui.is_stale(NodeId::DEAD));
 
-    ui.remove_element(frames[0]);
+    let _ = ui.remove_element(frames[0]);
     assert!(ui.is_stale(frames[0]) && !ui.is_stale(frames[1]));
     // a new node in the same slot does not bring the id back
     let next = ui.frame(clickable());
     assert_eq!(next.id.index, frames[0].index);
     assert!(ui.is_stale(frames[0]) && !ui.is_stale(next));
     // what was under a removed node goes too
-    ui.remove_element(root);
+    let _ = ui.remove_element(root);
     assert!(ui.is_stale(root) && ui.is_stale(frames[1]));
 }
 
@@ -1839,7 +1823,7 @@ fn a_glide_stays_with_what_was_scrolled() {
     assert_eq!(tree.ui().scroll_of(other).unwrap().y(), 0.0);
 
     // and it ends with its node
-    tree.ui().remove_element(id);
+    let _ = tree.ui().remove_element(id);
     assert!(!tree.glide(now + Duration::from_millis(32)));
     assert!(!tree.input.touchpad.gliding());
 }
@@ -1908,7 +1892,7 @@ fn a_touchpad_gesture_stays_with_the_node_it_started_on() {
     assert!(!tree.touchpad(rotate, TouchPhase::Started, Vec2::splat(50.0)));
     assert!(!tree.touchpad(rotate, TouchPhase::Moved, at));
     assert!(tree.touchpad(rotate, TouchPhase::Started, at));
-    tree.ui().remove_element(ids[1]);
+    let _ = tree.ui().remove_element(ids[1]);
     assert!(!tree.touchpad(rotate, TouchPhase::Moved, at));
 }
 
@@ -2334,7 +2318,7 @@ fn a_screen_reader_is_told_the_tree_you_built_and_then_what_changed() {
     assert!(update.tree.is_none());
 
     // a removed node leaves its parent, which is all that is sent
-    tree.ui().remove_element(other);
+    let _ = tree.ui().remove_element(other);
     let update = tree.access_update(&mut told);
     assert_eq!(update.nodes.len(), 1);
     assert_eq!(update.nodes[0].1.children().len(), 1);
@@ -2436,7 +2420,7 @@ fn a_handle_reads_changes_and_goes_stale_with_its_node() {
     frame.get_mut(&mut ui).unwrap().visible = false;
     assert!(!ui.is_shown(frame.id));
 
-    assert!(ui.remove_element(frame));
+    assert!(ui.remove_element(frame).is_ok());
     assert!(frame.get_mut(&mut ui).is_none());
 }
 
@@ -2455,11 +2439,11 @@ fn a_handle_adds_hides_clears_and_removes() {
     frame.get_mut(&mut ui).unwrap().visible = false;
     assert!(!child.is_shown(&ui));
 
-    assert!(frame.clear(&mut ui));
+    assert!(frame.clear(&mut ui).is_ok());
     assert!(child.is_stale(&ui) && frame.children(&ui).is_empty());
 
-    assert!(frame.remove(&mut ui));
-    assert!(frame.is_stale(&ui) && !frame.remove(&mut ui));
+    assert!(frame.remove(&mut ui).is_ok());
+    assert!(frame.is_stale(&ui) && frame.remove(&mut ui).is_err());
 }
 
 #[test]
@@ -2476,7 +2460,7 @@ fn set_handlers_sets_several_and_is_none_once_removed() {
         .on_key(|_, _, _| {});
     assert_eq!(frame.focus(&mut ui), Ok(()));
 
-    frame.remove(&mut ui);
+    let _ = frame.remove(&mut ui);
     assert!(frame.set_handlers(&mut ui).is_none());
 }
 
@@ -2492,7 +2476,7 @@ fn a_handle_gives_the_geometry_and_the_style() {
     assert_eq!(element.geometry.offset.get(), [3.0, 4.0]);
     assert_eq!(element.style.border, 2.0);
 
-    frame.remove(&mut ui);
+    let _ = frame.remove(&mut ui);
     assert!(frame.get_geometry(&mut ui).is_none() && frame.get_style(&mut ui).is_none());
 }
 
@@ -2511,7 +2495,7 @@ fn what_cannot_be_done_says_why() {
         })
     );
 
-    frame.remove(&mut ui);
+    let _ = frame.remove(&mut ui);
     assert_eq!(frame.focus(&mut ui), Err(UiError::NoNode));
     assert_eq!(frame.scroll_to(&mut ui), Err(UiError::NoNode));
 }
@@ -2644,7 +2628,7 @@ fn what_is_attached_to_a_shared_look_follows_it() {
     shared.set_value(&mut ui, "not a number").unwrap();
     assert_eq!(seen.get(), 2);
 
-    first.remove(&mut ui);
+    let _ = first.remove(&mut ui);
     assert_eq!(shared.attach(&mut ui, first), Err(UiError::NoNode));
     shared.set_value(&mut ui, 3u32).unwrap();
     assert_eq!(seen.get(), 2);
@@ -2666,4 +2650,54 @@ fn closing_a_window_that_runs_in_the_background_only_hides_it() {
     unsafe { tree.ui().set_run_in_background(false) };
     tree.close_asked();
     assert!(tree.quit);
+}
+
+#[test]
+fn what_is_not_there_to_remove_is_an_error_that_says_why() {
+    use crate::UiError;
+
+    let mut tree = RenderTree::new();
+    let mut ui = tree.ui();
+    let frame = ui.frame(Frame::new(Size::Px(1.0), Size::Px(1.0), BLACK));
+    assert_eq!(ui.unload_texture(frame), Ok(()));
+    assert_eq!(ui.remove_element(frame), Ok(()));
+    assert_eq!(ui.remove_element(frame), Err(UiError::NoNode));
+    assert_eq!(ui.clear_children(frame), Err(UiError::NoNode));
+    assert_eq!(ui.unload_texture(frame), Err(UiError::NoNode));
+
+    let task = ui.timeout(std::time::Duration::from_secs(1), |_| {});
+    assert_eq!(ui.cancel(task), Ok(()));
+    assert_eq!(ui.cancel(task), Err(UiError::NoTask));
+    let event = ui.on_keyboard_event(|_, _| {});
+    assert_eq!(ui.remove_event(event), Ok(()));
+    assert_eq!(ui.remove_event(event), Err(UiError::NoEvent));
+    let state = ui.add_state(0).id;
+    assert_eq!(ui.remove_state(state), Ok(()));
+    assert_eq!(ui.remove_state(state), Err(UiError::NoState));
+
+    assert_eq!(ui.load_font(vec![0; 16]), Err(UiError::BadFont));
+}
+
+#[test]
+fn window_settings_asked_for_before_there_is_a_window_are_kept() {
+    let mut tree = RenderTree::new();
+    let mut ui = tree.ui();
+    assert!(!ui.is_fullscreen() && !ui.is_maximized());
+    ui.set_fullscreen(true);
+    ui.set_maximized(true);
+    ui.set_title("x");
+    ui.set_window_level(crate::WindowLevel::AlwaysOnTop);
+    ui.set_min_window_size(Some(Vec2::splat(10.0)));
+    ui.set_max_window_size(None);
+    // these two need the window itself
+    ui.request_window_size(Vec2::splat(100.0));
+    ui.focus_window();
+    assert!(ui.drag_window().is_err());
+    assert!(ui.is_fullscreen() && ui.is_maximized());
+
+    let wanted = &tree.window.wanted;
+    assert_eq!(wanted.title.as_deref(), Some("x"));
+    assert_eq!(wanted.min_size, Some(Some(Vec2::splat(10.0))));
+    assert_eq!(wanted.max_size, Some(None));
+    assert!(wanted.resizable.is_none());
 }
