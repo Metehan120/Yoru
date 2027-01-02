@@ -5,7 +5,7 @@
 ```toml
 [dependencies]
 yoru = "0.2"
-yoru-glass = "0.2"
+yoru-glass = "0.1"
 ```
 
 ## Using them

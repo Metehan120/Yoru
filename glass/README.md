@@ -108,13 +108,13 @@ It minimizes, maximizes, closes and moves the window. It does not resize it from
 ```toml
 [dependencies]
 yoru = "0.2"
-yoru-glass = "0.2"
+yoru-glass = "0.1"
 ```
 
 Like those of `yoru`, they say nothing to a screen reader by themselves. Turn on the `accessibility` feature to describe them with `ui.access`, by the ids in their handles, see [Screen readers](https://yoru-gui.dev/book/accessibility.html).
 
 ```toml
-yoru-glass = { version = "0.2", features = ["accessibility"] }
+yoru-glass = { version = "0.1", features = ["accessibility"] }
 ```
 
 Glass has a theme of its own, apart from the one of `yoru`:
