@@ -85,7 +85,8 @@ The [website](https://yoru-gui.dev/) is the place to start for documentation, ex
 
 - **[The book](https://yoru-gui.dev/book/introduction.html)** teaches Yoru from a first window to widgets, layout, input, animation and drawing with the GPU.
 - **[The API reference](https://docs.rs/yoru)** has an example on most items. `cargo doc --open` builds the same offline.
-- **[What is new](UPDATES.md)** in each version, and what to change when you upgrade.
+- **[What is new](UPDATES.md)** in each version.
+- **[Migrating from 0.1.2 to 0.2](MIGRATION.md)**: what no longer builds or behaves differently, with code before and after.
 - **[ARCHITECTURE.md](ARCHITECTURE.md)** explains how it works inside, for people who want to change it.
 
 ## Showcase
