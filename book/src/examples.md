@@ -23,6 +23,7 @@ Clone the repository and run an example with `cargo run --release --example <nam
 | `round_clip` | What `.round_clip(true)` cuts: lists, images, text, tilted and nested panels, with a toggle to compare |
 | `screen_reader` | A [screen reader](accessibility.md) tree built by hand, with `--features accessibility` |
 | `theme` | Yoru's white theme, with a switch back to the dark one |
+| `shared_looks` | One switch that changes frames, texts, buttons and a layout gap |
 | `table` | A table of 100,000 rows to sort, resize, select and jump around in |
 
 ## Lantern Duel
