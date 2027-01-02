@@ -155,7 +155,9 @@ app.run()</pre></div>
         <div class="item">
           <div><h3>It notices what you changed</h3><p>You never say what to redraw. Reading marks nothing, and a style change only repaints instead of laying everything out again.</p></div>
           <div class="code snip"><pre><span class="c">// repaints only, no relayout</span>
-button.set_style(ui, style);</pre></div>
+<span class="k">if let</span> Some(style) = card.get_style(ui) {
+    style.color = hover;
+}</pre></div>
         </div>
       </div>
     </section>
@@ -166,7 +168,7 @@ button.set_style(ui, style);</pre></div>
       <div class="rows">
         <div class="item">
           <div><h3>Frame</h3><p>A box: color, shape, border, gradient, shadow, backdrop, texture and handlers.</p></div>
-          <div class="code snip"><pre><span class="k">let</span> box = Frame::new(Size::Px(200.0), Size::Px(48.0), color);</pre></div>
+          <div class="code snip"><pre><span class="k">let</span> card = Frame::new(Size::Px(200.0), Size::Px(48.0), color);</pre></div>
         </div>
         <div class="item">
           <div><h3>Text</h3><p>Shaped text that can be selected, with handlers.</p></div>

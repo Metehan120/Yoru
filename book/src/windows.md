@@ -78,6 +78,8 @@ ui.request_window_size(Vec2::new(960.0, 540.0));
 ui.focus_window();
 ```
 
+These can be called in `setup` or the `open_window` closure too, and take effect when the window opens.
+
 `ui.window_size()` and `ui.scale_factor()` describe the window. Before the window exists, in `setup` or the `open_window` closure, `window_size` is the size asked for, or `WindowOptions::DEFAULT_SIZE` (800 by 600). The window manager can still pick another size, so a layout built from it should follow `ui.on_resize`.
 
 `ui.system_theme()` is whether the system is set to light or dark, and `ui.on_system_theme` runs a closure with it before the first frame and after each change. Windows and macOS tell. On Linux it is `None` and the closure never runs, so build with the colors that should be there without it.
@@ -86,7 +88,7 @@ For an overlay that shows each node's box and what input goes where, see [Debugg
 
 ## Hiding and the system tray
 
-`ui.set_window_visible(false)` hides the window and keeps the app running, and `true` brings it back. The OS window is closed and a new one made, as Wayland can not hide one. Its title, size and whether it was maximized are kept. Size limits and the window level changed while running go back to those of its `WindowOptions`.
+`ui.set_window_visible(false)` hides the window and keeps the app running, and `true` brings it back. The OS window is closed and a new one made, as Wayland can not hide one. What you set while it ran is kept: title, size, maximized, fullscreen, decorations, resizable, level and size limits.
 
 With the `tray` feature, `ui.set_tray` puts an icon with a menu in the system tray, which is what brings a hidden window back:
 

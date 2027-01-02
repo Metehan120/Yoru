@@ -76,4 +76,4 @@ ColorPicker::new(240.0)
     .build(ui);
 ```
 
-Colors are opaque: an alpha you pass in is ignored. The knobs stick out by half their size at the edges, so leave them some room inside anything that clips. To open it from a button, put it in a [`Popover`](containers.md).
+Colors are opaque and an alpha you pass in is ignored, unless you add `.alpha(true)`: that shows a bar for how see-through the color is, and the field takes `#RRGGBBAA`. The knobs stick out by half their size at the edges, so leave them some room inside anything that clips. To open it from a button, put it in a [`Popover`](popups.md#popover).

@@ -21,13 +21,13 @@ You own your data, Yoru owns the UI, and you write the line that connects them.
 - A GPU, with a Vulkan driver on Linux
 - Linux (Wayland or X11), Windows 11 or macOS, which compiles but has not been run on a Mac yet
 
-## Two crates
+## Three crates
 
 - **`yoru`** is what you add to a project. It has the ready-made widgets (`yoru::widgets`) and re-exports everything of `yoru-core`, so `yoru::App`, `yoru::Ui` and `yoru::utils` are all there.
 - **`yoru-core`** is the core alone: the elements, layout, input, the renderer, `App` and `Ui`. Depend on it directly if you want to build your own widgets without ours.
 - **`yoru-glass`** adds [glass widgets](widgets/glass.md) on top: see-through, blurred and bent.
 
-All are in one repository. The two are the same types, so a library written for `yoru-core` works in an app made with `yoru`. See [custom widgets](custom-widgets.md) and the [source map](contributing/source-map.md).
+All are in one repository. `yoru` and `yoru-core` share the same types, so a library written for `yoru-core` works in an app made with `yoru`. See [custom widgets](custom-widgets.md) and the [source map](contributing/source-map.md).
 
 ## The three parts
 

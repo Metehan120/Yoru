@@ -19,7 +19,7 @@ cargo run --release --example studio
 
 ## Where things are
 
-The workspace has two crates: `yoru-core` in `core/`, and `yoru` at the root, which re-exports it and adds the widgets in `src/widgets/`. [ARCHITECTURE.md](ARCHITECTURE.md) explains how they work, and [the source map](book/src/contributing/source-map.md) says what is in each folder.
+The workspace has three crates: `yoru-core` in `core/`, `yoru` at the root, which re-exports it and adds the widgets in `src/widgets/`, and `yoru-glass` in `glass/`, the glass widgets. [ARCHITECTURE.md](ARCHITECTURE.md) explains how they work, and [the source map](book/src/contributing/source-map.md) says what is in each folder.
 
 ## Checks
 

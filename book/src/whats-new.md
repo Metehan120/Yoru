@@ -42,7 +42,7 @@ There is nothing to subscribe to and nothing to redraw by hand: Yoru sees what a
 
 ## Errors that say why
 
-What could only answer `false` before now returns `Result<(), UiError>`:
+What could only answer `false` before now returns `Result<(), UiError>`, and `load_font` says why a font was not taken:
 
 ```rust,ignore
 if let Err(error) = card.focus(ui) {
@@ -182,7 +182,7 @@ An icon in the system tray, with the `tray` feature, and hiding the window while
 ui.set_tray(Tray::new(rgba, 32, 32).item("Quit").run_in_background())?;
 ```
 
-See [Windows](windows.md#hiding-and-the-system-tray).
+Without an icon, `unsafe { ui.set_run_in_background(true) }` does the same for closing, and you provide the way back. See [Windows](windows.md#hiding-and-the-system-tray).
 
 ## Also new
 

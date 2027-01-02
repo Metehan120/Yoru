@@ -284,7 +284,7 @@ impl Ui<'_> {
     }
 
     /// Makes the window borderless fullscreen on its current monitor, or restores it. The change
-    /// is reported back as a resize. Nothing happens before the window exists.
+    /// is reported back as a resize. Before the window exists it is kept, and done when it opens.
     ///
     /// ```
     /// # fn demo(ui: &mut yoru::Ui) {

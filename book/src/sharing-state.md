@@ -49,7 +49,7 @@ Button::new("Add", 120.0, 36.0)
     .build(ui);
 ```
 
-`state_mut` borrows the `Ui` for as long as you hold what it returns, so you cannot call another `ui` method meanwhile: finish with the state first, as `count` does above. It returns `None` if the state was removed, if you ask for another type than the one you stored, or while any `SharedState` for it is alive, as that handle could be borrowed elsewhere. `ui.add_state(0).id` drops the handle at the end of the statement, so the state is free straight away. `ui.shared_state(id)` makes a handle from an id.
+`state_mut` borrows the `Ui` for as long as you hold what it returns, so you cannot call another `ui` method meanwhile: finish with the state first. It returns `None` if the state was removed, if you ask for another type than the one you stored, or while any `SharedState` for it is alive, as that handle could be borrowed elsewhere. `ui.add_state(0).id` drops the handle at the end of the statement, so the state is free straight away. `ui.shared_state(id)` makes a handle from an id.
 
 - A state belongs to its window. An id from another window finds nothing.
 - Code that runs without a `Ui`, such as another thread, cannot reach a state. Send a message and let a handler write it in.

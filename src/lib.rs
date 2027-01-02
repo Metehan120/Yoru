@@ -7,12 +7,13 @@
 //! parts you care about from any callback, by id. You do not describe the whole screen again every
 //! frame, and a window with nothing happening uses almost no CPU or GPU.
 //!
-//! # Two crates
+//! # Three crates
 //!
 //! - **`yoru`** (this one) has the [`widgets`] and everything of the core at its root: `yoru::App`,
 //!   `yoru::Ui`, `yoru::NodeId`, [`utils`], [`layout`], [`input`] and [`raw_elements`].
 //! - **`yoru-core`** is the core alone, with no widgets. Depend on it to build your own widgets or a
 //!   library of them. Its types are the ones re-exported here, so the two work together.
+//! - **`yoru-glass`** adds widgets on glass: see-through, blurred and bent.
 //!
 //! The widgets use only the public API of the core, so a widget you write is the same kind of thing
 //! as the built-in ones, see [`raw_elements`].

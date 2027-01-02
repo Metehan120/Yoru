@@ -2,7 +2,7 @@
 
 ## Where things are
 
-Yoru is a Cargo workspace of two crates: **`yoru-core`** in `core/` (everything but the widgets) and **`yoru`**, the root crate, which re-exports it and adds `src/widgets/`.
+Yoru is a Cargo workspace of three crates: **`yoru-core`** in `core/` (everything but the widgets), **`yoru`**, the root crate, which re-exports it and adds `src/widgets/`, and **`yoru-glass`** in `glass/`, the glass widgets.
 
 | Path | What is there |
 |---|---|
@@ -19,6 +19,7 @@ Yoru is a Cargo workspace of two crates: **`yoru-core`** in `core/` (everything 
 | `core/src/gpu/` | wgpu: the three pipelines, atlases, transforms, shaders in `wgsl/` |
 | `core/src/utils/` | Colors, geometry, easing, shapes, text layout |
 | `core/src/clipboard.rs`, `core/src/dnd/` | Clipboard, file drop and drag out |
+| `glass/src/` | The `yoru-glass` crate |
 | `examples/` | Runnable examples |
 | `apps/yoru-media-player/` | A video player, its own crate |
 | `benchmarks/` | The same app in Yoru and other toolkits |

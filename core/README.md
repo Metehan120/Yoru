@@ -72,6 +72,7 @@ The [Yoru website](https://yoru-gui.dev/) has the documentation. Its book has a 
 | `thread-pool` | no | Image uploads on a thread of their own |
 | `profile` | no | The CPU time of each part of a frame |
 | `headless` | yes | [`Headless`](https://yoru-gui.dev/book/debugging.html): screenshots, input and the tree of a UI without a window |
+| `tray` | no | An icon in the system tray, see `Ui::set_tray` |
 | `accessibility` | no | A [screen reader tree](https://yoru-gui.dev/book/accessibility.html) you build yourself with `Ui::access` |
 
 `testing` is for Yoru's own tests, and can change at any time.

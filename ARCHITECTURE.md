@@ -13,9 +13,9 @@ How Yoru is put together, for people who want to change it. It covers how the pa
 
 ## Crates
 
-- **`yoru-glass`** (`glass/`) is the glass widgets, built on the public API of the other two.
 - **`yoru-core`** (`core/`) is everything but the widgets: elements, layout, input, the renderer, `App` and `Ui`.
 - **`yoru`** (the root) re-exports all of it and adds `src/widgets/`.
+- **`yoru-glass`** (`glass/`) is the glass widgets, built on the public API of the other two.
 
 The widgets compile against the public API of `yoru-core` only. When one needs something private, that becomes a public method with a use of its own, not a back door. So a widget written in another crate is the same kind of thing as a built-in one.
 
@@ -176,7 +176,7 @@ MIRIFLAGS="-Zmiri-disable-isolation -Zmiri-tree-borrows" cargo +nightly miri tes
 
 With the `accessibility` feature, macOS has one more block, which hands the view of a window to AccessKit (`screen_reader.rs`).
 
-`Ui::raw_window` is also `unsafe`, as a contract about what you may do with the window. More in the [book](book/src/internals/soundness.md).
+`Ui::raw_window` and `Ui::set_run_in_background` are also `unsafe`, as contracts and not for memory safety. More in the [book](book/src/internals/soundness.md).
 
 ## Costs and limits
 

@@ -165,11 +165,10 @@ The design has a name, **F.R.A.M.E.**:
 - **Drawing:** rounded corners, clips that follow them, borders, gradients, shadows, shapes, rotation, images, and backdrops that blur and bend what is behind
 - **Your own GPU work:** show a wgpu texture, or draw into a `Canvas`
 - **System tray:** an icon with a menu, hiding the window, and running on in the background when it is closed
-- **Windows:** several of them, with or without decorations, see-through and blurred where the desktop allows it, always on top or bottom, and title bars of your own
+- **Windows:** several at once, sharing one GPU device, with or without decorations, see-through and blurred where the desktop allows it, always on top or bottom, title bars of your own, HiDPI, zoom, and the light or dark theme of the system
 - **Input:** click, hover, drag, wheel, pinch, touchpad, key and focus handlers on elements, touchpad scrolling that glides on, shortcuts for the whole window, drag and drop inside the window and out to other apps, and file drop
 - **Time:** timers, eased animations, and hooks that run on every frame drawn
 - **Threads:** send messages from any thread to a handler on the UI thread
-- **Windows:** several at once, sharing one GPU device, with HiDPI, zoom, and the light or dark theme of the system
 - **Debugging:** `DebugApp` has an overlay (F12) with element bounds and what the pointer would hit
 
 | Cargo feature | Default | What it adds |

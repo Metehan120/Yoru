@@ -32,4 +32,4 @@ MIRIFLAGS="-Zmiri-disable-isolation -Zmiri-tree-borrows" cargo +nightly miri tes
 
 The font and GPU tests are far too slow under Miri. Skip them with `-- --skip gpu::`.
 
-`Ui::raw_window` is also `unsafe`, as a [contract](../windows.md) and not for memory safety.
+`Ui::raw_window` and `Ui::set_run_in_background` are also `unsafe`, as [contracts](../windows.md) and not for memory safety.

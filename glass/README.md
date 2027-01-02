@@ -1,7 +1,7 @@
 # yoru-glass
 
 Glass widgets for [Yoru](https://crates.io/crates/yoru): `GlassPanel`, `GlassButton`,
-`GlassToggle`, `GlassSlider`, `GlassTitleBar`, `GlassTabBar`, `GlassTabs`, `GlassDropdown`, `GlassMenu`, `GlassLoupe`, `GlassCheckbox`, `GlassRadioGroup`,
+`GlassToggle`, `GlassSlider`, `GlassTitleBar`, `GlassMenuBar`, `GlassTabBar`, `GlassTabs`, `GlassDropdown`, `GlassMenu`, `GlassLoupe`, `GlassCheckbox`, `GlassRadioGroup`,
 `GlassProgressBar`, `GlassModal`, `GlassToasts`, `GlassTooltip`, `GlassTextInput`, `GlassComboBox`, `GlassDatePicker`,
 `GlassNumberInput`, `GlassPasswordInput`, `GlassTable`, `GlassColorPicker`, `GlassSpinner`, `GlassSplitter`, `GlassText`, `GlassScrollArea`, `GlassVirtualList`, `GlassTreeView` and, with the `markdown` feature (on by default), `GlassMarkdown`. Shapes, images, canvases, hover areas, plain panels and plain text have no glass look and are here under `Plain` names, such as `PlainRect` and `PlainImage`. There are also `GlassPopover` and
 `GlassCollapsible`. They use only the public API of `yoru-core` and `yoru`, and have no shader of their own.
@@ -33,7 +33,7 @@ cargo run -p yoru-glass --example studio --features profile -- --click 81,84 --w
 
 ## One widget, another look
 
-Most widgets take a `GlassStyle` with `style`, and their handle with `set_style`. The spinner is not glass and has neither, and the button and the text fields take it only when built.
+Most widgets take a `GlassStyle` with `style` when built, and another one later with `set_style`, on the handle or as a function of the widget, such as `GlassSpinner::set_style(ui, spinner, style)`.
 
 ## A window without decorations
 

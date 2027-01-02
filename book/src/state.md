@@ -67,7 +67,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-The data is in the window's state. The handler changes it, then calls `show` and updates the counter. Nothing else ever touches `list` or `count`, so they cannot disagree with the data.
+The data is in the window's state. The handler changes it, then calls `show`. Nothing else ever touches `list`, so it cannot disagree with the data.
 
 For a list that can get long, rebuilding every row is the wrong tool. `VirtualList` builds only the rows in view and asks you for each one, and you tell it how many there are with `set_count`. See [Lists and tables](widgets/lists.md).
 

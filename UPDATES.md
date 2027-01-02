@@ -81,7 +81,7 @@ app.screenshot()?.save_png("ui.png")?;
 - `Date::from_typed` reads a date as people write it.
 - `TextInputHandle::set_on_focus` tells when a field gets or loses the focus.
 - The `profile` feature also measures the time the GPU takes for a frame.
-- Two examples besides the studios: `theme` and `screen_reader`.
+- New examples besides the studios: `theme`, `shared_looks`, `app_shell`, `drag_and_drop`, `tray` and `screen_reader`.
 
 ### App shell
 
