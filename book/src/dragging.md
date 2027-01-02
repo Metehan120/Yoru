@@ -66,3 +66,5 @@ ui.frame(file);
 It works on Wayland, Windows and macOS. winit has no drag out for X11, where `on_end` hears `false` at once. Files dropped back on a window of the app arrive at `on_file_drop`.
 
 Files dragged in from other apps come through `on_file_drop`, see [Events](input.md).
+
+The `drag_and_drop` example does all of this: `cargo run --example drag_and_drop`.
