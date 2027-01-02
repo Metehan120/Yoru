@@ -2075,8 +2075,9 @@ fn a_color_change_paints_again_without_measuring_again() {
         .ui()
         .set_color(crate::utils::ColorId::builtin(1), BLACK);
     assert!(painted_only(&mut tree));
+    // nothing is drawn with it yet
     let added = tree.ui().add_color(BLACK);
-    assert!(painted_only(&mut tree));
+    assert!(!painted_only(&mut tree));
     let _ = tree.ui().remove_color(added);
     assert!(painted_only(&mut tree));
 }

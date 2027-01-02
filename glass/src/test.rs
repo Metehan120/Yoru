@@ -655,6 +655,13 @@ fn glass_tabs_show_the_page_of_the_selected_tab() {
     tree.prepare();
     assert!(tree.ui().is_shown(first));
     assert_eq!(picked.get(), Some(1));
+
+    // removed, nothing holds the handlers any more
+    let root = tabs.root;
+    root.remove(&mut tree.ui());
+    tree.prepare();
+    drop(tabs);
+    assert_eq!(Rc::strong_count(&picked), 1);
 }
 
 #[test]
@@ -1017,4 +1024,105 @@ fn glass_takes_its_own_animation_time() {
     tree.run_animations(Instant::now());
     let moved = tree.ui().frame_mut(toggle.knob).unwrap().geometry.offset;
     assert!(moved.x() > at_rest.x());
+}
+
+#[test]
+fn a_removed_glass_widget_frees_what_its_handlers_hold() {
+    use crate::{GlassComboBox, GlassDatePicker, GlassTextInput};
+
+    let Some(mut tree) = tree_with_gpu(400, 400) else {
+        return;
+    };
+    let mut leaked = Vec::new();
+    // what a handler holds, and the count of those that hold it
+    macro_rules! check {
+        ($name:literal, |$ui:ident, $held:ident| $build:expr) => {{
+            let marker = Rc::new(());
+            {
+                let $held = marker.clone();
+                let mut ui = tree.ui();
+                let $ui = &mut ui;
+                let root = $build;
+                root.remove($ui);
+            }
+            tree.prepare();
+            if Rc::strong_count(&marker) != 1 {
+                leaked.push($name);
+            }
+        }};
+    }
+    macro_rules! hold {
+        ($held:ident, $($arg:tt),*) => {
+            move |_, $($arg),*| {
+                let _ = &$held;
+            }
+        };
+    }
+
+    check!("Button", |ui, held| GlassButton::new("a", 100.0, 40.0)
+        .on_click(hold!(held,))
+        .build(ui)
+        .root);
+    check!("Checkbox", |ui, held| GlassCheckbox::new("a", 100.0)
+        .on_change(hold!(held, _))
+        .build(ui)
+        .root);
+    check!("Toggle", |ui, held| GlassToggle::new()
+        .on_change(hold!(held, _))
+        .build(ui)
+        .root);
+    check!("RadioGroup", |ui, held| GlassRadioGroup::new(["a"], 100.0)
+        .on_change(hold!(held, _))
+        .build(ui)
+        .root);
+    check!("Slider", |ui, held| GlassSlider::new(100.0)
+        .on_change(hold!(held, _))
+        .build(ui)
+        .root);
+    check!("TextInput", |ui, held| GlassTextInput::new(100.0)
+        .on_change(hold!(held, _))
+        .build(ui)
+        .root);
+    check!("NumberInput", |ui, held| GlassNumberInput::new(100.0)
+        .on_change(hold!(held, _))
+        .build(ui)
+        .root);
+    check!("Dropdown", |ui, held| GlassDropdown::new(["a"], 100.0)
+        .on_change(hold!(held, _))
+        .build(ui)
+        .root);
+    check!("ComboBox", |ui, held| GlassComboBox::new(["a"], 100.0)
+        .on_change(hold!(held, _))
+        .build(ui)
+        .root);
+    check!("DatePicker", |ui, held| GlassDatePicker::new(100.0)
+        .on_change(hold!(held, _))
+        .build(ui)
+        .root);
+    check!("TabBar", |ui, held| GlassTabBar::new(["a"], 100.0)
+        .on_change(hold!(held, _))
+        .build(ui)
+        .root);
+    check!("Collapsible", |ui, held| GlassCollapsible::new(
+        "a", 100.0, 100.0
+    )
+    .on_change(hold!(held, _))
+    .build(ui, |_| {})
+    .root);
+    check!("Modal", |ui, held| {
+        let modal = GlassModal::new(100.0, 100.0)
+            .on_close(hold!(held,))
+            .build(ui, |_| {});
+        modal.remove(ui);
+        modal.root
+    });
+    check!("Popover", |ui, held| {
+        let popover = GlassPopover::new(100.0, 100.0)
+            .on_close(hold!(held,))
+            .build(ui, |_| {});
+        popover.remove(ui);
+        popover.card
+    });
+
+    assert_eq!(leaked, Vec::<&str>::new());
 }

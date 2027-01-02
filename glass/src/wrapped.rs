@@ -190,7 +190,7 @@ impl GlassTable {
 
     /// Gives a built table another look.
     pub fn set_style(ui: &mut Ui, table: &TableHandle, style: GlassStyle) {
-        table.set_style(ui, table_style(&style, style.tint));
+        table.set_style(ui, table_style(&style));
         if let Some(mut frame) = table.root.get_mut(ui)
             && frame.backdrop.is_some()
         {
@@ -223,10 +223,7 @@ impl GlassTable {
             radius: 16,
             ..GlassStyle::of(Widget::Table)
         });
-        let background = self
-            .style
-            .map_or_else(|| colors::tint(Widget::Table, 70), |style| style.tint);
-        let style = table_style(&glass, background);
+        let style = table_style(&glass);
         let handle = self.table.style(style).backdrop(glass.backdrop).build(ui);
         raise(ui, handle.root);
         colors::ringed(ui, handle.root.id);
@@ -234,12 +231,12 @@ impl GlassTable {
     }
 }
 
-fn table_style(glass: &GlassStyle, background: Color) -> TableStyle {
+fn table_style(glass: &GlassStyle) -> TableStyle {
     let kind = Widget::Table;
     let hover = glass.highlight_or(kind, 35);
     let faint = glass.faint_or(kind, 170);
     TableStyle {
-        background,
+        background: glass.tint,
         header: glass.highlight_or(kind, 25),
         header_hover: hover,
         stripe: Color::TRANSPARENT,

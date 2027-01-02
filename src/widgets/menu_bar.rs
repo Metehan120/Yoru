@@ -1,4 +1,7 @@
-use std::{cell::Cell, rc::Rc};
+use std::{
+    cell::Cell,
+    rc::{Rc, Weak},
+};
 
 use crate::widgets::menu::{Away, Menu, MenuHandle};
 use crate::widgets::theme::{Widget, WidgetColor};
@@ -120,6 +123,27 @@ impl MenuBarHandle {
         };
         if let Some(mut title) = self.titles.get(index).and_then(|t| t.get_mut(ui)) {
             title.style.color = color;
+        }
+    }
+
+    /// Hears from the menus. They hold the list of menus weakly, or they would never be freed.
+    fn watch(&self) {
+        for (index, menu) in self.menus.iter().enumerate() {
+            let menus: Weak<[MenuHandle]> = Rc::downgrade(&self.menus);
+            let (root, titles) = (self.root, self.titles.clone());
+            let (open, hover) = (self.open.clone(), self.hover.clone());
+            menu.watch(Rc::new(move |ui, away| {
+                if let Some(menus) = menus.upgrade() {
+                    let bar = MenuBarHandle {
+                        root,
+                        menus,
+                        titles: titles.clone(),
+                        open: open.clone(),
+                        hover: hover.clone(),
+                    };
+                    bar.away(ui, index, away);
+                }
+            }));
         }
     }
 
@@ -266,9 +290,8 @@ impl MenuBar {
             open: Rc::default(),
             hover: Rc::new(Cell::new(style.hover)),
         };
-        for (index, (&title, menu)) in handle.titles.iter().zip(handle.menus.iter()).enumerate() {
-            let bar = handle.clone();
-            menu.watch(Rc::new(move |ui, away| bar.away(ui, index, away)));
+        handle.watch();
+        for (index, &title) in handle.titles.iter().enumerate() {
             let (click, enter, leave) = (handle.clone(), handle.clone(), handle.clone());
             if let Some(mut element) = title.get_mut(ui) {
                 element.set_on_click(move |ui, _| click.open(ui, index));

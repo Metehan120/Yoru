@@ -463,7 +463,8 @@ pub use {
 };
 
 macro_rules! styled {
-    ($($handle:ident: $style:ident, $node:ident);* $(;)?) => {$(
+    ($($(#[$meta:meta])? $handle:ident: $style:ident, $node:ident);* $(;)?) => {$(
+        $(#[$meta])?
         impl yoru_core::Styled for $handle {
             type Style = $style;
 
@@ -487,6 +488,7 @@ styled!(
     ComboBoxHandle: ComboBoxStyle, root;
     DatePickerHandle: DatePickerStyle, root;
     DropdownHandle: DropdownStyle, root;
+    #[cfg(feature = "markdown")]
     MarkdownHandle: MarkdownStyle, root;
     HoverAreaHandle: HoverAreaStyle, root;
     MenuBarHandle: MenuBarStyle, root;

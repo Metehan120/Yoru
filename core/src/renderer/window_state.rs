@@ -125,10 +125,12 @@ impl WindowState {
         }
     }
 
-    /// Drops the window, and with it its input method, which the next one has to be told again.
+    /// Drops the window, and with it its input method and cursor, which the next one has to be
+    /// told again.
     pub fn close(&mut self) {
         self.handle = None;
         self.ime.enabled = false;
+        self.shown_cursor = Cursor::Normal;
     }
 
     /// Where the input method shows its candidates, in logical pixels.

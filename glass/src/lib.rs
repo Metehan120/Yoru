@@ -150,7 +150,8 @@ pub struct AsGlass<H>(pub H);
 
 // a panel, and what is built on the widgets of `yoru`
 macro_rules! as_glass {
-    ($($handle:ty: $widget:ident, $node:ident),* $(,)?) => {$(
+    ($($(#[$meta:meta])? $handle:ty: $widget:ident, $node:ident),* $(,)?) => {$(
+        $(#[$meta])?
         impl yoru_core::Styled for AsGlass<$handle> {
             type Style = GlassStyle;
 
@@ -170,6 +171,7 @@ as_glass!(
     yoru::widgets::SplitterHandle: GlassSplitter, root,
     yoru::widgets::TextInputHandle: GlassTextInput, root,
     yoru::widgets::TableHandle: GlassTable, root,
+    #[cfg(feature = "markdown")]
     yoru::widgets::MarkdownHandle: GlassMarkdown, root,
     yoru::widgets::ScrollAreaHandle: GlassScrollArea, root,
     yoru::widgets::VirtualHandle: GlassVirtualList, list,

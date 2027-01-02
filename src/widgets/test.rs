@@ -2227,6 +2227,10 @@ fn a_menu_bar_runs_shortcuts_until_it_is_removed() {
     tree.run_hooks(|hooks| &hooks.layout);
     tree.keyboard(&event);
     assert_eq!(picked.take(), None);
+
+    // and its menus are freed, with what their handlers hold
+    drop(bar);
+    assert_eq!(Rc::strong_count(&picked), 1);
 }
 
 #[test]
@@ -2351,4 +2355,137 @@ fn widgets_attached_to_a_shared_look_are_restyled() {
     };
     shared.set_value(&mut ui, style).unwrap();
     assert_eq!(ui.frame_mut(button.root).unwrap().style.color, color);
+}
+
+#[test]
+fn a_removed_widget_frees_what_its_handlers_hold() {
+    use crate::widgets::{
+        Checkbox, Collapsible, ColorPicker, ComboBox, DatePicker, Dropdown, Modal, NumberInput,
+        PasswordInput, Popover, RadioGroup, Slider, Splitter, Table, Tabs, TextInput, Toggle,
+        TreeView,
+    };
+
+    let Some(mut tree) = tree_with_gpu(400, 400) else {
+        return;
+    };
+    let mut leaked = Vec::new();
+    // what a handler holds, and the count of those that hold it
+    macro_rules! check {
+        ($name:literal, |$ui:ident, $held:ident| $build:expr) => {{
+            let marker = Rc::new(());
+            {
+                let $held = marker.clone();
+                let mut ui = tree.ui();
+                let $ui = &mut ui;
+                let root = $build;
+                root.remove($ui);
+            }
+            tree.prepare();
+            if Rc::strong_count(&marker) != 1 {
+                leaked.push($name);
+            }
+        }};
+    }
+    macro_rules! hold {
+        ($held:ident, $($arg:tt),*) => {
+            move |_, $($arg),*| {
+                let _ = &$held;
+            }
+        };
+    }
+
+    check!("Checkbox", |ui, held| Checkbox::new("a", 100.0)
+        .on_change(hold!(held, _))
+        .build(ui)
+        .root);
+    check!("Toggle", |ui, held| Toggle::new()
+        .on_change(hold!(held, _))
+        .build(ui)
+        .root);
+    check!("RadioGroup", |ui, held| RadioGroup::new(["a"], 100.0)
+        .on_change(hold!(held, _))
+        .build(ui)
+        .root);
+    check!("Slider", |ui, held| Slider::new(100.0)
+        .on_change(hold!(held, _))
+        .build(ui)
+        .root);
+    check!("TextInput", |ui, held| TextInput::new(100.0)
+        .on_change(hold!(held, _))
+        .build(ui)
+        .root);
+    check!("PasswordInput", |ui, held| PasswordInput::new(100.0)
+        .on_change(hold!(held, _))
+        .build(ui)
+        .root);
+    check!("NumberInput", |ui, held| NumberInput::new(100.0)
+        .on_change(hold!(held, _))
+        .build(ui)
+        .root);
+    check!("Dropdown", |ui, held| Dropdown::new(["a"], 100.0)
+        .on_change(hold!(held, _))
+        .build(ui)
+        .root);
+    check!("ComboBox", |ui, held| ComboBox::new(["a"], 100.0)
+        .on_change(hold!(held, _))
+        .build(ui)
+        .root);
+    check!("DatePicker", |ui, held| DatePicker::new(100.0)
+        .on_change(hold!(held, _))
+        .build(ui)
+        .root);
+    check!("ColorPicker", |ui, held| ColorPicker::new(100.0)
+        .on_change(hold!(held, _))
+        .build(ui)
+        .root);
+    check!("Tabs", |ui, held| Tabs::new(100.0, 100.0)
+        .tab("a", |_| {})
+        .on_change(hold!(held, _))
+        .build(ui)
+        .root);
+    check!("Collapsible", |ui, held| Collapsible::new(
+        "a",
+        Size::Px(100.0)
+    )
+    .on_change(hold!(held, _))
+    .build(ui, |_| {})
+    .root);
+    check!("Splitter", |ui, held| Splitter::horizontal(
+        Size::Px(100.0),
+        Size::Px(100.0)
+    )
+    .on_resize(hold!(held, _))
+    .build(ui, |_| {}, |_| {})
+    .root);
+    check!("Table", |ui, held| Table::new(
+        Size::Px(100.0),
+        Size::Px(100.0)
+    )
+    .column("a", 50.0)
+    .count(1)
+    .on_select(hold!(held, _))
+    .build(ui)
+    .root);
+    check!("TreeView", |ui, held| TreeView::new(100.0, 100.0)
+        .roots([1])
+        .on_select(hold!(held, _))
+        .build(ui)
+        .root);
+    check!("Modal", |ui, held| Modal::new(
+        Size::Px(100.0),
+        Size::Px(100.0)
+    )
+    .on_close(hold!(held,))
+    .build(ui, |_| {})
+    .root);
+    check!("Popover", |ui, held| {
+        let popover = Popover::new(Size::Px(100.0), Size::Px(100.0))
+            .on_close(hold!(held,))
+            .build(ui, |_| {});
+        // the card is not all of it
+        popover.remove(ui);
+        popover.card
+    });
+
+    assert_eq!(leaked, Vec::<&str>::new());
 }

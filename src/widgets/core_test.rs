@@ -520,7 +520,10 @@ fn a_dropdown_takes_a_new_style_and_opens_at_its_selection() {
         return;
     };
     let options = (0..30).map(|i| i.to_string());
-    let dropdown = Dropdown::new(options, 200.0).build(&mut tree.ui());
+    let dropdown = Dropdown::new(options, 200.0)
+        // the hover colors are checked at once
+        .animated(None)
+        .build(&mut tree.ui());
     dropdown.set_placeholder(&mut tree.ui(), "none");
     dropdown.open(&mut tree.ui());
     let style = DropdownStyle {

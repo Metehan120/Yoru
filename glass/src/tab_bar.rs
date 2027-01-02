@@ -291,10 +291,14 @@ impl GlassTabsHandle {
 
     /// Only the page of the selected tab is seen.
     fn show(&self, ui: &mut Ui) {
-        for (index, &page) in self.pages.iter().enumerate() {
-            if let Some(mut element) = page.get_mut(ui) {
-                element.visible = index == self.selected();
-            }
+        show_page(ui, &self.pages, self.selected());
+    }
+}
+
+fn show_page(ui: &mut Ui, pages: &[FrameHandle], selected: usize) {
+    for (index, &page) in pages.iter().enumerate() {
+        if let Some(mut element) = page.get_mut(ui) {
+            element.visible = index == selected;
         }
     }
 }
@@ -403,10 +407,11 @@ impl<'a> GlassTabs<'a> {
             on_change: Callback::new(self.on_change),
         };
         handle.show(ui);
-        let tabs = handle.clone();
+        // not the whole handle, which holds the bar that holds this
+        let (pages, on_change) = (handle.pages.clone(), handle.on_change.clone());
         handle.bar.set_on_change(move |ui, index| {
-            tabs.show(ui);
-            tabs.on_change.call(ui, index);
+            show_page(ui, &pages, index);
+            on_change.call(ui, index);
         });
         handle
     }
