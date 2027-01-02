@@ -32,6 +32,12 @@ if let Some(mut frame) = ui.frame_mut(area) { /* ... */ }
 if let Some(mut frame) = area.root.get_mut(ui) { /* ... */ }
 ```
 
+Passing one of them by value, as in `Spinner::set_visible(ui, spinner, false)`, now gives it away. Use its own method, which borrows:
+
+```rust,ignore
+spinner.set_visible(ui, false);
+```
+
 ### `Text::set_text` and `Text::set_rich` are on the handle
 
 ```rust,ignore
@@ -85,6 +91,10 @@ let frame = ui.frame_mut(card).map(FrameMut::no_relayout);
 // 0.2
 let frame = card.get_mut(ui).map(FrameMut::no_redraw);
 ```
+
+### The word helpers are gone
+
+`utils::word_at`, `utils::block_at` and `utils::extend_words` are no longer public. They were what text selection is built from, and have no replacement: if you use them, copy them into your own code.
 
 ### `WindowOptions` has new fields
 
