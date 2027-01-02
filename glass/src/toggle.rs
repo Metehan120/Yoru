@@ -16,12 +16,14 @@ pub(crate) const HEIGHT: f32 = 32.0;
 pub(crate) const INSET: f32 = 3.0;
 const KNOB: f32 = HEIGHT - 2.0 * INSET;
 const SLIDE: Duration = Duration::from_millis(280);
-const ON: Color = colors::toggle(Widget::Toggle);
 
 /// Where the knob rests and what the track is tinted.
 fn target(on: bool, style: GlassStyle) -> (Vec2, Color) {
     let x = if on { WIDTH - INSET - KNOB } else { INSET };
-    (Vec2::new(x, INSET), if on { ON } else { style.tint })
+    let lit = style
+        .accent
+        .map_or_else(|| colors::toggle(Widget::Toggle), |c| c.alpha(170));
+    (Vec2::new(x, INSET), if on { lit } else { style.tint })
 }
 
 /// Reads and changes a built `GlassToggle`.
@@ -43,7 +45,8 @@ impl GlassToggleHandle {
         self.animated.set(animated);
     }
 
-    /// The look of the track while off. It keeps its size.
+    /// The look of the track while off, with `accent` while on, and of the knob. It keeps its
+    /// size.
     pub fn set_style(&self, ui: &mut Ui, style: GlassStyle) {
         self.style.set(style);
         if let Some(task) = self.task.take() {
@@ -57,6 +60,7 @@ impl GlassToggleHandle {
         }
         if let Some(mut knob) = self.knob.get_mut(ui) {
             knob.geometry.offset = at;
+            knob.style.color = style.knob_or(Widget::Toggle);
         }
     }
 
@@ -171,10 +175,14 @@ impl GlassToggle {
         crate::colors::ringed(ui, root.into());
         self.place.apply(ui, root);
 
-        let knob_frame = Frame::new(Size::Px(KNOB), Size::Px(KNOB), colors::knob(Widget::Toggle))
-            .circle()
-            .shadow(Vec2::new(0.0, 2.0), 6.0, Color::rgba(0, 0, 0, 90))
-            .at(knob_at);
+        let knob_frame = Frame::new(
+            Size::Px(KNOB),
+            Size::Px(KNOB),
+            style.knob_or(Widget::Toggle),
+        )
+        .circle()
+        .shadow(Vec2::new(0.0, 2.0), 6.0, Color::rgba(0, 0, 0, 90))
+        .at(knob_at);
         let mut knob = root;
         root.add(ui, |ui| knob = ui.frame(knob_frame));
 

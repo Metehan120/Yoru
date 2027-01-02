@@ -292,7 +292,7 @@ impl Popup {
                             Frame::new(
                                 Size::Px(width - 2.0 * PAD - 16.0),
                                 Size::Px(1.0),
-                                colors::rim(kind),
+                                style.rim,
                             )
                             .at(Vec2::new(PAD + 8.0, top + (SEPARATOR - 1.0) / 2.0)),
                         );
@@ -301,7 +301,7 @@ impl Popup {
                     let number = index;
                     index += 1;
                     let rest = if chosen == Some(number) {
-                        colors::highlight(kind, 55)
+                        style.highlight_or(kind, 55)
                     } else {
                         Color::TRANSPARENT
                     };
@@ -339,16 +339,18 @@ impl Popup {
                     items.push(Line {
                         id: frame,
                         rest,
-                        lit: colors::highlight(kind, lit),
+                        lit: style.highlight_or(kind, lit),
                         top,
                         enabled,
                     });
                     frame.add(ui, |ui| {
                         let mut label =
                             label(kind, text.to_string(), width - 2.0 * PAD - 28.0, ROW);
-                        if !enabled {
-                            label.style.color = colors::text(kind).alpha(100);
-                        }
+                        label.style.color = if enabled {
+                            style.text_or(kind)
+                        } else {
+                            style.text_or(kind).alpha(100)
+                        };
                         ui.text(label);
                     });
                 }

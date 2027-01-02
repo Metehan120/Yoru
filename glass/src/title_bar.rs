@@ -28,9 +28,30 @@ impl GlassTitleBarHandle {
         }
     }
 
-    /// The look of the bar. Its buttons keep theirs.
+    /// The look of the bar and its title. The buttons have their own, see `set_button_style`.
     pub fn set_style(&self, ui: &mut Ui, style: GlassStyle) {
         style.restyle(ui, self.root);
+        if let Some(mut label) = self.label.get_mut(ui) {
+            label.style.color = style.text_or(Widget::Text);
+        }
+    }
+
+    /// The look of the buttons and what is drawn on them.
+    pub fn set_button_style(&self, ui: &mut Ui, style: GlassStyle) {
+        for button in self.buttons.iter() {
+            button.set_style(ui, style);
+            let color = style.text_or(Widget::Button);
+            for &part in ui.children(button.root.id).to_vec().iter() {
+                if let Some(mut part) = ui.frame_mut(part) {
+                    // a stroke is filled, the square is only its border
+                    if part.style.border > 0.0 {
+                        part.style.border_color = color;
+                    } else {
+                        part.style.color = color;
+                    }
+                }
+            }
+        }
     }
 
     /// The buttons from the left, those that are there.
@@ -56,6 +77,7 @@ pub struct GlassTitleBar {
     minimize: bool,
     maximize: bool,
     style: Option<GlassStyle>,
+    button_style: Option<GlassStyle>,
     on_close: Option<Box<dyn FnMut(&mut Ui)>>,
 }
 
@@ -66,13 +88,20 @@ impl GlassTitleBar {
             minimize: true,
             maximize: true,
             style: None,
+            button_style: None,
             on_close: None,
         }
     }
 
     style_builder!(
-        /// The look of the bar.
+        /// The look of the bar and its title.
     );
+
+    /// The look of the buttons.
+    pub fn button_style(mut self, style: GlassStyle) -> Self {
+        self.button_style = Some(style);
+        self
+    }
 
     /// Whether there is a button to minimize with.
     pub fn minimize(mut self, button: bool) -> Self {
@@ -102,15 +131,13 @@ impl GlassTitleBar {
         colors::ringed(ui, root.into());
 
         let maximize = self.maximize;
+        let button_style = self.button_style;
         let (mut label, mut buttons) = (None, Vec::new());
         root.add(ui, |ui| {
-            label = Some(ui.text(popup::label(
-                Widget::Text,
-                self.title,
-                // the buttons are over its end
-                320.0,
-                HEIGHT,
-            )));
+            // the buttons are over its end
+            let mut title = popup::label(Widget::Text, self.title, 320.0, HEIGHT);
+            title.style.color = style.text_or(Widget::Text);
+            label = Some(ui.text(title));
             let mut row = StackLayout::horizontal(Size::Fill, Size::Fill)
                 .gap(6.0)
                 .padding(7.0);
@@ -159,11 +186,15 @@ impl GlassTitleBar {
         }
         // Tab is for what is in the window
         let _ = root.set_tab_stop(ui, false);
-        GlassTitleBarHandle {
+        let handle = GlassTitleBarHandle {
             root: root,
             label: label.expect("child_of runs its closure"),
             buttons: buttons.into(),
+        };
+        if let Some(style) = button_style {
+            handle.set_button_style(ui, style);
         }
+        handle
     }
 }
 

@@ -8,7 +8,7 @@ use yoru_core::{
     utils::{Ease, Vec2},
 };
 
-use crate::colors;
+use crate::{GlassStyle, colors};
 
 /// One stretch and catch up.
 const CYCLE: Duration = Duration::from_millis(1300);
@@ -43,6 +43,7 @@ pub struct GlassSpinner {
     diameter: f32,
     at: Vec2,
     visible: bool,
+    style: Option<GlassStyle>,
 }
 
 impl GlassSpinner {
@@ -51,7 +52,14 @@ impl GlassSpinner {
             diameter,
             at: Vec2::ZERO,
             visible: true,
+            style: None,
         }
+    }
+
+    /// Its colors: the arc is the `accent`, and what it runs in the `track`.
+    pub fn style(mut self, style: GlassStyle) -> Self {
+        self.style = Some(style);
+        self
     }
 
     pub fn at(mut self, offset: impl Into<Vec2>) -> Self {
@@ -67,9 +75,15 @@ impl GlassSpinner {
     pub fn build(self, ui: &mut Ui) -> FrameHandle {
         let diameter = self.diameter;
         let thickness = (diameter / 9.0).max(2.5);
-        let color = colors::accent(Widget::Spinner);
+        let style = self.style;
+        let color = style
+            .and_then(|style| style.accent)
+            .unwrap_or_else(|| colors::accent(Widget::Spinner));
+        let track = style
+            .and_then(|style| style.track)
+            .unwrap_or_else(|| colors::highlight(Widget::Spinner, 28));
         // the track it runs in
-        let root = Ring::new(diameter, thickness, colors::highlight(Widget::Spinner, 28))
+        let root = Ring::new(diameter, thickness, track)
             .at(self.at)
             .visible(self.visible)
             .build(ui);

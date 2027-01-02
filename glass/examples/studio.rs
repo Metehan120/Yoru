@@ -264,6 +264,7 @@ fn widgets(ui: &mut Ui, status: TextHandle, toasts: GlassToasts) {
 fn theme_button(ui: &mut Ui) {
     let button = GlassButton::new("Dark theme", 140.0, 40.0).build(ui);
     let mut dark = false;
+    let label = button.clone();
     button.set_on_click(ui, move |ui| {
         dark = !dark;
         // glass has a theme of its own, and the table's cells are widgets of `yoru`
@@ -273,7 +274,7 @@ fn theme_button(ui: &mut Ui) {
             WindowColor::Background,
             if dark { DARK_WINDOW } else { LIGHT_WINDOW },
         );
-        button.set_text(ui, if dark { "White theme" } else { "Dark theme" });
+        label.set_text(ui, if dark { "White theme" } else { "Dark theme" });
     });
 }
 

@@ -1,4 +1,3 @@
-use crate::colors;
 use crate::common::{Callback, Place};
 use std::{
     cell::{Cell, OnceCell, RefCell},
@@ -39,6 +38,7 @@ pub struct GlassComboBoxHandle {
     pub root: FrameHandle,
     input: TextInputHandle,
     arrow: FrameHandle,
+    list_style: Rc<Cell<Option<GlassStyle>>>,
     width: Rc<Cell<f32>>,
     options: Rc<RefCell<Vec<String>>>,
     selected: Rc<Cell<Option<usize>>>,
@@ -75,6 +75,16 @@ impl GlassComboBoxHandle {
     /// The look of the field.
     pub fn set_style(&self, ui: &mut Ui, style: GlassStyle) {
         restyle_field(ui, Widget::ComboBox, &self.input, style);
+        for &mark in ui.children(self.arrow.id).to_vec().iter() {
+            if let Some(mut mark) = ui.frame_mut(mark) {
+                mark.style.color = style.text_or(Widget::ComboBox);
+            }
+        }
+    }
+
+    /// The look of the list, from the next time it opens.
+    pub fn set_list_style(&self, style: GlassStyle) {
+        self.list_style.set(Some(style));
     }
 
     pub fn set_placeholder(&self, ui: &mut Ui, placeholder: &str) {
@@ -128,7 +138,7 @@ impl GlassComboBoxHandle {
             self.width.get(),
             &rows,
             chosen,
-            None,
+            self.list_style.get(),
             move |ui, row| {
                 let index = found[row];
                 let changed = handle.selected() != Some(index);
@@ -160,6 +170,7 @@ pub struct GlassComboBox {
     selected: Option<usize>,
     place: Place,
     style: Option<GlassStyle>,
+    list_style: Option<GlassStyle>,
     placeholder: String,
     on_change: Option<Box<dyn FnMut(&mut Ui, usize)>>,
 }
@@ -172,14 +183,21 @@ impl GlassComboBox {
             selected: None,
             place: Place::default(),
             style: None,
+            list_style: None,
             placeholder: String::new(),
             on_change: None,
         }
     }
 
     style_builder!(
-        /// The look of the field.
+        /// The look of the field. The list has its own, see `list_style`.
     );
+
+    /// The look of the list.
+    pub fn list_style(mut self, style: GlassStyle) -> Self {
+        self.list_style = Some(style);
+        self
+    }
 
     pub fn selected(mut self, index: usize) -> Self {
         self.selected = Some(index);
@@ -249,7 +267,7 @@ impl GlassComboBox {
                     Frame::new(
                         Size::Px(11.0),
                         Size::Px(7.0),
-                        colors::text(Widget::ComboBox),
+                        glass.text_or(Widget::ComboBox),
                     )
                     .triangle(Direction::Down)
                     .at(Vec2::new(12.0, (HEIGHT - 7.0) / 2.0)),
@@ -262,6 +280,7 @@ impl GlassComboBox {
             root: root,
             input: input.clone(),
             arrow: arrow,
+            list_style: Rc::new(Cell::new(self.list_style)),
             width: Rc::new(Cell::new(self.width)),
             options: Rc::new(RefCell::new(self.options)),
             selected: Rc::default(),

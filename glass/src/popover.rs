@@ -126,7 +126,7 @@ impl GlassPopoverHandle {
 /// # fn demo(ui: &mut yoru_core::Ui) {
 /// let popover = GlassPopover::new(220.0, 120.0).build(ui, |_| {});
 /// let button = GlassButton::new("More", 100.0, 40.0).build(ui);
-/// button.set_on_click(ui, move |ui| popover.open_below(ui, button.root));
+/// button.set_on_click(ui, move |ui| popover.open_below(ui, button.root.id));
 /// # }
 /// ```
 pub struct GlassPopover {

@@ -902,3 +902,43 @@ fn a_title_bar_has_the_buttons_asked_for() {
         .build(&mut ui);
     assert_eq!(close.buttons().len(), 1);
 }
+
+#[test]
+fn a_style_colors_the_parts_of_a_widget() {
+    use yoru_core::utils::Color;
+
+    let mut tree = RenderTree::new();
+    let mut ui = tree.ui();
+    let red = Color::rgb(255, 0, 0);
+    let style = crate::GlassStyle {
+        text: Some(red),
+        accent: Some(red),
+        track: Some(red),
+        ..crate::GlassStyle::default()
+    };
+    // one built with it, and one given it later
+    let built = GlassButton::new("a", 100.0, 40.0)
+        .style(style)
+        .build(&mut ui);
+    let later = GlassButton::new("b", 100.0, 40.0).build(&mut ui);
+    later.set_style(&mut ui, style);
+    let slider = GlassSlider::new(200.0).value(0.5).build(&mut ui);
+    slider.set_style(&mut ui, style);
+    let checkbox = GlassCheckbox::new("c", 100.0).checked(true).build(&mut ui);
+    checkbox.set_style(&mut ui, style);
+
+    let mut reds = 0;
+    for root in [built.root, later.root, slider.root, checkbox.root] {
+        let mut left = ui.children(root).to_vec();
+        while let Some(id) = left.pop() {
+            left.extend(ui.children(id).to_vec());
+            if ui.frame_mut(id).is_some_and(|f| f.style.color == red)
+                || ui.text_mut(id).is_some_and(|t| t.style.color == red)
+            {
+                reds += 1;
+            }
+        }
+    }
+    // two labels, the rail and fill of the slider, the dot and label of the box
+    assert_eq!(reds, 6);
+}

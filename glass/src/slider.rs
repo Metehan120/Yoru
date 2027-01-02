@@ -1,4 +1,3 @@
-use crate::colors;
 use crate::common::{Callback, Place};
 use std::{cell::Cell, rc::Rc, time::Duration};
 use yoru::widgets::Widget;
@@ -21,7 +20,6 @@ const KNOB: Vec2 = Vec2::new(34.0, 22.0);
 const HELD: Vec2 = Vec2::new(48.0, HEIGHT);
 const GROW: Duration = Duration::from_millis(220);
 const LENS: Backdrop = Backdrop::CLEAR.bend(1.0).zoom(1.3);
-const FILL: Color = colors::accent(Widget::Slider);
 
 /// Reads and changes a built `GlassSlider`.
 #[derive(Clone)]
@@ -31,6 +29,7 @@ pub struct GlassSliderHandle {
     rail: FrameHandle,
     pub(crate) knob: FrameHandle,
     width: Rc<Cell<f32>>,
+    style: Rc<Cell<GlassStyle>>,
     value: Rc<Cell<f32>>,
     /// How far the knob has turned into a lens, from 0 to 1.
     held: Rc<Cell<f32>>,
@@ -39,9 +38,16 @@ pub struct GlassSliderHandle {
 }
 
 impl GlassSliderHandle {
-    /// The look of the knob, see `GlassSlider::style`.
+    /// The look of the knob, and of the rail and fill by `track` and `accent`.
     pub fn set_style(&self, ui: &mut Ui, style: GlassStyle) {
+        self.style.set(style);
         style.restyle(ui, self.knob);
+        if let Some(mut rail) = self.rail.get_mut(ui) {
+            rail.style.color = style.track_or(Widget::Slider);
+        }
+        if let Some(mut fill) = self.fill.get_mut(ui) {
+            fill.style.color = style.accent_or(Widget::Slider);
+        }
         self.place(ui);
     }
 
@@ -78,7 +84,7 @@ impl GlassSliderHandle {
         if let Some(mut fill) = self.fill.get_mut(ui) {
             fill.geometry.width = Size::Px(middle);
         }
-        let solid = colors::knob(Widget::Slider);
+        let solid = self.style.get().knob_or(Widget::Slider);
         let color = ui.mix(solid, solid.alpha(25), held.min(1.0));
         if let Some(mut knob) = self.knob.get_mut(ui) {
             let size = KNOB.lerp(HELD, held);
@@ -195,9 +201,9 @@ impl GlassSlider {
         let (mut fill, mut knob) = (root, root);
         let mut track_rail = root;
         root.add(ui, |ui| {
-            let track = colors::track(Widget::Slider);
+            let track = style.track_or(Widget::Slider);
             track_rail = ui.frame(rail(self.width, track));
-            fill = ui.frame(rail(0.0, FILL));
+            fill = ui.frame(rail(0.0, style.accent_or(Widget::Slider)));
             knob = ui.frame(lens);
         });
 
@@ -207,6 +213,7 @@ impl GlassSlider {
             rail: track_rail,
             knob: knob,
             width: Rc::new(Cell::new(self.width)),
+            style: Rc::new(Cell::new(style)),
             value: Rc::new(Cell::new(self.value)),
             held: Rc::default(),
             task: Rc::default(),

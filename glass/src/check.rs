@@ -1,6 +1,5 @@
 //! `GlassCheckbox` and `GlassRadioGroup`, whose marks pop in when chosen.
 
-use crate::colors;
 use crate::common::{Callback, Place};
 use std::{cell::Cell, rc::Rc, time::Duration};
 use yoru::widgets::Widget;
@@ -37,6 +36,16 @@ impl Mark {
             dot.geometry.width = Size::Px(size);
             dot.geometry.height = Size::Px(size);
             dot.geometry.offset = Vec2::splat((BOX - size) / 2.0);
+        }
+    }
+
+    fn restyle(&self, ui: &mut Ui, kind: Widget, style: GlassStyle) {
+        style.restyle(ui, self.glass);
+        if let Some(mut dot) = self.dot.get_mut(ui) {
+            dot.style.color = style.accent_or(kind);
+        }
+        if let Some(mut label) = self.label.get_mut(ui) {
+            label.style.color = style.text_or(kind);
         }
     }
 
@@ -98,12 +107,13 @@ fn row(
         let glass = ui.frame(glass);
         surface = glass;
         glass.add(ui, |ui| {
-            let dot = Frame::new(Size::Px(0.0), Size::Px(0.0), colors::accent(kind))
+            let dot = Frame::new(Size::Px(0.0), Size::Px(0.0), style.accent_or(kind))
                 .radius(radius.saturating_sub(3));
             dot_id = ui.frame(dot);
         });
         let mut label = popup::label(kind, text, width - BOX - 10.0, ROW);
         label.geometry.offset = Vec2::new(BOX + 10.0, label.geometry.offset.y());
+        label.style.color = style.text_or(kind);
         name = Some(ui.text(label));
     });
     let mark = Mark {
@@ -127,10 +137,10 @@ pub struct GlassCheckboxHandle {
 }
 
 impl GlassCheckboxHandle {
-    /// The look of the box.
+    /// The look of the box, its mark and its label.
     pub fn set_style(&self, ui: &mut Ui, style: GlassStyle) {
         if let Some(mark) = &self.mark {
-            style.restyle(ui, mark.glass);
+            mark.restyle(ui, Widget::Checkbox, style);
         }
     }
 
@@ -249,10 +259,10 @@ impl GlassRadioGroupHandle {
         self.selected.get()
     }
 
-    /// The look of the circles.
+    /// The look of the circles, their dots and the labels.
     pub fn set_style(&self, ui: &mut Ui, style: GlassStyle) {
         for mark in self.marks.iter() {
-            style.restyle(ui, mark.glass);
+            mark.restyle(ui, Widget::Radio, style);
         }
     }
 

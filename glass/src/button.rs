@@ -1,4 +1,3 @@
-use crate::colors;
 use crate::common::Place;
 use std::{cell::Cell, rc::Rc, time::Duration};
 use yoru::widgets::Widget;
@@ -23,13 +22,27 @@ const HOVER: f32 = 0.18;
 const FLASH: f32 = 0.45;
 
 /// Changes a built `GlassButton`.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub struct GlassButtonHandle {
     pub root: FrameHandle,
     label: TextHandle,
+    fade: Fade,
 }
 
 impl GlassButtonHandle {
+    /// Another look, of the pill and of its label.
+    pub fn set_style(&self, ui: &mut Ui, style: GlassStyle) {
+        self.fade.style.set(style);
+        if let Some(task) = self.fade.task.take() {
+            ui.cancel(task);
+        }
+        self.fade.tint.set(style.tint);
+        style.restyle(ui, self.root);
+        if let Some(mut label) = self.label.get_mut(ui) {
+            label.style.color = style.text_or(Widget::Button);
+        }
+    }
+
     /// The icon stays.
     pub fn set_text(&self, ui: &mut Ui, text: &str) {
         if let Some(mut label) = self.label.get_mut(ui) {
@@ -96,20 +109,23 @@ fn without_icon(label: &str) -> &str {
     }
 }
 
-/// The tint on screen, and the fade that is changing it.
+/// The look, the tint on screen, and the fade that is changing it.
 #[derive(Clone)]
 struct Fade {
+    style: Rc<Cell<GlassStyle>>,
     tint: Rc<Cell<Color>>,
     task: Rc<Cell<Option<TaskId>>>,
 }
 
 impl Fade {
-    fn press(&self, ui: &mut Ui, root: FrameHandle, style: GlassStyle) {
+    fn press(&self, ui: &mut Ui, root: FrameHandle) {
+        let style = self.style.get();
         self.tint.set(style.tint.lighten(FLASH));
-        self.to(ui, root, style, style.tint.lighten(HOVER));
+        self.to(ui, root, style.tint.lighten(HOVER));
     }
 
-    fn to(&self, ui: &mut Ui, root: FrameHandle, style: GlassStyle, to: Color) {
+    fn to(&self, ui: &mut Ui, root: FrameHandle, to: Color) {
+        let style = self.style.get();
         if let Some(task) = self.task.take() {
             ui.cancel(task);
         }
@@ -196,7 +212,7 @@ impl GlassButton {
             Size::Px(self.width),
             Size::Px(line),
             FONT_SIZE,
-            colors::text(Widget::Button),
+            style.text_or(Widget::Button),
         )
         .at(Vec2::new(0.0, (self.height - line) / 2.0));
         label.style.line_height = LINE_HEIGHT;
@@ -204,35 +220,40 @@ impl GlassButton {
         let mut label_id = None;
         root.add(ui, |ui| label_id = Some(ui.text(label)));
         let label_id = label_id.expect("child_of runs its closure");
-        #[cfg(feature = "icons")]
-        if let Some(icon) = self.icon {
-            let handle = GlassButtonHandle {
-                root: root,
-                label: label_id,
-            };
-            handle.set_icon(ui, icon);
-        }
-
         let fade = Fade {
+            style: Rc::new(Cell::new(style)),
             tint: Rc::new(Cell::new(style.tint)),
             task: Rc::default(),
         };
+        let handle = GlassButtonHandle {
+            root: root,
+            label: label_id,
+            fade: fade.clone(),
+        };
+        #[cfg(feature = "icons")]
+        if let Some(icon) = self.icon {
+            handle.set_icon(ui, icon);
+        }
+
         let mut on_click = self.on_click;
         if let Some(mut frame) = root.get_mut(ui) {
             let enter = fade.clone();
             frame.set_on_hover(move |ui, _| {
-                let lit = style.tint.lighten(HOVER);
-                enter.to(ui, root, style, lit);
+                let lit = enter.style.get().tint.lighten(HOVER);
+                enter.to(ui, root, lit);
             });
             let press = fade.clone();
-            frame.set_on_leave(move |ui, _| fade.to(ui, root, style, style.tint));
+            frame.set_on_leave(move |ui, _| {
+                let rest = fade.style.get().tint;
+                fade.to(ui, root, rest);
+            });
             let raw = self.place.on_mouse.clone();
             frame.set_on_mouse(move |ui, id, event| {
                 if let Some(f) = &raw {
                     (f.borrow_mut())(ui, id, event);
                 }
                 if event.kind == MouseKind::Press(MouseButton::Left) {
-                    press.press(ui, root, style);
+                    press.press(ui, root);
                 }
             });
             // always set, so the button takes the press instead of what is behind it
@@ -242,10 +263,7 @@ impl GlassButton {
                 }
             });
         }
-        GlassButtonHandle {
-            root: root,
-            label: label_id,
-        }
+        handle
     }
 }
 

@@ -8,7 +8,7 @@ use yoru_core::{
 
 use crate::{
     GlassStyle,
-    wrapped::{field, field_glass, raise},
+    wrapped::{field, field_glass, raise, restyle_field},
 };
 
 /// A glass field to type in, such as for a search. It is the `TextInput` of `yoru` on glass, and
@@ -31,6 +31,11 @@ impl GlassTextInput {
             input: TextInput::new(width),
             style: None,
         }
+    }
+
+    /// Gives a built field another look.
+    pub fn set_style(ui: &mut Ui, input: &TextInputHandle, style: GlassStyle) {
+        restyle_field(ui, Widget::TextInput, input, style);
     }
 
     style_builder!(

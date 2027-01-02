@@ -28,6 +28,7 @@ const LAYER: u16 = 95;
 #[derive(Clone)]
 pub struct GlassToasts {
     pub(crate) stack: Rc<Cell<Option<StackHandle>>>,
+    style: Option<GlassStyle>,
     duration: Duration,
     align: Align,
     top: bool,
@@ -43,6 +44,7 @@ impl GlassToasts {
     pub fn new() -> Self {
         Self {
             stack: Rc::default(),
+            style: None,
             duration: Duration::from_secs(3),
             align: Align::Center,
             top: false,
@@ -61,6 +63,12 @@ impl GlassToasts {
         self
     }
 
+    /// The look of the messages that `show` adds.
+    pub fn style(mut self, style: GlassStyle) -> Self {
+        self.style = Some(style);
+        self
+    }
+
     /// How long each one stays.
     pub fn duration(mut self, duration: Duration) -> Self {
         self.duration = duration;
@@ -70,11 +78,11 @@ impl GlassToasts {
     /// Adds a message after those already shown. A click takes it away early, and so does
     /// `ui.remove_element` with the id returned.
     pub fn show(&self, ui: &mut Ui, text: impl Into<String>) -> FrameHandle {
-        let style = GlassStyle {
+        let style = self.style.unwrap_or_else(|| GlassStyle {
             radius: (HEIGHT / 2.0) as u32,
             tint: colors::tint(Widget::Toast, 120),
             ..GlassStyle::of(Widget::Toast)
-        };
+        });
         self.show_styled(ui, text, style)
     }
 
@@ -113,7 +121,9 @@ impl GlassToasts {
             let shown = ui.frame(frame);
             toast = Some(shown);
             shown.add(ui, |ui| {
-                ui.text(popup::label(Widget::Toast, text, WIDTH - 28.0, HEIGHT));
+                let mut label = popup::label(Widget::Toast, text, WIDTH - 28.0, HEIGHT);
+                label.style.color = style.text_or(Widget::Toast);
+                ui.text(label);
             });
         });
         let toast = toast.expect("child_of runs its closure");

@@ -1,4 +1,3 @@
-use crate::colors;
 use crate::common::{Callback, Place};
 use std::{cell::Cell, f32::consts::PI, rc::Rc, time::Duration};
 use yoru::widgets::Widget;
@@ -50,10 +49,18 @@ impl GlassTabBarHandle {
         self.selected.get()
     }
 
-    /// The look of the bar, which stays a pill.
+    /// The look of the bar, which stays a pill, of the highlight and of the titles.
     pub fn set_style(&self, ui: &mut Ui, style: GlassStyle) {
         let radius = (HEIGHT / 2.0) as u32;
         GlassStyle { radius, ..style }.restyle(ui, self.root);
+        if let Some(mut lens) = self.lens.get_mut(ui) {
+            lens.style.color = style.highlight_or(Widget::Tabs, 50);
+        }
+        for label in self.labels.iter() {
+            if let Some(mut label) = label.get_mut(ui) {
+                label.style.color = style.text_or(Widget::Tabs);
+            }
+        }
     }
 
     pub fn set_on_change(&self, f: impl FnMut(&mut Ui, usize) + 'static) {
@@ -166,7 +173,7 @@ impl GlassTabBar {
         let highlight = Frame::new(
             Size::Px(shown),
             Size::Px(inner),
-            colors::highlight(Widget::Tabs, 50),
+            style.highlight_or(Widget::Tabs, 50),
         )
         .radius((inner / 2.0) as u32)
         .at(Vec2::new(PAD + selected as f32 * tab, PAD));
@@ -188,7 +195,7 @@ impl GlassTabBar {
                     Size::Px(tab),
                     Size::Px(line),
                     FONT_SIZE,
-                    colors::text(Widget::Tabs),
+                    style.text_or(Widget::Tabs),
                 )
                 .at(Vec2::new(0.0, (inner - line) / 2.0));
                 label.style.line_height = LINE_HEIGHT;

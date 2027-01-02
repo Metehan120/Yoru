@@ -41,9 +41,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 ui.stack(column, |ui| {
                     let mut count = 0;
                     let button = GlassButton::new("Click me", 180.0, 44.0).build(ui);
+                    let label = button.clone();
                     button.set_on_click(ui, move |ui| {
                         count += 1;
-                        button.set_text(ui, &format!("Clicked {count} times"));
+                        label.set_text(ui, &format!("Clicked {count} times"));
                     });
                     GlassToggle::new().build(ui);
                     GlassSlider::new(260.0).value(0.4).build(ui);

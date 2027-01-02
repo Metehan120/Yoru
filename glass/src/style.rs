@@ -20,6 +20,19 @@ pub struct GlassStyle {
     pub shadow: Color,
     pub shadow_blur: f32,
     pub backdrop: Backdrop,
+    /// The colors of the parts of a widget. `None` is the color the theme has for it.
+    pub text: Option<Color>,
+    /// Placeholders and names of columns.
+    pub faint: Option<Color>,
+    /// What is filled, on or chosen.
+    pub accent: Option<Color>,
+    /// What is written on the accent.
+    pub on_accent: Option<Color>,
+    /// Goes over glass to mark what is chosen or under the mouse.
+    pub highlight: Option<Color>,
+    pub knob: Option<Color>,
+    /// What a slider runs in.
+    pub track: Option<Color>,
 }
 
 impl Default for GlassStyle {
@@ -34,6 +47,13 @@ impl Default for GlassStyle {
             shadow: theme.shadow,
             shadow_blur: 22.0,
             backdrop: theme.backdrop,
+            text: None,
+            faint: None,
+            accent: None,
+            on_accent: None,
+            highlight: None,
+            knob: None,
+            track: None,
         }
     }
 }
@@ -47,6 +67,31 @@ impl GlassStyle {
             rim: colors::rim(kind),
             ..Self::default()
         }
+    }
+
+    pub(crate) fn text_or(&self, kind: Widget) -> Color {
+        self.text.unwrap_or_else(|| colors::text(kind))
+    }
+
+    pub(crate) fn faint_or(&self, kind: Widget, alpha: u8) -> Color {
+        self.faint.unwrap_or_else(|| colors::faint(kind, alpha))
+    }
+
+    pub(crate) fn accent_or(&self, kind: Widget) -> Color {
+        self.accent.unwrap_or_else(|| colors::accent(kind))
+    }
+
+    pub(crate) fn highlight_or(&self, kind: Widget, alpha: u8) -> Color {
+        self.highlight
+            .map_or_else(|| colors::highlight(kind, alpha), |c| c.alpha(alpha))
+    }
+
+    pub(crate) fn knob_or(&self, kind: Widget) -> Color {
+        self.knob.unwrap_or_else(|| colors::knob(kind))
+    }
+
+    pub(crate) fn track_or(&self, kind: Widget) -> Color {
+        self.track.unwrap_or_else(|| colors::track(kind))
     }
 
     /// A frame of this glass, one layer above its parent.

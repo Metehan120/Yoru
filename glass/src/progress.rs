@@ -1,4 +1,3 @@
-use crate::colors;
 use crate::common::Place;
 use std::{cell::Cell, rc::Rc, time::Duration};
 use yoru::widgets::Widget;
@@ -26,9 +25,12 @@ pub struct GlassProgressBarHandle {
 }
 
 impl GlassProgressBarHandle {
-    /// The look of the bar under the fill.
+    /// The look of the bar, and of the fill by its `accent`.
     pub fn set_style(&self, ui: &mut Ui, style: GlassStyle) {
         style.restyle(ui, self.root);
+        if let Some(mut fill) = self.fill.get_mut(ui) {
+            fill.style.color = style.accent_or(Widget::ProgressBar);
+        }
     }
 
     pub fn value(&self) -> f32 {
@@ -105,7 +107,7 @@ impl GlassProgressBar {
         let bar = Frame::new(
             Size::Px(self.value * (self.width - 2.0 * INSET)),
             Size::Px(inner),
-            colors::accent(Widget::ProgressBar),
+            style.accent_or(Widget::ProgressBar),
         )
         .radius((inner / 2.0) as u32)
         .at(Vec2::splat(INSET));

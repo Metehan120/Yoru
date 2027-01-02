@@ -1,5 +1,5 @@
-use crate::utils::{Icon, Span};
 #[cfg(feature = "icons")]
+use crate::utils::{Icon, Span};
 use crate::widgets::motion::Motion;
 use crate::widgets::theme::Widget;
 use crate::{

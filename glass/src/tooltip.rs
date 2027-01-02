@@ -145,12 +145,9 @@ impl GlassTooltipHandle {
         let root = &mut ui.at_root();
         let tip = root.frame(frame);
         tip.add(root, |ui| {
-            ui.text(popup::label(
-                Widget::Tooltip,
-                text.to_string(),
-                width - 14.0,
-                HEIGHT,
-            ));
+            let mut label = popup::label(Widget::Tooltip, text.to_string(), width - 14.0, HEIGHT);
+            label.style.color = style.text_or(Widget::Tooltip);
+            ui.text(label);
         });
         // a target that goes away or is hidden never says the mouse left
         let tooltip = self.clone();

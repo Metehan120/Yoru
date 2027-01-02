@@ -1,4 +1,3 @@
-use crate::colors;
 use crate::common::{Callback, Place};
 use std::{cell::Cell, rc::Rc, time::Duration};
 use yoru::widgets::Widget;
@@ -34,9 +33,16 @@ pub struct GlassCollapsibleHandle {
 }
 
 impl GlassCollapsibleHandle {
-    /// The look of the surface.
+    /// The look of the surface, the title and the arrow.
     pub fn set_style(&self, ui: &mut Ui, style: GlassStyle) {
         style.restyle(ui, self.root);
+        let color = style.text_or(Widget::Collapsible);
+        if let Some(mut arrow) = self.arrow.get_mut(ui) {
+            arrow.style.color = color;
+        }
+        if let Some(mut label) = self.label.get_mut(ui) {
+            label.style.color = color;
+        }
     }
 
     pub fn is_open(&self) -> bool {
@@ -178,7 +184,7 @@ impl GlassCollapsible {
                             Frame::new(
                                 Size::Px(9.0),
                                 Size::Px(9.0),
-                                colors::text(Widget::Collapsible),
+                                style.text_or(Widget::Collapsible),
                             )
                             .triangle(Direction::Down)
                             .at(Vec2::new(16.0, (HEADER - 9.0) / 2.0)),
@@ -190,6 +196,7 @@ impl GlassCollapsible {
                             HEADER,
                         );
                         label.geometry.offset = Vec2::new(34.0, label.geometry.offset.y());
+                        label.style.color = style.text_or(Widget::Collapsible);
                         text = Some(ui.text(label));
                     });
                     let cut = Frame::new(

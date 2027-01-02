@@ -64,11 +64,11 @@ pub(crate) fn field(kind: Widget, glass: &GlassStyle) -> TextInputStyle {
         radius: glass.radius,
         height: HEIGHT,
         padding: 16.0,
-        text: colors::text(kind),
-        caret: colors::text(kind),
-        placeholder: colors::faint(kind, 140),
-        focus: colors::focus(kind),
-        selection: colors::accent(kind).alpha(110),
+        text: glass.text_or(kind),
+        caret: glass.text_or(kind),
+        placeholder: glass.faint_or(kind, 140),
+        focus: glass.accent.unwrap_or_else(|| colors::focus(kind)),
+        selection: glass.accent_or(kind).alpha(110),
         ..base
     }
 }
@@ -124,6 +124,11 @@ impl GlassPasswordInput {
         }
     }
 
+    /// Gives a built field another look.
+    pub fn set_style(ui: &mut Ui, input: &TextInputHandle, style: GlassStyle) {
+        restyle_field(ui, Widget::TextInput, input, style);
+    }
+
     style_builder!(
         /// The look of the field.
     );
@@ -169,13 +174,31 @@ impl GlassPasswordInput {
 /// ```
 pub struct GlassTable {
     table: Table,
+    style: Option<GlassStyle>,
 }
 
 impl GlassTable {
     pub fn new(width: Size, height: Size) -> Self {
         Self {
             table: Table::new(width, height),
+            style: None,
         }
+    }
+
+    /// Gives a built table another look.
+    pub fn set_style(ui: &mut Ui, table: &TableHandle, style: GlassStyle) {
+        table.set_style(ui, table_style(&style, style.tint));
+        if let Some(mut frame) = table.root.get_mut(ui)
+            && frame.backdrop.is_some()
+        {
+            frame.backdrop = Some(Box::new(style.backdrop));
+        }
+    }
+
+    /// The look of the table.
+    pub fn style(mut self, style: GlassStyle) -> Self {
+        self.style = Some(style);
+        self
     }
 
     forward! { table:
@@ -193,31 +216,40 @@ impl GlassTable {
     }
 
     pub fn build(self, ui: &mut Ui) -> TableHandle {
-        let glass = GlassStyle::of(Widget::Table);
-        let clear = Color::TRANSPARENT;
-        let hover = colors::highlight(Widget::Table, 35);
-        let faint = colors::faint(Widget::Table, 170);
-        let accent = colors::accent(Widget::Table);
-        let style = TableStyle {
-            background: colors::tint(Widget::Table, 70),
-            header: colors::highlight(Widget::Table, 25),
-            header_hover: hover,
-            stripe: clear,
-            hover,
-            selected: colors::highlight(Widget::Table, 55),
-            header_text: faint,
-            arrow: faint,
-            divider: colors::highlight(Widget::Table, 40),
-            divider_hover: accent,
-            border_color: glass.rim,
-            border_width: glass.rim_width,
+        let glass = self.style.unwrap_or_else(|| GlassStyle {
             radius: 16,
-            ..TableStyle::default()
-        };
+            ..GlassStyle::of(Widget::Table)
+        });
+        let background = self
+            .style
+            .map_or_else(|| colors::tint(Widget::Table, 70), |style| style.tint);
+        let style = table_style(&glass, background);
         let handle = self.table.style(style).backdrop(glass.backdrop).build(ui);
         raise(ui, handle.root);
         colors::ringed(ui, handle.root.id);
         handle
+    }
+}
+
+fn table_style(glass: &GlassStyle, background: Color) -> TableStyle {
+    let kind = Widget::Table;
+    let hover = glass.highlight_or(kind, 35);
+    let faint = glass.faint_or(kind, 170);
+    TableStyle {
+        background,
+        header: glass.highlight_or(kind, 25),
+        header_hover: hover,
+        stripe: Color::TRANSPARENT,
+        hover,
+        selected: glass.highlight_or(kind, 55),
+        header_text: faint,
+        arrow: faint,
+        divider: glass.highlight_or(kind, 40),
+        divider_hover: glass.accent_or(kind),
+        border_color: glass.rim,
+        border_width: glass.rim_width,
+        radius: glass.radius,
+        ..TableStyle::default()
     }
 }
 
@@ -233,6 +265,7 @@ pub struct GlassColorPicker {
     picker: ColorPicker,
     at: Vec2,
     visible: bool,
+    style: Option<GlassStyle>,
 }
 
 impl GlassColorPicker {
@@ -242,6 +275,7 @@ impl GlassColorPicker {
             picker: ColorPicker::new(width),
             at: Vec2::ZERO,
             visible: true,
+            style: None,
         }
     }
 
@@ -249,6 +283,12 @@ impl GlassColorPicker {
         /// The color it starts with.
         value(color: Color);
         on_change(f: impl FnMut(&mut Ui, Color) + 'static);
+    }
+
+    /// The look of the panel, and the colors of the field in it.
+    pub fn style(mut self, style: GlassStyle) -> Self {
+        self.style = Some(style);
+        self
     }
 
     /// Where the panel goes.
@@ -264,14 +304,23 @@ impl GlassColorPicker {
 
     pub fn build(self, ui: &mut Ui) -> ColorPickerHandle {
         let mut built = None;
-        let panel = GlassPanel::new(Size::Auto, Size::Auto)
-            .at(self.at)
-            .visible(self.visible);
+        let mut panel = GlassPanel::new(Size::Auto, Size::Auto);
+        if let Some(style) = self.style {
+            panel = panel.style(style);
+        }
+        let look = self.style.map_or_else(
+            || field_glass(Widget::ColorPicker),
+            |style| GlassStyle {
+                radius: (HEIGHT / 2.0) as u32,
+                ..style
+            },
+        );
+        let panel = panel.at(self.at).visible(self.visible);
         panel.build(ui, |ui| {
             let padded = StackLayout::vertical(Size::Auto, Size::Auto).padding(16.0);
             let style = ColorPickerStyle {
                 radius: 12,
-                input: field(Widget::ColorPicker, &field_glass(Widget::ColorPicker)),
+                input: field(Widget::ColorPicker, &look),
                 ..ColorPickerStyle::default()
             };
             ui.stack(padded, |ui| {
@@ -293,19 +342,28 @@ impl GlassColorPicker {
 /// ```
 pub struct GlassSplitter {
     splitter: Splitter,
+    style: Option<GlassStyle>,
 }
 
 impl GlassSplitter {
     pub fn horizontal(width: Size, height: Size) -> Self {
         Self {
             splitter: Splitter::horizontal(width, height),
+            style: None,
         }
     }
 
     pub fn vertical(width: Size, height: Size) -> Self {
         Self {
             splitter: Splitter::vertical(width, height),
+            style: None,
         }
+    }
+
+    /// The colors of the divider: `highlight` at rest and `accent` under the mouse.
+    pub fn style(mut self, style: GlassStyle) -> Self {
+        self.style = Some(style);
+        self
     }
 
     forward! { splitter:
@@ -323,8 +381,14 @@ impl GlassSplitter {
         second: impl FnOnce(&mut Ui),
     ) -> SplitterHandle {
         let style = SplitterStyle {
-            divider: colors::highlight(Widget::Splitter, 35),
-            hover: colors::accent(Widget::Splitter),
+            divider: self.style.and_then(|style| style.highlight).map_or_else(
+                || colors::highlight(Widget::Splitter, 35),
+                |color| color.alpha(35),
+            ),
+            hover: self
+                .style
+                .and_then(|style| style.accent)
+                .unwrap_or_else(|| colors::accent(Widget::Splitter)),
             ..SplitterStyle::default()
         };
         self.splitter.style(style).build(ui, first, second)
@@ -341,6 +405,7 @@ impl GlassSplitter {
 /// ```
 pub struct GlassText {
     text: Text,
+    style: Option<GlassStyle>,
 }
 
 impl GlassText {
@@ -357,7 +422,14 @@ impl GlassText {
             text: text
                 .color(colors::text(Widget::Text))
                 .selection_color(colors::accent(Widget::Text).alpha(90)),
+            style: None,
         }
+    }
+
+    /// Its colors: `text`, and `accent` for what is selected. They go over `color`.
+    pub fn style(mut self, style: GlassStyle) -> Self {
+        self.style = Some(style);
+        self
     }
 
     forward! { text:
@@ -388,7 +460,16 @@ impl GlassText {
     }
 
     pub fn build(self, ui: &mut Ui) -> TextHandle {
-        self.text.build(ui)
+        let mut text = self.text;
+        if let Some(style) = self.style {
+            if let Some(color) = style.text {
+                text = text.color(color);
+            }
+            if let Some(color) = style.accent {
+                text = text.selection_color(color.alpha(90));
+            }
+        }
+        text.build(ui)
     }
 }
 
@@ -404,6 +485,7 @@ impl GlassText {
 #[cfg(feature = "markdown")]
 pub struct GlassMarkdown {
     markdown: Markdown,
+    style: Option<GlassStyle>,
 }
 
 #[cfg(feature = "markdown")]
@@ -411,7 +493,19 @@ impl GlassMarkdown {
     pub fn new(source: &str) -> Self {
         Self {
             markdown: Markdown::new(source),
+            style: None,
         }
+    }
+
+    /// Gives a built one other colors.
+    pub fn set_style(ui: &mut Ui, markdown: &MarkdownHandle, style: GlassStyle) {
+        markdown.set_style(ui, markdown_style(&style));
+    }
+
+    /// Its colors: `text`, `faint`, `accent` for links, `highlight` behind code and `rim` for rules.
+    pub fn style(mut self, style: GlassStyle) -> Self {
+        self.style = Some(style);
+        self
     }
 
     forward! { markdown:
@@ -425,26 +519,36 @@ impl GlassMarkdown {
     }
 
     pub fn build(self, ui: &mut Ui) -> MarkdownHandle {
-        let kind = Widget::Markdown;
-        let style = MarkdownStyle {
-            text: colors::text(kind),
-            muted: colors::faint(kind, 160),
-            link: colors::accent(kind),
-            code_text: colors::text(kind),
-            code_background: colors::highlight(kind, 22),
-            quote_background: colors::highlight(kind, 14),
-            rule: colors::rim(kind),
-            radius: 12,
-            ..MarkdownStyle::default()
-        };
+        let glass = self
+            .style
+            .unwrap_or_else(|| GlassStyle::of(Widget::Markdown));
+        let style = markdown_style(&glass);
         self.markdown.style(style).build(ui)
     }
 }
 
+#[cfg(feature = "markdown")]
+fn markdown_style(glass: &GlassStyle) -> MarkdownStyle {
+    let kind = Widget::Markdown;
+    MarkdownStyle {
+        text: glass.text_or(kind),
+        muted: glass.faint_or(kind, 160),
+        link: glass.accent_or(kind),
+        code_text: glass.text_or(kind),
+        code_background: glass.highlight_or(kind, 22),
+        quote_background: glass.highlight_or(kind, 14),
+        rule: glass.rim,
+        radius: 12,
+        ..MarkdownStyle::default()
+    }
+}
+
 /// Gives a scrolling frame of `yoru` the look of a `GlassPanel`.
-fn glaze(ui: &mut Ui, id: FrameHandle, kind: Widget) {
+fn glaze(ui: &mut Ui, id: FrameHandle, kind: Widget, style: Option<GlassStyle>) {
     if let Some(mut frame) = id.get_mut(ui) {
-        GlassStyle::of(kind).apply(&mut frame);
+        style
+            .unwrap_or_else(|| GlassStyle::of(kind))
+            .apply(&mut frame);
         frame.geometry.layer = 1;
     }
     colors::ringed(ui, id.id);
@@ -466,13 +570,26 @@ fn glaze(ui: &mut Ui, id: FrameHandle, kind: Widget) {
 /// ```
 pub struct GlassScrollArea {
     area: ScrollArea,
+    style: Option<GlassStyle>,
 }
 
 impl GlassScrollArea {
     pub fn new(width: Size, height: Size) -> Self {
         Self {
             area: ScrollArea::new(width, height),
+            style: None,
         }
+    }
+
+    /// Gives a built one another look.
+    pub fn set_style(ui: &mut Ui, area: &ScrollAreaHandle, style: GlassStyle) {
+        style.restyle(ui, area.root);
+    }
+
+    /// The look of its surface.
+    pub fn style(mut self, style: GlassStyle) -> Self {
+        self.style = Some(style);
+        self
     }
 
     forward! { area:
@@ -487,7 +604,7 @@ impl GlassScrollArea {
 
     pub fn build(self, ui: &mut Ui, children: impl FnOnce(&mut Ui)) -> ScrollAreaHandle {
         let handle = self.area.round_clip(true).build(ui, children);
-        glaze(ui, handle.root, Widget::ScrollArea);
+        glaze(ui, handle.root, Widget::ScrollArea, self.style);
         flatten(ui, handle.root.id);
         handle
     }
@@ -508,13 +625,26 @@ impl GlassScrollArea {
 /// ```
 pub struct GlassVirtualList {
     list: VirtualList,
+    style: Option<GlassStyle>,
 }
 
 impl GlassVirtualList {
     pub fn new(width: f32, height: f32) -> Self {
         Self {
             list: VirtualList::new(width, height),
+            style: None,
         }
+    }
+
+    /// Gives a built one another look.
+    pub fn set_style(ui: &mut Ui, list: &VirtualHandle, style: GlassStyle) {
+        style.restyle(ui, list.list);
+    }
+
+    /// The look of its surface.
+    pub fn style(mut self, style: GlassStyle) -> Self {
+        self.style = Some(style);
+        self
     }
 
     forward! { list:
@@ -532,7 +662,7 @@ impl GlassVirtualList {
 
     pub fn build(self, ui: &mut Ui) -> VirtualHandle {
         let handle = self.list.round_clip(true).build(ui);
-        glaze(ui, handle.list, Widget::VirtualList);
+        glaze(ui, handle.list, Widget::VirtualList, self.style);
         handle
     }
 }

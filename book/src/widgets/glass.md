@@ -105,7 +105,7 @@ GlobalGlassTheme::set_theme(
 
 Its colors change at once. Opacity, blur, shine, rim and shadow are taken when a widget is built.
 
-Most widgets also take a `GlassStyle` of their own with `style`, and their handle with `set_style`:
+Every widget also takes a `GlassStyle` of its own with `style`, and most handles with `set_style`:
 
 ```rust,ignore
 let clear = GlassStyle {
@@ -118,6 +118,24 @@ GlassPanel::new(Size::Px(240.0), Size::Px(120.0))
     .style(clear)
     .build(ui, |_| {});
 ```
+
+A `GlassStyle` has the colors of the parts too. One left `None` is the theme's:
+
+```rust,ignore
+let warm = GlassStyle {
+    accent: Some(Color::hex(0xFF9F43)),
+    text: Some(Color::hex(0x3A2A1A)),
+    ..GlassStyle::default()
+};
+
+GlassSlider::new(240.0).style(warm).build(ui);
+```
+
+The colors are `text`, `faint`, `accent`, `on_accent`, `highlight`, `knob` and `track`.
+
+A widget made of more than one piece of glass styles the others apart: `list_style` on a dropdown or combo box, `calendar_style` on a date picker and `button_style` on a title bar.
+
+Those that give back a plain handle, or one of `yoru`, are changed through their type, as in `GlassPanel::set_style(ui, panel, warm)`. The text inputs, table, scroll area, virtual list and markdown do the same. The spinner, loupe, text, splitter and color picker are styled when they are built.
 
 ## Layers
 

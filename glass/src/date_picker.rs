@@ -39,10 +39,7 @@ const TILES: usize = 12;
 const TURN: f32 = 40.0;
 const SLIDE: Duration = Duration::from_millis(240);
 const FADE: Duration = Duration::from_millis(140);
-const ACCENT: Color = colors::accent(Widget::DatePicker);
-/// The color of `HOVER`, so that fading from it does not pass through gray.
-const CLEAR: Color = colors::highlight(Widget::DatePicker, 0);
-const HOVER: Color = colors::highlight(Widget::DatePicker, 45);
+const KIND: Widget = Widget::DatePicker;
 const MONTHS: [&str; 12] = [
     "January",
     "February",
@@ -88,6 +85,8 @@ pub(crate) enum View {
 }
 
 struct State {
+    /// The look of the calendar.
+    glass: Option<GlassStyle>,
     value: Option<Date>,
     /// The day the arrow keys move. Its month is the one that shows.
     cursor: Date,
@@ -104,6 +103,42 @@ struct State {
 }
 
 impl State {
+    fn text(&self) -> Color {
+        self.glass
+            .and_then(|glass| glass.text)
+            .unwrap_or_else(|| colors::text(KIND))
+    }
+
+    fn faint(&self) -> Color {
+        self.glass
+            .and_then(|glass| glass.faint)
+            .unwrap_or_else(|| colors::faint(KIND, 140))
+    }
+
+    fn accent(&self) -> Color {
+        self.glass
+            .and_then(|glass| glass.accent)
+            .unwrap_or_else(|| colors::accent(KIND))
+    }
+
+    fn on_accent(&self) -> Color {
+        self.glass
+            .and_then(|glass| glass.on_accent)
+            .unwrap_or_else(|| colors::on_accent(KIND))
+    }
+
+    /// Of a tile under the mouse.
+    fn hover(&self) -> Color {
+        self.glass
+            .and_then(|glass| glass.highlight)
+            .map_or_else(|| colors::highlight(KIND, 45), |c| c.alpha(45))
+    }
+
+    /// The color of `hover` unseen, so that fading from it does not pass through gray.
+    fn clear(&self) -> Color {
+        self.hover().alpha(0)
+    }
+
     fn allows(&self, date: Date) -> bool {
         self.range
             .is_none_or(|(first, last)| (first..=last).contains(&date))
@@ -158,11 +193,11 @@ impl State {
             self.same_tile(date, self.cursor)
         };
         if picked {
-            ACCENT
+            self.accent()
         } else if at_cursor {
-            HOVER
+            self.hover()
         } else {
-            CLEAR
+            self.clear()
         }
     }
 
@@ -246,6 +281,9 @@ struct Calendar {
     tiles: Rc<[Tile]>,
     today: GlassButtonHandle,
     clear: GlassButtonHandle,
+    arrows: Rc<[GlassButtonHandle]>,
+    /// The names of the days.
+    names: Rc<[TextHandle]>,
     slide: Rc<Cell<Option<TaskId>>>,
 }
 
@@ -294,6 +332,39 @@ impl GlassDatePickerHandle {
     /// The look of the field.
     pub fn set_style(&self, ui: &mut Ui, style: GlassStyle) {
         restyle_field(ui, Widget::DatePicker, &self.input, style);
+        for &mark in ui.children(self.arrow.id).to_vec().iter() {
+            if let Some(mut mark) = ui.frame_mut(mark) {
+                mark.style.color = style.text_or(KIND);
+            }
+        }
+    }
+
+    /// The look of the calendar, its buttons and what is written in it.
+    pub fn set_calendar_style(&self, ui: &mut Ui, style: GlassStyle) {
+        let faint = {
+            let mut state = self.state.borrow_mut();
+            state.glass = Some(style);
+            state.faint()
+        };
+        self.popover.set_style(ui, style);
+        let calendar = &self.calendar;
+        // a pill, as the buttons are without a style
+        let button = |height: f32| GlassStyle {
+            radius: (height / 2.0) as u32,
+            ..style
+        };
+        for arrow in calendar.arrows.iter() {
+            arrow.set_style(ui, button(CELL));
+        }
+        calendar.title.set_style(ui, button(CELL));
+        calendar.today.set_style(ui, button(BUTTON));
+        calendar.clear.set_style(ui, button(BUTTON));
+        for name in calendar.names.iter() {
+            if let Some(mut name) = name.get_mut(ui) {
+                name.style.color = faint;
+            }
+        }
+        self.paint(ui);
     }
 
     pub fn set_placeholder(&self, ui: &mut Ui, placeholder: &str) {
@@ -431,6 +502,7 @@ impl GlassDatePickerHandle {
             let allowed = state.can_click(i);
             if let Some(mut frame) = tile.frame.get_mut(ui) {
                 frame.style.border = if today { 1.5 } else { 0.0 };
+                frame.style.border_color = state.accent();
                 frame.cursor = allowed.then_some(Cursor::Click);
             }
             if let Some(mut label) = tile.label.get_mut(ui) {
@@ -440,11 +512,11 @@ impl GlassDatePickerHandle {
                     (true, true) => 110,
                     (true, false) => 255,
                 };
-                let picked = state.rest(i) == ACCENT;
+                let picked = state.rest(i) == state.accent();
                 label.style.color = if picked {
-                    colors::on_accent(Widget::DatePicker).alpha(alpha)
+                    state.on_accent().alpha(alpha)
                 } else {
-                    colors::text(Widget::DatePicker).alpha(alpha)
+                    state.text().alpha(alpha)
                 };
             }
         }
@@ -649,6 +721,7 @@ pub struct GlassDatePicker {
     width: f32,
     place: Place,
     style: Option<GlassStyle>,
+    calendar_style: Option<GlassStyle>,
     placeholder: String,
     today_text: String,
     clear_text: String,
@@ -663,10 +736,12 @@ impl GlassDatePicker {
             width,
             place: Place::default(),
             style: None,
+            calendar_style: None,
             placeholder: "Pick a date".into(),
             today_text: "Today".into(),
             clear_text: "Clear".into(),
             state: State {
+                glass: None,
                 value: None,
                 cursor: today,
                 view: View::Days,
@@ -684,8 +759,14 @@ impl GlassDatePicker {
     }
 
     style_builder!(
-        /// The look of the field.
+        /// The look of the field. The calendar has its own, see `calendar_style`.
     );
+
+    /// The look of the calendar.
+    pub fn calendar_style(mut self, style: GlassStyle) -> Self {
+        self.calendar_style = Some(style);
+        self
+    }
 
     pub fn value(mut self, date: Date) -> Self {
         self.state.value = Some(date);
@@ -788,13 +869,9 @@ impl GlassDatePicker {
             arrow = ui.frame(hit);
             arrow.add(ui, |ui| {
                 ui.frame(
-                    Frame::new(
-                        Size::Px(11.0),
-                        Size::Px(7.0),
-                        colors::text(Widget::DatePicker),
-                    )
-                    .triangle(Direction::Down)
-                    .at(Vec2::new(12.0, (FIELD - 7.0) / 2.0)),
+                    Frame::new(Size::Px(11.0), Size::Px(7.0), glass.text_or(KIND))
+                        .triangle(Direction::Down)
+                        .at(Vec2::new(12.0, (FIELD - 7.0) / 2.0)),
                 );
             });
         });
@@ -805,6 +882,7 @@ impl GlassDatePicker {
         let (mut title, mut today, mut clear) = (None, None, None);
         let mut arrows = Vec::with_capacity(2);
         let (mut grids, mut days) = (None, None);
+        let mut names = Vec::with_capacity(7);
         let (mut cells, mut tiles) = (Vec::with_capacity(42), Vec::with_capacity(TILES));
         let popover = GlassPopover::new(WIDTH, HEIGHT).build(ui, |ui| {
             for (text, x) in [("‹", PAD), ("›", WIDTH - PAD - CELL)] {
@@ -827,7 +905,7 @@ impl GlassDatePicker {
                         let faint = colors::faint(Widget::DatePicker, 140);
                         let mut name = centered(name, CELL, WEEKDAYS, 12.0, faint);
                         name.geometry.offset += Vec2::new(i as f32 * CELL, 0.0);
-                        ui.text(name);
+                        names.push(ui.text(name));
                     }
                     let frame = ui.frame(area(GRID, 6.0 * CELL).at(Vec2::new(0.0, WEEKDAYS)));
                     days = Some(frame);
@@ -869,6 +947,8 @@ impl GlassDatePicker {
             tiles: tiles.into(),
             today: today.expect(built),
             clear: clear.expect(built),
+            arrows: arrows.clone().into(),
+            names: names.into(),
             slide: Rc::default(),
         };
         let value = self.state.value;
@@ -903,6 +983,9 @@ impl GlassDatePicker {
             }
         });
         handle.listen(ui, &arrows);
+        if let Some(style) = self.calendar_style {
+            handle.set_calendar_style(ui, style);
+        }
         handle
     }
 }
@@ -911,7 +994,7 @@ impl GlassDatePicker {
 fn tile(ui: &mut Ui, at: Vec2, size: Vec2, font_size: f32) -> Tile {
     let frame = area(size.x(), size.y())
         .radius((CELL / 2.0) as u32)
-        .border(0.0, ACCENT)
+        .border(0.0, colors::accent(KIND))
         .at(at);
     let frame = ui.frame(frame);
     let mut label = None;
@@ -971,9 +1054,10 @@ impl GlassDatePickerHandle {
                 };
                 frame.set_on_hover(move |ui, _| {
                     let state = enter.state.borrow();
-                    if state.can_click(i) && state.rest(i) != ACCENT {
+                    if state.can_click(i) && state.rest(i) != state.accent() {
+                        let hover = state.hover();
                         drop(state);
-                        lit.fade_to(ui, HOVER);
+                        lit.fade_to(ui, hover);
                     }
                 });
                 frame.set_on_leave(move |ui, _| {

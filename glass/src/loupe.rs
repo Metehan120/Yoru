@@ -18,6 +18,7 @@ pub struct GlassLoupe {
     size: f32,
     zoom: f32,
     at: Vec2,
+    style: Option<GlassStyle>,
 }
 
 impl GlassLoupe {
@@ -27,11 +28,19 @@ impl GlassLoupe {
             size,
             zoom: 1.6,
             at: Vec2::ZERO,
+            style: None,
         }
     }
 
     pub fn zoom(mut self, zoom: f32) -> Self {
         self.zoom = zoom;
+        self
+    }
+
+    /// The look of the glass, in place of the clear one. Its backdrop is taken too, so `zoom` is
+    /// then of no use.
+    pub fn style(mut self, style: GlassStyle) -> Self {
+        self.style = Some(style);
         self
     }
 
@@ -41,14 +50,14 @@ impl GlassLoupe {
     }
 
     pub fn build(self, ui: &mut Ui) -> FrameHandle {
-        let style = GlassStyle {
+        let style = self.style.unwrap_or_else(|| GlassStyle {
             tint: Color::rgba(255, 255, 255, 10),
             sheen: 0.05,
             radius: (self.size / 2.0) as u32,
             // much more bend folds the picture back over itself far in from the rim
             backdrop: Backdrop::CLEAR.bend(0.3).zoom(self.zoom),
             ..GlassStyle::default()
-        };
+        });
         let mut frame = style
             .frame(Size::Px(self.size), Size::Px(self.size))
             .at(self.at);

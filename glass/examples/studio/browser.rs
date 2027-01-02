@@ -39,12 +39,12 @@ fn copy_on_click(
     button: GlassButtonHandle,
     source: impl Fn() -> &'static str + 'static,
 ) {
+    let label = button.clone();
     button.set_on_click(ui, move |ui| {
         clipboard::set(source());
-        button.set_text(ui, "Copied");
-        ui.timeout(Duration::from_secs(1), move |ui| {
-            button.set_text(ui, "Copy")
-        });
+        label.set_text(ui, "Copied");
+        let label = label.clone();
+        ui.timeout(Duration::from_secs(1), move |ui| label.set_text(ui, "Copy"));
     });
 }
 

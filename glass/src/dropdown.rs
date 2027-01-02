@@ -1,4 +1,3 @@
-use crate::colors;
 use crate::common::{Callback, Place};
 use std::{
     cell::{Cell, RefCell},
@@ -36,6 +35,9 @@ pub(crate) fn below(anchor: Vec2, button: f32, list: Vec2, window: Vec2) -> Vec2
 #[derive(Clone)]
 pub struct GlassDropdownHandle {
     pub root: FrameHandle,
+    arrow: FrameHandle,
+    style: Rc<Cell<GlassStyle>>,
+    list_style: Rc<Cell<Option<GlassStyle>>>,
     label: TextHandle,
     width: f32,
     options: Rc<RefCell<Vec<String>>>,
@@ -74,10 +76,13 @@ impl GlassDropdownHandle {
         self.selected.set(index);
         if let Some(mut label) = self.label.get_mut(ui) {
             let (text, color) = match index {
-                Some(index) => (options[index].clone(), colors::text(Widget::Dropdown)),
+                Some(index) => (
+                    options[index].clone(),
+                    self.style.get().text_or(Widget::Dropdown),
+                ),
                 None => (
                     self.placeholder.borrow().clone(),
-                    colors::faint(Widget::Dropdown, 150),
+                    self.style.get().faint_or(Widget::Dropdown, 150),
                 ),
             };
             label.text = text.into();
@@ -87,7 +92,17 @@ impl GlassDropdownHandle {
 
     /// The look of the button.
     pub fn set_style(&self, ui: &mut Ui, style: GlassStyle) {
+        self.style.set(style);
         style.restyle(ui, self.root);
+        if let Some(mut arrow) = self.arrow.get_mut(ui) {
+            arrow.style.color = style.text_or(Widget::Dropdown);
+        }
+        self.set_selected(ui, self.selected());
+    }
+
+    /// The look of the list, from the next time it opens.
+    pub fn set_list_style(&self, style: GlassStyle) {
+        self.list_style.set(Some(style));
     }
 
     pub fn is_open(&self) -> bool {
@@ -114,7 +129,7 @@ impl GlassDropdownHandle {
             self.width,
             &rows,
             self.selected(),
-            None,
+            self.list_style.get(),
             move |ui, index| {
                 if handle.selected() == Some(index) {
                     return;
@@ -145,6 +160,7 @@ pub struct GlassDropdown {
     width: f32,
     place: Place,
     style: Option<GlassStyle>,
+    list_style: Option<GlassStyle>,
     on_change: Option<Box<dyn FnMut(&mut Ui, usize)>>,
 }
 
@@ -157,13 +173,20 @@ impl GlassDropdown {
             width,
             place: Place::default(),
             style: None,
+            list_style: None,
             on_change: None,
         }
     }
 
     style_builder!(
-        /// The look of the button. The list keeps that of the theme.
+        /// The look of the button. The list has its own, see `list_style`.
     );
+
+    /// The look of the list.
+    pub fn list_style(mut self, style: GlassStyle) -> Self {
+        self.list_style = Some(style);
+        self
+    }
 
     pub fn selected(mut self, index: usize) -> Self {
         self.selected = Some(index);
@@ -196,6 +219,7 @@ impl GlassDropdown {
         self.place.apply(ui, root);
 
         let mut label = None;
+        let mut arrow = root;
         root.add(ui, |ui| {
             label = Some(ui.text(popup::label(
                 Widget::Dropdown,
@@ -203,11 +227,11 @@ impl GlassDropdown {
                 self.width - 52.0,
                 HEIGHT,
             )));
-            ui.frame(
+            arrow = ui.frame(
                 Frame::new(
                     Size::Px(11.0),
                     Size::Px(7.0),
-                    colors::text(Widget::Dropdown),
+                    style.text_or(Widget::Dropdown),
                 )
                 .triangle(Direction::Down)
                 .at(Vec2::new(self.width - 28.0, (HEIGHT - 7.0) / 2.0)),
@@ -216,6 +240,9 @@ impl GlassDropdown {
 
         let handle = GlassDropdownHandle {
             root: root,
+            arrow,
+            style: Rc::new(Cell::new(style)),
+            list_style: Rc::new(Cell::new(self.list_style)),
             label: label.expect("child_of runs its closure"),
             width: self.width,
             options: Rc::new(RefCell::new(self.options)),

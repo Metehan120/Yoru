@@ -14,7 +14,7 @@ Widgets on glass: see-through, blurred, bent and animated.
 - What is built can be changed as with `yoru`: texts, options, ranges, widths and handlers, all placed widgets take `at`, `visible`, mouse and key handlers, buttons take icons (the `icons` feature, on by default), and menus have separators and disabled items.
 - `GlassLoupe`, a magnifying glass that can be dragged around.
 - Widgets of `yoru` on glass: `GlassTable`, `GlassColorPicker`, `GlassPasswordInput`, `GlassSpinner`, `GlassSplitter`, `GlassText`, `GlassMarkdown`, `GlassScrollArea` and `GlassVirtualList`. What has no glass look is there under `Plain` names: `PlainRect`, `PlainCircle` and the other shapes, `PlainImage`, `PlainCanvas`, `PlainHoverArea`, `PlainPanel` and `PlainText`.
-- One widget can look different: `style` on the builder takes a `GlassStyle`, and `set_style` on the handle changes it later. The spinner, which is not glass, has neither, and the button and text fields only the builder.
+- One widget can look different: every builder has `style`, which takes a `GlassStyle`, with colors for the parts: `text`, `faint`, `accent`, `on_accent`, `highlight`, `knob` and `track`. Most can be changed later with `set_style`.
 - The `accessibility`, `clipboard-image` and `thread-pool` features, passed on to `yoru`.
 - `GlassTitleBar`, for a window without decorations: minimize, maximize, close, dragging and a double click to maximize.
 - `GlassPanel` has `scrollable_x`, `scroll_bar`, `clip`, `block_input` and `hover`.

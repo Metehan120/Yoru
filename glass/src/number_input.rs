@@ -1,3 +1,4 @@
+use crate::GlassButtonHandle;
 use std::{
     cell::{Cell, OnceCell},
     rc::Rc,
@@ -28,6 +29,7 @@ const GAP: f32 = 6.0;
 pub struct GlassNumberInputHandle {
     pub root: FrameHandle,
     input: TextInputHandle,
+    buttons: Rc<[GlassButtonHandle]>,
     value: Rc<Cell<f64>>,
     range: Rc<Cell<(f64, f64)>>,
     decimals: Option<usize>,
@@ -67,9 +69,12 @@ impl GlassNumberInputHandle {
         }
     }
 
-    /// The look of the field. The buttons keep the one they were built with.
+    /// The look of the field and its buttons.
     pub fn set_style(&self, ui: &mut Ui, style: GlassStyle) {
         restyle_field(ui, Widget::NumberInput, &self.input, style);
+        for button in self.buttons.iter() {
+            button.set_style(ui, style);
+        }
     }
 
     pub fn focus(&self, ui: &mut Ui) -> Result<(), UiError> {
@@ -233,6 +238,7 @@ impl GlassNumberInput {
         let handle = GlassNumberInputHandle {
             root: root,
             input: input.clone(),
+            buttons: buttons.clone().into(),
             value: Rc::default(),
             range: Rc::new(Cell::new(self.range)),
             decimals: self.decimals,
