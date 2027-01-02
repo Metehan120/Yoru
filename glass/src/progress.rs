@@ -1,5 +1,7 @@
 use crate::common::Place;
+use crate::common::time;
 use std::{cell::Cell, rc::Rc, time::Duration};
+use yoru::widgets::Motion;
 use yoru::widgets::Widget;
 
 use yoru_core::{
@@ -17,6 +19,7 @@ const MOVE: Duration = Duration::from_millis(350);
 /// Reads and changes a built `GlassProgressBar`.
 #[derive(Clone)]
 pub struct GlassProgressBarHandle {
+    motion: Motion,
     pub root: FrameHandle,
     pub(crate) fill: FrameHandle,
     width: f32,
@@ -49,11 +52,13 @@ impl GlassProgressBarHandle {
         };
         let to = value * (self.width - 2.0 * INSET);
         let bar = self.fill;
-        let task = self.fill.animate(ui, MOVE, Ease::Out, move |ui, _, t| {
-            if let Some(mut fill) = bar.get_mut(ui) {
-                fill.geometry.width = Size::Px(from + (to - from) * t);
-            }
-        });
+        let task = self
+            .fill
+            .animate(ui, time(self.motion, MOVE), Ease::Out, move |ui, _, t| {
+                if let Some(mut fill) = bar.get_mut(ui) {
+                    fill.geometry.width = Size::Px(from + (to - from) * t);
+                }
+            });
         self.task.set(Some(task));
     }
 }
@@ -68,6 +73,7 @@ impl GlassProgressBarHandle {
 /// # }
 /// ```
 pub struct GlassProgressBar {
+    motion: Motion,
     width: f32,
     value: f32,
     place: Place,
@@ -75,8 +81,11 @@ pub struct GlassProgressBar {
 }
 
 impl GlassProgressBar {
+    animated_builder!();
+
     pub fn new(width: f32) -> Self {
         Self {
+            motion: Motion::default(),
             width,
             value: 0.0,
             place: Place::default(),
@@ -114,6 +123,7 @@ impl GlassProgressBar {
         let mut fill = root;
         root.add(ui, |ui| fill = ui.frame(bar));
         GlassProgressBarHandle {
+            motion: self.motion,
             root: root,
             fill: fill,
             width: self.width,

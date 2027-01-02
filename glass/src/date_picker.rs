@@ -1,10 +1,12 @@
 use crate::colors;
+use crate::common::time;
 use crate::common::{Callback, Place};
 use std::{
     cell::{Cell, OnceCell, RefCell},
     rc::Rc,
     time::Duration,
 };
+use yoru::widgets::Motion;
 use yoru::widgets::Widget;
 use yoru_core::UiError;
 
@@ -236,6 +238,7 @@ impl State {
 /// A day, month or year in the calendar.
 #[derive(Clone)]
 struct Tile {
+    motion: Motion,
     frame: FrameHandle,
     label: TextHandle,
     fade: Rc<Cell<Option<TaskId>>>,
@@ -259,12 +262,14 @@ impl Tile {
             return;
         };
         let surface = self.frame;
-        let task = self.frame.animate(ui, FADE, Ease::Out, move |ui, _, t| {
-            let color = ui.mix(from, to, t);
-            if let Some(mut frame) = surface.get_mut(ui) {
-                frame.style.color = color;
-            }
-        });
+        let task = self
+            .frame
+            .animate(ui, time(self.motion, FADE), Ease::Out, move |ui, _, t| {
+                let color = ui.mix(from, to, t);
+                if let Some(mut frame) = surface.get_mut(ui) {
+                    frame.style.color = color;
+                }
+            });
         self.fade.set(Some(task));
     }
 }
@@ -272,6 +277,7 @@ impl Tile {
 /// The nodes of the calendar in the popover.
 #[derive(Clone)]
 struct Calendar {
+    motion: Motion,
     title: GlassButtonHandle,
     /// What holds the days with their names, and the months or years.
     grids: [FrameHandle; 2],
@@ -543,11 +549,16 @@ impl GlassDatePickerHandle {
     fn slide(&self, ui: &mut Ui, id: FrameHandle, to: Vec2, from: Vec2) {
         self.rest_grids(ui);
         let page = id;
-        let task = id.animate(ui, SLIDE, Ease::Out, move |ui, _, t| {
-            if let Some(mut frame) = page.get_mut(ui) {
-                frame.geometry.offset = to + from * (1.0 - t);
-            }
-        });
+        let task = id.animate(
+            ui,
+            time(self.calendar.motion, SLIDE),
+            Ease::Out,
+            move |ui, _, t| {
+                if let Some(mut frame) = page.get_mut(ui) {
+                    frame.geometry.offset = to + from * (1.0 - t);
+                }
+            },
+        );
         self.calendar.slide.set(Some(task));
     }
 
@@ -718,6 +729,7 @@ impl GlassDatePickerHandle {
 /// # }
 /// ```
 pub struct GlassDatePicker {
+    motion: Motion,
     width: f32,
     place: Place,
     style: Option<GlassStyle>,
@@ -730,9 +742,12 @@ pub struct GlassDatePicker {
 }
 
 impl GlassDatePicker {
+    animated_builder!();
+
     pub fn new(width: f32) -> Self {
         let today = Date::today_utc();
         Self {
+            motion: Motion::default(),
             width,
             place: Place::default(),
             style: None,
@@ -884,62 +899,70 @@ impl GlassDatePicker {
         let (mut grids, mut days) = (None, None);
         let mut names = Vec::with_capacity(7);
         let (mut cells, mut tiles) = (Vec::with_capacity(42), Vec::with_capacity(TILES));
-        let popover = GlassPopover::new(WIDTH, HEIGHT).build(ui, |ui| {
-            for (text, x) in [("‹", PAD), ("›", WIDTH - PAD - CELL)] {
-                arrows.push(GlassButton::new(text, CELL, CELL).at((x, PAD)).build(ui));
-            }
-            let across = WIDTH - 2.0 * (PAD + CELL) - 8.0;
-            title = Some(
-                GlassButton::new("", across, CELL)
-                    .at((PAD + CELL + 4.0, PAD))
-                    .build(ui),
-            );
+        let motion = self.motion;
+        let popover = GlassPopover::new(WIDTH, HEIGHT)
+            .motion(motion)
+            .build(ui, |ui| {
+                for (text, x) in [("‹", PAD), ("›", WIDTH - PAD - CELL)] {
+                    let arrow = GlassButton::new(text, CELL, CELL).at((x, PAD));
+                    arrows.push(arrow.motion(motion).build(ui));
+                }
+                let across = WIDTH - 2.0 * (PAD + CELL) - 8.0;
+                title = Some(
+                    GlassButton::new("", across, CELL)
+                        .at((PAD + CELL + 4.0, PAD))
+                        .motion(motion)
+                        .build(ui),
+                );
 
-            let body = ui.frame(area(GRID, BODY).at(Vec2::new(PAD, BODY_Y)).clip(true));
-            body.add(ui, |ui| {
-                let pages = [(); 2].map(|_| ui.frame(area(GRID, BODY)));
-                grids = Some(pages);
-                pages[0].add(ui, |ui| {
-                    for i in 0..7 {
-                        let name = &weekdays[(i + if sunday_first { 6 } else { 0 }) % 7];
-                        let faint = colors::faint(Widget::DatePicker, 140);
-                        let mut name = centered(name, CELL, WEEKDAYS, 12.0, faint);
-                        name.geometry.offset += Vec2::new(i as f32 * CELL, 0.0);
-                        names.push(ui.text(name));
-                    }
-                    let frame = ui.frame(area(GRID, 6.0 * CELL).at(Vec2::new(0.0, WEEKDAYS)));
-                    days = Some(frame);
-                    frame.add(ui, |ui| {
-                        for i in 0..42 {
-                            let at = Vec2::new((i % 7) as f32 * CELL, (i / 7) as f32 * CELL);
-                            cells.push(tile(ui, at, Vec2::splat(CELL), 13.0));
+                let body = ui.frame(area(GRID, BODY).at(Vec2::new(PAD, BODY_Y)).clip(true));
+                body.add(ui, |ui| {
+                    let pages = [(); 2].map(|_| ui.frame(area(GRID, BODY)));
+                    grids = Some(pages);
+                    pages[0].add(ui, |ui| {
+                        for i in 0..7 {
+                            let name = &weekdays[(i + if sunday_first { 6 } else { 0 }) % 7];
+                            let faint = colors::faint(Widget::DatePicker, 140);
+                            let mut name = centered(name, CELL, WEEKDAYS, 12.0, faint);
+                            name.geometry.offset += Vec2::new(i as f32 * CELL, 0.0);
+                            names.push(ui.text(name));
+                        }
+                        let frame = ui.frame(area(GRID, 6.0 * CELL).at(Vec2::new(0.0, WEEKDAYS)));
+                        days = Some(frame);
+                        frame.add(ui, |ui| {
+                            for i in 0..42 {
+                                let at = Vec2::new((i % 7) as f32 * CELL, (i / 7) as f32 * CELL);
+                                cells.push(tile(ui, at, Vec2::splat(CELL), 13.0, motion));
+                            }
+                        });
+                    });
+                    let size = Vec2::new(GRID / 3.0, BODY / 4.0);
+                    pages[1].add(ui, |ui| {
+                        for i in 0..TILES {
+                            let at =
+                                Vec2::new((i % 3) as f32 * size.x(), (i / 3) as f32 * size.y());
+                            tiles.push(tile(ui, at, size, 13.0, motion));
                         }
                     });
                 });
-                let size = Vec2::new(GRID / 3.0, BODY / 4.0);
-                pages[1].add(ui, |ui| {
-                    for i in 0..TILES {
-                        let at = Vec2::new((i % 3) as f32 * size.x(), (i / 3) as f32 * size.y());
-                        tiles.push(tile(ui, at, size, 13.0));
-                    }
-                });
-            });
 
-            let size = (GRID - 8.0) / 2.0;
-            let [left, right] = [
-                (&self.today_text, PAD),
-                (&self.clear_text, PAD + size + 8.0),
-            ]
-            .map(|(text, x)| {
-                GlassButton::new(text, size, BUTTON)
-                    .at((x, FOOTER_Y))
-                    .build(ui)
+                let size = (GRID - 8.0) / 2.0;
+                let [left, right] = [
+                    (&self.today_text, PAD),
+                    (&self.clear_text, PAD + size + 8.0),
+                ]
+                .map(|(text, x)| {
+                    GlassButton::new(text, size, BUTTON)
+                        .at((x, FOOTER_Y))
+                        .motion(motion)
+                        .build(ui)
+                });
+                (today, clear) = (Some(left), Some(right));
             });
-            (today, clear) = (Some(left), Some(right));
-        });
 
         let built = "the popover builds what is in it at once";
         let calendar = Calendar {
+            motion,
             title: title.expect(built),
             grids: grids.expect("child_of runs its closure"),
             days: days.expect("child_of runs its closure"),
@@ -991,7 +1014,7 @@ impl GlassDatePicker {
 }
 
 /// An empty cell of the calendar with its text.
-fn tile(ui: &mut Ui, at: Vec2, size: Vec2, font_size: f32) -> Tile {
+fn tile(ui: &mut Ui, at: Vec2, size: Vec2, font_size: f32, motion: Motion) -> Tile {
     let frame = area(size.x(), size.y())
         .radius((CELL / 2.0) as u32)
         .border(0.0, colors::accent(KIND))
@@ -1006,6 +1029,7 @@ fn tile(ui: &mut Ui, at: Vec2, size: Vec2, font_size: f32) -> Tile {
         frame: frame,
         label: label.expect("child_of runs its closure"),
         fade: Rc::default(),
+        motion,
     }
 }
 

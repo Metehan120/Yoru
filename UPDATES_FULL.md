@@ -17,6 +17,9 @@ Widgets on glass: see-through, blurred, bent and animated.
 - One widget can look different: every builder has `style`, which takes a `GlassStyle`, with colors for the parts: `text`, `faint`, `accent`, `on_accent`, `highlight`, `knob` and `track`. Most can be changed later with `set_style`.
 - The `accessibility`, `clipboard-image` and `thread-pool` features, passed on to `yoru`.
 - `GlassTitleBar`, for a window without decorations: minimize, maximize, close, dragging and a double click to maximize.
+- `GlassMenuBar`, with `GlassMenu::shortcut`: menus that switch under the pointer and with Left and Right, and run the shortcuts of their items.
+- `GlassTextInput` has `multiline`, `clear_on_submit` and `secret`.
+- Widgets that animate have `animated`, and follow `GlobalWidgetTheme::set_animations`.
 - `GlassPanel` has `scrollable_x`, `scroll_bar`, `clip`, `block_input` and `hover`.
 - Glass over the see-through parts of a `transparent` window no longer turns dark.
 - Its own theme: `GlobalGlassTheme::set_theme` with `GlassTheme::light()` (the default), `dark()`, `frosted()`, `clear()` or your own colors, opacity, blur, shine, rim and shadow. `GlassColor` names its colors. Colors change live, the rest applies to widgets built afterwards.

@@ -1,7 +1,9 @@
 //! `GlassCheckbox` and `GlassRadioGroup`, whose marks pop in when chosen.
 
+use crate::common::time;
 use crate::common::{Callback, Place};
 use std::{cell::Cell, rc::Rc, time::Duration};
+use yoru::widgets::Motion;
 use yoru::widgets::Widget;
 use yoru_core::TextHandle;
 
@@ -21,6 +23,7 @@ const POP: Duration = Duration::from_millis(220);
 /// The filled middle of a box or circle, `size` of the way to full.
 #[derive(Clone)]
 struct Mark {
+    motion: Motion,
     glass: FrameHandle,
     dot: FrameHandle,
     label: TextHandle,
@@ -61,9 +64,11 @@ impl Mark {
         }
         let (from, to) = (self.shown.get(), if on { 1.0 } else { 0.0 });
         let mark = self.clone();
-        let task = self.dot.animate(ui, POP, Ease::Back, move |ui, _, t| {
-            mark.place(ui, from + (to - from) * t);
-        });
+        let task = self
+            .dot
+            .animate(ui, time(self.motion, POP), Ease::Back, move |ui, _, t| {
+                mark.place(ui, from + (to - from) * t);
+            });
         self.task.set(Some(task));
     }
 }
@@ -77,6 +82,7 @@ fn row(
     y: f32,
     on: bool,
     look: Option<GlassStyle>,
+    motion: Motion,
 ) -> (FrameHandle, Mark) {
     // a box for a checkbox, a circle for an option of a radio group
     let radius = if kind == Widget::Radio {
@@ -122,6 +128,7 @@ fn row(
         label: name.expect("child_of runs its closure"),
         shown: Rc::default(),
         task: Rc::default(),
+        motion,
     };
     mark.place(ui, if on { 1.0 } else { 0.0 });
     (id, mark)
@@ -179,6 +186,7 @@ impl GlassCheckboxHandle {
 /// # }
 /// ```
 pub struct GlassCheckbox {
+    motion: Motion,
     label: String,
     width: f32,
     checked: bool,
@@ -188,8 +196,11 @@ pub struct GlassCheckbox {
 }
 
 impl GlassCheckbox {
+    animated_builder!();
+
     pub fn new(label: impl Into<String>, width: f32) -> Self {
         Self {
+            motion: Motion::default(),
             label: label.into(),
             width,
             checked: false,
@@ -224,6 +235,7 @@ impl GlassCheckbox {
             0.0,
             self.checked,
             self.style,
+            self.motion,
         );
         self.place.apply(ui, root);
         let handle = GlassCheckboxHandle {
@@ -310,6 +322,7 @@ impl GlassRadioGroupHandle {
 /// # }
 /// ```
 pub struct GlassRadioGroup {
+    motion: Motion,
     options: Vec<String>,
     width: f32,
     selected: usize,
@@ -319,8 +332,11 @@ pub struct GlassRadioGroup {
 }
 
 impl GlassRadioGroup {
+    animated_builder!();
+
     pub fn new<S: Into<String>>(options: impl IntoIterator<Item = S>, width: f32) -> Self {
         Self {
+            motion: Motion::default(),
             options: options.into_iter().map(Into::into).collect(),
             width,
             selected: 0,
@@ -364,7 +380,16 @@ impl GlassRadioGroup {
             for (index, text) in self.options.into_iter().enumerate() {
                 let y = index as f32 * ROW;
                 let on = index == selected;
-                let (id, mark) = row(ui, Widget::Radio, text, self.width, y, on, self.style);
+                let (id, mark) = row(
+                    ui,
+                    Widget::Radio,
+                    text,
+                    self.width,
+                    y,
+                    on,
+                    self.style,
+                    self.motion,
+                );
                 rows.push(id);
                 marks.push(mark);
             }

@@ -13,6 +13,8 @@ A new crate with widgets on glass: see-through, blurred, bent and animated. All 
 - **Surfaces and feedback:** panels, modals, popovers, collapsibles, toasts, tooltips and progress bars.
 - **`GlassLoupe`:** a magnifying glass you can drag around.
 - **`GlassTitleBar`:** a title bar for a window without decorations.
+- **`GlassMenuBar`:** menus along the top, with shortcuts.
+- **Animations:** `animated` per widget, and `GlobalWidgetTheme::set_animations` turns them off for glass too.
 - **Per widget looks:** `style` on a widget changes the glass of that one.
 - **The rest of `yoru`:** table, color picker, password input, spinner, splitter, text, Markdown, scroll area and virtual list, all on glass. Shapes, images and canvases are there under `Plain` names.
 - **Its own theme:** light by default, with `GlassTheme::dark()`, `frosted()` and `clear()`, or your own colors, opacity, blur, shine, rim and shadow.

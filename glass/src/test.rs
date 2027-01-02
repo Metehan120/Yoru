@@ -965,3 +965,55 @@ fn leaving_a_field_puts_back_what_was_taken() {
     assert!(number.focus(&mut tree.ui()).is_ok());
     assert_eq!(combo.input.text(), "Apple");
 }
+
+#[test]
+fn a_menu_bar_goes_between_its_menus_and_is_freed() {
+    use crate::{GlassMenu, GlassMenuBar};
+    use std::rc::Rc;
+
+    let mut tree = RenderTree::new();
+    let alive = Rc::new(());
+    let held = alive.clone();
+    let file = GlassMenu::new(160.0)
+        .item("Open")
+        .on_select(move |_, _| drop(held.clone()));
+    let bar = GlassMenuBar::new()
+        .menu("File", file)
+        .menu("Help", GlassMenu::new(160.0).item("About"))
+        .build(&mut tree.ui());
+    let open = |bar: &crate::GlassMenuBarHandle| {
+        [0, 1].map(|at| bar.menu(at).is_some_and(|menu| menu.is_open()))
+    };
+
+    // without a layout the titles have no area to open under
+    if let Some(mut tree) = tree_with_gpu(400, 300) {
+        let bar = GlassMenuBar::new()
+            .menu("File", GlassMenu::new(160.0).item("Open"))
+            .menu("Help", GlassMenu::new(160.0).item("About"))
+            .build(&mut tree.ui());
+        tree.prepare();
+        bar.open(&mut tree.ui(), 0);
+        tree.prepare();
+        assert_eq!(open(&bar), [true, false]);
+        press(&mut tree, NamedKey::ArrowRight);
+        assert_eq!(open(&bar), [false, true]);
+    }
+
+    // the menus are told of the bar, which must not keep them for good
+    let root = bar.root;
+    drop(bar);
+    root.remove(&mut tree.ui());
+    tree.prepare();
+    assert_eq!(Rc::strong_count(&alive), 1);
+}
+
+#[test]
+fn glass_takes_its_own_animation_time() {
+    let mut tree = RenderTree::new();
+    let toggle = GlassToggle::new().animated(None).build(&mut tree.ui());
+    let at_rest = tree.ui().frame_mut(toggle.knob).unwrap().geometry.offset;
+    toggle.set_on(&mut tree.ui(), true);
+    tree.run_animations(Instant::now());
+    let moved = tree.ui().frame_mut(toggle.knob).unwrap().geometry.offset;
+    assert!(moved.x() > at_rest.x());
+}

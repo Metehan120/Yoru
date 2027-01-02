@@ -24,10 +24,12 @@ pub(crate) fn set_global(on: bool) {
     ON.store(on, Ordering::Relaxed);
 }
 
+/// Shared with `yoru-glass`, not API.
+///
 /// What one widget was told about its animations: nothing, to follow the global switch, or its own
 /// time, with `None` for no animations.
 #[derive(Clone, Copy, Default)]
-pub(crate) struct Motion(Option<Option<Duration>>);
+pub struct Motion(Option<Option<Duration>>);
 
 impl Motion {
     pub fn new(own: Option<Duration>) -> Self {

@@ -1,5 +1,7 @@
 use crate::common::Place;
+use crate::common::time;
 use std::{cell::Cell, rc::Rc, time::Duration};
+use yoru::widgets::Motion;
 use yoru::widgets::Widget;
 
 use yoru_core::{
@@ -112,6 +114,7 @@ fn without_icon(label: &str) -> &str {
 /// The look, the tint on screen, and the fade that is changing it.
 #[derive(Clone)]
 struct Fade {
+    motion: Motion,
     style: Rc<Cell<GlassStyle>>,
     tint: Rc<Cell<Color>>,
     task: Rc<Cell<Option<TaskId>>>,
@@ -132,7 +135,7 @@ impl Fade {
         let from = self.tint.get();
         let tint = self.tint.clone();
         let surface = root;
-        let task = root.animate(ui, FADE, Ease::Out, move |ui, _, t| {
+        let task = root.animate(ui, time(self.motion, FADE), Ease::Out, move |ui, _, t| {
             tint.set(ui.mix(from, to, t));
             if let Some(mut frame) = surface.get_mut(ui) {
                 style.paint(&mut frame, tint.get());
@@ -153,6 +156,7 @@ impl Fade {
 /// # }
 /// ```
 pub struct GlassButton {
+    motion: Motion,
     label: String,
     width: f32,
     height: f32,
@@ -164,8 +168,11 @@ pub struct GlassButton {
 }
 
 impl GlassButton {
+    animated_builder!();
+
     pub fn new(label: &str, width: f32, height: f32) -> Self {
         Self {
+            motion: Motion::default(),
             label: label.to_string(),
             width,
             height,
@@ -181,6 +188,12 @@ impl GlassButton {
     }
 
     placement_builders!();
+
+    /// For the buttons of other widgets, which animate as they do.
+    pub(crate) fn motion(mut self, motion: Motion) -> Self {
+        self.motion = motion;
+        self
+    }
 
     pub fn style(mut self, style: GlassStyle) -> Self {
         self.style = style;
@@ -224,6 +237,7 @@ impl GlassButton {
             style: Rc::new(Cell::new(style)),
             tint: Rc::new(Cell::new(style.tint)),
             task: Rc::default(),
+            motion: self.motion,
         };
         let handle = GlassButtonHandle {
             root: root,

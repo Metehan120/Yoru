@@ -1,5 +1,7 @@
+use crate::common::time;
 use crate::common::{Callback, Place};
 use std::{cell::Cell, rc::Rc, time::Duration};
+use yoru::widgets::Motion;
 use yoru::widgets::Widget;
 
 use yoru_core::{
@@ -24,6 +26,7 @@ const LENS: Backdrop = Backdrop::CLEAR.bend(1.0).zoom(1.3);
 /// Reads and changes a built `GlassSlider`.
 #[derive(Clone)]
 pub struct GlassSliderHandle {
+    motion: Motion,
     pub root: FrameHandle,
     fill: FrameHandle,
     rail: FrameHandle,
@@ -121,10 +124,12 @@ impl GlassSliderHandle {
         }
         let (from, to) = (self.held.get(), if held { 1.0 } else { 0.0 });
         let inner = self.clone();
-        let task = self.knob.animate(ui, GROW, Ease::Back, move |ui, _, t| {
-            inner.held.set(from + (to - from) * t);
-            inner.place(ui);
-        });
+        let task = self
+            .knob
+            .animate(ui, time(self.motion, GROW), Ease::Back, move |ui, _, t| {
+                inner.held.set(from + (to - from) * t);
+                inner.place(ui);
+            });
         self.task.set(Some(task));
     }
 }
@@ -142,6 +147,7 @@ impl GlassSliderHandle {
 /// # }
 /// ```
 pub struct GlassSlider {
+    motion: Motion,
     width: f32,
     value: f32,
     place: Place,
@@ -150,8 +156,11 @@ pub struct GlassSlider {
 }
 
 impl GlassSlider {
+    animated_builder!();
+
     pub fn new(width: f32) -> Self {
         Self {
+            motion: Motion::default(),
             width,
             value: 0.0,
             place: Place::default(),
@@ -208,6 +217,7 @@ impl GlassSlider {
         });
 
         let handle = GlassSliderHandle {
+            motion: self.motion,
             root: root,
             fill,
             rail: track_rail,

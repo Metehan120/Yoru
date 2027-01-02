@@ -1,5 +1,7 @@
 use crate::colors;
+use crate::common::time;
 use std::{cell::Cell, rc::Rc, time::Duration};
+use yoru::widgets::Motion;
 use yoru::widgets::Widget;
 
 use yoru_core::{
@@ -20,6 +22,7 @@ const POP: Duration = Duration::from_millis(260);
 /// Opens and closes a built `GlassModal`.
 #[derive(Clone)]
 pub struct GlassModalHandle {
+    motion: Motion,
     /// The shade over the window.
     pub root: FrameHandle,
     pub card: FrameHandle,
@@ -55,11 +58,12 @@ impl GlassModalHandle {
         }
         let height = self.height;
         let surface = self.card;
-        self.card.animate(ui, POP, Ease::Back, move |ui, _, t| {
-            if let Some(mut card) = surface.get_mut(ui) {
-                card.geometry.height = Size::Px(height * (0.85 + 0.15 * t));
-            }
-        });
+        self.card
+            .animate(ui, time(self.motion, POP), Ease::Back, move |ui, _, t| {
+                if let Some(mut card) = surface.get_mut(ui) {
+                    card.geometry.height = Size::Px(height * (0.85 + 0.15 * t));
+                }
+            });
         if self.close_on_escape {
             let modal = self.clone();
             let escape = ui.on_escape(move |ui| modal.dismiss(ui));
@@ -113,13 +117,14 @@ impl GlassModalHandle {
         }
         let height = self.height;
         let surface = self.card;
-        self.card.animate(ui, SHUT, Ease::In, move |ui, _, t| {
-            if let Some(mut card) = surface.get_mut(ui) {
-                card.geometry.height = Size::Px(height * (1.0 - 0.3 * t));
-            }
-        });
+        self.card
+            .animate(ui, time(self.motion, SHUT), Ease::In, move |ui, _, t| {
+                if let Some(mut card) = surface.get_mut(ui) {
+                    card.geometry.height = Size::Px(height * (1.0 - 0.3 * t));
+                }
+            });
         let root = self.root;
-        let task = ui.timeout(SHUT, move |ui| {
+        let task = ui.timeout(time(self.motion, SHUT), move |ui| {
             if let Some(mut element) = root.get_mut(ui) {
                 element.visible = false;
             }
@@ -142,6 +147,7 @@ impl GlassModalHandle {
 /// # }
 /// ```
 pub struct GlassModal {
+    motion: Motion,
     width: f32,
     height: f32,
     layer: u16,
@@ -153,8 +159,11 @@ pub struct GlassModal {
 }
 
 impl GlassModal {
+    animated_builder!();
+
     pub fn new(width: f32, height: f32) -> Self {
         Self {
+            motion: Motion::default(),
             width,
             height,
             layer: LAYER,
@@ -234,6 +243,7 @@ impl GlassModal {
         });
 
         let handle = GlassModalHandle {
+            motion: self.motion,
             root: root,
             card: card,
             height: self.height,

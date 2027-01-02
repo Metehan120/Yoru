@@ -1,5 +1,7 @@
+use crate::common::time;
 use crate::common::{Callback, Place};
 use std::{cell::Cell, rc::Rc, time::Duration};
+use yoru::widgets::Motion;
 use yoru::widgets::Widget;
 use yoru_core::TextHandle;
 
@@ -18,6 +20,7 @@ const SLIDE: Duration = Duration::from_millis(220);
 /// Opens and closes a built `GlassCollapsible`.
 #[derive(Clone)]
 pub struct GlassCollapsibleHandle {
+    motion: Motion,
     pub root: FrameHandle,
     /// The title row, which opens and closes it.
     pub header: FrameHandle,
@@ -81,12 +84,13 @@ impl GlassCollapsibleHandle {
         }
         let (from, to) = (self.shown.get(), if open { 1.0 } else { 0.0 });
         let section = self.clone();
-        let slide = self.body.animate(ui, SLIDE, Ease::Out, move |ui, _, t| {
+        let time = time(self.motion, SLIDE);
+        let slide = self.body.animate(ui, time, Ease::Out, move |ui, _, t| {
             section.place(ui, from + (to - from) * t);
         });
         let (body, open) = (self.body, self.open.clone());
         // or what cannot be seen would keep the focus
-        let hide = ui.timeout(SLIDE, move |ui| {
+        let hide = ui.timeout(time, move |ui| {
             if !open.get()
                 && let Some(mut body) = body.get_mut(ui)
             {
@@ -120,6 +124,7 @@ impl GlassCollapsibleHandle {
 /// # }
 /// ```
 pub struct GlassCollapsible {
+    motion: Motion,
     title: String,
     width: f32,
     height: f32,
@@ -130,9 +135,12 @@ pub struct GlassCollapsible {
 }
 
 impl GlassCollapsible {
+    animated_builder!();
+
     /// `height` is of the content.
     pub fn new(title: impl Into<String>, width: f32, height: f32) -> Self {
         Self {
+            motion: Motion::default(),
             title: title.into(),
             width,
             height,
@@ -213,6 +221,7 @@ impl GlassCollapsible {
         flatten(ui, root.into());
 
         let handle = GlassCollapsibleHandle {
+            motion: self.motion,
             root: root,
             header: header,
             body: body,

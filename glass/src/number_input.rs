@@ -3,6 +3,7 @@ use std::{
     cell::{Cell, OnceCell},
     rc::Rc,
 };
+use yoru::widgets::Motion;
 use yoru::widgets::Widget;
 use yoru_core::UiError;
 
@@ -128,6 +129,7 @@ impl GlassNumberInputHandle {
 /// # }
 /// ```
 pub struct GlassNumberInput {
+    motion: Motion,
     width: f32,
     value: f64,
     range: (f64, f64),
@@ -139,8 +141,11 @@ pub struct GlassNumberInput {
 }
 
 impl GlassNumberInput {
+    animated_builder!();
+
     pub fn new(width: f32) -> Self {
         Self {
+            motion: Motion::default(),
             width,
             value: 0.0,
             range: (f64::MIN, f64::MAX),
@@ -221,7 +226,9 @@ impl GlassNumberInput {
             input = Some(built);
             for (i, text) in ["−", "+"].into_iter().enumerate() {
                 let x = typed_width + GAP + i as f32 * (HEIGHT + GAP);
-                let mut button = GlassButton::new(text, HEIGHT, HEIGHT).at((x, 0.0));
+                let mut button = GlassButton::new(text, HEIGHT, HEIGHT)
+                    .at((x, 0.0))
+                    .motion(self.motion);
                 if let Some(style) = look {
                     button = button.style(style);
                 }

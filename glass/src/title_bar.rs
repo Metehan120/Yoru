@@ -1,5 +1,6 @@
 use crate::{GlassButton, GlassButtonHandle, GlassStyle, colors, panel::flatten, popup};
 use std::{cell::RefCell, rc::Rc};
+use yoru::widgets::Motion;
 use yoru::widgets::Widget;
 use yoru_core::{
     FrameHandle, TextHandle, Ui,
@@ -73,6 +74,7 @@ impl GlassTitleBarHandle {
 /// # }
 /// ```
 pub struct GlassTitleBar {
+    motion: Motion,
     title: String,
     minimize: bool,
     maximize: bool,
@@ -90,8 +92,11 @@ impl GlassTitleBar {
             style: None,
             button_style: None,
             on_close: None,
+            motion: Motion::default(),
         }
     }
+
+    animated_builder!();
 
     style_builder!(
         /// The look of the bar and its title.
@@ -144,7 +149,12 @@ impl GlassTitleBar {
             row.align = Align::Center;
             row.justify = Justify::End;
             ui.stack(row, |ui| {
-                let button = |ui: &mut Ui| GlassButton::new("", BUTTON, BUTTON).build(ui);
+                let motion = self.motion;
+                let button = |ui: &mut Ui| {
+                    GlassButton::new("", BUTTON, BUTTON)
+                        .motion(motion)
+                        .build(ui)
+                };
                 if self.minimize {
                     let minimize = button(ui);
                     icon(ui, minimize.root, Vec2::new(ICON, 1.5), 0.0, 0.0);

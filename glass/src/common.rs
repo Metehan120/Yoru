@@ -1,9 +1,11 @@
 //! What every glass widget has, as those of `yoru` do.
 
+use std::time::Duration;
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
 };
+use yoru::widgets::Motion;
 use yoru_core::FrameHandle;
 
 use yoru::widgets::TextInput;
@@ -119,6 +121,23 @@ impl<T: 'static> Callback<T> {
             self.0.set(new.or(Some(f)));
         }
     }
+}
+
+/// How long an animation runs that takes `usual` by default, which is not at all when they are off.
+pub(crate) fn time(motion: Motion, usual: Duration) -> Duration {
+    motion.time(usual).unwrap_or_default()
+}
+
+/// The builder of widgets that animate, which keep it in `motion`.
+macro_rules! animated_builder {
+    () => {
+        /// How long its animations take, or `None` for none. It goes over
+        /// `GlobalWidgetTheme::set_animations`, which it follows unless this is set.
+        pub fn animated(mut self, duration: impl Into<Option<std::time::Duration>>) -> Self {
+            self.motion = yoru::widgets::Motion::new(duration.into());
+            self
+        }
+    };
 }
 
 /// The builders of a widget with a `place`.

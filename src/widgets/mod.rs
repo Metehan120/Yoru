@@ -422,6 +422,8 @@ mod tree_view;
 mod virtual_list;
 #[cfg(feature = "markdown")]
 pub use markdown::{Markdown, MarkdownHandle, MarkdownImage, MarkdownStyle};
+#[doc(hidden)]
+pub use motion::Motion;
 #[cfg(feature = "svg")]
 pub use svg::Svg;
 pub use {

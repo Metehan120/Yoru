@@ -1,5 +1,7 @@
 use crate::colors;
+use crate::common::time;
 use std::{cell::Cell, rc::Rc, time::Duration};
+use yoru::widgets::Motion;
 use yoru::widgets::Widget;
 
 use yoru_core::{
@@ -18,6 +20,7 @@ const SHUT: Duration = Duration::from_millis(130);
 /// Opens and closes a built `GlassPopover`.
 #[derive(Clone)]
 pub struct GlassPopoverHandle {
+    motion: Motion,
     root: FrameHandle,
     pub card: FrameHandle,
     size: Vec2,
@@ -50,12 +53,13 @@ impl GlassPopoverHandle {
         let size = self.size;
         // it drops into place and grows
         let surface = self.card;
-        self.card.animate(ui, POP, Ease::Back, move |ui, _, t| {
-            if let Some(mut card) = surface.get_mut(ui) {
-                card.geometry.offset = at - Vec2::new(0.0, (1.0 - t) * 10.0);
-                card.geometry.height = Size::Px(size.y() * (0.7 + 0.3 * t));
-            }
-        });
+        self.card
+            .animate(ui, time(self.motion, POP), Ease::Back, move |ui, _, t| {
+                if let Some(mut card) = surface.get_mut(ui) {
+                    card.geometry.offset = at - Vec2::new(0.0, (1.0 - t) * 10.0);
+                    card.geometry.height = Size::Px(size.y() * (0.7 + 0.3 * t));
+                }
+            });
         let popover = self.clone();
         let escape = ui.on_escape(move |ui| popover.dismiss(ui));
         self.escape.set(Some(escape));
@@ -103,9 +107,9 @@ impl GlassPopoverHandle {
             shade.blocks_input = false;
             shade.handlers = None;
         }
-        popup::shrink(ui, self.card.id, SHUT);
+        popup::shrink(ui, self.card.id, time(self.motion, SHUT));
         let root = self.root;
-        let task = ui.timeout(SHUT, move |ui| {
+        let task = ui.timeout(time(self.motion, SHUT), move |ui| {
             if let Some(mut element) = root.get_mut(ui) {
                 element.visible = false;
             }
@@ -134,6 +138,7 @@ impl GlassPopoverHandle {
 /// # }
 /// ```
 pub struct GlassPopover {
+    motion: Motion,
     width: f32,
     height: f32,
     style: Option<GlassStyle>,
@@ -141,13 +146,22 @@ pub struct GlassPopover {
 }
 
 impl GlassPopover {
+    animated_builder!();
+
     pub fn new(width: f32, height: f32) -> Self {
         Self {
+            motion: Motion::default(),
             width,
             height,
             style: None,
             on_close: None,
         }
+    }
+
+    /// For the popovers of other widgets, which animate as they do.
+    pub(crate) fn motion(mut self, motion: Motion) -> Self {
+        self.motion = motion;
+        self
     }
 
     style_builder!(
@@ -188,6 +202,7 @@ impl GlassPopover {
         });
 
         let handle = GlassPopoverHandle {
+            motion: self.motion,
             root: root,
             card: card,
             size: Vec2::new(self.width, self.height),

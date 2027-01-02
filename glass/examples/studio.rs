@@ -94,11 +94,11 @@ fn card(ui: &mut Ui, title: &str, children: impl FnOnce(&mut Ui)) {
 }
 
 /// Widgets that change by themselves, so their animations can be watched. Returns the switch that
-/// it flips, for the tests.
+/// it flips, for the tests. Its checkbox turns the animations of all widgets off, and stops it.
 fn animated(ui: &mut Ui) -> GlassToggleHandle {
-    // glass has no switch for all animations, so this stops the card only
-    let playing = GlassCheckbox::new("Play", 200.0)
+    let animations = GlassCheckbox::new("Animations", 200.0)
         .checked(true)
+        .on_change(|_, on| GlobalWidgetTheme::set_animations(on))
         .at(Vec2::new(24.0, 50.0))
         .build(ui);
     let toggle = GlassToggle::new().at(Vec2::new(24.0, 92.0)).build(ui);
@@ -122,7 +122,7 @@ fn animated(ui: &mut Ui) -> GlassToggleHandle {
     let (flipped, mut step) = (toggle.clone(), 0);
     ui.every(toggle.root, STEP, move |ui, id| {
         // nothing to watch on the other page
-        if !playing.is_checked() || !ui.is_shown(id) {
+        if !animations.is_checked() || !ui.is_shown(id) {
             return;
         }
         step += 1;

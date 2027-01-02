@@ -171,6 +171,10 @@ pub fn text_input(ui: &mut Ui) {
         .placeholder("Type, then press Enter")
         .on_submit(|_, text| println!("{text}"))
         .build(ui);
+    GlassTextInput::new(280.0)
+        .placeholder("Several lines")
+        .multiline(true)
+        .build(ui);
 }
 
 pub fn password_input(ui: &mut Ui) {
@@ -275,20 +279,17 @@ pub fn menu(ui: &mut Ui) {
 }
 
 pub fn menu_bar(ui: &mut Ui) {
-    use yoru::{
-        input::Shortcut,
-        widgets::{Menu, MenuBar},
-    };
+    use yoru_core::input::Shortcut;
+    use yoru_glass::{GlassMenu, GlassMenuBar};
 
-    // the one of `yoru`, which glass has no look of its own for
-    let file = Menu::new(200.0)
+    let file = GlassMenu::new(200.0)
         .item("Open")
         .shortcut(Shortcut::cmd('o'))
         .item("Print")
         .shortcut(Shortcut::cmd('p'))
         .on_select(|_, index| println!("File: {index}"));
-    let help = Menu::new(200.0).item("About");
-    MenuBar::new()
+    let help = GlassMenu::new(200.0).item("About");
+    GlassMenuBar::new()
         .menu("File", file)
         .menu("Help", help)
         .build(ui);

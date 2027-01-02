@@ -3,6 +3,7 @@ use std::{
     cell::{Cell, RefCell},
     rc::Rc,
 };
+use yoru::widgets::Motion;
 use yoru::widgets::Widget;
 
 use yoru_core::{
@@ -34,6 +35,7 @@ pub(crate) fn below(anchor: Vec2, button: f32, list: Vec2, window: Vec2) -> Vec2
 /// Reads and changes a built `GlassDropdown`.
 #[derive(Clone)]
 pub struct GlassDropdownHandle {
+    motion: Motion,
     pub root: FrameHandle,
     arrow: FrameHandle,
     style: Rc<Cell<GlassStyle>>,
@@ -133,6 +135,7 @@ impl GlassDropdownHandle {
             &rows,
             self.selected(),
             self.list_style.get(),
+            self.motion,
             move |ui, index| {
                 if handle.selected() == Some(index) {
                     return;
@@ -157,6 +160,7 @@ impl GlassDropdownHandle {
 /// # }
 /// ```
 pub struct GlassDropdown {
+    motion: Motion,
     options: Vec<String>,
     selected: Option<usize>,
     placeholder: String,
@@ -168,8 +172,11 @@ pub struct GlassDropdown {
 }
 
 impl GlassDropdown {
+    animated_builder!();
+
     pub fn new<S: Into<String>>(options: impl IntoIterator<Item = S>, width: f32) -> Self {
         Self {
+            motion: Motion::default(),
             options: options.into_iter().map(Into::into).collect(),
             selected: None,
             placeholder: String::new(),
@@ -242,6 +249,7 @@ impl GlassDropdown {
         });
 
         let handle = GlassDropdownHandle {
+            motion: self.motion,
             root: root,
             arrow,
             style: Rc::new(Cell::new(style)),

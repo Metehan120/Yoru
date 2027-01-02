@@ -1,6 +1,8 @@
 use crate::colors;
+use crate::common::time;
 use crate::common::{Callback, Place};
 use std::{cell::Cell, rc::Rc, time::Duration};
+use yoru::widgets::Motion;
 use yoru::widgets::Widget;
 
 use yoru_core::{
@@ -36,13 +38,13 @@ pub struct GlassToggleHandle {
     tint: Rc<Cell<Color>>,
     task: Rc<Cell<Option<TaskId>>>,
     on_change: Callback<bool>,
-    animated: Rc<Cell<bool>>,
+    motion: Rc<Cell<Motion>>,
 }
 
 impl GlassToggleHandle {
-    /// Whether the knob slides, or is at the other end at once.
-    pub fn set_animated(&self, animated: bool) {
-        self.animated.set(animated);
+    /// How long the knob takes to slide on the next changes, or `None` to switch at once.
+    pub fn set_animated(&self, duration: Option<Duration>) {
+        self.motion.set(Motion::new(duration));
     }
 
     /// The look of the track while off, with `accent` while on, and of the knob. It keeps its
@@ -87,11 +89,7 @@ impl GlassToggleHandle {
         let (to, to_tint) = target(on, style);
         let from_tint = self.tint.get();
         let (root, tint) = (self.root, self.tint.clone());
-        let time = if self.animated.get() {
-            SLIDE
-        } else {
-            Duration::ZERO
-        };
+        let time = time(self.motion.get(), SLIDE);
         let part = self.knob;
         let task = self.knob.animate(ui, time, Ease::Back, move |ui, _, t| {
             if let Some(mut knob) = part.get_mut(ui) {
@@ -120,7 +118,7 @@ impl GlassToggleHandle {
 pub struct GlassToggle {
     on: bool,
     place: Place,
-    animated: bool,
+    motion: Motion,
     style: GlassStyle,
     on_change: Option<Box<dyn FnMut(&mut Ui, bool)>>,
 }
@@ -130,7 +128,7 @@ impl GlassToggle {
         Self {
             on: false,
             place: Place::default(),
-            animated: true,
+            motion: Motion::default(),
             style: GlassStyle {
                 radius: (HEIGHT / 2.0) as u32,
                 shadow_blur: 10.0,
@@ -149,10 +147,7 @@ impl GlassToggle {
 
     placement_builders!();
 
-    pub fn animated(mut self, animated: bool) -> Self {
-        self.animated = animated;
-        self
-    }
+    animated_builder!();
 
     /// The look of the track while off. It keeps its size.
     pub fn style(mut self, style: GlassStyle) -> Self {
@@ -194,7 +189,7 @@ impl GlassToggle {
             tint: Rc::new(Cell::new(tint)),
             task: Rc::default(),
             on_change: Callback::new(self.on_change),
-            animated: Rc::new(Cell::new(self.animated)),
+            motion: Rc::new(Cell::new(self.motion)),
         };
         let inner = handle.clone();
         if let Some(mut element) = root.get_mut(ui) {

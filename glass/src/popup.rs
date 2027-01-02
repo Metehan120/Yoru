@@ -6,16 +6,19 @@ use std::{
     rc::Rc,
     time::Duration,
 };
+use yoru::widgets::Motion;
 use yoru::widgets::Widget;
 
 use yoru_core::{
     EventId, FrameHandle, NodeId, Ui,
-    input::{ElementState, Key, KeyEvent, NamedKey},
+    input::Shortcut,
+    input::{ElementState, Key, KeyEvent, MouseKind, NamedKey},
     raw_elements::{frame::Frame, text::RawText},
-    utils::{Color, Cursor, Ease, Size, Vec2},
+    utils::{Color, Cursor, Ease, Size, TextAlign, Vec2},
 };
 
 use crate::GlassStyle;
+use crate::common::time;
 
 pub(crate) const ROW: f32 = 36.0;
 const PAD: f32 = 4.0;
@@ -37,6 +40,17 @@ pub(crate) struct Popup(
 
 type Pick = Rc<dyn Fn(&mut Ui, usize)>;
 
+/// What a `GlassMenuBar` is told of the list it opened.
+pub(crate) enum Away {
+    /// The pointer moved outside of the list.
+    Cursor(Vec2),
+    /// Left, -1, or Right, 1, was pressed.
+    Side(isize),
+    Closed,
+}
+
+pub(crate) type Watch = Rc<dyn Fn(&mut Ui, Away)>;
+
 /// What the keys need of an open list.
 #[derive(Default)]
 struct Keys {
@@ -48,6 +62,8 @@ struct Keys {
     pick: Option<Pick>,
     /// What had the focus before the list took it, if it did.
     before: Option<Option<NodeId>>,
+    motion: Motion,
+    watch: Option<Watch>,
 }
 
 struct Line {
@@ -111,6 +127,7 @@ pub(crate) enum Row<'a> {
     Item {
         text: &'a str,
         enabled: bool,
+        shortcut: Option<Shortcut>,
     },
     Separator,
 }
@@ -120,6 +137,7 @@ impl<'a> Row<'a> {
         Self::Item {
             text,
             enabled: true,
+            shortcut: None,
         }
     }
 
@@ -142,10 +160,22 @@ impl Popup {
         self.0.get().is_some()
     }
 
+    pub fn watch(&self, watch: Watch) {
+        self.1.borrow_mut().watch = Some(watch);
+    }
+
+    fn tell(&self, ui: &mut Ui, away: Away) {
+        let watch = self.1.borrow().watch.clone();
+        if let Some(watch) = watch {
+            watch(ui, away);
+        }
+    }
+
     pub fn close(&self, ui: &mut Ui) {
         if let Some((backdrop, escape)) = self.0.take() {
             ui.remove_event(escape);
-            shut(ui, backdrop);
+            let motion = self.1.borrow().motion;
+            shut(ui, backdrop, time(motion, SHUT));
             let (before, list) = {
                 let mut keys = self.1.borrow_mut();
                 keys.pick = None;
@@ -166,6 +196,7 @@ impl Popup {
                     }
                 }
             }
+            self.tell(ui, Away::Closed);
         }
     }
 
@@ -199,6 +230,15 @@ impl Popup {
     /// a list under a field to type in does not take.
     pub fn key(&self, ui: &mut Ui, event: &KeyEvent, space: bool) {
         if !self.is_open() || event.state != ElementState::Pressed {
+            return;
+        }
+        let side = match event.logical_key {
+            Key::Named(NamedKey::ArrowLeft) => Some(-1),
+            Key::Named(NamedKey::ArrowRight) => Some(1),
+            _ => None,
+        };
+        if let Some(side) = side {
+            self.tell(ui, Away::Side(side));
             return;
         }
         let keys = self.1.borrow();
@@ -241,6 +281,7 @@ impl Popup {
         rows: &[Row],
         chosen: Option<usize>,
         look: Option<GlassStyle>,
+        motion: Motion,
         pick: impl Fn(&mut Ui, usize) + 'static,
     ) {
         // a list that is only given other rows stays where it is
@@ -256,6 +297,14 @@ impl Popup {
         backdrop.geometry.layer = LAYER;
         let popup = self.clone();
         backdrop.set_on_click(move |ui, _| popup.close(ui));
+        if self.1.borrow().watch.is_some() {
+            let popup = self.clone();
+            backdrop.set_on_mouse(move |ui, _, event| {
+                if event.kind == MouseKind::Move {
+                    popup.tell(ui, Away::Cursor(event.cursor));
+                }
+            });
+        }
 
         let style = look.unwrap_or_else(|| GlassStyle {
             radius: 16,
@@ -287,7 +336,12 @@ impl Popup {
                 for row in rows {
                     let top = y;
                     y += row.height();
-                    let Row::Item { text, enabled } = *row else {
+                    let Row::Item {
+                        text,
+                        enabled,
+                        shortcut,
+                    } = *row
+                    else {
                         ui.frame(
                             Frame::new(
                                 Size::Px(width - 2.0 * PAD - 16.0),
@@ -352,15 +406,30 @@ impl Popup {
                             style.text_or(kind).alpha(100)
                         };
                         ui.text(label);
+                        if let Some(shortcut) = shortcut {
+                            let mut keys = self::label(
+                                kind,
+                                shortcut.to_string(),
+                                width - 2.0 * PAD - 28.0,
+                                ROW,
+                            );
+                            keys.align = TextAlign::Right;
+                            keys.style.color = style.text_or(kind).alpha(140);
+                            ui.text(keys);
+                        }
                     });
                 }
             });
         });
 
         // it drops into place
-        let time = if fresh { POP } else { Duration::ZERO };
+        let pop = if fresh {
+            time(motion, POP)
+        } else {
+            Duration::ZERO
+        };
         let list = list_id;
-        list_id.animate(root, time, Ease::Back, move |ui, _, t| {
+        list_id.animate(root, pop, Ease::Back, move |ui, _, t| {
             if let Some(mut list) = list.get_mut(ui) {
                 list.geometry.offset = at - Vec2::new(0.0, (1.0 - t) * 10.0);
                 list.geometry.height = Size::Px(height * (0.7 + 0.3 * t));
@@ -376,6 +445,7 @@ impl Popup {
             keys.items = items;
             keys.active = None;
             keys.pick = Some(pick);
+            keys.motion = motion;
         }
         self.activate(ui, chosen);
     }
@@ -383,15 +453,15 @@ impl Popup {
 
 /// Lets a list, popover or the like that is closing shrink away before it goes. `shade` is what is
 /// over the window under it, which stops taking input at once.
-pub(crate) fn shut(ui: &mut Ui, shade: FrameHandle) {
+pub(crate) fn shut(ui: &mut Ui, shade: FrameHandle, time: Duration) {
     if let Some(mut frame) = shade.get_mut(ui) {
         frame.blocks_input = false;
         frame.handlers = None;
     }
     if let Some(&card) = shade.children(ui).first() {
-        shrink(ui, card, SHUT);
+        shrink(ui, card, time);
     }
-    ui.timeout(SHUT, move |ui| {
+    ui.timeout(time, move |ui| {
         shade.remove(ui);
     });
 }

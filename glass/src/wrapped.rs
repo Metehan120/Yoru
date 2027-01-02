@@ -2,7 +2,7 @@
 //! told on to the widget of `yoru` in it, and gives back that widget's handle.
 
 use crate::colors;
-use std::{cell::Cell, rc::Rc};
+use std::{cell::Cell, rc::Rc, time::Duration};
 use yoru::widgets::Widget;
 use yoru_core::FrameHandle;
 use yoru_core::TextHandle;
@@ -15,9 +15,11 @@ use yoru::widgets::{
 };
 #[cfg(feature = "markdown")]
 use yoru::widgets::{Markdown, MarkdownHandle, MarkdownImage, MarkdownStyle};
+#[cfg(feature = "icons")]
+use yoru_core::utils::Icon;
 use yoru_core::{
     NodeId, Ui,
-    input::{KeyEvent, MouseEvent},
+    input::{Drag, KeyEvent, MouseEvent, Pinch, Pointer, TouchpadEvent},
     layout::{Padding, StackLayout},
     utils::{Color, Cursor, Font, Size, Span, TextAlign, Vec2, Weight, Wrap},
 };
@@ -370,6 +372,7 @@ impl GlassSplitter {
     }
 
     forward! { splitter:
+        animated(duration: impl Into<Option<Duration>>);
         first_size(size: f32);
         min_sizes(first: f32, second: f32);
         at(offset: impl Into<Vec2>);
@@ -420,6 +423,12 @@ impl GlassText {
         Self::glass(Text::rich(spans))
     }
 
+    /// A `Text::icon` of `yoru` in the text color of glass.
+    #[cfg(feature = "icons")]
+    pub fn icon(icon: Icon, size: f32) -> Self {
+        Self::glass(Text::icon(icon, size))
+    }
+
     fn glass(text: Text) -> Self {
         Self {
             text: text
@@ -460,6 +469,20 @@ impl GlassText {
         change_cursor(cursor: Cursor);
         on_link(f: impl FnMut(&mut Ui, &str) + 'static);
         on_click(f: impl FnMut(&mut Ui) + 'static);
+        on_hover(f: impl FnMut(&mut Ui) + 'static);
+        on_leave(f: impl FnMut(&mut Ui) + 'static);
+        on_move(f: impl FnMut(&mut Ui, &Pointer) + 'static);
+        on_drag(f: impl FnMut(&mut Ui, &Drag) + 'static);
+        on_wheel(f: impl FnMut(&mut Ui, f32) -> bool + 'static);
+        on_pinch(f: impl FnMut(&mut Ui, NodeId, &Pinch) -> bool + 'static);
+        on_touchpad(f: impl FnMut(&mut Ui, NodeId, &TouchpadEvent) + 'static);
+        on_key(f: impl FnMut(&mut Ui, NodeId, &KeyEvent) + 'static);
+        on_mouse(f: impl FnMut(&mut Ui, NodeId, &MouseEvent) + 'static);
+        focus_on_click(focus: bool);
+        stay_focused_on_escape(stay: bool);
+        exclude_from_global(exclude: bool);
+        outline(width: f32, color: Color);
+        selection_color(color: Color);
     }
 
     pub fn build(self, ui: &mut Ui) -> TextHandle {
@@ -519,6 +542,11 @@ impl GlassMarkdown {
         on_link(f: impl FnMut(&mut Ui, &str) + 'static);
         /// Gives the pixels of an image by its address, see `Markdown::images`.
         images(f: impl FnMut(&str) -> Option<MarkdownImage> + 'static);
+        change_cursor(cursor: Cursor);
+        focus_on_click(focus: bool);
+        stay_focused_on_escape(stay: bool);
+        on_key(f: impl FnMut(&mut Ui, NodeId, &KeyEvent) + 'static);
+        on_mouse(f: impl FnMut(&mut Ui, NodeId, &MouseEvent) + 'static);
     }
 
     pub fn build(self, ui: &mut Ui) -> MarkdownHandle {
@@ -572,6 +600,7 @@ fn glaze(ui: &mut Ui, id: FrameHandle, kind: Widget, style: Option<GlassStyle>) 
 /// # }
 /// ```
 pub struct GlassScrollArea {
+    round_clip: bool,
     area: ScrollArea,
     style: Option<GlassStyle>,
 }
@@ -580,6 +609,7 @@ impl GlassScrollArea {
     pub fn new(width: Size, height: Size) -> Self {
         Self {
             area: ScrollArea::new(width, height),
+            round_clip: true,
             style: None,
         }
     }
@@ -598,6 +628,7 @@ impl GlassScrollArea {
     forward! { area:
         /// A row that scrolls sideways, instead of a column.
         horizontal(horizontal: bool);
+        color(color: Color);
         gap(gap: f32);
         padding(padding: impl Into<Padding>);
         scroll_bar(scroll_bar: bool);
@@ -605,8 +636,14 @@ impl GlassScrollArea {
         visible(visible: bool);
     }
 
+    /// Whether what is in it is cut at its round corners, which it is unless set.
+    pub fn round_clip(mut self, round: bool) -> Self {
+        self.round_clip = round;
+        self
+    }
+
     pub fn build(self, ui: &mut Ui, children: impl FnOnce(&mut Ui)) -> ScrollAreaHandle {
-        let handle = self.area.round_clip(true).build(ui, children);
+        let handle = self.area.round_clip(self.round_clip).build(ui, children);
         glaze(ui, handle.root, Widget::ScrollArea, self.style);
         flatten(ui, handle.root.id);
         handle
@@ -627,6 +664,7 @@ impl GlassScrollArea {
 /// # }
 /// ```
 pub struct GlassVirtualList {
+    round_clip: bool,
     list: VirtualList,
     style: Option<GlassStyle>,
 }
@@ -635,6 +673,7 @@ impl GlassVirtualList {
     pub fn new(width: f32, height: f32) -> Self {
         Self {
             list: VirtualList::new(width, height),
+            round_clip: true,
             style: None,
         }
     }
@@ -663,8 +702,14 @@ impl GlassVirtualList {
         row(f: impl FnMut(&mut Ui, usize, &VirtualHandle) + 'static);
     }
 
+    /// Whether the rows are cut at its round corners, which they are unless set.
+    pub fn round_clip(mut self, round: bool) -> Self {
+        self.round_clip = round;
+        self
+    }
+
     pub fn build(self, ui: &mut Ui) -> VirtualHandle {
-        let handle = self.list.round_clip(true).build(ui);
+        let handle = self.list.round_clip(self.round_clip).build(ui);
         glaze(ui, handle.list, Widget::VirtualList, self.style);
         handle
     }

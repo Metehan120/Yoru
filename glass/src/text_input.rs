@@ -21,6 +21,7 @@ use crate::{
 /// # }
 /// ```
 pub struct GlassTextInput {
+    multiline: bool,
     input: TextInput,
     style: Option<GlassStyle>,
 }
@@ -29,6 +30,7 @@ impl GlassTextInput {
     pub fn new(width: f32) -> Self {
         Self {
             input: TextInput::new(width),
+            multiline: false,
             style: None,
         }
     }
@@ -94,8 +96,33 @@ impl GlassTextInput {
         self
     }
 
+    /// Enter starts a new line, and Ctrl+Enter submits.
+    pub fn multiline(mut self, multiline: bool) -> Self {
+        self.multiline = multiline;
+        self.input = self.input.multiline(multiline);
+        self
+    }
+
+    pub fn clear_on_submit(mut self, clear: bool) -> Self {
+        self.input = self.input.clear_on_submit(clear);
+        self
+    }
+
+    /// Shows dots instead of the text, which cannot be copied.
+    pub fn secret(mut self, secret: bool) -> Self {
+        self.input = self.input.secret(secret);
+        self
+    }
+
     pub fn build(self, ui: &mut Ui) -> TextInputHandle {
-        let glass = self.style.unwrap_or_else(|| field_glass(Widget::TextInput));
+        let glass = self.style.unwrap_or_else(|| {
+            let mut glass = field_glass(Widget::TextInput);
+            // a pill is for one line
+            if self.multiline {
+                glass.radius = 16;
+            }
+            glass
+        });
         let handle = self
             .input
             .style(field(Widget::TextInput, &glass))

@@ -4,6 +4,7 @@ use std::{
     rc::Rc,
     time::Duration,
 };
+use yoru::widgets::Motion;
 use yoru::widgets::Widget;
 use yoru_core::UiError;
 
@@ -35,6 +36,7 @@ pub(crate) fn matching(options: &[String], typed: &str) -> Vec<usize> {
 /// Reads and changes a built `GlassComboBox`.
 #[derive(Clone)]
 pub struct GlassComboBoxHandle {
+    motion: Motion,
     pub root: FrameHandle,
     pub(crate) input: TextInputHandle,
     arrow: FrameHandle,
@@ -139,6 +141,7 @@ impl GlassComboBoxHandle {
             &rows,
             chosen,
             self.list_style.get(),
+            self.motion,
             move |ui, row| {
                 let index = found[row];
                 let changed = handle.selected() != Some(index);
@@ -165,6 +168,7 @@ impl GlassComboBoxHandle {
 /// # }
 /// ```
 pub struct GlassComboBox {
+    motion: Motion,
     options: Vec<String>,
     width: f32,
     selected: Option<usize>,
@@ -176,8 +180,11 @@ pub struct GlassComboBox {
 }
 
 impl GlassComboBox {
+    animated_builder!();
+
     pub fn new<S: Into<String>>(options: impl IntoIterator<Item = S>, width: f32) -> Self {
         Self {
+            motion: Motion::default(),
             options: options.into_iter().map(Into::into).collect(),
             width,
             selected: None,
@@ -277,6 +284,7 @@ impl GlassComboBox {
         let input = input.expect("the field is built with its parent");
 
         let handle = GlassComboBoxHandle {
+            motion: self.motion,
             root: root,
             input: input.clone(),
             arrow: arrow,

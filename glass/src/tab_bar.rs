@@ -1,5 +1,7 @@
+use crate::common::time;
 use crate::common::{Callback, Place};
 use std::{cell::Cell, f32::consts::PI, rc::Rc, time::Duration};
+use yoru::widgets::Motion;
 use yoru::widgets::Widget;
 use yoru_core::TextHandle;
 
@@ -34,6 +36,7 @@ pub(crate) fn lens(from: (f32, f32), to: f32, tab: f32, bar: f32, t: f32) -> (f3
 /// Reads and changes a built `GlassTabBar`.
 #[derive(Clone)]
 pub struct GlassTabBarHandle {
+    motion: Motion,
     pub root: FrameHandle,
     lens: FrameHandle,
     pub(crate) tabs: Rc<[FrameHandle]>,
@@ -96,13 +99,18 @@ impl GlassTabBarHandle {
         let to = PAD + (index as f32 + 0.5) * tab;
         let bar = tab * self.tabs.len() as f32 + 2.0 * PAD;
         let highlight = self.lens;
-        let task = self.lens.animate(ui, SLIDE, Ease::InOut, move |ui, _, t| {
-            if let Some(mut frame) = highlight.get_mut(ui) {
-                let (left, width) = lens(from, to, tab, bar, t);
-                frame.geometry.offset = Vec2::new(left, PAD);
-                frame.geometry.width = Size::Px(width);
-            }
-        });
+        let task = self.lens.animate(
+            ui,
+            time(self.motion, SLIDE),
+            Ease::InOut,
+            move |ui, _, t| {
+                if let Some(mut frame) = highlight.get_mut(ui) {
+                    let (left, width) = lens(from, to, tab, bar, t);
+                    frame.geometry.offset = Vec2::new(left, PAD);
+                    frame.geometry.width = Size::Px(width);
+                }
+            },
+        );
         self.task.set(Some(task));
     }
 }
@@ -118,6 +126,7 @@ impl GlassTabBarHandle {
 /// # }
 /// ```
 pub struct GlassTabBar {
+    motion: Motion,
     titles: Vec<String>,
     tab_width: f32,
     selected: usize,
@@ -127,8 +136,11 @@ pub struct GlassTabBar {
 }
 
 impl GlassTabBar {
+    animated_builder!();
+
     pub fn new<T: Into<String>>(titles: impl IntoIterator<Item = T>, tab_width: f32) -> Self {
         Self {
+            motion: Motion::default(),
             titles: titles.into_iter().map(Into::into).collect(),
             tab_width,
             selected: 0,
@@ -208,6 +220,7 @@ impl GlassTabBar {
         });
 
         let handle = GlassTabBarHandle {
+            motion: self.motion,
             root: root,
             lens: lens_id,
             tabs: tabs.into(),
@@ -300,6 +313,7 @@ type Content<'a> = Box<dyn FnOnce(&mut Ui) + 'a>;
 /// # }
 /// ```
 pub struct GlassTabs<'a> {
+    motion: Motion,
     width: f32,
     height: f32,
     tabs: Vec<(String, Content<'a>)>,
@@ -310,9 +324,12 @@ pub struct GlassTabs<'a> {
 }
 
 impl<'a> GlassTabs<'a> {
+    animated_builder!();
+
     /// The size of the bar and the pages together.
     pub fn new(width: f32, height: f32) -> Self {
         Self {
+            motion: Motion::default(),
             width,
             height,
             tabs: Vec::new(),
@@ -360,6 +377,7 @@ impl<'a> GlassTabs<'a> {
         let (mut bar, mut pages) = (None, Vec::<FrameHandle>::with_capacity(contents.len()));
         root.add(ui, |ui| {
             let mut built = GlassTabBar::new(titles, tab_width).selected(self.selected);
+            built.motion = self.motion;
             if let Some(style) = self.style {
                 built = built.style(style);
             }

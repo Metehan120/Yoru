@@ -1,25 +1,26 @@
 use std::{cell::Cell, rc::Rc};
-use yoru::widgets::Widget;
+use yoru::widgets::{Motion, Widget};
 
-use yoru_core::{NodeId, Ui, utils::Vec2};
+use yoru_core::{NodeId, Ui, input::Shortcut, utils::Vec2};
 
 use crate::{
     GlassStyle,
     common::Callback,
     dropdown::below,
-    popup::{self, Popup, Row},
+    popup::{self, Popup, Row, Watch},
 };
 
-/// An item, with whether it can be picked, or `None` for a separator.
-type Entry = Option<(String, bool)>;
+/// An item, with whether it can be picked and its keys, or `None` for a separator.
+type Entry = Option<(String, bool, Option<Shortcut>)>;
 
 fn rows(items: &[Entry]) -> Vec<Row<'_>> {
     items
         .iter()
         .map(|item| match item {
-            Some((text, enabled)) => Row::Item {
+            Some((text, enabled, shortcut)) => Row::Item {
                 text,
                 enabled: *enabled,
+                shortcut: *shortcut,
             },
             None => Row::Separator,
         })
@@ -29,6 +30,7 @@ fn rows(items: &[Entry]) -> Vec<Row<'_>> {
 /// Opens and closes a built `GlassMenu`.
 #[derive(Clone)]
 pub struct GlassMenuHandle {
+    motion: Motion,
     width: f32,
     items: Rc<[Entry]>,
     style: Rc<Cell<Option<GlassStyle>>>,
@@ -61,6 +63,7 @@ impl GlassMenuHandle {
             &rows,
             None,
             self.style.get(),
+            self.motion,
             move |ui, index| on_select.call(ui, index),
         );
         self.popup.focus(ui);
@@ -82,6 +85,23 @@ impl GlassMenuHandle {
     pub fn close(&self, ui: &mut Ui) {
         self.popup.close(ui);
     }
+
+    pub(crate) fn watch(&self, watch: Watch) {
+        self.popup.watch(watch);
+    }
+
+    /// The shortcuts of the items that can be picked, with their numbers.
+    pub(crate) fn shortcuts(&self) -> Vec<(Shortcut, usize)> {
+        let items = self.items.iter().flatten().enumerate();
+        items
+            .filter_map(|(index, &(_, enabled, keys))| Some((keys.filter(|_| enabled)?, index)))
+            .collect()
+    }
+
+    pub(crate) fn pick(&self, ui: &mut Ui, index: usize) {
+        self.close(ui);
+        self.on_select.call(ui, index);
+    }
 }
 
 /// A glass list of items that opens at a point. It adds nothing to the window until it is opened.
@@ -99,6 +119,7 @@ impl GlassMenuHandle {
 /// # }
 /// ```
 pub struct GlassMenu {
+    motion: Motion,
     width: f32,
     items: Vec<Entry>,
     style: Option<GlassStyle>,
@@ -106,8 +127,11 @@ pub struct GlassMenu {
 }
 
 impl GlassMenu {
+    animated_builder!();
+
     pub fn new(width: f32) -> Self {
         Self {
+            motion: Motion::default(),
             width,
             items: Vec::new(),
             style: None,
@@ -120,14 +144,28 @@ impl GlassMenu {
     );
 
     pub fn item(mut self, label: impl Into<String>) -> Self {
-        self.items.push(Some((label.into(), true)));
+        self.items.push(Some((label.into(), true, None)));
         self
     }
 
     /// One that is listed but cannot be picked. It still counts for the number of the items
     /// after it.
     pub fn disabled_item(mut self, label: impl Into<String>) -> Self {
-        self.items.push(Some((label.into(), false)));
+        self.items.push(Some((label.into(), false, None)));
+        self
+    }
+
+    /// The keys of the item added last, shown beside it. A `GlassMenuBar` also runs it for them.
+    ///
+    /// ```
+    /// # use yoru_core::input::Shortcut;
+    /// # use yoru_glass::GlassMenu;
+    /// GlassMenu::new(200.0).item("Save").shortcut(Shortcut::cmd('s'));
+    /// ```
+    pub fn shortcut(mut self, keys: Shortcut) -> Self {
+        if let Some(Some((_, _, shortcut))) = self.items.last_mut() {
+            *shortcut = Some(keys);
+        }
         self
     }
 
@@ -144,6 +182,7 @@ impl GlassMenu {
 
     pub fn build(self) -> GlassMenuHandle {
         GlassMenuHandle {
+            motion: self.motion,
             width: self.width,
             items: self.items.into(),
             style: Rc::new(Cell::new(self.style)),
