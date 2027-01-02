@@ -230,7 +230,7 @@ impl WidgetTheme {
     /// ```
     pub fn change_all(mut self, which: WidgetColor, color: Color) -> Self {
         // 0 is the one for all of them, then one for each kind of widget
-        for widget in 0..=Widget::VirtualList as u32 {
+        for widget in 0..=Widget::TreeView as u32 {
             let id = color_id(which.id() + widget * COLORS);
             self.colors.push((id, color));
         }

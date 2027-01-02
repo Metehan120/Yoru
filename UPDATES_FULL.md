@@ -77,7 +77,7 @@ Widgets on glass: see-through, blurred, bent and animated.
 - `Ui::on_shortcut` and `input::Shortcut`. A field to type in keeps its editing keys.
 - `Menu::shortcut` shows keys beside an item.
 - `MenuBar`, `MenuBarStyle` and `MenuBarHandle`: menus that switch under the pointer and with Left and Right, and run the shortcuts of their items.
-- `TreeView`, `TreeViewStyle` and `TreeViewHandle`, and `Widget::TreeView` for its theme colors. `TreeViewHandle::set_style` restyles a built one.
+- `TreeView`, `TreeViewStyle` and `TreeViewHandle`, and `Widget::TreeView` for its theme colors. A double click on a row opens or closes it. `TreeViewHandle::set_style` restyles a built one.
 - The studios have a tree view, as a card and in the Code tab. The one of `yoru` also has a menu bar with zoom, and an SVG example and folder icons.
 - `Svg`, behind the new `svg` feature.
 - `Tray`, `Ui::set_tray` and `remove_tray`, behind the new `tray` feature. On Linux without GTK. `Tray::run_in_background` hides the window instead of closing it.
@@ -100,6 +100,7 @@ Widgets on glass: see-through, blurred, bent and animated.
 
 ### Other additions
 
+- `ColorPicker::alpha` and `GlassColorPicker::alpha` add a bar for how see-through the color is, and take `#RRGGBBAA` in the field.
 - `ui.set_smooth_scrolling(true)` makes a mouse wheel glide to where each notch takes it. Off unless turned on, but on in a window with glass widgets. `ui.set_smooth_scroll_time` sets how long a notch takes.
 - `TextInputHandle::set_on_focus` tells when a field gets or loses the focus.
 - `Date::from_typed` reads a date as people write it.
@@ -129,7 +130,7 @@ Widgets on glass: see-through, blurred, bent and animated.
 - Footnotes, listed at the end.
 - GitHub alerts, such as `> [!NOTE]`.
 - Definition lists.
-- Front matter and HTML comments are left out, and `<br>` breaks the line.
+- Front matter is left out. HTML shows as text, as written.
 
 ### Typed handles
 

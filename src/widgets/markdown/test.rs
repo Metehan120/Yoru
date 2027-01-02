@@ -88,13 +88,14 @@ fn alerts_and_definitions_are_read() {
 }
 
 #[test]
-fn front_matter_and_comments_are_left_out() {
+fn front_matter_is_left_out_and_html_shows_as_written() {
     let blocks = parse("---\ntitle: x\n---\n\n<!-- hidden -->\n\na<!-- b -->c<br>d\n");
-    let [Block::Paragraph(runs)] = &blocks[..] else {
-        panic!("{blocks:?}");
+    let text = |block: &Block| match block {
+        Block::Paragraph(runs) => runs.iter().map(|run| run.text.as_str()).collect::<String>(),
+        _ => panic!("{blocks:?}"),
     };
-    let text: String = runs.iter().map(|run| run.text.as_str()).collect();
-    assert_eq!(text, "ac\nd");
+    let shown: Vec<String> = blocks.iter().map(text).collect();
+    assert_eq!(shown, ["<!-- hidden -->", "a<!-- b -->c<br>d"]);
 }
 
 #[test]

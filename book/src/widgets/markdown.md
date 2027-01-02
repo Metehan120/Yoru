@@ -18,7 +18,7 @@ notes.set_source(ui, "# Notes\n\n- milk\n- eggs");
 - **Tables** have columns of equal width.
 - **Footnotes** are numbered as they are referred to, and listed at the end.
 - **Images** show their description until `images` gives their pixels, see below.
-- **Left out or as text:** front matter and HTML comments are left out, `<br>` breaks the line, and other HTML shows as text. Code is not highlighted.
+- **Left out or as text:** front matter is left out, and HTML shows as text, as written. Code is not highlighted.
 - **Links** are underlined and colored. A click gives the address as written to `on_link`. Yoru does not open anything itself, so you decide what a link does.
 - **It is as high as its text**, so put it in a `ScrollArea` for a long document. `set_source` replaces everything drawn.
 - **Style:** `MarkdownStyle` has the colors, fonts, size, spacing and the code block look. Headings are scaled from `font_size`.

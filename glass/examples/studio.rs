@@ -12,9 +12,7 @@ mod highlight;
 use std::time::Duration;
 use yoru_core::input::{MouseButton, MouseKind};
 
-use yoru::widgets::{
-    GlobalWidgetTheme, ScrollArea, Svg, Text, Widget, WidgetColor, WidgetTheme,
-};
+use yoru::widgets::{GlobalWidgetTheme, ScrollArea, Svg, Text, Widget, WidgetColor, WidgetTheme};
 use yoru_core::{
     App, FrameHandle, StackHandle, TextHandle, Ui, WindowOptions,
     layout::{Align, GridLayout, Justify, StackLayout},
@@ -408,9 +406,7 @@ fn theme_button(ui: &mut Ui) {
 
 /// The switch between the title bar of glass and that of the system, and the theme.
 fn title_switch(ui: &mut Ui, title_bar: StackHandle) {
-    GlassText::new("Titlebar")
-        .width(Size::Px(60.0))
-        .build(ui);
+    GlassText::new("Titlebar").width(Size::Px(60.0)).build(ui);
     GlassToggle::new()
         .on(true)
         .on_change(move |ui, on| {

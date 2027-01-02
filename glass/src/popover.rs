@@ -94,6 +94,10 @@ impl GlassPopoverHandle {
             return;
         };
         ui.remove_event(escape);
+        // or typing would go on in a field that cannot be seen
+        if ui.focused().and_then(|id| ui.root_of(id)) == Some(self.root.id) {
+            ui.blur();
+        }
         // what is behind can be used while it shrinks away
         if let Some(mut shade) = self.root.get_mut(ui) {
             shade.blocks_input = false;

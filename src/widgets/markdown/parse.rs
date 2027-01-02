@@ -157,18 +157,12 @@ impl Builder {
                     *last = Some(done);
                 }
             }
-            // raw HTML has no meaning here, so it is shown as the text it is, but for comments
-            // and line breaks
+            // raw HTML has no meaning here, so it is shown as the text it is
             Event::Html(text) => match &mut self.html {
                 Some(html) => html.push_str(&text),
                 None => self.run(text.to_string(), false),
             },
-            Event::InlineHtml(text) => {
-                let text = readable(&text);
-                if !text.is_empty() {
-                    self.run(text, false);
-                }
-            }
+            Event::InlineHtml(text) => self.run(text.to_string(), false),
             _ => {}
         }
     }
@@ -307,9 +301,9 @@ impl Builder {
                 }
             }
             TagEnd::HtmlBlock => {
-                let html = readable(&self.html.take().unwrap_or_default());
-                if !html.is_empty() {
-                    self.run(html, false);
+                if let Some(html) = self.html.take() {
+                    // without its last line break, which would be an empty line
+                    self.run(html.trim_end().to_string(), false);
                     self.flush();
                 }
             }
@@ -359,22 +353,4 @@ impl Builder {
             blocks.push(block);
         }
     }
-}
-
-/// HTML without its comments, and with `<br>` as a new line.
-fn readable(html: &str) -> String {
-    let mut out = String::new();
-    let mut rest = html;
-    while let Some((before, comment)) = rest.split_once("<!--") {
-        out.push_str(before);
-        rest = comment.split_once("-->").map_or("", |(_, after)| after);
-    }
-    out.push_str(rest);
-    for br in ["<br>", "<br/>", "<br />"] {
-        out = out.replace(br, "\n");
-    }
-    if out.trim().is_empty() && !out.contains('\n') {
-        out.clear();
-    }
-    out.trim_end_matches(' ').to_string()
 }

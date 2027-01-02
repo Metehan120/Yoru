@@ -158,7 +158,7 @@ impl MarkdownHandle {
 /// Formatted text from Markdown: headings, paragraphs, bold, italic, strikethrough, code, links,
 /// quotes and alerts (`> [!NOTE]`), ordered, unordered, task and definition lists, tables,
 /// footnotes, images and rules. The columns of a table are equally wide. Raw HTML shows as text,
-/// but for comments and `<br>`, and front matter is left out.
+/// as written, and front matter is left out.
 ///
 /// An image shows its description, unless [`images`](Self::images) gives its pixels.
 ///

@@ -118,6 +118,9 @@ impl GlassDropdownHandle {
             return;
         };
         let options = self.options.borrow();
+        if options.is_empty() {
+            return;
+        }
         let rows: Vec<Row> = options.iter().map(|option| Row::item(option)).collect();
         let size = Vec2::new(self.width, popup::height(&rows));
         let at = below(button.pos, HEIGHT, size, ui.window_size());

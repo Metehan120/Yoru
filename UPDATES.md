@@ -71,6 +71,7 @@ app.screenshot()?.save_png("ui.png")?;
 
 ### Also new
 
+- `ColorPicker::alpha` adds a bar for how see-through the color is.
 - `ui.debug_tree()` flags what is cut off by a clip or the window.
 - `ui.set_smooth_scrolling(true)` makes a mouse wheel glide. On by itself in a window with glass widgets.
 - `Markdown` draws tables.
@@ -82,7 +83,7 @@ app.screenshot()?.save_png("ui.png")?;
 ### App shell
 
 - `ui.on_shortcut(Shortcut::cmd('s'), ..)` for keyboard shortcuts.
-- `MenuBar`, with shortcuts shown beside the items, and `TreeView`, which only builds the rows on screen.
+- `MenuBar`, with shortcuts shown beside the items, and `TreeView`, which only builds the rows on screen and opens a node on a double click.
 - `Svg`, with the `svg` feature.
 - A system tray icon with a menu, and `ui.set_window_visible`. `Tray::run_in_background` keeps the app running when its window is closed.
 - `GlassTreeView` in `yoru-glass`.
@@ -98,7 +99,7 @@ The widgets of `yoru` animate: hover colors fade, checkmarks grow in, and lists,
 - Glass that is far apart, such as a toolbar and a tab bar, no longer pays for the window between them.
 - Mouse moves are handled at most once per frame, however often the mouse reports.
 - A color change only paints again.
-- `Markdown` draws images (you give the pixels with `images`), footnotes, GitHub alerts and definition lists, and leaves out front matter and HTML comments.
+- `Markdown` draws images (you give the pixels with `images`), footnotes, GitHub alerts and definition lists, and leaves out front matter.
 
 ### Fixed
 

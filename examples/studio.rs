@@ -160,10 +160,9 @@ fn animated(ui: &mut Ui) -> ToggleHandle {
     let progress = ProgressBar::new(WIDTH).build(ui);
     Spinner::new(28.0).build(ui);
 
-    let folding = Collapsible::new("Collapsible", Size::Px(WIDTH))
-        .build(ui, |ui| {
-            Text::new("Opens and closes").build(ui);
-        });
+    let folding = Collapsible::new("Collapsible", Size::Px(WIDTH)).build(ui, |ui| {
+        Text::new("Opens and closes").build(ui);
+    });
 
     let (flipped, mut step) = (toggle.clone(), 0);
     ui.every(toggle.root, STEP, move |ui, id| {

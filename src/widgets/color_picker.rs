@@ -89,7 +89,6 @@ impl Hsv {
         let [r, g, b] = self.bytes();
         Color::rgb(r, g, b)
     }
-
 }
 
 /// Reads `#RRGGBB`, with or without the `#`, and the alpha of `#RRGGBBAA`.
