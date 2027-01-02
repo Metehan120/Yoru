@@ -377,6 +377,19 @@ macro_rules! animated_builder {
     ($($field:ident).+) => {
         /// How long its animations take, or `None` for none. It goes over
         /// `GlobalWidgetTheme::set_animations`, which it follows unless this is set.
+        ///
+        /// Every widget that animates has it:
+        ///
+        /// ```
+        /// # use std::time::Duration;
+        /// # use yoru::widgets::{Button, Toggle};
+        /// # fn demo(ui: &mut yoru::Ui) {
+        /// // slower than the others
+        /// Toggle::new().animated(Duration::from_millis(300)).build(ui);
+        /// // none for this one
+        /// Button::new("Save", 120.0, 36.0).animated(None).build(ui);
+        /// # }
+        /// ```
         pub fn animated(mut self, duration: impl Into<Option<std::time::Duration>>) -> Self {
             self.$($field).+ = $crate::widgets::motion::Motion::new(duration.into());
             self

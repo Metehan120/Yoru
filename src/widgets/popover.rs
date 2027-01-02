@@ -108,6 +108,15 @@ impl Popover {
     }
 
     /// How long it takes to open, or `None` to open at once, see `Modal::animated`.
+    ///
+    /// ```
+    /// # use yoru::{utils::Size, widgets::Popover};
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// let menu = Popover::new(Size::Px(240.0), Size::Px(160.0))
+    ///     .animated(None)
+    ///     .build(ui, |_| {});
+    /// # }
+    /// ```
     pub fn animated(mut self, duration: impl Into<Option<std::time::Duration>>) -> Self {
         self.modal = self.modal.animated(duration);
         self
