@@ -58,13 +58,28 @@ A `ColorId` is a color of a window. Everything drawn in it follows when it chang
 let canvas = ui.add_color(Color::hex(0x181A20));
 ui.frame(Frame::new(Size::Fill, Size::Fill, canvas.color()));
 
-ui.set_color(canvas, Color::hex(0xF4F4F6));
+let _ = ui.set_color(canvas, Color::hex(0xF4F4F6));
 
 // the white theme, for every window
 GlobalWidgetTheme::set_theme(WidgetTheme::light());
 ```
 
 See [Themes](widgets/themes.md).
+
+## Changing looks later
+
+Every widget with a style has `set_style` on its handle. A [shared look](shared-looks.md) changes many things at once: frames, texts, widgets, or anything a closure applies.
+
+```rust,ignore
+let card = ui.create_shared();
+card.attach(ui, sidebar)?;
+card.attach(ui, toolbar)?;
+card.set_backdrop(ui, Backdrop::blur(14.0))?;
+
+let sliders = ui.create_shared();
+sliders.attach_widget(ui, &volume)?;
+sliders.set_value(ui, SliderStyle::default())?;
+```
 
 ## Keyboard focus
 

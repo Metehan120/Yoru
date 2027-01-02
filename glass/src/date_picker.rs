@@ -6,7 +6,7 @@ use std::{
     rc::Rc,
     time::Duration,
 };
-use yoru::widgets::Motion;
+use yoru::__private::Motion;
 use yoru::widgets::Widget;
 use yoru_core::UiError;
 
@@ -716,7 +716,7 @@ impl GlassDatePickerHandle {
 /// they are written in, such as `2026-12-29`, `29 dec` or just `29`, and are taken on Enter or when
 /// the field is left.
 ///
-/// The arrow, or Down in the field, opens the calendar. A click on its title shows the months and
+/// A click on the field or the arrow, or Down in the field, opens the calendar. A click on its title shows the months and
 /// then the years, the wheel turns pages, and it takes the arrow keys, Page Up and Down (a year with
 /// Shift), Home, End, Enter, Delete and Escape.
 ///
@@ -1036,6 +1036,10 @@ fn tile(ui: &mut Ui, at: Vec2, size: Vec2, font_size: f32, motion: Motion) -> Ti
 impl GlassDatePickerHandle {
     /// What the mouse and the keys do.
     fn listen(&self, ui: &mut Ui, arrows: &[GlassButtonHandle]) {
+        let opener = self.clone();
+        if let Some(mut field) = self.input.root.get_mut(ui) {
+            field.set_on_click(move |ui, _| opener.open(ui));
+        }
         let opener = self.clone();
         if let Some(mut element) = self.arrow.get_mut(ui) {
             element.set_on_click(move |ui, _| opener.open(ui));

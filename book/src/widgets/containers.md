@@ -121,3 +121,5 @@ HoverArea::new(Size::Px(300.0), Size::Px(160.0))
         Text::new("hover me").build(ui);
     });
 ```
+
+`build` gives a `HoverAreaHandle`, with the frame in `root`. Its `set_style` changes the colors, the border and the marker, and keeps your callbacks.

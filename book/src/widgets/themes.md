@@ -9,11 +9,13 @@ ui.frame(Frame::new(Size::Fill, Size::Fill, canvas.color()));
 
 // changing it later changes everything drawn in it
 Button::new("Light", 100.0, 36.0)
-    .on_click(move |ui| ui.set_color(canvas, Color::hex(0xF4F4F6)))
+    .on_click(move |ui| {
+        let _ = ui.set_color(canvas, Color::hex(0xF4F4F6));
+    })
     .build(ui);
 ```
 
-`canvas.color()` goes wherever a color does: a style, a frame, a gradient, a span. `set_color` can be called at any time, and everything that has the color follows on the next frame. `None` goes back to the color it was added with. Each window has its own colors, and `remove_color` drops one.
+`canvas.color()` goes wherever a color does: a style, a frame, a gradient, a span. `set_color` can be called at any time, and everything that has the color follows on the next frame. `None` goes back to the color it was added with. Each window has its own colors, and `remove_color` drops one. Both return `Result`, which is an error for a color that was removed.
 
 ## The widgets' own
 
@@ -24,9 +26,9 @@ let blue = Color::hex(0x4C8DFF);
 let green = Color::hex(0x40C878);
 
 // every accent is blue
-ui.set_color(WidgetColor::Accent, blue);
+let _ = ui.set_color(WidgetColor::Accent, blue);
 // except on sliders
-ui.set_color(WidgetColor::Accent.on(Widget::Slider), green);
+let _ = ui.set_color(WidgetColor::Accent.on(Widget::Slider), green);
 ```
 
 ## A theme for the whole app
@@ -55,7 +57,7 @@ GlobalWidgetTheme::set_theme(
 GlobalWidgetTheme::set_theme(None);
 ```
 
-Call it on the UI thread, before the app runs or from a handler. `WindowColor::Background` is what shows where you draw nothing, and `WindowColor::ScrollBar` the scrollbar thumbs.
+Call it on the UI thread, before the app runs or from a handler. The theme belongs to that thread. `WindowColor::Background` is what shows where you draw nothing, and `WindowColor::ScrollBar` the scrollbar thumbs.
 
 A color set this way is for one `WidgetColor`. `change_all` sets it for every kind of widget too, over what the theme had for single kinds:
 
@@ -91,5 +93,7 @@ Shadows and the dark behind a `Modal` are plain colors, set with the style.
 A color can also stand for another: `ui.set_color(WidgetColor::Accent, brand.color())` keeps the widgets on your own `brand`. The `theme` example switches between dark and light.
 
 What such a color stands for is only known to the window. To animate between two, use `ui.mix(from, to, t)` and not `Color::lerp`, and to read one, `ui.color(color)`. `canvas.color().alpha(90)` is the same color, more see-through.
+
+A theme is about colors. To change radius, font or backdrop on widgets that are already built, use `set_style` on a handle, or [shared looks](../shared-looks.md) for many at once.
 
 `color.lighten(0.2)` is the color a fifth of the way to white, and it follows the theme as well.

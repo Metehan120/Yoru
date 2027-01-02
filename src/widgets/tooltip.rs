@@ -78,6 +78,18 @@ pub struct TooltipHandle {
 }
 
 impl TooltipHandle {
+    pub(crate) fn target(&self) -> NodeId {
+        self.target
+    }
+
+    pub fn set_style(&self, ui: &mut Ui, style: TooltipStyle) {
+        self.state.borrow_mut().style = style;
+        if self.is_shown() {
+            self.remove(ui);
+            self.show(ui);
+        }
+    }
+
     pub fn set_text(&self, ui: &mut Ui, text: impl Into<String>) {
         self.state.borrow_mut().text = text.into();
         if self.is_shown() {

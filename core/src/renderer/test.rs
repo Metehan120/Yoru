@@ -2001,7 +2001,7 @@ fn every_color_of_an_element_follows_its_variable() {
     let mut spans = Vec::new();
     // a color for it, the same one again, and none
     for (set, shown) in [(None, old), (Some(new), new), (Some(new), new), (None, old)] {
-        tree.ui().set_color(crate::utils::ColorId::builtin(7), set);
+        let _ = tree.ui().set_color(crate::utils::ColorId::builtin(7), set);
         assert!(tree.prepare());
         assert_eq!(tree.ui().color(color), shown);
 
@@ -2048,7 +2048,7 @@ fn global_colors_are_under_those_of_a_window() {
     assert!(tree.follow_global_colors());
     assert!(!tree.follow_global_colors());
     assert_eq!(tree.ui().color(kind), green);
-    tree.ui().set_color(first, blue);
+    let _ = tree.ui().set_color(first, blue);
     assert_eq!(tree.ui().color(kind), blue);
     // one kind goes over all of them, wherever it was given
     set_global_colors(ColorLayer::Widgets, [(second, green)]);
@@ -2056,7 +2056,7 @@ fn global_colors_are_under_those_of_a_window() {
 
     set_global_colors(ColorLayer::Widgets, []);
     assert!(tree.follow_global_colors());
-    tree.ui().set_color(first, None);
+    let _ = tree.ui().set_color(first, None);
     assert_eq!(tree.ui().color(kind), red);
 }
 
@@ -2071,12 +2071,13 @@ fn a_color_change_paints_again_without_measuring_again() {
     };
 
     tree.nodes.dirty = false;
-    tree.ui()
+    let _ = tree
+        .ui()
         .set_color(crate::utils::ColorId::builtin(1), BLACK);
     assert!(painted_only(&mut tree));
     let added = tree.ui().add_color(BLACK);
     assert!(painted_only(&mut tree));
-    tree.ui().remove_color(added);
+    let _ = tree.ui().remove_color(added);
     assert!(painted_only(&mut tree));
 }
 
@@ -2595,4 +2596,59 @@ fn focus_moves_are_told_while_the_window_is_hidden() {
     tree.set_focus(Some(first.into()));
     tree.set_focus(Some(second.into()));
     assert_eq!(told.get(), (1, 1));
+}
+
+#[test]
+fn a_removed_color_is_an_error_to_set_or_remove() {
+    let mut tree = RenderTree::new();
+    let mut ui = tree.ui();
+
+    let color = ui.add_color(BLACK);
+    // one set to `None` is still there to remove
+    assert_eq!(ui.set_color(color, None), Ok(()));
+    assert_eq!(ui.remove_color(color), Ok(()));
+    assert_eq!(ui.remove_color(color), Err(UiError::NoColor));
+    assert_eq!(ui.set_color(color, BLACK), Err(UiError::NoColor));
+}
+
+#[test]
+fn what_is_attached_to_a_shared_look_follows_it() {
+    use crate::utils::Backdrop;
+
+    let mut tree = RenderTree::new();
+    let mut ui = tree.ui();
+    let shared = ui.create_shared();
+    shared.set_backdrop(&mut ui, Backdrop::blur(4.0)).unwrap();
+
+    let frame = || Frame::new(Size::Px(10.0), Size::Px(10.0), BLACK);
+    let (first, second) = (ui.frame(frame()), ui.frame(frame()));
+    let blur = |ui: &mut Ui, id| ui.frame_mut(id).unwrap().backdrop.as_deref().copied();
+    shared.attach(&mut ui, first).unwrap();
+    shared.attach(&mut ui, second).unwrap();
+    assert_eq!(blur(&mut ui, second), Some(Backdrop::blur(4.0)));
+
+    shared.detach(&mut ui, second).unwrap();
+    shared.set_backdrop(&mut ui, Backdrop::blur(8.0)).unwrap();
+    assert_eq!(blur(&mut ui, first), Some(Backdrop::blur(8.0)));
+    assert_eq!(blur(&mut ui, second), Some(Backdrop::blur(4.0)));
+
+    let seen = Rc::new(Cell::new(0));
+    let own = seen.clone();
+    shared.set_value(&mut ui, 1u32).unwrap();
+    shared
+        .attach_with(&mut ui, first, move |_, &value: &u32| own.set(value))
+        .unwrap();
+    assert_eq!(seen.get(), 1);
+    shared.set_value(&mut ui, 2u32).unwrap();
+    shared.set_value(&mut ui, "not a number").unwrap();
+    assert_eq!(seen.get(), 2);
+
+    first.remove(&mut ui);
+    assert_eq!(shared.attach(&mut ui, first), Err(UiError::NoNode));
+    shared.set_value(&mut ui, 3u32).unwrap();
+    assert_eq!(seen.get(), 2);
+
+    ui.remove_shared(shared).unwrap();
+    assert_eq!(shared.attach(&mut ui, second), Err(UiError::NoShared));
+    assert_ne!(ui.create_shared(), shared);
 }

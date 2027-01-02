@@ -41,6 +41,28 @@ pub struct ProgressHandle {
 }
 
 impl ProgressHandle {
+    pub fn set_style(&self, ui: &mut Ui, style: ProgressBarStyle) {
+        let look = |color: Color, to: Option<Color>| {
+            let mut frame = Frame::new(Size::Px(0.0), Size::Px(0.0), color);
+            if let Some(to) = to {
+                frame = frame.gradient(to, 90.0);
+            }
+            match style.radius {
+                Some(radius) => frame.radius(radius).style,
+                None => frame.circle().style,
+            }
+        };
+        for (id, look) in [
+            (self.bar, look(style.track, None)),
+            (self.fill, look(style.fill, style.fill_gradient)),
+        ] {
+            if let Some(mut frame) = id.get_mut(ui) {
+                frame.style = look;
+                frame.geometry.height = Size::Px(style.height);
+            }
+        }
+    }
+
     /// From 0 (empty) to 1 (full).
     pub fn set(&self, ui: &mut Ui, value: f32) {
         let to = value.clamp(0.0, 1.0) * self.width;

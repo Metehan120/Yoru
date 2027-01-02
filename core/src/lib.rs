@@ -171,10 +171,12 @@ mod error;
 mod gpu;
 pub use error::UiError;
 mod handles;
+mod shared;
 mod shortcut;
 #[cfg(feature = "tray")]
 mod tray;
 pub use handles::*;
+pub use shared::{Shared, Styled};
 #[cfg(feature = "tray")]
 pub use tray::Tray;
 #[cfg(feature = "headless")]
@@ -221,10 +223,15 @@ pub mod utils;
 pub mod layout {
     pub use crate::raw_elements::layout::{Align, Axis, GridLayout, Justify, Padding, StackLayout};
 }
-/// For `yoru` and `yoru-glass`, which have built-in colors. Not API: it can change at any time.
+/// What `yoru` and `yoru-glass` share with the core. Not API: it can change at any time.
 #[doc(hidden)]
 pub mod __private {
-    use crate::utils::{self, Color, ColorId};
+    use crate::{
+        Ui,
+        utils::{self, Color, ColorId},
+    };
+
+    pub use crate::utils::words::{block_at, extend_words, word_at};
 
     pub const WIDGET_IDS: u32 = utils::WIDGET_IDS;
     pub const GLASS_IDS: u32 = utils::GLASS_IDS;
@@ -236,6 +243,16 @@ pub mod __private {
 
     pub const fn color_id(id: u32) -> ColorId {
         ColorId::builtin(id)
+    }
+
+    /// The number of a variable, `None` for a plain color.
+    pub const fn color_number(color: Color) -> Option<u32> {
+        color.id()
+    }
+
+    /// Enables smooth scrolling where the app has not said either way.
+    pub fn default_smooth_scrolling(ui: &mut Ui) {
+        ui.default_smooth_scrolling();
     }
 }
 

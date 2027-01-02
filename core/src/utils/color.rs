@@ -47,8 +47,7 @@ impl Color {
     }
 
     /// The number of a variable, `None` for a plain color.
-    #[doc(hidden)]
-    pub const fn id(&self) -> Option<u32> {
+    pub(crate) const fn id(&self) -> Option<u32> {
         // no blend of two colors goes this low, not even one that overshoots
         if self.0[3] <= VARIABLE {
             Some(self.0[0].to_bits())
@@ -166,7 +165,7 @@ const WHITEST: u32 = 63;
 /// ```
 /// # use yoru::utils::{Color, WindowColor};
 /// # fn demo(ui: &mut yoru::Ui) {
-/// ui.set_color(WindowColor::Background, Color::hex(0xF6F7F9));
+/// let _ = ui.set_color(WindowColor::Background, Color::hex(0xF6F7F9));
 /// # }
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -198,7 +197,7 @@ impl From<WindowColor> for ColorId {
 /// # fn demo(ui: &mut yoru::Ui) {
 /// let canvas = ui.add_color(Color::hex(0x181A20));
 /// // `canvas.color()` goes wherever a color does, and this is a light theme
-/// ui.set_color(canvas, Color::hex(0xF4F4F6));
+/// let _ = ui.set_color(canvas, Color::hex(0xF4F4F6));
 /// # }
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq)]

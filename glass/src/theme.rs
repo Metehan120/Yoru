@@ -1,21 +1,24 @@
 //! The theme of all glass: its colors and its look.
 
-use std::sync::{Once, PoisonError, RwLock};
+use std::cell::{Cell, RefCell};
 
-use yoru::widgets::{GlobalWidgetTheme, Widget, WidgetColor, WidgetTheme};
+use yoru::__private::set_default_theme;
+use yoru::widgets::{Widget, WidgetColor, WidgetTheme};
 use yoru_core::utils::{Backdrop, Color, ColorId, ColorLayer, WindowColor, set_global_colors};
 
 use crate::GlassColor;
 
-static THEME: RwLock<Option<GlassTheme>> = RwLock::new(None);
-/// Done once the colors of a theme were given to the windows.
-static GIVEN: Once = Once::new();
+thread_local! {
+    static THEME: RefCell<Option<GlassTheme>> = const { RefCell::new(None) };
+    /// Set once the colors of a theme were given to the windows.
+    static GIVEN: Cell<bool> = const { Cell::new(false) };
+}
 
 /// Light glass is on a light window, where the widgets of `yoru` have to be light to be read.
 fn give(mut colors: Vec<(ColorId, Color)>) {
     let window = ColorId::from(WindowColor::Background);
     if colors.iter().any(|&(id, _)| id == window) {
-        GlobalWidgetTheme::set_default(WidgetTheme::light());
+        set_default_theme(WidgetTheme::light());
     }
     // text of `yoru`, as in a `Markdown`, is selected in the accent of glass. First, so that the
     // theme can give it another color
@@ -119,19 +122,17 @@ impl GlobalGlassTheme {
     /// ```
     pub fn set_theme(theme: impl Into<Option<GlassTheme>>) {
         let theme = theme.into();
-        GIVEN.call_once(|| ());
+        GIVEN.set(true);
         give(theme.clone().unwrap_or_default().colors);
-        *THEME.write().unwrap_or_else(PoisonError::into_inner) = theme;
+        THEME.set(theme);
     }
 
     /// Every glass widget asks for it as it is built, so the first one also gives the windows the
     /// colors of the default theme, if the app set none.
     pub(crate) fn current() -> GlassTheme {
-        GIVEN.call_once(|| give(GlassTheme::default().colors));
-        THEME
-            .read()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
-            .unwrap_or_default()
+        if !GIVEN.replace(true) {
+            give(GlassTheme::default().colors);
+        }
+        THEME.with_borrow(Clone::clone).unwrap_or_default()
     }
 }

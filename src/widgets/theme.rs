@@ -1,6 +1,6 @@
 //! The ids of the colors in the default styles, and themes made of them.
 
-use std::sync::Once;
+use std::cell::Cell;
 
 use yoru_core::__private::{GLASS_IDS, WIDGET_IDS, color as builtin_color, color_id};
 
@@ -12,9 +12,9 @@ use crate::utils::{Color, ColorId, ColorLayer, WindowColor, set_global_colors};
 /// ```
 /// # use yoru::{utils::Color, widgets::{Widget, WidgetColor}};
 /// # fn demo(ui: &mut yoru::Ui) {
-/// ui.set_color(WidgetColor::Accent, Color::hex(0x4C8DFF));
+/// let _ = ui.set_color(WidgetColor::Accent, Color::hex(0x4C8DFF));
 /// // but sliders are green
-/// ui.set_color(WidgetColor::Accent.on(Widget::Slider), Color::hex(0x40C878));
+/// let _ = ui.set_color(WidgetColor::Accent.on(Widget::Slider), Color::hex(0x40C878));
 /// # }
 /// ```
 ///
@@ -242,8 +242,10 @@ impl WidgetTheme {
 /// window.
 pub struct GlobalWidgetTheme;
 
-/// Done once a theme was chosen, by the app or as a default.
-static CHOSEN: Once = Once::new();
+thread_local! {
+    /// Done once a theme was chosen, by the app or as a default.
+    static CHOSEN: Cell<bool> = const { Cell::new(false) };
+}
 
 impl GlobalWidgetTheme {
     /// Takes the place of the theme before, `None` goes back to Yoru's dark one. Call it on the UI
@@ -255,7 +257,7 @@ impl GlobalWidgetTheme {
     /// # GlobalWidgetTheme::set_theme(None);
     /// ```
     pub fn set_theme(theme: impl Into<Option<WidgetTheme>>) {
-        CHOSEN.call_once(|| ());
+        CHOSEN.set(true);
         let colors = theme.into().map_or_else(Vec::new, |theme| theme.colors);
         set_global_colors(ColorLayer::Widgets, colors);
     }
@@ -274,8 +276,9 @@ impl GlobalWidgetTheme {
     }
 
     /// For crates with widgets of their own: `theme` if the app has not called `set_theme`.
-    #[doc(hidden)]
-    pub fn set_default(theme: WidgetTheme) {
-        CHOSEN.call_once(|| set_global_colors(ColorLayer::Widgets, theme.colors));
+    pub(crate) fn set_default(theme: WidgetTheme) {
+        if !CHOSEN.replace(true) {
+            set_global_colors(ColorLayer::Widgets, theme.colors);
+        }
     }
 }

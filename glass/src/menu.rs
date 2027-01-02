@@ -1,5 +1,6 @@
 use std::{cell::Cell, rc::Rc};
-use yoru::widgets::{Motion, Widget};
+use yoru::__private::Motion;
+use yoru::widgets::Widget;
 
 use yoru_core::{NodeId, Ui, input::Shortcut, utils::Vec2};
 

@@ -22,6 +22,11 @@ pub struct GlassLoupe {
 }
 
 impl GlassLoupe {
+    /// Gives a built loupe another look. The backdrop of `style` is taken, zoom and all.
+    pub fn set_style(ui: &mut Ui, loupe: FrameHandle, style: GlassStyle) {
+        style.restyle(ui, loupe);
+    }
+
     /// `size` is across.
     pub fn new(size: f32) -> Self {
         Self {

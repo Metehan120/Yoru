@@ -1,6 +1,7 @@
 use crate::UiError;
 use crate::widgets::motion::Motion;
 use std::{cell::Cell, rc::Rc};
+use yoru_core::__private::color_number;
 
 use crate::widgets::theme::{Widget, WidgetColor};
 use crate::{
@@ -53,7 +54,7 @@ impl From<TextInputStyle> for NumberInputStyle {
     fn from(field: TextInputStyle) -> Self {
         let mut hover = field.background.lerp(field.text, 0.11);
         // the default follows the window, which only a color of its own can
-        if field.background.id().is_some() {
+        if color_number(field.background).is_some() {
             hover = WidgetColor::SurfaceHover.of(Widget::NumberInput, hover);
         }
         Self {

@@ -11,6 +11,7 @@ use std::{
     rc::Rc,
     time::{Duration, Instant},
 };
+use yoru_core::__private::color_number;
 use yoru_core::raw_elements::ElementKind;
 
 use crate::{
@@ -1131,7 +1132,7 @@ fn every_handler_of_a_widget_runs() {
     let size = Vec2::splat(20.0);
     for id in [
         NodeId::from(button),
-        hover.into(),
+        hover.root.into(),
         list.list.into(),
         text.into(),
     ] {
@@ -1141,7 +1142,7 @@ fn every_handler_of_a_widget_runs() {
     }
     for id in [
         NodeId::from(button),
-        hover.into(),
+        hover.root.into(),
         list.list.into(),
         bar.bar.into(),
         text.into(),
@@ -1934,7 +1935,7 @@ fn default_styles_follow_the_accent_of_the_window() {
     let mut tree = RenderTree::new();
     let toggle = Toggle::new().build(&mut tree.ui());
     let blue = Color::rgb(0, 0, 255);
-    tree.ui().set_color(WidgetColor::Accent, blue);
+    let _ = tree.ui().set_color(WidgetColor::Accent, blue);
 
     // halfway it is between what is drawn, and at the end it is the variable again
     let off = tree.ui().frame_mut(toggle.root).unwrap().style.color;
@@ -1964,17 +1965,17 @@ fn a_color_of_one_kind_of_widget_goes_over_the_one_of_all() {
     let (button, slider) = (ButtonStyle::default(), SliderStyle::default());
     assert_eq!(ui.color(button.background), Color::hex(0xFFB454));
 
-    ui.set_color(WidgetColor::Accent, blue);
-    ui.set_color(WidgetColor::Accent.on(Widget::Slider), green);
+    let _ = ui.set_color(WidgetColor::Accent, blue);
+    let _ = ui.set_color(WidgetColor::Accent.on(Widget::Slider), green);
     assert_eq!(
         [ui.color(button.background), ui.color(slider.fill)],
         [blue, green]
     );
-    ui.set_color(WidgetColor::Accent.on(Widget::Slider), None);
+    let _ = ui.set_color(WidgetColor::Accent.on(Widget::Slider), None);
     assert_eq!(ui.color(slider.fill), blue);
 
     // one that looks like another widget still has its own, its field included
-    ui.set_color(WidgetColor::Surface.on(Widget::ComboBox), gray);
+    let _ = ui.set_color(WidgetColor::Surface.on(Widget::ComboBox), gray);
     let combo = ComboBoxStyle::default();
     assert_eq!(ui.color(combo.field.background), gray);
     for other in [
@@ -1984,7 +1985,7 @@ fn a_color_of_one_kind_of_widget_goes_over_the_one_of_all() {
         assert_eq!(ui.color(other), Color::hex(0x22242C));
     }
     // a color made of others does not stay behind
-    ui.set_color(WidgetColor::SurfaceHover, gray);
+    let _ = ui.set_color(WidgetColor::SurfaceHover, gray);
     assert_eq!(ui.color(NumberInputStyle::default().button_hover), gray);
     // and a style of your own is left as it is
     let own = TextInputStyle {
@@ -2001,7 +2002,7 @@ fn every_color_of_every_widget_has_an_id_of_its_own() {
     use crate::widgets::{Widget, WidgetColor};
     use std::collections::HashSet;
 
-    let number = |id: crate::utils::ColorId| id.color().id().unwrap();
+    let number = |id: crate::utils::ColorId| color_number(id.color()).unwrap();
     let mut ids = HashSet::new();
     for color in [WidgetColor::Accent, WidgetColor::Highlight] {
         assert!(ids.insert(number(color.into())));
@@ -2331,4 +2332,23 @@ fn an_svg_is_drawn_again_when_the_scale_changes() {
     tree.prepare();
     let texture = frame(&tree, icon.id).texture.as_ref().unwrap();
     assert_eq!(texture.size, Vec2::new(8.0, 8.0));
+}
+
+#[test]
+fn widgets_attached_to_a_shared_look_are_restyled() {
+    use crate::widgets::{Button, ButtonStyle};
+
+    let mut tree = RenderTree::new();
+    let mut ui = tree.ui();
+    let button = Button::new("a", 80.0, 30.0).build(&mut ui);
+    let shared = ui.create_shared();
+    shared.attach_widget(&mut ui, &button).unwrap();
+
+    let color = Color::hex(0x123456);
+    let style = ButtonStyle {
+        background: color,
+        ..ButtonStyle::default()
+    };
+    shared.set_value(&mut ui, style).unwrap();
+    assert_eq!(ui.frame_mut(button.root).unwrap().style.color, color);
 }

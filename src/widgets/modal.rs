@@ -66,6 +66,19 @@ impl From<ModalHandle> for NodeId {
 }
 
 impl ModalHandle {
+    pub fn set_style(&self, ui: &mut Ui, style: ModalStyle) {
+        if let Some(mut shade) = self.root.get_mut(ui) {
+            shade.style.color = style.backdrop;
+        }
+        if let Some(mut card) = self.card.get_mut(ui) {
+            card.style = Frame::new(Size::Auto, Size::Auto, style.card)
+                .radius(style.radius)
+                .border(style.border_width, style.border_color)
+                .shadow(Vec2::new(0.0, 12.0), 28.0, style.shadow)
+                .style;
+        }
+    }
+
     pub fn is_open(&self) -> bool {
         self.state.open.get()
     }

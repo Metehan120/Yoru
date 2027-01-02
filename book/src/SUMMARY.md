@@ -7,6 +7,7 @@
 - [Getting started](getting-started.md)
 - [Layout](layout.md)
 - [Elements and handles](elements.md)
+- [Shared looks](shared-looks.md)
 
 # Input
 

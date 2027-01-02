@@ -1,6 +1,7 @@
 use crate::StackHandle;
 use crate::widgets::motion::Motion;
 use std::time::Duration;
+use yoru_core::states::StateId;
 
 use crate::widgets::theme::{Widget, WidgetColor};
 use crate::{
@@ -55,15 +56,25 @@ pub struct ToastHandle {
     /// The column of the messages, a root of its own.
     pub root: StackHandle,
     duration: Duration,
-    style: ToastStyle,
+    /// A `ToastStyle` of the window.
+    style: StateId,
     backdrop: Option<Backdrop>,
 }
 
 impl ToastHandle {
+    /// The look of the messages that `show` adds from now on.
+    pub fn set_style(&self, ui: &mut Ui, style: ToastStyle) {
+        if let Some(state) = ui.shared_state::<ToastStyle>(self.style) {
+            *state.borrow_mut() = style;
+        }
+    }
+
     /// Adds a message after those already shown. A click takes it away early, and so does
     /// `ui.remove_element` with the id returned.
     pub fn show(&self, ui: &mut Ui, text: impl Into<String>) -> FrameHandle {
-        self.show_styled(ui, text, self.style)
+        let style = ui.shared_state::<ToastStyle>(self.style);
+        let style = style.map_or_else(ToastStyle::default, |style| *style.borrow());
+        self.show_styled(ui, text, style)
     }
 
     /// `show` with another style, for example for an error.
@@ -215,7 +226,7 @@ impl Toast {
         ToastHandle {
             root,
             duration: self.duration,
-            style: self.style,
+            style: ui.add_state(self.style).id,
             backdrop: self.backdrop,
             motion: self.motion,
         }

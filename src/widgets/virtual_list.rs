@@ -305,6 +305,23 @@ pub struct VirtualHandle {
 }
 
 impl VirtualHandle {
+    /// The rows are built again.
+    pub fn set_style(&self, ui: &mut Ui, style: VirtualListStyle) {
+        let Ok(mut state) = self.state.try_borrow_mut() else {
+            let handle = self.clone();
+            ui.timeout(Duration::ZERO, move |ui| handle.set_style(ui, style));
+            return;
+        };
+        state.style = style;
+        drop(state);
+        if let Some(mut list) = self.list.get_mut(ui) {
+            list.style.color = style.background;
+            list.style.radius = yoru_core::utils::Corners::all(style.radius as f32);
+            list.geometry.scroll_bar = style.scroll_bar;
+        }
+        self.refresh(ui);
+    }
+
     /// Takes up what the last layout gave: the heights of the rows, and the size of the list, which
     /// a splitter or a `Fill` can change with the window staying as it is.
     fn follow(&self, ui: &mut Ui) {

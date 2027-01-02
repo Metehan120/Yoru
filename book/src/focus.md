@@ -26,7 +26,7 @@ ui.set_tab_focus(false);
 A ring shows where the keyboard is, and a mouse click hides it. `WindowColor::FocusRing` is its color for the window, and one element can have its own, or none:
 
 ```rust,ignore
-ui.set_color(WindowColor::FocusRing, Color::hex(0xFFB454));
+let _ = ui.set_color(WindowColor::FocusRing, Color::hex(0xFFB454));
 
 // its own color
 let _ = card.set_focus_ring(ui, Color::WHITE);

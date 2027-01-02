@@ -7,6 +7,7 @@ use crate::{
     dnd::DragOut,
     input::MouseButton,
     raw_elements::ElementKind,
+    shared::Shareds,
     states::{SharedState, State, StateId},
     utils::{Color, ColorId},
 };
@@ -166,6 +167,11 @@ impl Ui<'_> {
     pub fn root_of(&self, id: impl Into<NodeId>) -> Option<NodeId> {
         let id = id.into();
         self.tree.nodes.root_of(id)
+    }
+
+    /// What the node is a child of. `None` for a root, and once it is removed.
+    pub fn parent_of(&self, id: impl Into<NodeId>) -> Option<NodeId> {
+        self.tree.nodes.get(id.into())?.parent
     }
 
     /// Whether a node exists, and neither it nor a parent is hidden. It may still be scrolled out of
@@ -507,7 +513,9 @@ impl Ui<'_> {
     /// # fn demo(ui: &mut yoru::Ui) {
     /// let board = HoverArea::new(Size::Fill, Size::Fill)
     ///     .on_key(|_, _, event| println!("{:?}", event.logical_key))
-    ///     .build(ui, |_| {});
+    ///     .build(ui, |_| {})
+    ///     .root
+    ///     .id;
     ///
     /// ui.focus(board);
     /// assert_eq!(ui.focused(), Some(board));
@@ -1633,13 +1641,19 @@ impl Ui<'_> {
     /// // every widget that is amber by default is blue in the light theme
     /// ui.on_system_theme(|ui, theme| {
     ///     let blue = (theme == Theme::Light).then_some(Color::hex(0x2F6FED));
-    ///     ui.set_color(WidgetColor::Accent, blue);
+    ///     let _ = ui.set_color(WidgetColor::Accent, blue);
     /// });
     /// # }
     /// ```
-    pub fn set_color(&mut self, id: impl Into<ColorId>, color: impl Into<Option<Color>>) {
-        self.tree.scene.colors.set(id.into().number(), color.into());
-        self.tree.nodes.repaint_mutator();
+    pub fn set_color(
+        &mut self,
+        id: impl Into<ColorId>,
+        color: impl Into<Option<Color>>,
+    ) -> Result<(), UiError> {
+        let (id, color) = (id.into().number(), color.into());
+        let changed = self.tree.scene.colors.set(id, color);
+        self.repaint_if(changed.ok_or(UiError::NoColor)?);
+        Ok(())
     }
 
     /// Makes a color of this window while the app runs, to change with `set_color` and to
@@ -1650,21 +1664,32 @@ impl Ui<'_> {
     /// # fn demo(ui: &mut yoru::Ui) {
     /// let tag = ui.add_color(Color::hex(0xE5484D));
     /// // `tag.color()` goes wherever a color does
-    /// ui.set_color(tag, Color::hex(0x40C878));
-    /// ui.remove_color(tag);
+    /// let _ = ui.set_color(tag, Color::hex(0x40C878));
+    /// let _ = ui.remove_color(tag);
     /// # }
     /// ```
     pub fn add_color(&mut self, color: Color) -> ColorId {
-        let id = self.tree.scene.colors.add(color);
-        self.tree.nodes.repaint_mutator();
-        id
+        // nothing has it yet, so there is nothing to repaint
+        self.tree.scene.colors.add(color)
     }
 
-    /// Whether there was a color to remove. What still has it draws what it was added with.
-    pub fn remove_color(&mut self, color: ColorId) -> bool {
-        let removed = self.tree.scene.colors.remove(color);
-        self.tree.nodes.repaint_mutator();
-        removed
+    /// What still has it draws what it was added with.
+    pub fn remove_color(&mut self, color: ColorId) -> Result<(), UiError> {
+        if !self.tree.scene.colors.remove(color) {
+            return Err(UiError::NoColor);
+        }
+        self.repaint_if(true);
+        Ok(())
+    }
+
+    pub(crate) fn shareds(&mut self) -> &mut Shareds {
+        &mut self.tree.shared
+    }
+
+    fn repaint_if(&mut self, changed: bool) {
+        if changed {
+            self.tree.nodes.repaint_mutator();
+        }
     }
 
     /// The color this window draws for `color`, which is another one only for a variable.
@@ -1768,9 +1793,8 @@ impl Ui<'_> {
         self.tree.input.notch = (time.as_secs_f32() / 3.0).max(0.001);
     }
 
-    /// For crates with widgets of their own: enables it where the app has not said either way.
-    #[doc(hidden)]
-    pub fn default_smooth_scrolling(&mut self) {
+    /// Enables it where the app has not said either way.
+    pub(crate) fn default_smooth_scrolling(&mut self) {
         self.tree.input.smooth_scroll.get_or_insert(true);
     }
 

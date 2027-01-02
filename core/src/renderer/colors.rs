@@ -1,16 +1,15 @@
 //! Where the colors of the variables are kept: an arena of each window, and two more for the colors
 //! of all windows.
 
-use std::sync::{
-    PoisonError, RwLock,
-    atomic::{AtomicU32, Ordering},
-};
+use std::cell::{Cell, RefCell};
 
 use crate::utils::{BUILTIN_IDS, Color, ColorId, GENERATIONS, INDEX_BITS, toward_white};
 
 #[derive(Default, Clone, Copy)]
 struct Slot {
     generation: u32,
+    /// Added and not removed. Never set for the built-in ones.
+    live: bool,
     color: Option<Color>,
 }
 
@@ -49,12 +48,13 @@ impl Colors {
             self.slots.resize(index, Slot::default());
             self.slots.push(Slot {
                 generation: self.floor,
+                live: false,
                 color: None,
             });
             index as u32
         });
         let slot = &mut self.slots[index as usize];
-        slot.color = Some(color);
+        (slot.live, slot.color) = (true, Some(color));
         ColorId {
             index,
             generation: slot.generation,
@@ -69,12 +69,11 @@ impl Colors {
             return false;
         }
         let slot = self.slots.get_mut(color.index as usize);
-        let Some(slot) =
-            slot.filter(|slot| slot.generation == color.generation && slot.color.is_some())
+        let Some(slot) = slot.filter(|slot| slot.live && slot.generation == color.generation)
         else {
             return false;
         };
-        slot.color = None;
+        (slot.live, slot.color) = (false, None);
         // a slot that ran out of generations is retired, so an old id can never match again
         if slot.generation + 1 < GENERATIONS {
             slot.generation += 1;
@@ -83,20 +82,27 @@ impl Colors {
         true
     }
 
-    /// `None` goes back to the fallback. The id of a removed color is left.
-    pub fn set(&mut self, id: u32, color: Option<Color>) {
+    /// `None` goes back to the fallback. Gives `None` if there is no such color, such as a removed
+    /// one, or else whether this changed it.
+    pub fn set(&mut self, id: u32, color: Option<Color>) -> Option<bool> {
         let (index, generation) = place(id);
-        if index >= self.slots.len() {
+        let slot = if index >= BUILTIN_IDS as usize {
             // past the built-in ones, slots are only made by `add`
-            if index >= BUILTIN_IDS as usize || color.is_none() {
-                return;
+            let slot = self.slots.get_mut(index)?;
+            Some(slot).filter(|slot| slot.live && slot.generation == generation)?
+        } else {
+            if generation != 0 {
+                return None;
             }
-            self.slots.resize(index + 1, Slot::default());
-        }
-        let slot = &mut self.slots[index];
-        if slot.generation == generation {
-            slot.color = color;
-        }
+            if index >= self.slots.len() {
+                if color.is_none() {
+                    return Some(false);
+                }
+                self.slots.resize(index + 1, Slot::default());
+            }
+            &mut self.slots[index]
+        };
+        Some(std::mem::replace(&mut slot.color, color) != color)
     }
 
     fn own(&self, id: u32) -> Option<Color> {
@@ -111,8 +117,7 @@ impl Colors {
             if global_version() == 0 {
                 return None;
             }
-            let layers = GLOBAL.read().unwrap_or_else(PoisonError::into_inner);
-            layers.iter().find_map(|colors| colors.own(id))
+            GLOBAL.with_borrow(|layers| layers.iter().find_map(|colors| colors.own(id)))
         })
     }
 
@@ -155,10 +160,19 @@ const fn place(id: u32) -> (usize, u32) {
     ((id & ((1 << INDEX_BITS) - 1)) as usize, id >> INDEX_BITS)
 }
 
-/// What every window has for the variables it has no color of its own for.
-static GLOBAL: RwLock<[Colors; 2]> = RwLock::new([Colors::new(), Colors::new()]);
-/// Counts the calls of `set_global_colors`, so windows can tell, and 0 spares them the lock.
-static GLOBAL_VERSION: AtomicU32 = AtomicU32::new(0);
+thread_local! {
+    /// What every window has for the variables it has no color of its own for. Of the UI thread, as
+    /// the windows are.
+    static GLOBAL: RefCell<[Colors; 2]> =
+        const { RefCell::new([Colors::new(), Colors::new()]) };
+    /// Counts the changes of `GLOBAL`, so windows can tell.
+    static GLOBAL_VERSION: Cell<u32> = const { Cell::new(0) };
+}
+
+fn change_global(layer: ColorLayer, change: impl FnOnce(&mut Colors)) {
+    GLOBAL.with_borrow_mut(|layers| change(&mut layers[layer as usize]));
+    GLOBAL_VERSION.set(GLOBAL_VERSION.get().wrapping_add(1));
+}
 
 /// Which of the two sets of global colors to give, so that one does not take the place of the
 /// other. Where both have an id, `Glass` goes first.
@@ -175,10 +189,9 @@ pub fn set_global_colors(layer: ColorLayer, colors: impl IntoIterator<Item = (Co
     for (id, color) in colors {
         new.set(id.number(), Some(color));
     }
-    GLOBAL.write().unwrap_or_else(PoisonError::into_inner)[layer as usize] = new;
-    GLOBAL_VERSION.fetch_add(1, Ordering::Release);
+    change_global(layer, |layer| *layer = new);
 }
 
 pub(crate) fn global_version() -> u32 {
-    GLOBAL_VERSION.load(Ordering::Acquire)
+    GLOBAL_VERSION.get()
 }

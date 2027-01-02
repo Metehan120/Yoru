@@ -147,6 +147,7 @@ pub struct ColorPickerHandle {
     pub root: FrameHandle,
     square: FrameHandle,
     square_knob: FrameHandle,
+    bar: FrameHandle,
     bar_knob: FrameHandle,
     /// The bar of alpha and its knob, if there is one.
     fade: Option<(FrameHandle, FrameHandle)>,
@@ -154,7 +155,7 @@ pub struct ColorPickerHandle {
     preview: FrameHandle,
     input: TextInputHandle,
     width: f32,
-    style: ColorPickerStyle,
+    style: Rc<Cell<ColorPickerStyle>>,
     value: Rc<Cell<Hsv>>,
     on_change: Callback<Color>,
 }
@@ -162,6 +163,62 @@ pub struct ColorPickerHandle {
 handle_methods!(ColorPickerHandle);
 
 impl ColorPickerHandle {
+    pub fn set_style(&self, ui: &mut Ui, style: ColorPickerStyle) {
+        self.style.set(style);
+        let width = self.width;
+        let bar_y = style.square_height + style.gap;
+        let fade_y = bar_y + style.bar_height + style.gap;
+        let row_y = match self.fade {
+            Some(_) => fade_y + style.bar_height + style.gap,
+            None => fade_y,
+        };
+        let row = style.input.height;
+        if let Some(mut root) = self.root.get_mut(ui) {
+            root.geometry.height = Size::Px(row_y + row);
+        }
+        if let Some(mut square) = self.square.get_mut(ui) {
+            square.geometry.height = Size::Px(style.square_height);
+            square.style.radius = yoru_core::utils::Corners::all(style.radius as f32);
+        }
+        // the bars are what the knobs are in
+        let bar = self.bar;
+        if let Some(mut bar) = bar.get_mut(ui) {
+            bar.geometry.offset = Vec2::new(0.0, bar_y);
+            bar.geometry.height = Size::Px(style.bar_height);
+        }
+        if let Some((fade_bar, _)) = self.fade {
+            if let Some(mut frame) = fade_bar.get_mut(ui) {
+                frame.geometry.offset = Vec2::new(0.0, fade_y);
+                frame.geometry.height = Size::Px(style.bar_height);
+            }
+            let (pixels, columns) = fade(self.value.get().bytes(), width, style.bar_height);
+            Image::set_pixels(ui, fade_bar, pixels, columns, 2);
+        }
+        if let Some(mut preview) = self.preview.get_mut(ui) {
+            preview.geometry.offset = Vec2::new(0.0, row_y);
+            preview.geometry.set_px(row, row);
+            preview.style.radius = yoru_core::utils::Corners::all(style.input.radius as f32);
+        }
+        self.input.set_style(ui, style.input);
+        self.input.set_width(ui, (width - row - style.gap).max(0.0));
+        if let Some(mut field) = self.input.root.get_mut(ui) {
+            field.geometry.offset = Vec2::new(row + style.gap, row_y);
+        }
+        let knobs = [
+            Some(self.square_knob),
+            Some(self.bar_knob),
+            self.fade.map(|(_, knob)| knob),
+        ];
+        for knob in knobs.into_iter().flatten() {
+            if let Some(mut knob) = knob.get_mut(ui) {
+                knob.geometry.set_px(style.knob_size, style.knob_size);
+                knob.style.border = style.knob_border_width;
+                knob.style.border_color = style.knob_border_color;
+            }
+        }
+        self.apply(ui);
+    }
+
     /// The color picked, which is opaque unless there is a bar of alpha, see `ColorPicker::alpha`.
     pub fn value(&self) -> Color {
         self.value.get().color().alpha(self.alpha.get())
@@ -200,7 +257,7 @@ impl ColorPickerHandle {
         if let Some((bar, _)) = self.fade
             && old.bytes() != value.bytes()
         {
-            let (pixels, columns) = fade(value.bytes(), self.width, self.style.bar_height);
+            let (pixels, columns) = fade(value.bytes(), self.width, self.style.get().bar_height);
             Image::set_pixels(ui, bar, pixels, columns, 2);
         }
         self.apply(ui);
@@ -221,7 +278,7 @@ impl ColorPickerHandle {
     fn apply(&self, ui: &mut Ui) {
         let value = self.value.get();
         let Hsv(hue, saturation, brightness) = value;
-        let style = &self.style;
+        let style = self.style.get();
         let on_square = Vec2::new(
             saturation * self.width,
             (1.0 - brightness) * style.square_height,
@@ -410,13 +467,14 @@ impl ColorPicker {
             root: root,
             square: area,
             square_knob: knob(ui, area),
+            bar,
             bar_knob: knob(ui, bar),
             fade: faded.map(|faded| (faded, knob(ui, faded))),
             alpha: Rc::new(Cell::new(alpha)),
             preview,
             input: input.without_callbacks(),
             width,
-            style,
+            style: Rc::new(Cell::new(style)),
             value: Rc::new(Cell::new(value)),
             on_change: Callback::default(),
         };
@@ -431,7 +489,7 @@ impl ColorPicker {
             frame.set_on_drag(move |ui, (_, geometry), drag| {
                 let at = drag.cursor - geometry.pos;
                 let x = (at.x() / inner.width).clamp(0.0, 1.0);
-                let y = (at.y() / inner.style.square_height).clamp(0.0, 1.0);
+                let y = (at.y() / inner.style.get().square_height).clamp(0.0, 1.0);
                 inner.change(ui, Hsv(inner.value.get().0, x, 1.0 - y), inner.alpha.get());
                 inner.write_code(ui);
             });

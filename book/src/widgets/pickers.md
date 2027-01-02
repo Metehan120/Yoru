@@ -31,7 +31,7 @@ The index is the one among all options, not among those that show. Only the rows
 
 ## DatePicker
 
-A field to type a date in, with a button that opens a calendar:
+A field to type a date in. A click on it or on its button opens a calendar:
 
 ```rust,ignore
 let today = Date::today_utc();

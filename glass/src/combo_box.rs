@@ -4,7 +4,7 @@ use std::{
     rc::Rc,
     time::Duration,
 };
-use yoru::widgets::Motion;
+use yoru::__private::Motion;
 use yoru::widgets::Widget;
 use yoru_core::UiError;
 
@@ -158,8 +158,8 @@ impl GlassComboBoxHandle {
     }
 }
 
-/// A glass field with a list under it that shows the options fitting what is typed. The arrow opens
-/// all of them.
+/// A glass field with a list under it that shows the options fitting what is typed. A click on the
+/// field or the arrow opens all of them.
 ///
 /// ```
 /// # use yoru_glass::GlassComboBox;
@@ -313,6 +313,10 @@ impl GlassComboBox {
         });
         let typing = handle.clone();
         input.set_on_change(move |ui, typed| typing.show(ui, typed));
+        let all = handle.clone();
+        if let Some(mut field) = input.root.get_mut(ui) {
+            field.set_on_click(move |ui, _| all.show(ui, ""));
+        }
         unhook(ui, handle.root.id, input, |_| {});
         let all = handle.clone();
         if let Some(mut element) = arrow.get_mut(ui) {

@@ -28,7 +28,7 @@ const LAYER: u16 = 95;
 #[derive(Clone)]
 pub struct GlassToasts {
     pub(crate) stack: Rc<Cell<Option<StackHandle>>>,
-    style: Option<GlassStyle>,
+    style: Rc<Cell<Option<GlassStyle>>>,
     duration: Duration,
     align: Align,
     top: bool,
@@ -44,7 +44,7 @@ impl GlassToasts {
     pub fn new() -> Self {
         Self {
             stack: Rc::default(),
-            style: None,
+            style: Rc::default(),
             duration: Duration::from_secs(3),
             align: Align::Center,
             top: false,
@@ -64,9 +64,14 @@ impl GlassToasts {
     }
 
     /// The look of the messages that `show` adds.
-    pub fn style(mut self, style: GlassStyle) -> Self {
-        self.style = Some(style);
+    pub fn style(self, style: GlassStyle) -> Self {
+        self.style.set(Some(style));
         self
+    }
+
+    /// The look of the messages that `show` adds from now on.
+    pub fn set_style(&self, style: GlassStyle) {
+        self.style.set(Some(style));
     }
 
     /// How long each one stays.
@@ -78,7 +83,7 @@ impl GlassToasts {
     /// Adds a message after those already shown. A click takes it away early, and so does
     /// `ui.remove_element` with the id returned.
     pub fn show(&self, ui: &mut Ui, text: impl Into<String>) -> FrameHandle {
-        let style = self.style.unwrap_or_else(|| GlassStyle {
+        let style = self.style.get().unwrap_or_else(|| GlassStyle {
             radius: (HEIGHT / 2.0) as u32,
             tint: colors::tint(Widget::Toast, 120),
             ..GlassStyle::of(Widget::Toast)

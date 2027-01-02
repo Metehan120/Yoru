@@ -3,7 +3,9 @@
 
 use yoru::widgets::Widget;
 use yoru_core::{
-    __private::{BUILTIN_IDS, GLASS_IDS, color as builtin_color, color_id},
+    __private::{
+        BUILTIN_IDS, GLASS_IDS, color as builtin_color, color_id, default_smooth_scrolling,
+    },
     NodeId, Ui,
     utils::{Color, ColorId},
 };
@@ -118,7 +120,7 @@ pub(crate) const fn toggle(kind: Widget) -> Color {
 /// Gives what is built in `root` the focus ring of glass, white unless the theme says otherwise.
 pub(crate) fn ringed(ui: &mut Ui, root: NodeId) {
     // every widget of glass comes by here, and a window of glass scrolls smoothly
-    ui.default_smooth_scrolling();
+    default_smooth_scrolling(ui);
     let ring = builtin_color(GlassColor::FocusRing.id(), Color::WHITE);
     let _ = ui.set_focus_ring(root, ring);
 }

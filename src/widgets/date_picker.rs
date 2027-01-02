@@ -1144,7 +1144,7 @@ fn centered(text: &str, size: Vec2, font_size: f32, color: Color, style: &DatePi
 /// `format` counts. Enter or leaving the field takes it, and puts the last date back if there is
 /// no such day or it is out of the range.
 ///
-/// The down key opens the calendar. There the arrow keys move, Page Up and Page Down go to another
+/// A click on the field or its button, or the down key, opens the calendar. There the arrow keys move, Page Up and Page Down go to another
 /// month, with Shift to another year, Home and End to the ends of the week, Enter or Space picks,
 /// and Delete clears. The wheel turns the months, and a click on the title shows all months, then
 /// the years.
@@ -1327,6 +1327,10 @@ impl DatePicker {
             }
         });
 
+        let inner = handle.clone();
+        if let Some(mut field) = handle.root.get_mut(ui) {
+            field.set_on_click(move |ui, _| inner.open(ui));
+        }
         if let Some(mut frame) = button.get_mut(ui) {
             let state = handle.state.clone();
             frame.set_on_hover(move |_, (mut s, _)| s.color = state.borrow().style.arrow_hover);

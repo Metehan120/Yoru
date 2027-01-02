@@ -5,7 +5,7 @@ use std::{
     cell::{Cell, RefCell},
     rc::Rc,
 };
-use yoru::widgets::Motion;
+use yoru::__private::Motion;
 use yoru_core::FrameHandle;
 
 use yoru::widgets::TextInput;
@@ -134,7 +134,7 @@ macro_rules! animated_builder {
         /// How long its animations take, or `None` for none. It goes over
         /// `GlobalWidgetTheme::set_animations`, which it follows unless this is set.
         pub fn animated(mut self, duration: impl Into<Option<std::time::Duration>>) -> Self {
-            self.motion = yoru::widgets::Motion::new(duration.into());
+            self.motion = yoru::__private::Motion::new(duration.into());
             self
         }
     };

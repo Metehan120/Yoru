@@ -7,6 +7,7 @@ use crate::{
     utils::{Backdrop, Color, Cursor, Size, Vec2},
     widgets::common::glass,
 };
+use std::{cell::Cell, rc::Rc};
 
 /// Colors of a `HoverArea` and of the marker that follows the mouse over it.
 #[derive(Clone, Copy)]
@@ -35,6 +36,60 @@ impl Default for HoverAreaStyle {
             border_width: 0.0,
             radius: 0,
         }
+    }
+}
+
+/// What the handlers and the handle have in common.
+struct Look {
+    style: Cell<HoverAreaStyle>,
+    hovered: Cell<bool>,
+    /// Made when a style first asks for it.
+    marker: Cell<Option<FrameHandle>>,
+}
+
+impl Look {
+    fn marker(&self, ui: &mut Ui, area: FrameHandle) {
+        let style = self.style.get();
+        if self.marker.get().is_none() && style.show_marker {
+            area.add(ui, |ui| {
+                let frame = Frame::new(Size::Px(0.0), Size::Px(0.0), style.marker)
+                    .circle()
+                    .visible(false);
+                self.marker.set(Some(ui.frame(frame)));
+            });
+        }
+        if let Some(mut frame) = self.marker.get().and_then(|marker| marker.get_mut(ui)) {
+            frame.geometry.set_px(style.marker_size, style.marker_size);
+            frame.geometry.layer = style.marker_layer;
+            frame.style.color = style.marker;
+            frame.visible = style.show_marker && self.hovered.get();
+        }
+    }
+}
+
+/// Changes a built `HoverArea`.
+#[derive(Clone)]
+pub struct HoverAreaHandle {
+    pub root: FrameHandle,
+    look: Rc<Look>,
+}
+
+handle_methods!(HoverAreaHandle);
+
+impl HoverAreaHandle {
+    pub fn set_style(&self, ui: &mut Ui, style: HoverAreaStyle) {
+        self.look.style.set(style);
+        if let Some(mut frame) = self.root.get_mut(ui) {
+            frame.style.color = if self.look.hovered.get() {
+                style.highlight
+            } else {
+                style.background
+            };
+            frame.style.radius = yoru_core::utils::Corners::all(style.radius as f32);
+            frame.style.border = style.border_width;
+            frame.style.border_color = style.border_color;
+        }
+        self.look.marker(ui, self.root);
     }
 }
 
@@ -203,7 +258,7 @@ impl HoverArea {
         self
     }
 
-    pub fn build(self, ui: &mut Ui, children: impl FnOnce(&mut Ui)) -> FrameHandle {
+    pub fn build(self, ui: &mut Ui, children: impl FnOnce(&mut Ui)) -> HoverAreaHandle {
         let HoverArea {
             width,
             height,
@@ -245,47 +300,47 @@ impl HoverArea {
         }
         area.add(ui, children);
 
-        let mut marker = None;
-        if style.show_marker {
-            area.add(ui, |ui| {
-                let mut frame = Frame::new(
-                    Size::Px(style.marker_size),
-                    Size::Px(style.marker_size),
-                    style.marker,
-                )
-                .circle()
-                .visible(false);
-                frame.geometry.layer = style.marker_layer;
-                marker = Some(ui.frame(frame));
-            });
-        }
-
-        let Some(mut frame) = area.get_mut(ui) else {
-            return area;
+        let look = Rc::new(Look {
+            style: Cell::new(style),
+            hovered: Cell::new(false),
+            marker: Cell::new(None),
+        });
+        look.marker(ui, area);
+        let handle = HoverAreaHandle {
+            root: area,
+            look: look.clone(),
         };
 
-        let (background, highlight) = (style.background, style.highlight);
+        let Some(mut frame) = area.get_mut(ui) else {
+            return handle;
+        };
+
+        let own = look.clone();
         frame.set_on_hover(move |ui, (mut s, _)| {
-            s.color = highlight;
-            if let Some(mut m) = marker.and_then(|m| m.get_mut(ui)) {
-                m.visible = true;
+            own.hovered.set(true);
+            let style = own.style.get();
+            s.color = style.highlight;
+            if let Some(mut m) = own.marker.get().and_then(|m| m.get_mut(ui)) {
+                m.visible = style.show_marker;
             }
             if let Some(f) = on_enter.as_mut() {
                 f(ui);
             }
         });
+        let own = look.clone();
         frame.set_on_leave(move |ui, (mut s, _)| {
-            s.color = background;
-            if let Some(mut m) = marker.and_then(|m| m.get_mut(ui)) {
+            own.hovered.set(false);
+            s.color = own.style.get().background;
+            if let Some(mut m) = own.marker.get().and_then(|m| m.get_mut(ui)) {
                 m.visible = false;
             }
             if let Some(f) = on_leave.as_mut() {
                 f(ui);
             }
         });
-        let half = style.marker_size / 2.0;
         frame.set_on_move(move |ui, _, pointer| {
-            if let Some(mut m) = marker.and_then(|m| m.get_mut(ui)) {
+            let half = look.style.get().marker_size / 2.0;
+            if let Some(mut m) = look.marker.get().and_then(|m| m.get_mut(ui)) {
                 m.geometry.offset = Vec2::new(pointer.local.x() - half, pointer.local.y() - half);
             }
             if let Some(f) = on_move.as_mut() {
@@ -293,6 +348,6 @@ impl HoverArea {
             }
         });
 
-        area
+        handle
     }
 }

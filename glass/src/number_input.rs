@@ -3,7 +3,7 @@ use std::{
     cell::{Cell, OnceCell},
     rc::Rc,
 };
-use yoru::widgets::Motion;
+use yoru::__private::Motion;
 use yoru::widgets::Widget;
 use yoru_core::UiError;
 

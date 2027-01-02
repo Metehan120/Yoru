@@ -588,7 +588,8 @@ fn glass_has_a_theme_of_its_own() {
     GlobalGlassTheme::set_theme(None);
 
     // and one kind of widget, for one window
-    tree.ui()
+    let _ = tree
+        .ui()
         .set_color(GlassColor::Text.on(Widget::Button), Color::hex(0xFF0000));
     let [_, [r, g, ..]] = colors(&mut tree);
     assert!(r > 0.9 && g < 0.1);

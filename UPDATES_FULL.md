@@ -34,6 +34,8 @@ Widgets on glass: see-through, blurred, bent and animated.
 - `Color::alpha` and `Color::lighten` keep a variable a variable.
 - `Ui::set_color`, `Ui::color` and `Ui::mix` set, read and animate between colors.
 - `Ui::add_color` and `Ui::remove_color` make and drop colors while the app runs.
+- `set_color` and `remove_color` give `UiError::NoColor` for a removed one, and repaint only when something changed.
+- `Ui::create_shared` makes a `Shared` look that elements are attached to: frame and text styles, gradient stops, backdrop and cursor, and with `attach_with` any value of a widget's own. A change is written into what is attached. Every widget with a style now has `set_style`: the color picker, splitter, progress bar, virtual list, collapsible, menu, menu bar, modal, popover, tooltip, toasts, hover area and spinner got one, on glass the color picker, splitter, spinner, loupe and toasts. `HoverArea::build` and `Spinner::build` give `HoverAreaHandle` and `SpinnerHandle`, with the element in `root`. `Ui::parent_of` and `Ring::set_look` are new. `attach_widget` takes the handle of any widget of `yoru` or `yoru-glass` with a style, and your own through `Styled`. `AsGlass` gives a `GlassStyle` to panels and to the glass widgets that return a handle of `yoru`. `Ui::remove_shared` drops it.
 - `set_global_colors` and `ColorLayer` give colors to every window, for crates with widgets of their own.
 - `WindowColor` has `Background`, `ScrollBar` and `FocusRing`.
 - `WidgetColor` names the colors of the widgets, `Widget` the kinds of widget, and `WidgetColor::on` colors one kind only.

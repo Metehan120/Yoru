@@ -23,6 +23,7 @@ The new `studio` example shows every widget, with a live example and its source 
 
 ### Themes
 
+- Shared looks: attach frames, texts, widgets or your own closures to one and change them all at once.
 - `WidgetTheme::light()` is a white theme, and `GlobalWidgetTheme::set_theme` colors every window. You can make your own.
 - `WidgetColor::Accent` colors all widgets, and `WidgetColor::Accent.on(Widget::Slider)` one kind of them. `WidgetTheme::change_all` does it for every kind at once.
 - `ui.add_color(color)` makes a color of your own, and `ui.set_color(id, color)` changes everything that has it while the app runs. Nothing is measured again, it is only painted again.

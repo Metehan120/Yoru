@@ -64,6 +64,10 @@ pub struct GlassTooltipHandle {
 }
 
 impl GlassTooltipHandle {
+    pub(crate) fn target(&self) -> NodeId {
+        self.target
+    }
+
     pub fn set_text(&self, ui: &mut Ui, text: impl Into<String>) {
         *self.state.text.borrow_mut() = text.into().into();
         if self.is_shown() {

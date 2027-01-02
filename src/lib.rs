@@ -160,7 +160,15 @@ pub use yoru_core::*;
 /// ```compile_fail
 /// yoru::__private::color_id(0);
 /// ```
-#[allow(hidden_glob_reexports)]
-mod __private {}
+#[doc(hidden)]
+pub mod __private {
+    pub use crate::widgets::motion::Motion;
+    use crate::widgets::{GlobalWidgetTheme, WidgetTheme};
+
+    /// A theme for the widgets of `yoru`, unless the app chose one.
+    pub fn set_default_theme(theme: WidgetTheme) {
+        GlobalWidgetTheme::set_default(theme);
+    }
+}
 
 pub mod widgets;

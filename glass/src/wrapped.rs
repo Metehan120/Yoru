@@ -256,6 +256,15 @@ fn table_style(glass: &GlassStyle, background: Color) -> TableStyle {
     }
 }
 
+/// `look` is that of the field.
+fn picker_style(look: &GlassStyle) -> ColorPickerStyle {
+    ColorPickerStyle {
+        radius: 12,
+        input: field(Widget::ColorPicker, look),
+        ..ColorPickerStyle::default()
+    }
+}
+
 /// A `ColorPicker` of `yoru` on a panel of glass.
 ///
 /// ```
@@ -279,6 +288,22 @@ impl GlassColorPicker {
             at: Vec2::ZERO,
             visible: true,
             style: None,
+        }
+    }
+
+    /// Gives a built color picker another look, the panel around it too.
+    pub fn set_style(ui: &mut Ui, picker: &ColorPickerHandle, style: GlassStyle) {
+        let look = GlassStyle {
+            radius: (HEIGHT / 2.0) as u32,
+            ..style
+        };
+        picker.set_style(ui, picker_style(&look));
+        // it is in a stack in the panel
+        if let Some(panel) = ui
+            .parent_of(picker.root)
+            .and_then(|padded| ui.parent_of(padded))
+        {
+            GlassPanel::set_style(ui, FrameHandle { id: panel }, style);
         }
     }
 
@@ -323,16 +348,25 @@ impl GlassColorPicker {
         let panel = panel.at(self.at).visible(self.visible);
         panel.build(ui, |ui| {
             let padded = StackLayout::vertical(Size::Auto, Size::Auto).padding(16.0);
-            let style = ColorPickerStyle {
-                radius: 12,
-                input: field(Widget::ColorPicker, &look),
-                ..ColorPickerStyle::default()
-            };
+            let style = picker_style(&look);
             ui.stack(padded, |ui| {
                 built = Some(self.picker.style(style).build(ui));
             });
         });
         built.expect("the panel builds what is in it at once")
+    }
+}
+
+fn splitter_style(style: Option<GlassStyle>) -> SplitterStyle {
+    SplitterStyle {
+        divider: style.and_then(|style| style.highlight).map_or_else(
+            || colors::highlight(Widget::Splitter, 35),
+            |color| color.alpha(35),
+        ),
+        hover: style
+            .and_then(|style| style.accent)
+            .unwrap_or_else(|| colors::accent(Widget::Splitter)),
+        ..SplitterStyle::default()
     }
 }
 
@@ -371,6 +405,11 @@ impl GlassSplitter {
         self
     }
 
+    /// Gives a built splitter another look.
+    pub fn set_style(ui: &mut Ui, splitter: &SplitterHandle, style: GlassStyle) {
+        splitter.set_style(ui, splitter_style(Some(style)));
+    }
+
     forward! { splitter:
         animated(duration: impl Into<Option<Duration>>);
         first_size(size: f32);
@@ -386,17 +425,7 @@ impl GlassSplitter {
         first: impl FnOnce(&mut Ui),
         second: impl FnOnce(&mut Ui),
     ) -> SplitterHandle {
-        let style = SplitterStyle {
-            divider: self.style.and_then(|style| style.highlight).map_or_else(
-                || colors::highlight(Widget::Splitter, 35),
-                |color| color.alpha(35),
-            ),
-            hover: self
-                .style
-                .and_then(|style| style.accent)
-                .unwrap_or_else(|| colors::accent(Widget::Splitter)),
-            ..SplitterStyle::default()
-        };
+        let style = splitter_style(self.style);
         self.splitter.style(style).build(ui, first, second)
     }
 }

@@ -201,6 +201,16 @@ impl Ring {
         }
     }
 
+    /// Gives a built ring another thickness and color.
+    pub fn set_look(ui: &mut Ui, id: impl Into<NodeId>, thickness: f32, color: Color) {
+        if let Some(mut frame) = ui.frame_mut(id.into()) {
+            frame.style.color = color;
+            if let Shape::Arc { thickness: old, .. } = &mut frame.style.shape {
+                *old = thickness;
+            }
+        }
+    }
+
     frame_methods!();
 
     pub fn build(self, ui: &mut Ui) -> FrameHandle {

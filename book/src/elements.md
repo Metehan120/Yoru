@@ -21,7 +21,7 @@ What adds an element gives back a **handle**: the `NodeId` with the kind of the 
 
 | Added with | Handle |
 |---|---|
-| `ui.frame(..)`, `Panel`, `Image`, `Canvas`, `Spinner`, `HoverArea`, the shapes | `FrameHandle` |
+| `ui.frame(..)`, `Panel`, `Image`, `Canvas`, the shapes | `FrameHandle` |
 | `ui.text(..)`, `Text` | `TextHandle` |
 | `ui.stack(..)` | `StackHandle` |
 | `ui.grid(..)` | `GridHandle` |

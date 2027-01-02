@@ -44,12 +44,50 @@ pub struct MenuBarHandle {
     menus: Rc<[MenuHandle]>,
     titles: Rc<[FrameHandle]>,
     open: Rc<Cell<Option<usize>>>,
-    hover: Color,
+    hover: Rc<Cell<Color>>,
 }
 
 handle_methods!(MenuBarHandle);
 
 impl MenuBarHandle {
+    /// The look of the bar and its titles. The menus keep their own, see `MenuHandle::set_style`.
+    pub fn set_style(&self, ui: &mut Ui, style: MenuBarStyle) {
+        self.close(ui);
+        self.hover.set(style.hover);
+        if let Some(mut frame) = self.root.get_mut(ui) {
+            frame.style.color = style.background;
+            frame.geometry.height = Size::Px(style.height);
+        }
+        let mut x = 0.0;
+        for &title in self.titles.iter() {
+            let Some(&label) = ui.children(title.id).first() else {
+                continue;
+            };
+            let Some(text) = ui.text_mut(label).map(|label| label.text.clone()) else {
+                continue;
+            };
+            let wide = ui
+                .text_width(&text, style.font_size, style.font)
+                .unwrap_or(text.chars().count() as f32 * style.font_size * 0.6);
+            let width = wide.ceil() + 2.0 * PADDING;
+            if let Some(mut frame) = title.get_mut(ui) {
+                frame.geometry.offset = Vec2::new(x, 0.0);
+                frame.geometry.width = Size::Px(width);
+                frame.geometry.height = Size::Px(style.height);
+            }
+            if let Some(mut label) = ui.text_mut(label) {
+                let line = style.font_size * LINE;
+                label.style.color = style.text;
+                label.style.font_size = style.font_size;
+                label.style.font = style.font;
+                label.geometry.width = Size::Px(width);
+                label.geometry.height = Size::Px(line);
+                label.geometry.offset = Vec2::new(0.0, (style.height - line) / 2.0);
+            }
+            x += width;
+        }
+    }
+
     /// The menu under a title, counted from the left.
     pub fn menu(&self, index: usize) -> Option<MenuHandle> {
         self.menus.get(index).cloned()
@@ -75,7 +113,11 @@ impl MenuBarHandle {
     }
 
     fn light(&self, ui: &mut Ui, index: usize, on: bool) {
-        let color = if on { self.hover } else { Color::TRANSPARENT };
+        let color = if on {
+            self.hover.get()
+        } else {
+            Color::TRANSPARENT
+        };
         if let Some(mut title) = self.titles.get(index).and_then(|t| t.get_mut(ui)) {
             title.style.color = color;
         }
@@ -222,7 +264,7 @@ impl MenuBar {
             menus: menus.into(),
             titles: titles.into(),
             open: Rc::default(),
-            hover: style.hover,
+            hover: Rc::new(Cell::new(style.hover)),
         };
         for (index, (&title, menu)) in handle.titles.iter().zip(handle.menus.iter()).enumerate() {
             let bar = handle.clone();

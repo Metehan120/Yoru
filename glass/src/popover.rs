@@ -1,7 +1,7 @@
 use crate::colors;
 use crate::common::time;
 use std::{cell::Cell, rc::Rc, time::Duration};
-use yoru::widgets::Motion;
+use yoru::__private::Motion;
 use yoru::widgets::Widget;
 
 use yoru_core::{
@@ -21,7 +21,7 @@ const SHUT: Duration = Duration::from_millis(130);
 #[derive(Clone)]
 pub struct GlassPopoverHandle {
     motion: Motion,
-    root: FrameHandle,
+    pub(crate) root: FrameHandle,
     pub card: FrameHandle,
     size: Vec2,
     escape: Rc<Cell<Option<EventId>>>,

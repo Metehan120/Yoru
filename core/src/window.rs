@@ -125,7 +125,7 @@ impl WindowOptions {
     /// # use yoru::{WindowOptions, utils::{Color, WindowColor}};
     /// # fn demo(ui: &mut yoru::Ui) {
     /// ui.open_window(WindowOptions::new("Panel").transparent(true).decorations(false), |ui| {
-    ///     ui.set_color(WindowColor::Background, Color::rgba(0, 0, 0, 120));
+    ///     let _ = ui.set_color(WindowColor::Background, Color::rgba(0, 0, 0, 120));
     /// });
     /// # }
     /// ```

@@ -2,7 +2,7 @@ use crate::colors;
 use crate::common::time;
 use crate::common::{Callback, Place};
 use std::{cell::Cell, rc::Rc, time::Duration};
-use yoru::widgets::Motion;
+use yoru::__private::Motion;
 use yoru::widgets::Widget;
 
 use yoru_core::{

@@ -33,6 +33,17 @@ impl Default for PopoverStyle {
     }
 }
 
+fn modal_style(style: PopoverStyle) -> ModalStyle {
+    ModalStyle {
+        backdrop: Color::TRANSPARENT,
+        card: style.background,
+        border_color: style.border_color,
+        border_width: style.border_width,
+        radius: style.radius,
+        shadow: style.shadow,
+    }
+}
+
 /// Opens and closes a built `Popover`.
 #[derive(Clone)]
 pub struct PopoverHandle {
@@ -44,6 +55,10 @@ pub struct PopoverHandle {
 }
 
 impl PopoverHandle {
+    pub fn set_style(&self, ui: &mut Ui, style: PopoverStyle) {
+        self.modal.set_style(ui, modal_style(style));
+    }
+
     pub fn is_open(&self) -> bool {
         self.modal.is_open()
     }
@@ -150,17 +165,7 @@ impl Popover {
     pub fn build(self, ui: &mut Ui, content: impl FnOnce(&mut Ui)) -> PopoverHandle {
         let style = self.style;
         // a modal without the shade, whose card is not in the middle
-        let modal = self
-            .modal
-            .style(ModalStyle {
-                backdrop: Color::TRANSPARENT,
-                card: style.background,
-                border_color: style.border_color,
-                border_width: style.border_width,
-                radius: style.radius,
-                shadow: style.shadow,
-            })
-            .build(ui, content);
+        let modal = self.modal.style(modal_style(style)).build(ui, content);
         let holder = modal.root.children(ui)[0];
         if let Some(mut stack) = ui.stack_mut(holder) {
             stack.align = Align::Start;

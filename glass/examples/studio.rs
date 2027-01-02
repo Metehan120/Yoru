@@ -44,6 +44,8 @@ const FOLDER: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 
 /// The window colors of the two themes, see-through so that the desktop shows.
 const LIGHT_WINDOW: Color = Color::rgba(0xF6, 0xF7, 0xF9, 170);
 const DARK_WINDOW: Color = Color::rgba(0x0F, 0x10, 0x14, 170);
+/// Goes over the circles on the dark theme, where bright ones drown the text on the glass.
+const SHADE: Color = Color::rgba(0x0F, 0x10, 0x14, 170);
 
 fn text(ui: &mut Ui, content: &str, size: f32, at: (f32, f32)) -> TextHandle {
     let line = size * 1.6;
@@ -59,8 +61,9 @@ fn say(ui: &mut Ui, status: TextHandle, what: String) {
     }
 }
 
-/// Circles for the glass to show, spread over the window whatever its size.
-fn background(ui: &mut Ui) {
+/// Circles for the glass to show, spread over the window whatever its size. Returns the shade over
+/// them, which is hidden.
+fn background(ui: &mut Ui) -> FrameHandle {
     let circles = [
         (0.02, 0.0, 340.0, 0xFFC56E, 0xFF7A90),
         (0.3, 0.45, 300.0, 0x6FB1FF, 0x7C6CFF),
@@ -81,6 +84,7 @@ fn background(ui: &mut Ui) {
             }
         }
     });
+    ui.frame(Frame::new(Size::Fill, Size::Fill, SHADE).visible(false))
 }
 
 fn card(ui: &mut Ui, title: &str, children: impl FnOnce(&mut Ui)) {
@@ -387,7 +391,7 @@ fn widgets(ui: &mut Ui, status: TextHandle, toasts: GlassToasts) {
 }
 
 /// Switches between the dark theme and the white one.
-fn theme_button(ui: &mut Ui) {
+fn theme_button(ui: &mut Ui, shade: FrameHandle) {
     let button = GlassButton::new("Dark theme", 140.0, 40.0).build(ui);
     let mut dark = false;
     let label = button.clone();
@@ -396,16 +400,19 @@ fn theme_button(ui: &mut Ui) {
         // glass has a theme of its own, and the table's cells are widgets of `yoru`
         GlobalGlassTheme::set_theme(dark.then(GlassTheme::dark));
         GlobalWidgetTheme::set_theme((!dark).then(WidgetTheme::light));
-        ui.set_color(
+        let _ = ui.set_color(
             WindowColor::Background,
             if dark { DARK_WINDOW } else { LIGHT_WINDOW },
         );
+        if let Some(mut shade) = ui.frame_mut(shade) {
+            shade.visible = dark;
+        }
         label.set_text(ui, if dark { "White theme" } else { "Dark theme" });
     });
 }
 
 /// The switch between the title bar of glass and that of the system, and the theme.
-fn title_switch(ui: &mut Ui, title_bar: StackHandle) {
+fn title_switch(ui: &mut Ui, title_bar: StackHandle, shade: FrameHandle) {
     GlassText::new("Titlebar").width(Size::Px(60.0)).build(ui);
     GlassToggle::new()
         .on(true)
@@ -416,7 +423,7 @@ fn title_switch(ui: &mut Ui, title_bar: StackHandle) {
             }
         })
         .build(ui);
-    theme_button(ui);
+    theme_button(ui, shade);
 }
 
 /// How many times some stages of a frame had run at the last look, and how long they took together.
@@ -474,8 +481,8 @@ fn performance(ui: &mut Ui, line: TextHandle, mut seen: Seen) {
 
 /// The two pages, returned for the tests.
 fn setup(ui: &mut Ui) -> [FrameHandle; 2] {
-    ui.set_color(WindowColor::Background, LIGHT_WINDOW);
-    background(ui);
+    let _ = ui.set_color(WindowColor::Background, LIGHT_WINDOW);
+    let shade = background(ui);
     let toasts = GlassToasts::new().duration(Duration::from_secs(2));
     let mut pages = None;
     let window = StackLayout::vertical(Size::Fill, Size::Fill);
@@ -495,7 +502,7 @@ fn setup(ui: &mut Ui) -> [FrameHandle; 2] {
             let mut end = StackLayout::horizontal(Size::Px(280.0), Size::Px(40.0)).gap(10.0);
             end.align = Align::Center;
             end.justify = Justify::End;
-            ui.stack(end, |ui| title_switch(ui, title_bar));
+            ui.stack(end, |ui| title_switch(ui, title_bar, shade));
         });
 
         let mut body = None;

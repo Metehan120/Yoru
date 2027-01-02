@@ -66,6 +66,32 @@ pub struct CollapsibleHandle {
 handle_methods!(CollapsibleHandle);
 
 impl CollapsibleHandle {
+    pub fn set_style(&self, ui: &mut Ui, style: CollapsibleStyle) {
+        if let Some(mut frame) = self.header.get_mut(ui) {
+            frame.geometry.height = Size::Px(style.height);
+            frame.style.color = style.header;
+            frame.style.radius = yoru_core::utils::Corners::all(style.radius as f32);
+            self.motion
+                .hover(&mut frame, self.header, style.header, style.hover);
+        }
+        if let Some(mut body) = ui.stack_mut(self.body) {
+            body.gap = style.gap;
+            body.padding = style.padding;
+        }
+        if let Some(mut chevron) = self.chevron.get_mut(ui) {
+            chevron.style.color = style.chevron;
+            chevron.geometry.offset = Vec2::new(PADDING, (style.height - CHEVRON) / 2.0);
+        }
+        if let Some(mut label) = self.label.get_mut(ui) {
+            let line = line_height(style.font_size);
+            label.style.color = style.text;
+            label.style.font_size = style.font_size;
+            label.style.font = style.font;
+            label.geometry.height = Size::Px(line);
+            label.geometry.offset = Vec2::new(2.0 * PADDING + CHEVRON, (style.height - line) / 2.0);
+        }
+    }
+
     pub fn is_open(&self) -> bool {
         self.open.get()
     }

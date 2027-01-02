@@ -117,6 +117,12 @@ pub struct MenuHandle {
 }
 
 impl MenuHandle {
+    /// An open menu is closed, and has the new look when it opens again.
+    pub fn set_style(&self, ui: &mut Ui, style: MenuStyle) {
+        self.close(ui);
+        self.state.borrow_mut().style = style;
+    }
+
     pub fn is_open(&self) -> bool {
         self.state.borrow().open.is_some()
     }

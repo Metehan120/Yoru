@@ -1,7 +1,7 @@
 use crate::common::time;
 use crate::common::{Callback, Place};
 use std::{cell::Cell, f32::consts::PI, rc::Rc, time::Duration};
-use yoru::widgets::Motion;
+use yoru::__private::Motion;
 use yoru::widgets::Widget;
 use yoru_core::TextHandle;
 

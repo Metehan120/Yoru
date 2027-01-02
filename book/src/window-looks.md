@@ -6,7 +6,7 @@ A `transparent` window shows what is behind it where `WindowColor::Background` i
 
 ```rust,ignore
 // black at about half strength
-ui.set_color(WindowColor::Background, Color::rgba(0, 0, 0, 120));
+let _ = ui.set_color(WindowColor::Background, Color::rgba(0, 0, 0, 120));
 ```
 
 It takes a compositor, and a GPU backend that can present with alpha, which DirectX on Windows usually cannot: the window stays opaque there. `blur` asks the compositor to blur what is behind, which only some do. A backdrop, as glass has, only sees what the window draws itself, not the desktop.

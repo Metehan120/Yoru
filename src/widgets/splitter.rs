@@ -42,7 +42,7 @@ struct State {
     grabbed: Cell<f32>,
     min_first: f32,
     min_second: f32,
-    thickness: f32,
+    thickness: Cell<f32>,
 }
 
 impl State {
@@ -53,7 +53,7 @@ impl State {
         if total <= 0.0 {
             return wanted.max(self.min_first);
         }
-        let most = (total - self.thickness - self.min_second).max(self.min_first);
+        let most = (total - self.thickness.get() - self.min_second).max(self.min_first);
         wanted.clamp(self.min_first, most)
     }
 }
@@ -69,6 +69,7 @@ pub struct SplitterHandle {
     pub second: FrameHandle,
     state: Rc<State>,
     on_resize: Callback<f32>,
+    motion: Motion,
 }
 
 impl From<SplitterHandle> for NodeId {
@@ -78,6 +79,20 @@ impl From<SplitterHandle> for NodeId {
 }
 
 impl SplitterHandle {
+    pub fn set_style(&self, ui: &mut Ui, style: SplitterStyle) {
+        self.state.thickness.set(style.thickness);
+        if let Some(mut frame) = self.divider.get_mut(ui) {
+            frame.style.color = style.divider;
+            match self.state.axis {
+                Axis::Horizontal => frame.geometry.width = Size::Px(style.thickness),
+                Axis::Vertical => frame.geometry.height = Size::Px(style.thickness),
+            }
+            self.motion
+                .hover(&mut frame, self.divider, style.divider, style.hover);
+        }
+        self.fit(ui, self.state.wanted.get());
+    }
+
     /// The size of the first pane, along the axis.
     pub fn size(&self) -> f32 {
         self.state.size.get()
@@ -262,7 +277,7 @@ impl Splitter {
             grabbed: Cell::new(0.0),
             min_first: self.min_first,
             min_second: self.min_second,
-            thickness: style.thickness,
+            thickness: Cell::new(style.thickness),
         });
 
         let mut layout = StackLayout::new(axis, self.width, self.height);
@@ -304,6 +319,7 @@ impl Splitter {
             second: pane2,
             state,
             on_resize: Callback::default(),
+            motion,
         };
         if let Some(mut f) = self.on_resize {
             handle.on_resize.set(move |ui, &size| f(ui, size));

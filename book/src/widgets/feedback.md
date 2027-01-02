@@ -8,8 +8,10 @@ A turning ring, for work that takes an unknown time:
 let spinner = Spinner::new(24.0).build(ui);
 
 // hide it once the work is done
-Spinner::set_visible(ui, spinner, false);
+spinner.set_visible(ui, false);
 ```
+
+`build` gives a `SpinnerHandle`, whose `set_style` changes the color, the thickness and the time of a turn.
 
 Frames are drawn as long as it turns. When it or a parent is hidden it stops, and goes on once it is shown again. One that is only scrolled out of view keeps turning.
 

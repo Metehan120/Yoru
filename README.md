@@ -158,6 +158,7 @@ The design has a name, **F.R.A.M.E.**:
 ## Features
 
 - **Widgets:** buttons, checkboxes, toggles, radio groups, dropdowns, searchable combo boxes, date pickers, number fields, sliders, color pickers, progress bars, spinners, tabs, tooltips, toasts, menus and a menu bar, popovers, modals, collapsibles, splitters, tables, tree views, scroll areas, a title bar and, with the `svg` feature, SVG pictures
+- **Looks:** a style per widget, changed later through its handle, and shared looks that change many frames, texts and widgets at once
 - **Text input:** single and multi-line, passwords, selection, clipboard, undo and redo, and input methods for CJK
 - **Text:** wrapping, rich spans, links, right-to-left and mixed scripts, emoji, custom fonts, and selection across several texts
 - **Long lists:** `VirtualList` builds only the rows near the view, and rows can differ in height. `Table` adds columns to sort and resize
@@ -232,7 +233,24 @@ Colors are themed for the whole app, with a white theme to start from, or for on
 
 ```rust,ignore
 GlobalWidgetTheme::set_theme(WidgetTheme::light());
-ui.set_color(WidgetColor::Accent.on(Widget::Slider), Color::hex(0x40C878));
+let _ = ui.set_color(WidgetColor::Accent.on(Widget::Slider), Color::hex(0x40C878));
+```
+
+A [shared look](book/src/shared-looks.md) changes what several things have in common, such as radius or backdrop: frames, texts, widgets, or anything a closure applies.
+
+```rust,ignore
+// frames and texts of your own
+let card = ui.create_shared();
+card.attach(ui, sidebar)?;
+card.attach(ui, heading)?;
+card.set_backdrop(ui, Backdrop::blur(14.0))?;
+card.set_style_text(ui, title_style)?;
+
+// widgets
+let buttons = ui.create_shared();
+buttons.attach_widget(ui, &save)?;
+buttons.attach_widget(ui, &cancel)?;
+buttons.set_value(ui, ButtonStyle { radius: 12, ..ButtonStyle::default() })?;
 ```
 
 ## AI use

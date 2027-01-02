@@ -393,7 +393,7 @@ mod markdown;
 mod menu;
 mod menu_bar;
 mod modal;
-mod motion;
+pub(crate) mod motion;
 mod number_input;
 mod panel;
 mod password_input;
@@ -422,8 +422,6 @@ mod tree_view;
 mod virtual_list;
 #[cfg(feature = "markdown")]
 pub use markdown::{Markdown, MarkdownHandle, MarkdownImage, MarkdownStyle};
-#[doc(hidden)]
-pub use motion::Motion;
 #[cfg(feature = "svg")]
 pub use svg::Svg;
 pub use {
@@ -449,7 +447,7 @@ pub use {
     scroll_area::*,
     shapes::*,
     slider::*,
-    spinner::{Spinner, SpinnerStyle},
+    spinner::{Spinner, SpinnerHandle, SpinnerStyle},
     splitter::{Splitter, SplitterHandle, SplitterStyle},
     table::{Table, TableHandle, TableSort, TableStyle},
     tabs::*,
@@ -463,3 +461,73 @@ pub use {
     tree_view::{TreeView, TreeViewHandle, TreeViewStyle},
     virtual_list::*,
 };
+
+macro_rules! styled {
+    ($($handle:ident: $style:ident, $node:ident);* $(;)?) => {$(
+        impl yoru_core::Styled for $handle {
+            type Style = $style;
+
+            fn node(&self) -> Option<yoru_core::NodeId> {
+                Some(self.$node.into())
+            }
+
+            fn apply(&self, ui: &mut yoru_core::Ui, style: &$style) {
+                self.set_style(ui, style.clone());
+            }
+        }
+    )*};
+}
+
+// the handles that `Shared::attach_widget` takes
+styled!(
+    ButtonHandle: ButtonStyle, root;
+    CheckboxHandle: CheckboxStyle, root;
+    CollapsibleHandle: CollapsibleStyle, root;
+    ColorPickerHandle: ColorPickerStyle, root;
+    ComboBoxHandle: ComboBoxStyle, root;
+    DatePickerHandle: DatePickerStyle, root;
+    DropdownHandle: DropdownStyle, root;
+    MarkdownHandle: MarkdownStyle, root;
+    HoverAreaHandle: HoverAreaStyle, root;
+    MenuBarHandle: MenuBarStyle, root;
+    ModalHandle: ModalStyle, root;
+    NumberInputHandle: NumberInputStyle, root;
+    PopoverHandle: PopoverStyle, card;
+    ProgressHandle: ProgressBarStyle, bar;
+    RadioGroupHandle: RadioStyle, root;
+    SliderHandle: SliderStyle, root;
+    SpinnerHandle: SpinnerStyle, root;
+    SplitterHandle: SplitterStyle, root;
+    TableHandle: TableStyle, root;
+    TabsHandle: TabsStyle, root;
+    TextInputHandle: TextInputStyle, root;
+    TitleBarHandle: TitleBarStyle, root;
+    ToastHandle: ToastStyle, root;
+    ToggleHandle: ToggleStyle, root;
+    TreeViewHandle: TreeViewStyle, root;
+    VirtualHandle: VirtualListStyle, list;
+);
+
+impl yoru_core::Styled for TooltipHandle {
+    type Style = TooltipStyle;
+
+    fn node(&self) -> Option<yoru_core::NodeId> {
+        Some(self.target())
+    }
+
+    fn apply(&self, ui: &mut yoru_core::Ui, style: &TooltipStyle) {
+        self.set_style(ui, *style);
+    }
+}
+
+impl yoru_core::Styled for MenuHandle {
+    type Style = MenuStyle;
+
+    fn node(&self) -> Option<yoru_core::NodeId> {
+        None
+    }
+
+    fn apply(&self, ui: &mut yoru_core::Ui, style: &MenuStyle) {
+        self.set_style(ui, *style);
+    }
+}

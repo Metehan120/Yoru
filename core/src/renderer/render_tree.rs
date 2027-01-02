@@ -26,6 +26,7 @@ use crate::{
         timed,
         window_state::WindowState,
     },
+    shared::Shareds,
     states::{SharedState, State, StateId, StateTree},
     ui::{TreeCell, Ui},
     utils::{Font, Vec2, WindowColor},
@@ -89,6 +90,7 @@ pub struct RenderTree {
     pub new_fonts: Vec<Vec<u8>>,
     pub new_default_font: Option<Font>,
     states: StateTree,
+    pub(crate) shared: Shareds,
     /// The version of the global colors this was last painted with.
     global_colors: u32,
     pub clock: Clock,
@@ -105,6 +107,7 @@ impl RenderTree {
         tree.id = id;
         tree.nodes.arena = Arena::starting_at(id.generations());
         tree.states = StateTree::starting_at(id.generations());
+        tree.shared = Shareds::starting_at(id.generations());
         // colors have fewer generations, 256 apart from one window to the next
         tree.scene.colors = Colors::starting_at(id.generations() >> 16);
         tree

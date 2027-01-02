@@ -5,7 +5,7 @@ use yoru::widgets::{Circle, Ring, Widget};
 use yoru_core::FrameHandle;
 use yoru_core::{
     Ui,
-    utils::{Ease, Vec2},
+    utils::{Color, Ease, Vec2},
 };
 
 use crate::{GlassStyle, colors};
@@ -28,6 +28,17 @@ pub(crate) fn arc(from: f32, t: f32) -> (f32, f32) {
     (start, SHORT + stretch * (head - tail))
 }
 
+/// The arc and the track.
+fn spinner_colors(style: Option<GlassStyle>) -> (Color, Color) {
+    let color = style
+        .and_then(|style| style.accent)
+        .unwrap_or_else(|| colors::accent(Widget::Spinner));
+    let track = style
+        .and_then(|style| style.track)
+        .unwrap_or_else(|| colors::highlight(Widget::Spinner, 28));
+    (color, track)
+}
+
 /// For work that takes an unknown time. Frames are drawn as long as it turns, and it stops by
 /// itself when it or a parent is hidden.
 ///
@@ -47,6 +58,20 @@ pub struct GlassSpinner {
 }
 
 impl GlassSpinner {
+    /// Gives a built spinner other colors.
+    pub fn set_style(ui: &mut Ui, spinner: FrameHandle, style: GlassStyle) {
+        let (color, track) = spinner_colors(Some(style));
+        if let Some(mut frame) = spinner.get_mut(ui) {
+            frame.style.color = track;
+        }
+        // the arc and its two ends
+        for part in ui.children(spinner.id).to_vec() {
+            if let Some(mut frame) = ui.frame_mut(part) {
+                frame.style.color = color;
+            }
+        }
+    }
+
     pub fn new(diameter: f32) -> Self {
         Self {
             diameter,
@@ -76,12 +101,7 @@ impl GlassSpinner {
         let diameter = self.diameter;
         let thickness = (diameter / 9.0).max(2.5);
         let style = self.style;
-        let color = style
-            .and_then(|style| style.accent)
-            .unwrap_or_else(|| colors::accent(Widget::Spinner));
-        let track = style
-            .and_then(|style| style.track)
-            .unwrap_or_else(|| colors::highlight(Widget::Spinner, 28));
+        let (color, track) = spinner_colors(style);
         // the track it runs in
         let root = Ring::new(diameter, thickness, track)
             .at(self.at)

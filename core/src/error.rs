@@ -6,6 +6,10 @@
 pub enum UiError {
     #[error("the node was removed")]
     NoNode,
+    #[error("the shared look was removed, or is of another window")]
+    NoShared,
+    #[error("the color was removed, or is not one of this window to remove")]
+    NoColor,
     #[error("only a frame or a text can do this, not a layout")]
     Layout,
     #[error("the node has no handlers, so it takes no input")]

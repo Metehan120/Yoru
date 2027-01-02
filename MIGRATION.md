@@ -6,7 +6,7 @@ Set the version to `0.2.0`, then build: everything in the first part is a compil
 
 ### Adding an element gives a handle, not a `NodeId`
 
-`ui.frame`, `ui.text`, `ui.stack`, `ui.grid` and the widgets that returned a `NodeId` (`Text`, `Panel`, `Image`, `Canvas`, `Spinner`, `HoverArea` and the shapes) return `FrameHandle`, `TextHandle`, `StackHandle` or `GridHandle`.
+`ui.frame`, `ui.text`, `ui.stack`, `ui.grid` and the widgets that returned a `NodeId` (`Text`, `Panel`, `Image`, `Canvas` and the shapes) return `FrameHandle`, `TextHandle`, `StackHandle` or `GridHandle`.
 
 Passing a handle to `Ui` or to a widget works as before. Only where you write the type, or keep different kinds together, do you need a change:
 
@@ -21,6 +21,16 @@ let all: Vec<NodeId> = vec![title.id, card.id];
 ```
 
 The parts of widget handles, such as `ButtonHandle::root`, `ScrollAreaHandle::content` and `SplitterHandle::first`, are handles too, and so is what `Toast::show`, `TabsHandle::page` and `TitleBarHandle::buttons` give.
+
+`Spinner` and `HoverArea` return handles of their own, `SpinnerHandle` and `HoverAreaHandle`, which are not `Copy`. The frame is their `root`:
+
+```rust,ignore
+// 0.1.2
+if let Some(mut frame) = ui.frame_mut(area) { /* ... */ }
+
+// 0.2
+if let Some(mut frame) = area.root.get_mut(ui) { /* ... */ }
+```
 
 ### `Text::set_text` and `Text::set_rich` are on the handle
 
