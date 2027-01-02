@@ -1,28 +1,55 @@
 # Summary
 
 [Introduction](introduction.md)
-[Updates](updates.md)
-[Migrating to 0.2](migration.md)
 
-# Using Yoru
+# Start here
 
 - [Getting started](getting-started.md)
 - [Layout](layout.md)
-- [State and handlers](state-and-handlers.md)
+- [Elements and handles](elements.md)
+
+# Input
+
+- [Handlers](handlers.md)
+- [Events](input.md)
+- [Focus and keyboard](focus.md)
+- [Dragging and dropping](dragging.md)
+- [Wheel and touchpad](scrolling.md)
+
+# State and time
+
 - [Application state](state.md)
-- [Widgets](widgets.md)
-  - [Text](widgets/text.md)
-  - [Text input](widgets/text-input.md)
-  - [Controls](widgets/controls.md)
-  - [Containers and lists](widgets/containers.md)
-  - [Images and shapes](widgets/images-and-shapes.md)
-- [Input](input.md)
+- [Sharing state](sharing-state.md)
 - [Time and animation](time-and-animation.md)
-- [Windows and app settings](windows.md)
-- [Screen readers](accessibility.md)
+
+# Widgets
+
+- [Overview](widgets.md)
+- [Themes](widgets/themes.md)
+- [Text](widgets/text.md)
+- [Markdown](widgets/markdown.md)
+- [Text input](widgets/text-input.md)
+- [Buttons and values](widgets/controls.md)
+- [Pickers and menus](widgets/pickers.md)
+- [Feedback](widgets/feedback.md)
+- [Containers](widgets/containers.md)
+- [Popups](widgets/popups.md)
+- [Lists and tables](widgets/lists.md)
+- [Images and shapes](widgets/images-and-shapes.md)
+
+# Windows
+
+- [Windows](windows.md)
+- [See-through windows and title bars](window-looks.md)
+- [Frames and memory](frames-and-memory.md)
+
+# Going further
+
 - [Custom widgets](custom-widgets.md)
 - [Drawing with the GPU](gpu-drawing.md)
+- [Screen readers](accessibility.md)
 - [Debugging](debugging.md)
+- [Examples and demos](examples.md)
 
 # How Yoru works
 
@@ -42,5 +69,10 @@
 - [Source map and testing](contributing/source-map.md)
 - [Profiling](contributing/profiling.md)
 - [Trade-offs and limits](contributing/limits.md)
-- [Examples and demos](examples.md)
 - [Roadmap](roadmap.md)
+
+# Releases
+
+- [New APIs in 0.2](whats-new.md)
+- [Updates](updates.md)
+- [Migrating to 0.2](migration.md)

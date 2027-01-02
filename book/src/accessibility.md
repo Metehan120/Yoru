@@ -22,8 +22,15 @@ Without the feature, `Ui::access`, `access_root`, `clear_access` and the `access
 use yoru::access::{Access, Role};
 
 ui.access(save.root, Access::new(Role::Button).label("Save"));
-ui.access(wheel, Access::new("color wheel").label("Accent").value("orange"));
-ui.access(panel, Access::new(Role::Group).children([save.root, wheel]));
+
+// a role of your own, as text
+let picker = Access::new("color wheel").label("Accent").value("orange");
+ui.access(wheel, picker);
+
+// what is inside the panel, in reading order
+let group = Access::new(Role::Group).children([save.root, wheel]);
+ui.access(panel, group);
+
 ui.access_root([panel]);
 ```
 
@@ -53,13 +60,18 @@ What you say about a node does not follow the node. When a value changes, say it
 
 ```rust,noplayground
 let id = volume.root;
+
+// what is said for a value
 let told = |value: f32| {
     Access::new(Role::Slider)
         .label("Volume")
         .value(value)
         .range(0.0, 1.0)
 };
+
 ui.access(id, told(volume.value()));
+
+// say it again whenever it changes
 volume.set_on_change(move |ui, value| ui.access(id, told(value)));
 ```
 

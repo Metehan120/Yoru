@@ -1,4 +1,5 @@
 use crate::UiError;
+use crate::widgets::motion::Motion;
 use std::{
     cell::RefCell,
     fmt,
@@ -459,6 +460,7 @@ struct Open {
 }
 
 struct State {
+    motion: Motion,
     value: Option<Date>,
     /// The day the arrow keys move. Its month is the one that shows.
     cursor: Date,
@@ -950,6 +952,7 @@ impl DatePickerHandle {
             radius: style.radius,
             shadow: style.shadow,
         });
+        popover = popover.motion(state.motion);
         if let Some(backdrop) = state.backdrop {
             popover = popover.backdrop(backdrop);
         }
@@ -1170,6 +1173,7 @@ impl DatePicker {
         Self {
             width,
             state: State {
+                motion: Motion::default(),
                 value: None,
                 cursor: today,
                 view: View::Days,
@@ -1195,6 +1199,8 @@ impl DatePicker {
     }
 
     placement_builders!();
+    animated_builder!(state.motion);
+
     backdrop_builder!("the field and the calendar", placement.backdrop);
 
     pub fn value(mut self, date: Date) -> Self {

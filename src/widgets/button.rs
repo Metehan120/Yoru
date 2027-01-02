@@ -1,5 +1,6 @@
-#[cfg(feature = "icons")]
 use crate::utils::{Icon, Span};
+#[cfg(feature = "icons")]
+use crate::widgets::motion::Motion;
 use crate::widgets::theme::Widget;
 use crate::{
     FrameHandle, TextHandle, Ui,
@@ -53,6 +54,7 @@ impl Default for ButtonStyle {
 /// ```
 #[derive(Clone, Copy)]
 pub struct ButtonHandle {
+    motion: Motion,
     pub root: FrameHandle,
     label: TextHandle,
     width: f32,
@@ -98,7 +100,8 @@ impl ButtonHandle {
             frame.style.radius = style.radius.into();
             frame.style.border = style.border_width;
             frame.style.border_color = style.border_color;
-            hover_colors(&mut frame, style);
+            self.motion
+                .hover(&mut frame, self.root, style.background, style.hover);
         }
         self.layout_label(ui, style);
     }
@@ -168,12 +171,6 @@ fn split_icon(label: &str) -> Option<(Icon, &str)> {
     Some((icon, text.strip_prefix(ICON_GAP).unwrap_or(text)))
 }
 
-fn hover_colors(frame: &mut Frame, style: ButtonStyle) {
-    let (background, hover) = (style.background, style.hover);
-    frame.set_on_hover(move |_, (mut s, _)| s.color = hover);
-    frame.set_on_leave(move |_, (mut s, _)| s.color = background);
-}
-
 /// A clickable box with a centered label that changes color on hover.
 ///
 /// ```
@@ -185,6 +182,7 @@ fn hover_colors(frame: &mut Frame, style: ButtonStyle) {
 /// # }
 /// ```
 pub struct Button {
+    motion: Motion,
     label: String,
     #[cfg(feature = "icons")]
     icon: Option<Icon>,
@@ -199,6 +197,7 @@ impl Button {
     pub fn new(label: &str, width: f32, height: f32) -> Self {
         Self {
             label: label.to_string(),
+            motion: Motion::default(),
             #[cfg(feature = "icons")]
             icon: None,
             width,
@@ -225,6 +224,8 @@ impl Button {
         self.icon = Some(icon);
         self
     }
+
+    animated_builder!(motion);
 
     backdrop_builder!("the button", placement.backdrop);
 
@@ -274,11 +275,12 @@ impl Button {
             height,
             style,
             mut on_click,
+            motion,
             ..
         } = self;
 
         if let Some(mut frame) = root.get_mut(ui) {
-            hover_colors(&mut frame, style);
+            motion.hover(&mut frame, root, style.background, style.hover);
             frame.set_on_click(move |ui, _| {
                 if let Some(f) = on_click.as_mut() {
                     f(ui);
@@ -301,6 +303,7 @@ impl Button {
             label: label_id.expect("child_of runs its closure"),
             width,
             height,
+            motion,
         };
         #[cfg(feature = "icons")]
         if let Some(icon) = icon {

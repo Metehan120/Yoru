@@ -1,3 +1,4 @@
+use crate::widgets::motion::Motion;
 use std::{cell::Cell, rc::Rc};
 
 use crate::widgets::theme::{Widget, WidgetColor};
@@ -53,6 +54,7 @@ impl Default for CheckboxStyle {
 /// Reads and changes a built `Checkbox`.
 #[derive(Clone)]
 pub struct CheckboxHandle {
+    motion: Motion,
     pub root: FrameHandle,
     outer: FrameHandle,
     mark: FrameHandle,
@@ -71,8 +73,20 @@ impl CheckboxHandle {
 
     /// Does not call `on_change`.
     pub fn set_checked(&self, ui: &mut Ui, checked: bool) {
-        self.checked.set(checked);
+        let changed = self.checked.replace(checked) != checked;
+        let from = self.outer.get_mut(ui).map(|f| f.style.color);
         self.apply(ui);
+        if !changed {
+            return;
+        }
+        let style = self.style.get();
+        if let Some(from) = from {
+            let to = if checked { style.checked } else { style.empty };
+            self.motion.fade_from(ui, self.outer, from, to);
+        }
+        if checked && let Some(at) = self.mark.get_mut(ui).map(|f| f.geometry.offset) {
+            self.motion.grow(ui, self.mark, at, style.mark_size);
+        }
     }
 
     pub fn set_text(&self, ui: &mut Ui, text: &str) {
@@ -162,6 +176,7 @@ impl CheckboxHandle {
 /// # }
 /// ```
 pub struct Checkbox {
+    motion: Motion,
     label: String,
     width: f32,
     checked: bool,
@@ -176,6 +191,7 @@ impl Checkbox {
             label: label.to_string(),
             width,
             checked: false,
+            motion: Motion::default(),
             placement: Placement::new(Some(Cursor::Click)),
             style: CheckboxStyle::default(),
             on_change: None,
@@ -188,6 +204,8 @@ impl Checkbox {
     }
 
     placement_builders!();
+
+    animated_builder!(motion);
 
     pub fn style(mut self, style: CheckboxStyle) -> Self {
         self.style = style;
@@ -222,6 +240,7 @@ impl Checkbox {
             checked,
             style,
             on_change,
+            motion,
             ..
         } = self;
 
@@ -245,6 +264,7 @@ impl Checkbox {
             outer,
             mark,
             label: text,
+            motion,
             checked: Rc::new(Cell::new(checked)),
             style: Rc::new(Cell::new(style)),
             on_change: Callback::default(),

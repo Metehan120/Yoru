@@ -24,16 +24,22 @@ Without a layout, `.at(Vec2::new(x, y))` puts an element at an offset inside its
 `ui.stack` adds a row or a column, and the closure adds its children:
 
 ```rust,ignore
-ui.stack(StackLayout::vertical(Size::Fill, Size::Fill).gap(12.0).padding(16.0), |ui| {
+// a column that fills the window
+let page = StackLayout::vertical(Size::Fill, Size::Fill)
+    .gap(12.0)
+    .padding(16.0);
+
+// a row of buttons, pushed to the right
+let buttons = StackLayout::horizontal(Size::Fill, Size::Px(40.0))
+    .gap(8.0)
+    .justify(Justify::End);
+
+ui.stack(page, |ui| {
     Text::new("Settings").build(ui);
 
-    let row = StackLayout::horizontal(Size::Fill, Size::Px(40.0))
-        .gap(8.0)
-        .align(Align::Center)
-        .justify(Justify::End);
-    ui.stack(row, |ui| {
-        Button::new("Save", 100.0, 40.0).build(ui);
+    ui.stack(buttons, |ui| {
         Button::new("Cancel", 100.0, 40.0).build(ui);
+        Button::new("Save", 100.0, 40.0).build(ui);
     });
 });
 ```
@@ -47,9 +53,14 @@ ui.stack(StackLayout::vertical(Size::Fill, Size::Fill).gap(12.0).padding(16.0), 
 `ui.grid` places children in cells that wrap to the width. Here, as many cells of at least 150 pixels as fit:
 
 ```rust,ignore
-ui.grid(GridLayout::new(Size::Fill, Size::Auto).min_cell(150.0).gap(16.0), |ui| {
+// as many columns as fit, each at least 150 wide
+let gallery = GridLayout::new(Size::Fill, Size::Auto)
+    .min_cell(150.0)
+    .gap(16.0);
+
+ui.grid(gallery, |ui| {
     for _ in 0..12 {
-        Rect::new(Size::Px(150.0), Size::Px(200.0), Color::hex(0xFFB454)).build(ui);
+        Rect::new(Size::Fill, Size::Px(200.0), Color::hex(0xFFB454)).build(ui);
     }
 });
 ```
@@ -60,7 +71,7 @@ Use `.columns(n)` instead for a fixed number of columns. A row is as high as its
 
 A panel with `.scrollable(true)` scrolls vertically, and `.scrollable_x(true)` horizontally. A scrolling element clips its children and shows draggable scrollbars, which `.scroll_bar(false)` hides. Shift and the wheel scrolls sideways. `.clip(true)` clips without scrolling. Both cut square, also with a `.radius(n)`, unless `.round_clip(true)` makes the content end at the round corners, and inside of the border. `Panel`, `ScrollArea`, `VirtualList` and `HoverArea` have it too, and a `Table` and the lists of a `Dropdown` and a `ComboBox` always do it.
 
-[`ScrollArea`](widgets/containers.md) wraps this up for a scrolling column or row, and [`VirtualList`](widgets/containers.md) for very long ones.
+[`ScrollArea`](widgets/containers.md) wraps this up for a scrolling column or row, and [`VirtualList`](widgets/lists.md) for very long ones.
 
 ## Layers
 
@@ -72,8 +83,9 @@ Any element can be rotated, in degrees, clockwise around the middle of its box. 
 
 ```rust,ignore
 let card = Rect::new(Size::Px(100.0), Size::Px(140.0), Color::hex(0xFFB454)).build(ui);
-if let Some(mut frame) = ui.frame_mut(card) {
-    frame.geometry.rotation = 8.0;
+
+if let Some(geometry) = card.get_geometry(ui) {
+    geometry.rotation = 8.0; // degrees
 }
 ```
 

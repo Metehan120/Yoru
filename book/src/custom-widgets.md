@@ -19,8 +19,9 @@ The built-in widgets live in the `yoru` crate and are made of these, using only 
 fn badge(ui: &mut Ui, label: &str) -> FrameHandle {
     let mut frame = Frame::new(Size::Px(120.0), Size::Px(32.0), Color::hex(0x181A20)).radius(16);
     frame.set_on_hover(|_, (mut style, _)| style.color = Color::hex(0x2E313B));
+
     let badge = ui.frame(frame);
-    ui.child_of(badge, |ui| {
+    badge.add(ui, |ui| {
         Text::new(label).build(ui);
     });
     badge
@@ -34,6 +35,7 @@ fn badge(ui: &mut Ui, label: &str) -> FrameHandle {
 Return a struct of your own instead to give your widget methods, like the built-in ones:
 
 ```rust,ignore
+/// What the caller keeps, to change the widget later.
 #[derive(Clone, Copy)]
 struct Counter {
     label: TextHandle,
@@ -41,13 +43,12 @@ struct Counter {
 
 impl Counter {
     fn new(ui: &mut Ui) -> Self {
-        Self {
-            label: Text::new("0").build(ui),
-        }
+        let label = Text::new("0").build(ui);
+        Self { label }
     }
 
     fn show(&self, ui: &mut Ui, count: u32) {
-        self.label.set_text(ui, &count.to_string());
+        self.label.set_text(ui, count.to_string());
     }
 }
 ```

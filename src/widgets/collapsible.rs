@@ -1,4 +1,5 @@
 use crate::StackHandle;
+use crate::widgets::motion::Motion;
 use std::{cell::Cell, rc::Rc};
 
 use crate::widgets::theme::{Widget, WidgetColor};
@@ -51,6 +52,7 @@ impl Default for CollapsibleStyle {
 /// Opens and closes a built `Collapsible`.
 #[derive(Clone)]
 pub struct CollapsibleHandle {
+    motion: Motion,
     pub root: FrameHandle,
     pub header: FrameHandle,
     /// The column that holds the content.
@@ -73,6 +75,10 @@ impl CollapsibleHandle {
         self.open.set(open);
         if let Some(mut element) = self.body.get_mut(ui) {
             element.visible = open;
+        }
+        if open {
+            self.motion
+                .slide(ui, self.body, Vec2::ZERO, Vec2::new(0.0, -8.0));
         }
         if let Some(mut chevron) = self.chevron.get_mut(ui) {
             chevron.style.shape = Shape::Triangle(direction(open));
@@ -118,6 +124,7 @@ fn direction(open: bool) -> Direction {
 /// # }
 /// ```
 pub struct Collapsible {
+    motion: Motion,
     title: String,
     width: Size,
     open: bool,
@@ -135,6 +142,7 @@ impl Collapsible {
             title: title.into(),
             width,
             open: false,
+            motion: Motion::default(),
             at: Vec2::ZERO,
             visible: true,
             style: CollapsibleStyle::default(),
@@ -158,6 +166,8 @@ impl Collapsible {
         self.visible = visible;
         self
     }
+
+    animated_builder!(motion);
 
     backdrop_builder!("the header", backdrop);
 
@@ -196,9 +206,11 @@ impl Collapsible {
                 let mut frame = Frame::new(Size::Fill, Size::Px(style.height), style.header)
                     .radius(style.radius);
                 frame.cursor = Some(Cursor::Click);
-                frame.set_on_hover(move |_, (mut s, _)| s.color = style.hover);
-                frame.set_on_leave(move |_, (mut s, _)| s.color = style.header);
                 let header = ui.frame(glass(frame, self.backdrop));
+                if let Some(mut frame) = header.get_mut(ui) {
+                    self.motion
+                        .hover(&mut frame, header, style.header, style.hover);
+                }
                 let body = ui.stack(
                     StackLayout::vertical(Size::Fill, Size::Auto)
                         .gap(style.gap)
@@ -245,6 +257,7 @@ impl Collapsible {
             body,
             label,
             chevron,
+            motion: self.motion,
             open: Rc::new(Cell::new(self.open)),
             on_change: Callback::default(),
         };

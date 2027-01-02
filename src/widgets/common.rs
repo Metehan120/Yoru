@@ -372,6 +372,18 @@ macro_rules! placement_builders {
     };
 }
 
+/// The builder of widgets that animate. It is given the field it sets.
+macro_rules! animated_builder {
+    ($($field:ident).+) => {
+        /// How long its animations take, or `None` for none. It goes over
+        /// `GlobalWidgetTheme::set_animations`, which it follows unless this is set.
+        pub fn animated(mut self, duration: impl Into<Option<std::time::Duration>>) -> Self {
+            self.$($field).+ = $crate::widgets::motion::Motion::new(duration.into());
+            self
+        }
+    };
+}
+
 /// The builder of widgets that can be glass. It is given what it applies to, and the field it sets.
 macro_rules! backdrop_builder {
     ($what:literal, $($field:ident).+) => {

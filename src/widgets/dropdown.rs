@@ -1,3 +1,4 @@
+use crate::widgets::motion::Motion;
 use std::{cell::RefCell, rc::Rc};
 
 use crate::widgets::TextInputStyle;
@@ -88,6 +89,7 @@ impl From<DropdownStyle> for TextInputStyle {
 }
 
 struct State {
+    motion: Motion,
     options: Vec<String>,
     selected: Option<usize>,
     placeholder: String,
@@ -235,8 +237,8 @@ impl DropdownHandle {
             f.style.radius = style.radius.into();
             f.style.border = style.border_width;
             f.style.border_color = style.border_color;
-            f.set_on_hover(move |_, (mut s, _)| s.color = style.hover);
-            f.set_on_leave(move |_, (mut s, _)| s.color = style.background);
+            let motion = self.state.borrow().motion;
+            motion.hover(&mut f, self.root, style.background, style.hover);
         }
         if let Some(mut l) = self.label.get_mut(ui) {
             let line = line_height(style.font_size);
@@ -317,6 +319,7 @@ impl DropdownHandle {
             let handle = self.clone();
             frame.set_on_key(move |ui, _, event| handle.key(ui, event));
             list = ui.frame(frame);
+            state.motion.slide(ui, list, at, Vec2::new(0.0, -8.0));
             list.add(ui, |ui| {
                 for (i, option) in state.options.iter().enumerate() {
                     let selected = state.selected == Some(i);
@@ -413,6 +416,7 @@ pub(crate) fn place(anchor: Vec2, button: f32, list: Vec2, window: Vec2) -> Vec2
 /// # }
 /// ```
 pub struct Dropdown {
+    motion: Motion,
     options: Vec<String>,
     selected: Option<usize>,
     placeholder: String,
@@ -428,6 +432,7 @@ impl Dropdown {
             options: options.into_iter().map(Into::into).collect(),
             selected: None,
             placeholder: "Select…".to_string(),
+            motion: Motion::default(),
             width,
             style: DropdownStyle::default(),
             on_change: None,
@@ -446,6 +451,8 @@ impl Dropdown {
         self.placeholder = placeholder.into();
         self
     }
+
+    animated_builder!(motion);
 
     backdrop_builder!("the button and the list", placement.backdrop);
 
@@ -501,6 +508,7 @@ impl Dropdown {
                 style,
                 backdrop: self.placement.backdrop,
                 open: None,
+                motion: self.motion,
             })),
             on_change: Callback::default(),
         };

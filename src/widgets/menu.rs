@@ -1,3 +1,4 @@
+use crate::widgets::motion::Motion;
 use std::{cell::RefCell, rc::Rc};
 
 use crate::widgets::theme::{Widget, WidgetColor};
@@ -62,6 +63,7 @@ enum Entry {
 }
 
 struct State {
+    motion: Motion,
     entries: Vec<Entry>,
     width: f32,
     style: MenuStyle,
@@ -202,6 +204,7 @@ impl MenuHandle {
             let handle = self.clone();
             frame.set_on_key(move |ui, _, event| handle.key(ui, event));
             list = ui.frame(frame);
+            state.motion.slide(ui, list, at, Vec2::new(0.0, -8.0));
             list.add(ui, |ui| {
                 let (mut y, mut index) = (INSET, 0);
                 for entry in &state.entries {
@@ -320,6 +323,7 @@ pub(crate) fn fit(at: Vec2, size: Vec2, window: Vec2) -> Vec2 {
 /// # }
 /// ```
 pub struct Menu {
+    motion: Motion,
     entries: Vec<Entry>,
     width: f32,
     style: MenuStyle,
@@ -330,6 +334,7 @@ pub struct Menu {
 impl Menu {
     pub fn new(width: f32) -> Self {
         Self {
+            motion: Motion::default(),
             entries: Vec::new(),
             width,
             style: MenuStyle::default(),
@@ -359,6 +364,8 @@ impl Menu {
         self.entries.push(Entry::Separator);
         self
     }
+
+    animated_builder!(motion);
 
     backdrop_builder!("the menu", backdrop);
 
@@ -393,6 +400,7 @@ impl Menu {
                 style: self.style,
                 backdrop: self.backdrop,
                 open: None,
+                motion: self.motion,
             })),
             on_select: Callback::default(),
         };

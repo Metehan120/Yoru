@@ -247,10 +247,13 @@ pub mod input {
 mod gpu_config;
 pub use gpu_config::*;
 
+#[doc(hidden, no_inline)]
 pub use unicode_segmentation;
 /// The version of wgpu yoru draws with, for the textures `Image::set_gpu_texture` and `Canvas` use.
+#[doc(hidden, no_inline)]
 pub use wgpu;
 /// The version of winit Yoru runs on, for `Ui::raw_window`.
+#[doc(hidden, no_inline)]
 pub use winit;
 pub mod mutable;
 pub mod states;

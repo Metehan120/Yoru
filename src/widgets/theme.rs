@@ -259,6 +259,19 @@ impl GlobalWidgetTheme {
         set_global_colors(ColorLayer::Widgets, colors);
     }
 
+    /// Whether the widgets animate: hover colors fade, marks grow in, and lists, popups and pages
+    /// slide into place. On unless turned off here, for every window. A widget built with
+    /// `animated` goes by that instead.
+    ///
+    /// ```
+    /// # use yoru::widgets::GlobalWidgetTheme;
+    /// GlobalWidgetTheme::set_animations(false);
+    /// # GlobalWidgetTheme::set_animations(true);
+    /// ```
+    pub fn set_animations(on: bool) {
+        crate::widgets::motion::set_global(on);
+    }
+
     /// For crates with widgets of their own: `theme` if the app has not called `set_theme`.
     #[doc(hidden)]
     pub fn set_default(theme: WidgetTheme) {

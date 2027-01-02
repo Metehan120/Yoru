@@ -1,3 +1,4 @@
+use crate::widgets::motion::Motion;
 use crate::widgets::theme::{Widget, WidgetColor};
 use crate::{
     FrameHandle, NodeId, Ui,
@@ -104,6 +105,18 @@ impl Popover {
             modal: Modal::new(width, height).layer(LAYER),
             style: PopoverStyle::default(),
         }
+    }
+
+    /// How long it takes to open, or `None` to open at once, see `Modal::animated`.
+    pub fn animated(mut self, duration: impl Into<Option<std::time::Duration>>) -> Self {
+        self.modal = self.modal.animated(duration);
+        self
+    }
+
+    /// `animated` for a widget that passes on what it was told, or that it was not.
+    pub(crate) fn motion(mut self, motion: Motion) -> Self {
+        self.modal.motion = motion;
+        self
     }
 
     /// Makes the box glass, see `Modal::backdrop`.

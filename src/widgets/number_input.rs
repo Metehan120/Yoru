@@ -1,4 +1,5 @@
 use crate::UiError;
+use crate::widgets::motion::Motion;
 use std::{cell::Cell, rc::Rc};
 
 use crate::widgets::theme::{Widget, WidgetColor};
@@ -236,6 +237,7 @@ impl NumberInputHandle {
 /// # }
 /// ```
 pub struct NumberInput {
+    motion: Motion,
     width: f32,
     value: f64,
     min: f64,
@@ -252,6 +254,7 @@ impl NumberInput {
     pub fn new(width: f32) -> Self {
         Self {
             width,
+            motion: Motion::default(),
             value: 0.0,
             min: f64::NEG_INFINITY,
             max: f64::INFINITY,
@@ -264,6 +267,8 @@ impl NumberInput {
     }
 
     placement_builders!();
+    animated_builder!(motion);
+
     backdrop_builder!("the field", placement.backdrop);
 
     pub fn value(mut self, value: f64) -> Self {
@@ -302,6 +307,7 @@ impl NumberInput {
     }
 
     pub fn build(self, ui: &mut Ui) -> NumberInputHandle {
+        let motion = self.motion;
         let input = TextInput::new(self.width)
             .style(self.style.field)
             .placed(self.placement)
@@ -360,9 +366,12 @@ impl NumberInput {
         for (i, (button, _)) in buttons.into_iter().enumerate() {
             if let Some(mut button) = button.get_mut(ui) {
                 let state = handle.state.clone();
-                button.set_on_hover(move |_, (mut s, _)| s.color = state.style.get().button_hover);
+                let id = buttons[i].0;
+                button.set_on_hover(move |ui, _| {
+                    motion.fade(ui, id, state.style.get().button_hover);
+                });
                 let state = handle.state.clone();
-                button.set_on_leave(move |_, (mut s, _)| s.color = state.style.get().button);
+                button.set_on_leave(move |ui, _| motion.fade(ui, id, state.style.get().button));
                 let inner = handle.clone();
                 button.set_on_click(move |ui, _| {
                     // the press took the focus from the field

@@ -66,12 +66,23 @@ ui.disable_global_select(true);
 ui.set_global_select(false);
 ```
 
+### `no_relayout` is `no_redraw`
+
+```rust,ignore
+// 0.1.2
+let frame = ui.frame_mut(card).map(FrameMut::no_relayout);
+
+// 0.2
+let frame = card.get_mut(ui).map(FrameMut::no_redraw);
+```
+
 ### `WindowOptions` has new fields
 
 A `WindowOptions { .. }` with every field written out no longer builds. Start from `WindowOptions::new`, or end it with `..Default::default()`.
 
 ## What behaves differently
 
+- **Widgets animate.** Hover colors fade, and marks, lists and popups move into place. `GlobalWidgetTheme::set_animations(false)` turns it off and `animated(None)` on a builder does for one widget, and a `Headless` screenshot needs `advance` first to show where an animation ends.
 - **Tab moves the focus.** A key handler that wants Tab for itself needs `ui.set_keeps_tab(id, true)`, and `ui.set_tab_focus(false)` turns it off for a window.
 - **Enter and Space** click a focused node that has only a click handler.
 - **Sliders, radio groups and dropdowns** can be focused without `focus_on_click`.

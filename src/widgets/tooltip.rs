@@ -1,3 +1,4 @@
+use crate::widgets::motion::Motion;
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
 use crate::widgets::theme::{Widget, WidgetColor};
@@ -56,6 +57,7 @@ impl Default for TooltipStyle {
 }
 
 struct State {
+    motion: Motion,
     text: String,
     style: TooltipStyle,
     backdrop: Option<Backdrop>,
@@ -169,6 +171,8 @@ impl TooltipHandle {
         // a root of its own, so no parent clips it
         let ui = &mut ui.at_root();
         let panel = ui.frame(panel);
+        let motion = self.state.borrow().motion;
+        motion.slide(ui, panel, at, Vec2::new(0.0, 4.0));
         panel.add(ui, |ui| {
             ui.text(label);
         });
@@ -244,6 +248,7 @@ pub(crate) fn place(
 /// # }
 /// ```
 pub struct Tooltip {
+    motion: Motion,
     text: String,
     delay: Duration,
     side: Direction,
@@ -257,6 +262,7 @@ impl Tooltip {
             text: text.into(),
             delay: Duration::from_millis(500),
             side: Direction::Up,
+            motion: Motion::default(),
             style: TooltipStyle::default(),
             backdrop: None,
         }
@@ -273,6 +279,8 @@ impl Tooltip {
         self.side = side;
         self
     }
+
+    animated_builder!(motion);
 
     backdrop_builder!("the tooltip", backdrop);
 
@@ -296,6 +304,7 @@ impl Tooltip {
                 waiting: None,
                 shown: None,
                 listener: None,
+                motion: self.motion,
             })),
         };
         let (enter, leave) = (handle.clone(), handle.clone());

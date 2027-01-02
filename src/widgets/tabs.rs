@@ -1,3 +1,4 @@
+use crate::widgets::motion::Motion;
 use std::{cell::Cell, rc::Rc};
 
 use crate::widgets::theme::{Widget, WidgetColor};
@@ -56,6 +57,7 @@ struct Parts {
 /// Reads and changes built `Tabs`.
 #[derive(Clone)]
 pub struct TabsHandle {
+    motion: Motion,
     pub root: FrameHandle,
     parts: Rc<Parts>,
     current: Rc<Cell<usize>>,
@@ -89,10 +91,30 @@ impl TabsHandle {
 
     /// Does not call `on_change`. An index out of range does nothing.
     pub fn select(&self, ui: &mut Ui, index: usize) {
-        if index < self.parts.pages.len() {
-            self.current.set(index);
-            self.apply(ui);
+        if index >= self.parts.pages.len() {
+            return;
         }
+        let before = self.current.replace(index);
+        if before == index {
+            return self.apply(ui);
+        }
+        let heads = [before, index].map(|n| self.parts.heads[n]);
+        let from = heads.map(|head| head.get_mut(ui).map(|f| f.style.color));
+        self.apply(ui);
+        let style = self.style.get();
+        for (head, (from, to)) in heads
+            .into_iter()
+            .zip(from.into_iter().zip([style.idle, style.active]))
+        {
+            if let Some(from) = from {
+                self.motion.fade_from(ui, head, from, to);
+            }
+        }
+        // in from the side the tab is on
+        let side = if index > before { 12.0 } else { -12.0 };
+        let page = self.parts.pages[index];
+        let at = Vec2::new(0.0, style.header_height);
+        self.motion.slide(ui, page, at, Vec2::new(side, 0.0));
     }
 
     pub fn set_label(&self, ui: &mut Ui, index: usize, text: &str) {
@@ -189,6 +211,7 @@ impl TabsHandle {
 /// # }
 /// ```
 pub struct Tabs<'a> {
+    motion: Motion,
     width: f32,
     height: f32,
     selected: usize,
@@ -205,6 +228,7 @@ impl<'a> Tabs<'a> {
             width,
             height,
             selected: 0,
+            motion: Motion::default(),
             placement: Placement::new(Some(Cursor::Click)),
             style: TabsStyle::default(),
             tabs: Vec::new(),
@@ -224,6 +248,8 @@ impl<'a> Tabs<'a> {
     }
 
     placement_builders!();
+
+    animated_builder!(motion);
 
     backdrop_builder!("the headers", placement.backdrop);
 
@@ -270,6 +296,7 @@ impl<'a> Tabs<'a> {
             tabs,
             on_change,
             placement,
+            motion,
             ..
         } = self;
 
@@ -313,6 +340,7 @@ impl<'a> Tabs<'a> {
                 width,
                 height,
             }),
+            motion,
             current: Rc::new(Cell::new(selected.min(count.saturating_sub(1)))),
             style: Rc::new(Cell::new(style)),
             on_change: Callback::default(),
@@ -328,14 +356,14 @@ impl<'a> Tabs<'a> {
         for (i, head) in heads.into_iter().enumerate() {
             let (hover, leave, click) = (handle.clone(), handle.clone(), handle.clone());
             if let Some(mut f) = head.get_mut(ui) {
-                f.set_on_hover(move |_, (mut s, _)| {
+                f.set_on_hover(move |ui, _| {
                     if hover.current.get() != i {
-                        s.color = hover.style.get().hover;
+                        motion.fade(ui, head, hover.style.get().hover);
                     }
                 });
-                f.set_on_leave(move |_, (mut s, _)| {
+                f.set_on_leave(move |ui, _| {
                     if leave.current.get() != i {
-                        s.color = leave.style.get().idle;
+                        motion.fade(ui, head, leave.style.get().idle);
                     }
                 });
                 f.set_on_click(move |ui, _| {

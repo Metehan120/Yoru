@@ -1,10 +1,11 @@
+use crate::widgets::motion::{Motion, POP};
 use crate::widgets::theme::{Widget, WidgetColor};
 use crate::{
     FrameHandle, Ui,
     input::MouseEvent,
     raw_elements::MouseHandler,
     raw_elements::{NodeId, frame::Frame},
-    utils::{Backdrop, Color, Size, Vec2},
+    utils::{Backdrop, Color, Ease, Size, Vec2},
     widgets::common::glass,
 };
 
@@ -33,6 +34,7 @@ impl Default for ProgressBarStyle {
 /// Moves a built `ProgressBar`.
 #[derive(Clone, Copy)]
 pub struct ProgressHandle {
+    motion: Motion,
     pub bar: FrameHandle,
     fill: FrameHandle,
     width: f32,
@@ -41,9 +43,23 @@ pub struct ProgressHandle {
 impl ProgressHandle {
     /// From 0 (empty) to 1 (full).
     pub fn set(&self, ui: &mut Ui, value: f32) {
-        if let Some(mut f) = self.fill.get_mut(ui) {
-            f.geometry.width = Size::Px(value.clamp(0.0, 1.0) * self.width);
-        }
+        let to = value.clamp(0.0, 1.0) * self.width;
+        let Some(mut f) = self.fill.get_mut(ui) else {
+            return;
+        };
+        let from = match f.geometry.width {
+            Size::Px(width) => width,
+            _ => to,
+        };
+        f.geometry.width = Size::Px(to);
+        let Some(time) = self.motion.time(POP) else {
+            return;
+        };
+        self.fill.animate(ui, time, Ease::Out, move |ui, fill, t| {
+            if let Some(geometry) = fill.get_geometry(ui) {
+                geometry.width = Size::Px(from + (to - from) * t);
+            }
+        });
     }
 }
 
@@ -59,6 +75,7 @@ impl ProgressHandle {
 /// # }
 /// ```
 pub struct ProgressBar {
+    motion: Motion,
     width: f32,
     value: f32,
     at: Vec2,
@@ -73,6 +90,7 @@ impl ProgressBar {
         Self {
             width,
             value: 0.0,
+            motion: Motion::default(),
             at: Vec2::ZERO,
             visible: true,
             on_mouse: None,
@@ -117,6 +135,8 @@ impl ProgressBar {
         self
     }
 
+    animated_builder!(motion);
+
     backdrop_builder!("the track", backdrop);
 
     pub fn style(mut self, style: ProgressBarStyle) -> Self {
@@ -133,6 +153,7 @@ impl ProgressBar {
             style,
             backdrop,
             on_mouse,
+            motion,
         } = self;
 
         let rounded = |frame: Frame| match style.radius {
@@ -166,6 +187,7 @@ impl ProgressBar {
             bar: bar,
             fill: fill.expect("child_of runs its closure"),
             width,
+            motion,
         }
     }
 }

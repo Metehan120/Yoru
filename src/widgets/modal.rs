@@ -1,4 +1,5 @@
 use crate::widgets::common::{Callback, at_root, glass};
+use crate::widgets::motion::Motion;
 use crate::widgets::theme::{Widget, WidgetColor};
 use std::{cell::Cell, rc::Rc};
 
@@ -39,6 +40,7 @@ impl Default for ModalStyle {
 }
 
 struct State {
+    motion: Motion,
     open: Cell<bool>,
     /// The handler for Escape, while open.
     escape: Cell<Option<EventId>>,
@@ -78,6 +80,9 @@ impl ModalHandle {
         if let Some(mut element) = self.root.get_mut(ui) {
             element.visible = true;
         }
+        self.state
+            .motion
+            .slide(ui, self.card, Vec2::ZERO, Vec2::new(0.0, 10.0));
         if self.state.close_on_escape {
             let handle = self.clone();
             let escape = ui.on_escape(move |ui| handle.dismiss(ui));
@@ -147,6 +152,7 @@ impl ModalHandle {
 /// # }
 /// ```
 pub struct Modal {
+    pub(crate) motion: Motion,
     width: Size,
     height: Size,
     style: ModalStyle,
@@ -168,11 +174,14 @@ impl Modal {
             backdrop: None,
             layer: LAYER,
             open: false,
+            motion: Motion::default(),
             close_on_backdrop: true,
             close_on_escape: true,
             on_close: None,
         }
     }
+
+    animated_builder!(motion);
 
     backdrop_builder!("the card, and not the shade behind it,", backdrop);
 
@@ -260,6 +269,7 @@ impl Modal {
                 escape: Cell::new(None),
                 close_on_backdrop: self.close_on_backdrop,
                 close_on_escape: self.close_on_escape,
+                motion: self.motion,
             }),
             on_close: Callback::default(),
         };

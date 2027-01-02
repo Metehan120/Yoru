@@ -73,7 +73,7 @@ macro_rules! element_mut {
             }
 
             /// Writes through this don't mark the tree. Call `Ui::relayout` if they should show.
-            pub fn no_relayout(mut self) -> Self {
+            pub fn no_redraw(mut self) -> Self {
                 self.marked = Change::Layout;
                 self
             }

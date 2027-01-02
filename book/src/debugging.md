@@ -27,17 +27,19 @@ With the `headless` feature, which is on by default, `Headless` runs a UI that i
 use std::time::Duration;
 use yoru::{Headless, input::{Key, NamedKey}, widgets::Text};
 
-// 800 by 600 logical pixels, one physical pixel for each
+// a window that is never shown: 800 by 600, at a scale of 1
 let mut app = Headless::new(800.0, 600.0, 1.0)?;
 app.setup(|ui| {
     Text::new("Hello").build(ui);
 });
 
+// use it as a person would
 app.click(120.0, 40.0);
 app.type_text("hello");
 app.key(Key::Named(NamedKey::Tab));
 app.advance(Duration::from_millis(300));
 
+// and look at the result
 app.screenshot()?.save_png("ui.png")?;
 println!("{}", app.debug_tree());
 ```

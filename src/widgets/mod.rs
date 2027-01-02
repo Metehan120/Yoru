@@ -391,6 +391,7 @@ mod image;
 mod markdown;
 mod menu;
 mod modal;
+mod motion;
 mod number_input;
 mod panel;
 mod password_input;

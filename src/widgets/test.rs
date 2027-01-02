@@ -2114,3 +2114,45 @@ fn a_title_bar_has_the_buttons_asked_for() {
         .build(&mut ui);
     assert_eq!(close.buttons().count(), 1);
 }
+
+#[test]
+fn a_progress_bar_is_set_at_once_and_eases_up_to_it() {
+    let mut tree = RenderTree::new();
+    let bar = ProgressBar::new(200.0).build(&mut tree.ui());
+    let fill = children(&tree, bar.bar.id)[0];
+    let width = |tree: &RenderTree| frame(tree, fill).geometry.width;
+
+    bar.set(&mut tree.ui(), 0.5);
+    assert!(matches!(width(&tree), Size::Px(w) if w == 100.0));
+
+    let start = Instant::now();
+    tree.run_animations(start);
+    assert!(matches!(width(&tree), Size::Px(w) if w == 0.0));
+    tree.run_animations(start + Duration::from_secs(1));
+    assert!(matches!(width(&tree), Size::Px(w) if w == 100.0));
+}
+
+#[test]
+fn of_two_fades_on_a_toggle_the_later_one_wins() {
+    let mut tree = RenderTree::new();
+    let toggle = Toggle::new().build(&mut tree.ui());
+    let off = frame(&tree, toggle.root.id).style.color;
+
+    toggle.set_on(&mut tree.ui(), true);
+    toggle.set_on(&mut tree.ui(), false);
+    let start = Instant::now();
+    tree.run_animations(start);
+    tree.run_animations(start + Duration::from_secs(1));
+    assert_eq!(frame(&tree, toggle.root.id).style.color, off);
+}
+
+#[test]
+fn a_widget_told_not_to_animate_does_not() {
+    let mut tree = RenderTree::new();
+    let bar = ProgressBar::new(200.0).animated(None).build(&mut tree.ui());
+    let fill = children(&tree, bar.bar.id)[0];
+
+    bar.set(&mut tree.ui(), 0.5);
+    tree.run_animations(Instant::now());
+    assert!(matches!(frame(&tree, fill).geometry.width, Size::Px(w) if w == 100.0));
+}

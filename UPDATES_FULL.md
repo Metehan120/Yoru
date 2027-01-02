@@ -134,6 +134,8 @@ Widgets on glass: see-through, blurred, bent and animated.
 
 `Ui::disable_global_select(true)` is now `Ui::set_global_select(false)`: like the other switches on `Ui`, it takes whether the thing is on.
 
+`no_relayout()` on `FrameMut` and the other wrappers is now `no_redraw()`.
+
 ### Errors
 
 - `focus`, `on_drop`, `set_focus_ring`, `set_tab_stop`, `set_keeps_tab`, `change_cursor`, `load_texture`, `scroll_to`, `set_drag_data`, `start_drag` and `drag_window` return `Result<(), UiError>` instead of `bool`, on `Ui` and on the handles. The error says why: the node was removed, it cannot be focused, the pixels do not match the size and so on. Code that ignored the `bool` gets a warning: write `let _ = ..`, or handle it.
@@ -147,6 +149,7 @@ Widgets on glass: see-through, blurred, bent and animated.
 Set the version to `0.2.0`; `MIGRATION.md` shows each change with code before and after. Code that keeps what `Ui` or a plain widget returns as a `NodeId`, or calls `Text::set_text` or `Text::set_rich`, needs the changes under "Typed handles". These behave differently:
 
 - `on_mouse`, `on_mouse_event`, `on_move` and `on_drag` get one move per frame while frames are being drawn, and a drag has the whole way moved in `delta`. Where every point counts, as in a drawing app, use `ui.set_move_coalescing(false)`.
+- The widgets animate, and `Toggle` slides unless its handle is told not to. `GlobalWidgetTheme::set_animations(false)` turns animations off, and `animated(duration)` or `animated(None)` on a widget's builder goes over that for the one widget.
 - Tab moves the focus. A key handler that wants Tab for itself needs `ui.set_keeps_tab(id, true)`, and `ui.set_tab_focus(false)` turns it off for a window.
 - A focused node with only a click handler is clicked by Enter and Space.
 - Sliders, radio groups and dropdowns can be focused without `focus_on_click`.

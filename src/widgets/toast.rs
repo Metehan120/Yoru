@@ -1,4 +1,5 @@
 use crate::StackHandle;
+use crate::widgets::motion::Motion;
 use std::time::Duration;
 
 use crate::widgets::theme::{Widget, WidgetColor};
@@ -50,6 +51,7 @@ impl Default for ToastStyle {
 /// Shows messages with a built `Toast`.
 #[derive(Clone, Copy)]
 pub struct ToastHandle {
+    motion: Motion,
     /// The column of the messages, a root of its own.
     pub root: StackHandle,
     duration: Duration,
@@ -95,6 +97,7 @@ impl ToastHandle {
         self.root.add(ui, |ui| {
             let id = ui.frame(card);
             shown = Some(id);
+            self.motion.slide(ui, id, Vec2::ZERO, Vec2::new(24.0, 0.0));
             id.add(ui, |ui| {
                 ui.text(
                     text::RawText::new(
@@ -142,6 +145,7 @@ impl ToastHandle {
 /// # }
 /// ```
 pub struct Toast {
+    motion: Motion,
     duration: Duration,
     align: Align,
     top: bool,
@@ -162,6 +166,7 @@ impl Toast {
             duration: Duration::from_secs(4),
             align: Align::End,
             top: false,
+            motion: Motion::default(),
             style: ToastStyle::default(),
             backdrop: None,
         }
@@ -184,6 +189,8 @@ impl Toast {
         self.top = top;
         self
     }
+
+    animated_builder!(motion);
 
     backdrop_builder!("the messages", backdrop);
 
@@ -210,6 +217,7 @@ impl Toast {
             duration: self.duration,
             style: self.style,
             backdrop: self.backdrop,
+            motion: self.motion,
         }
     }
 }

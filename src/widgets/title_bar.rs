@@ -1,3 +1,4 @@
+use crate::widgets::motion::Motion;
 use std::{cell::RefCell, rc::Rc};
 
 use crate::widgets::theme::{Widget, WidgetColor};
@@ -42,6 +43,7 @@ impl Default for TitleBarStyle {
 /// Changes a built `TitleBar`.
 #[derive(Clone, Copy)]
 pub struct TitleBarHandle {
+    motion: Motion,
     pub root: FrameHandle,
     label: TextHandle,
     /// Minimize, maximize and close.
@@ -83,8 +85,8 @@ impl TitleBarHandle {
                 style.hover
             };
             if let Some(mut frame) = button.get_mut(ui) {
-                frame.set_on_hover(move |_, (mut s, _)| s.color = hover);
-                frame.set_on_leave(move |_, (mut s, _)| s.color = Color::TRANSPARENT);
+                self.motion
+                    .hover(&mut frame, button, Color::TRANSPARENT, hover);
             }
             for icon in button.children(ui).to_vec() {
                 if let Some(mut icon) = ui.frame_mut(icon) {
@@ -113,6 +115,7 @@ impl TitleBarHandle {
 /// # }
 /// ```
 pub struct TitleBar {
+    motion: Motion,
     title: String,
     minimize: bool,
     maximize: bool,
@@ -124,12 +127,15 @@ impl TitleBar {
     pub fn new(title: impl Into<String>) -> Self {
         Self {
             title: title.into(),
+            motion: Motion::default(),
             minimize: true,
             maximize: true,
             style: TitleBarStyle::default(),
             on_close: None,
         }
     }
+
+    animated_builder!(motion);
 
     pub fn style(mut self, style: TitleBarStyle) -> Self {
         self.style = style;
@@ -155,7 +161,7 @@ impl TitleBar {
     }
 
     pub fn build(self, ui: &mut Ui) -> TitleBarHandle {
-        let style = self.style;
+        let (style, motion) = (self.style, self.motion);
         let root = ui.frame(Frame::new(
             Size::Fill,
             Size::Px(style.height),
@@ -224,6 +230,7 @@ impl TitleBar {
             root: root,
             label: label.expect("child_of runs its closure"),
             buttons,
+            motion,
         };
         handle.set_style(ui, style);
         handle

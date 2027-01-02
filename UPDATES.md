@@ -79,6 +79,10 @@ app.screenshot()?.save_png("ui.png")?;
 - The `profile` feature also measures the time the GPU takes for a frame.
 - Two examples besides the studios: `theme` and `screen_reader`.
 
+### Animations
+
+The widgets of `yoru` animate: hover colors fade, checkmarks grow in, and lists, popups and pages slide into place. `GlobalWidgetTheme::set_animations(false)` turns it off, and `animated` on a widget's builder sets that one alone.
+
 ### Faster
 
 - The GPU renderer was reworked, so a frame has less to record.
@@ -104,6 +108,8 @@ The widgets that returned a `NodeId` do the same: `Text` gives a `TextHandle`, a
 `Ui::shrink_memory` frees only GPU memory now, and no longer shrinks the tree.
 
 `Ui::disable_global_select(true)` is now `Ui::set_global_select(false)`.
+
+`no_relayout()` on `FrameMut` and the other wrappers is now `no_redraw()`.
 
 What can fail, such as `focus`, `load_texture` and `drag_window`, returns `Result<(), UiError>` instead of `bool`.
 

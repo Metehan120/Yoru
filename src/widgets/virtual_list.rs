@@ -209,7 +209,7 @@ impl State {
                 continue;
             };
             if (row.y - y).abs() > 0.01
-                && let Some(mut frame) = row.id.get_mut(ui).map(FrameMut::no_relayout)
+                && let Some(mut frame) = row.id.get_mut(ui).map(FrameMut::no_redraw)
             {
                 row.y = y;
                 frame.geometry.offset = Vec2::new(0.0, y);
@@ -219,7 +219,7 @@ impl State {
 
         let total = self.total_height();
         if (total - self.total).abs() > 0.01
-            && let Some(mut spacer) = self.spacer.get_mut(ui).map(FrameMut::no_relayout)
+            && let Some(mut spacer) = self.spacer.get_mut(ui).map(FrameMut::no_redraw)
         {
             self.total = total;
             spacer.geometry.height = Size::Px(total);

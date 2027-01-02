@@ -1,4 +1,5 @@
 use crate::widgets::common::{Callback, LINE_HEIGHT, Placement, line_height, part, step};
+use crate::widgets::motion::Motion;
 use crate::widgets::theme::{Widget, WidgetColor};
 use std::{cell::Cell, rc::Rc};
 
@@ -72,6 +73,7 @@ struct Choice {
 /// Reads and changes a built `RadioGroup`.
 #[derive(Clone)]
 pub struct RadioGroupHandle {
+    motion: Motion,
     pub root: FrameHandle,
     options: Rc<[Choice]>,
     selected: Rc<Cell<Option<usize>>>,
@@ -88,9 +90,16 @@ impl RadioGroupHandle {
 
     /// An index out of range selects nothing. Does not call `on_change`.
     pub fn set_selected(&self, ui: &mut Ui, selected: Option<usize>) {
-        self.selected
-            .set(selected.filter(|&i| i < self.options.len()));
+        let selected = selected.filter(|&i| i < self.options.len());
+        let changed = self.selected.replace(selected) != selected;
         self.apply(ui);
+        if changed
+            && let Some(option) = selected.and_then(|i| self.options.get(i))
+            && let Some(at) = option.dot.get_mut(ui).map(|f| f.geometry.offset)
+        {
+            self.motion
+                .grow(ui, option.dot, at, self.style.get().dot_size);
+        }
     }
 
     /// Changes the label of one option. An index out of range does nothing.
@@ -188,6 +197,7 @@ impl RadioGroupHandle {
 /// # }
 /// ```
 pub struct RadioGroup {
+    motion: Motion,
     labels: Vec<String>,
     width: f32,
     selected: Option<usize>,
@@ -202,6 +212,7 @@ impl RadioGroup {
             labels: options.into_iter().map(Into::into).collect(),
             width,
             selected: None,
+            motion: Motion::default(),
             style: RadioStyle::default(),
             on_change: None,
             // the options have the hand, the room between them has none
@@ -215,6 +226,8 @@ impl RadioGroup {
     }
 
     placement_builders!();
+
+    animated_builder!(motion);
 
     pub fn style(mut self, style: RadioStyle) -> Self {
         self.style = style;
@@ -287,6 +300,7 @@ impl RadioGroup {
             root: root,
             selected: Rc::new(Cell::new(self.selected.filter(|&i| i < options.len()))),
             options: options.into(),
+            motion: self.motion,
             style: Rc::new(Cell::new(style)),
             on_change: Callback::default(),
         };

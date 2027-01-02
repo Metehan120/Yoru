@@ -1,5 +1,6 @@
 use crate::StackHandle;
 use crate::widgets::common::{Callback, after_layout};
+use crate::widgets::motion::Motion;
 use crate::widgets::theme::{Widget, WidgetColor};
 use std::{cell::Cell, rc::Rc};
 
@@ -160,6 +161,7 @@ impl SplitterHandle {
 /// # }
 /// ```
 pub struct Splitter {
+    motion: Motion,
     axis: Axis,
     width: Size,
     height: Size,
@@ -176,6 +178,7 @@ impl Splitter {
     fn new(axis: Axis, width: Size, height: Size) -> Self {
         Self {
             axis,
+            motion: Motion::default(),
             width,
             height,
             first: 200.0,
@@ -220,6 +223,8 @@ impl Splitter {
         self
     }
 
+    animated_builder!(motion);
+
     pub fn style(mut self, style: SplitterStyle) -> Self {
         self.style = style;
         self
@@ -248,7 +253,7 @@ impl Splitter {
         first: impl FnOnce(&mut Ui),
         second: impl FnOnce(&mut Ui),
     ) -> SplitterHandle {
-        let (axis, style) = (self.axis, self.style);
+        let (axis, style, motion) = (self.axis, self.style, self.motion);
         let clear = Color::TRANSPARENT;
         let state = Rc::new(State {
             axis,
@@ -313,8 +318,7 @@ impl Splitter {
         let inner = handle.clone();
         if let Some(mut frame) = bar.get_mut(ui) {
             let (rest, hover) = (style.divider, style.hover);
-            frame.set_on_hover(move |_, (mut s, _)| s.color = hover);
-            frame.set_on_leave(move |_, (mut s, _)| s.color = rest);
+            motion.hover(&mut frame, bar, rest, hover);
             frame.set_on_drag(move |ui, _, drag| {
                 if drag.phase == DragPhase::Start {
                     inner.state.grabbed.set(inner.state.size.get());
