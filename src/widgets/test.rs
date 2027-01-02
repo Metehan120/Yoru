@@ -891,6 +891,29 @@ fn a_color_picker_takes_a_whole_hex_code() {
 }
 
 #[test]
+fn a_color_picker_with_alpha_takes_it_from_its_bar_and_field() {
+    let mut tree = RenderTree::new();
+    let picker = ColorPicker::new(200.0)
+        .value(Color::rgba(255, 0, 0, 128))
+        .alpha(true)
+        .build(&mut tree.ui());
+    clear(&mut tree);
+    lay_out(&mut tree, picker.root.id, Vec2::ZERO, WINDOW, 0);
+    assert_eq!(picker.value(), Color::rgba(255, 0, 0, 128));
+
+    // the bar of alpha is under the one of hues
+    tree.press(Vec2::new(0.0, 205.0));
+    tree.release();
+    assert_eq!(picker.value(), Color::rgba(255, 0, 0, 0));
+
+    let field = *children(&tree, picker.root.id).last().unwrap();
+    assert!(tree.ui().focus(field).is_ok());
+    keys(&mut tree, &[NamedKey::Backspace; 9]);
+    tree.text(&TextEvent::Commit("3e63dd40".into()));
+    assert_eq!(picker.value(), Color::rgba(0x3E, 0x63, 0xDD, 0x40));
+}
+
+#[test]
 fn a_popover_opens_next_to_its_button_and_closes_outside() {
     let Some(mut tree) = tree_with_gpu(400, 300) else {
         return;

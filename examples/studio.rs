@@ -215,6 +215,7 @@ fn inputs(ui: &mut Ui, status: TextHandle) {
 fn popups(ui: &mut Ui, status: TextHandle) {
     ColorPicker::new(WIDTH)
         .value(Color::hex(0xFFB454))
+        .alpha(true)
         .build(ui);
 
     caption(ui, "Popups");

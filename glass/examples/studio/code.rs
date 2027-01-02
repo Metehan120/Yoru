@@ -223,6 +223,7 @@ pub fn color_picker(ui: &mut Ui) {
 
     GlassColorPicker::new(240.0)
         .value(Color::hex(0x4C8DFF))
+        .alpha(true)
         .build(ui);
 }
 

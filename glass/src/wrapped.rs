@@ -283,6 +283,8 @@ impl GlassColorPicker {
     forward! { picker:
         /// The color it starts with.
         value(color: Color);
+        /// Adds a bar for how see-through the color is, see `ColorPicker::alpha`.
+        alpha(alpha: bool);
         on_change(f: impl FnMut(&mut Ui, Color) + 'static);
     }
 

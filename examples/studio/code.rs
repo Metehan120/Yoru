@@ -224,6 +224,7 @@ pub fn color_picker(ui: &mut Ui) {
 
     ColorPicker::new(240.0)
         .value(Color::hex(0xFFB454))
+        .alpha(true)
         .build(ui);
 }
 

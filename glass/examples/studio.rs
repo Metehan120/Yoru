@@ -374,7 +374,10 @@ fn widgets(ui: &mut Ui, status: TextHandle, toasts: GlassToasts) {
                 card(ui, "Values", |ui| values(ui, status));
                 card(ui, "Pickers", pickers);
                 card(ui, "Color", |ui| {
-                    GlassColorPicker::new(250.0).at((24.0, 50.0)).build(ui);
+                    GlassColorPicker::new(250.0)
+                        .alpha(true)
+                        .at((24.0, 50.0))
+                        .build(ui);
                 });
                 card(ui, "Table", table);
                 card(ui, "Tree view", |ui| tree(ui, status));
