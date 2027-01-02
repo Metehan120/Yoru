@@ -64,7 +64,7 @@ pub use tooltip::{GlassTooltip, GlassTooltipHandle};
 pub use wrapped::GlassMarkdown;
 pub use wrapped::{
     GlassColorPicker, GlassPasswordInput, GlassScrollArea, GlassSplitter, GlassTable, GlassText,
-    GlassVirtualList,
+    GlassTreeView, GlassVirtualList,
 };
 
 pub use yoru as yoru_std;

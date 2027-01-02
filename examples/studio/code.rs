@@ -13,9 +13,9 @@ pub struct Example {
 }
 
 macro_rules! examples {
-    ($($group:literal, $title:literal => $name:ident, $about:literal;)*) => {
+    ($($(#[$when:meta])* $group:literal, $title:literal => $name:ident, $about:literal;)*) => {
         /// In the order listed, those of a group together.
-        pub const EXAMPLES: &[Example] = &[$(Example {
+        pub const EXAMPLES: &[Example] = &[$($(#[$when])* Example {
             group: $group,
             title: $title,
             name: stringify!($name),
@@ -60,6 +60,8 @@ examples! {
         "A section that folds away.";
     "Navigation", "Menu" => menu,
         "Actions in a list that opens at a point.";
+    "Navigation", "Menu bar" => menu_bar,
+        "Menus along the top of a window, with their shortcuts.";
     "Overlays", "Modal" => modal,
         "A card over the window that takes all the input.";
     "Overlays", "Popover" => popover,
@@ -72,6 +74,8 @@ examples! {
         "Columns of many rows, of which only those in view are built.";
     "Data", "Virtual list" => virtual_list,
         "A hundred thousand rows without building them all.";
+    "Data", "Tree view" => tree_view,
+        "Folders and files, of which only those in view are built.";
     "Data", "Scroll area" => scroll_area,
         "A column that scrolls when it grows.";
     "Data", "Markdown" => markdown,
@@ -88,6 +92,9 @@ examples! {
         "Pixels, fitted and rounded.";
     "Graphics", "Canvas" => canvas,
         "A place to draw with wgpu itself.";
+    #[cfg(feature = "svg")]
+    "Graphics", "SVG" => svg,
+        "A vector picture, tinted and sharp at the window's scale.";
 }
 
 /// The source of the function of this name in this file.
@@ -259,6 +266,25 @@ pub fn menu(ui: &mut Ui) {
     button.set_on_click(ui, move |ui| menu.open_below(ui, button.root.id));
 }
 
+pub fn menu_bar(ui: &mut Ui) {
+    use yoru::{
+        input::Shortcut,
+        widgets::{Menu, MenuBar},
+    };
+
+    let file = Menu::new(200.0)
+        .item("Open")
+        .shortcut(Shortcut::cmd('o'))
+        .item("Print")
+        .shortcut(Shortcut::cmd('p'))
+        .on_select(|_, index| println!("File: {index}"));
+    let help = Menu::new(200.0).item("About");
+    MenuBar::new()
+        .menu("File", file)
+        .menu("Help", help)
+        .build(ui);
+}
+
 pub fn modal(ui: &mut Ui) {
     use yoru::{
         utils::Size,
@@ -337,6 +363,24 @@ pub fn virtual_list(ui: &mut Ui) {
         .row(|ui, index, _| {
             Text::new(&format!("Row {index}")).build(ui);
         })
+        .build(ui);
+}
+
+pub fn tree_view(ui: &mut Ui) {
+    use yoru::widgets::{Text, TreeView};
+
+    // a node is a number: ten times its folder's and up
+    TreeView::new(320.0, 220.0)
+        .roots([1, 2, 3])
+        .open([1])
+        .children(|node| match node {
+            1..100 => (node * 10..node * 10 + 3).collect(),
+            _ => Vec::new(),
+        })
+        .row(|ui, node| {
+            Text::new(&format!("Item {node}")).build(ui);
+        })
+        .on_select(|_, node| println!("{node}"))
         .build(ui);
 }
 
@@ -476,4 +520,15 @@ pub fn markdown(ui: &mut Ui) {
     use yoru::widgets::Markdown;
 
     Markdown::new("### Title\n\n**Bold**, `code` and\n\n| a | b |\n|---|---|\n| 1 | 2 |").build(ui);
+}
+
+#[cfg(feature = "svg")]
+pub fn svg(ui: &mut Ui) {
+    use yoru::{utils::Color, widgets::Svg};
+
+    const STAR: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M8 1l2 5h5l-4 3 2 6-5-4-5 4 2-6-4-3h5z"/></svg>"#;
+    Svg::new(STAR)
+        .size(96.0, 96.0)
+        .tint(Color::hex(0xFFB454))
+        .build(ui);
 }

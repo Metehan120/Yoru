@@ -76,6 +76,8 @@ examples! {
         "A column that scrolls when it grows.";
     "Data", "Virtual list" => virtual_list,
         "A hundred thousand rows without building them all.";
+    "Data", "Tree view" => tree_view,
+        "Folders and files, of which only those in view are built.";
     "Data", "Markdown" => markdown,
         "Headings, emphasis, code and tables from a string.";
     "Layout", "Splitter" => splitter,
@@ -329,6 +331,23 @@ pub fn table(ui: &mut Ui) {
                 format!("{}", row * 7 % 1000)
             };
             Text::new(&value).font_size(14.0).build(ui);
+        })
+        .build(ui);
+}
+
+pub fn tree_view(ui: &mut Ui) {
+    use yoru_glass::{GlassText, GlassTreeView};
+
+    // a node is a number: ten times its folder's and up
+    GlassTreeView::new(320.0, 240.0)
+        .roots([1, 2, 3])
+        .open([1])
+        .children(|node| match node {
+            1..100 => (node * 10..node * 10 + 3).collect(),
+            _ => Vec::new(),
+        })
+        .row(|ui, node| {
+            GlassText::new(&format!("Item {node}")).build(ui);
         })
         .build(ui);
 }

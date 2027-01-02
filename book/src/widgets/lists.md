@@ -38,7 +38,7 @@ let tree = TreeView::new(240.0, 400.0)
     .build(ui);
 ```
 
-What you build in a row sits side by side and centered, such as an icon and then a text, and a click on it is a click on the row. Only the rows on screen are built. Right and Left open and close, and the arrows, Home and End move. Call `refresh` after your data changed. `has_children` decides which rows get an arrow; without it `children` is asked for each row that is built.
+What you build in a row sits side by side and centered, such as an icon and then a text, and a click on it is a click on the row. Only the rows on screen are built. Right and Left open and close, and the arrows, Home and End move. Call `refresh` after your data changed. `has_children` decides which rows get an arrow; without it `children` is asked for each row that is built. `set_style` on the handle restyles a built tree, and `GlassTreeView` is the one on [glass](glass.md).
 
 ## Table
 

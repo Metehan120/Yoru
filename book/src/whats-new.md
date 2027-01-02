@@ -157,7 +157,7 @@ Shortcuts for the whole window, a menu bar that shows and runs them, and a virtu
 ui.on_shortcut(Shortcut::cmd('f'), move |ui| search.focus(ui));
 ```
 
-See [Events](input.md#shortcuts), [MenuBar](widgets/pickers.md#menubar), [TreeView](widgets/lists.md#treeview) and, with the `svg` feature, [SVG](widgets/images-and-shapes.md#svg).
+See [Events](input.md#shortcuts), [MenuBar](widgets/pickers.md#menubar), [TreeView](widgets/lists.md#treeview) and, with the `svg` feature, [SVG](widgets/images-and-shapes.md#svg). The tree is on [glass](widgets/glass.md) too, as `GlassTreeView`.
 
 ## Also new
 

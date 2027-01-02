@@ -22,8 +22,8 @@ use yoru_glass::{
     GlassButton, GlassCheckbox, GlassCollapsible, GlassColorPicker, GlassComboBox, GlassDatePicker,
     GlassDropdown, GlassLoupe, GlassMenu, GlassModal, GlassNumberInput, GlassPanel,
     GlassPasswordInput, GlassPopover, GlassProgressBar, GlassRadioGroup, GlassSlider, GlassTabBar,
-    GlassTable, GlassTextInput, GlassTheme, GlassTitleBar, GlassToasts, GlassToggle, GlassTooltip,
-    GlobalGlassTheme,
+    GlassTable, GlassText, GlassTextInput, GlassTheme, GlassTitleBar, GlassToasts, GlassToggle,
+    GlassTooltip, GlassTreeView, GlobalGlassTheme,
 };
 
 const QUALITY: [&str; 3] = ["Low", "Medium", "High"];
@@ -225,6 +225,25 @@ fn table(ui: &mut Ui) {
         .build(ui);
 }
 
+fn tree(ui: &mut Ui, status: TextHandle) {
+    GlassTreeView::new(282.0, 300.0)
+        .roots([1, 2, 3])
+        .open([1])
+        .children(|node| match node {
+            1..100 => (node * 10..node * 10 + 4).collect(),
+            _ => Vec::new(),
+        })
+        .row(|ui, node| {
+            let kind = if node < 100 { "Folder" } else { "File" };
+            GlassText::new(&format!("{kind} {node}"))
+                .font_size(14.0)
+                .build(ui);
+        })
+        .on_select(move |ui, node| say(ui, status, format!("Tree: {node}")))
+        .at((24.0, 56.0))
+        .build(ui);
+}
+
 fn loupe(ui: &mut Ui) {
     text(ui, "Drag it over anything", 14.0, (24.0, 54.0));
     text(ui, "small print worth a closer look", 9.0, (24.0, 110.0));
@@ -255,6 +274,7 @@ fn widgets(ui: &mut Ui, status: TextHandle, toasts: GlassToasts) {
                     GlassColorPicker::new(250.0).at((24.0, 50.0)).build(ui);
                 });
                 card(ui, "Table", table);
+                card(ui, "Tree view", |ui| tree(ui, status));
                 card(ui, "Loupe", loupe);
             });
         });
@@ -491,7 +511,7 @@ mod test {
             let column = tree.ui().children(scroll)[0];
             let grid = tree.ui().children(column)[0];
             let cards = tree.ui().children(grid).to_vec();
-            assert_eq!(cards.len(), 6);
+            assert_eq!(cards.len(), 7);
             for card in cards {
                 let area = tree.ui().area(card).unwrap();
                 // one that is scrolled out of view has no area

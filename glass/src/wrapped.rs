@@ -10,7 +10,8 @@ use yoru_core::TextHandle;
 use yoru::widgets::{
     ColorPicker, ColorPickerHandle, ColorPickerStyle, PasswordInput, ScrollArea, ScrollAreaHandle,
     Splitter, SplitterHandle, SplitterStyle, Table, TableHandle, TableSort, TableStyle, Text,
-    TextInputHandle, TextInputStyle, VirtualHandle, VirtualList,
+    TextInputHandle, TextInputStyle, TreeView, TreeViewHandle, TreeViewStyle, VirtualHandle,
+    VirtualList,
 };
 #[cfg(feature = "markdown")]
 use yoru::widgets::{Markdown, MarkdownHandle, MarkdownImage, MarkdownStyle};
@@ -664,5 +665,90 @@ impl GlassVirtualList {
         let handle = self.list.round_clip(true).build(ui);
         glaze(ui, handle.list, Widget::VirtualList, self.style);
         handle
+    }
+}
+
+/// A `TreeView` of `yoru` on glass. Build its rows with `GlassText`, which has the text color of
+/// glass.
+///
+/// ```
+/// # use yoru_glass::{GlassText, GlassTreeView};
+/// # fn demo(ui: &mut yoru_core::Ui) {
+/// GlassTreeView::new(240.0, 320.0)
+///     .roots([1, 2])
+///     .children(|node| if node == 1 { vec![10, 11] } else { Vec::new() })
+///     .row(|ui, node| {
+///         GlassText::new(&format!("node {node}")).build(ui);
+///     })
+///     .build(ui);
+/// # }
+/// ```
+pub struct GlassTreeView {
+    tree: TreeView,
+    style: Option<GlassStyle>,
+}
+
+impl GlassTreeView {
+    pub fn new(width: f32, height: f32) -> Self {
+        Self {
+            tree: TreeView::new(width, height),
+            style: None,
+        }
+    }
+
+    /// Gives a built one another look.
+    pub fn set_style(ui: &mut Ui, tree: &TreeViewHandle, style: GlassStyle) {
+        tree.set_style(ui, tree_style(&style));
+        style.restyle(ui, tree.root);
+    }
+
+    style_builder!(
+        /// The look of its surface, and `highlight` for the rows and `text` for the arrows.
+    );
+
+    forward! { tree:
+        /// The nodes at the top.
+        roots(roots: impl IntoIterator<Item = u64>);
+        /// The nodes under one.
+        children(f: impl Fn(u64) -> Vec<u64> + 'static);
+        /// Whether a node has any, for its arrow.
+        has_children(f: impl Fn(u64) -> bool + 'static);
+        /// Builds what is in the row of a node.
+        row(f: impl FnMut(&mut Ui, u64) + 'static);
+        /// Nodes that are open from the start.
+        open(nodes: impl IntoIterator<Item = u64>);
+        on_select(f: impl FnMut(&mut Ui, u64) + 'static);
+        at(offset: impl Into<Vec2>);
+        visible(visible: bool);
+    }
+
+    pub fn build(self, ui: &mut Ui) -> TreeViewHandle {
+        let glass = self.style.unwrap_or_else(|| tree_glass(Widget::TreeView));
+        let handle = self.tree.style(tree_style(&glass)).build(ui);
+        if let Some(mut frame) = handle.root.get_mut(ui) {
+            // the rows are cut at the round corners
+            frame.round_clip = true;
+        }
+        glaze(ui, handle.root, Widget::TreeView, Some(glass));
+        handle
+    }
+}
+
+fn tree_glass(kind: Widget) -> GlassStyle {
+    GlassStyle {
+        radius: 16,
+        ..GlassStyle::of(kind)
+    }
+}
+
+fn tree_style(glass: &GlassStyle) -> TreeViewStyle {
+    let kind = Widget::TreeView;
+    TreeViewStyle {
+        background: glass.tint,
+        hover: glass.highlight_or(kind, 35),
+        selected: glass.highlight_or(kind, 55),
+        arrow: glass.text_or(kind),
+        radius: 10,
+        ..TreeViewStyle::default()
     }
 }

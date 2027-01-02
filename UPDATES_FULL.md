@@ -13,7 +13,7 @@ Widgets on glass: see-through, blurred, bent and animated.
 - Surfaces and feedback: `GlassPanel`, `GlassModal`, `GlassPopover`, `GlassCollapsible`, `GlassToasts`, `GlassTooltip`, `GlassProgressBar`.
 - What is built can be changed as with `yoru`: texts, options, ranges, widths and handlers, all placed widgets take `at`, `visible`, mouse and key handlers, buttons take icons (the `icons` feature, on by default), and menus have separators and disabled items.
 - `GlassLoupe`, a magnifying glass that can be dragged around.
-- Widgets of `yoru` on glass: `GlassTable`, `GlassColorPicker`, `GlassPasswordInput`, `GlassSpinner`, `GlassSplitter`, `GlassText`, `GlassMarkdown`, `GlassScrollArea` and `GlassVirtualList`. What has no glass look is there under `Plain` names: `PlainRect`, `PlainCircle` and the other shapes, `PlainImage`, `PlainCanvas`, `PlainHoverArea`, `PlainPanel` and `PlainText`.
+- Widgets of `yoru` on glass: `GlassTable`, `GlassColorPicker`, `GlassPasswordInput`, `GlassSpinner`, `GlassSplitter`, `GlassText`, `GlassMarkdown`, `GlassScrollArea`, `GlassVirtualList` and `GlassTreeView`. What has no glass look is there under `Plain` names: `PlainRect`, `PlainCircle` and the other shapes, `PlainImage`, `PlainCanvas`, `PlainHoverArea`, `PlainPanel` and `PlainText`.
 - One widget can look different: every builder has `style`, which takes a `GlassStyle`, with colors for the parts: `text`, `faint`, `accent`, `on_accent`, `highlight`, `knob` and `track`. Most can be changed later with `set_style`.
 - The `accessibility`, `clipboard-image` and `thread-pool` features, passed on to `yoru`.
 - `GlassTitleBar`, for a window without decorations: minimize, maximize, close, dragging and a double click to maximize.
@@ -77,7 +77,8 @@ Widgets on glass: see-through, blurred, bent and animated.
 - `Ui::on_shortcut` and `input::Shortcut`. A field to type in keeps its editing keys.
 - `Menu::shortcut` shows keys beside an item.
 - `MenuBar`, `MenuBarStyle` and `MenuBarHandle`: menus that switch under the pointer and with Left and Right, and run the shortcuts of their items.
-- `TreeView`, `TreeViewStyle` and `TreeViewHandle`, and `Widget::TreeView` for its theme colors.
+- `TreeView`, `TreeViewStyle` and `TreeViewHandle`, and `Widget::TreeView` for its theme colors. `TreeViewHandle::set_style` restyles a built one.
+- The studios have a tree view, as a card and in the Code tab. The one of `yoru` also has a menu bar with zoom, and an SVG example and folder icons with `--features svg`.
 - `Svg`, behind the new `svg` feature.
 - An example: `app_shell`.
 

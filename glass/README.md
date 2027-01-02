@@ -3,7 +3,7 @@
 Glass widgets for [Yoru](https://crates.io/crates/yoru): `GlassPanel`, `GlassButton`,
 `GlassToggle`, `GlassSlider`, `GlassTitleBar`, `GlassTabBar`, `GlassTabs`, `GlassDropdown`, `GlassMenu`, `GlassLoupe`, `GlassCheckbox`, `GlassRadioGroup`,
 `GlassProgressBar`, `GlassModal`, `GlassToasts`, `GlassTooltip`, `GlassTextInput`, `GlassComboBox`, `GlassDatePicker`,
-`GlassNumberInput`, `GlassPasswordInput`, `GlassTable`, `GlassColorPicker`, `GlassSpinner`, `GlassSplitter`, `GlassText`, `GlassScrollArea`, `GlassVirtualList` and, with the `markdown` feature (on by default), `GlassMarkdown`. Shapes, images, canvases, hover areas, plain panels and plain text have no glass look and are here under `Plain` names, such as `PlainRect` and `PlainImage`. There are also `GlassPopover` and
+`GlassNumberInput`, `GlassPasswordInput`, `GlassTable`, `GlassColorPicker`, `GlassSpinner`, `GlassSplitter`, `GlassText`, `GlassScrollArea`, `GlassVirtualList`, `GlassTreeView` and, with the `markdown` feature (on by default), `GlassMarkdown`. Shapes, images, canvases, hover areas, plain panels and plain text have no glass look and are here under `Plain` names, such as `PlainRect` and `PlainImage`. There are also `GlassPopover` and
 `GlassCollapsible`. They use only the public API of `yoru-core` and `yoru`, and have no shader of their own.
 
 ## The studio

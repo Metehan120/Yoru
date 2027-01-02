@@ -84,6 +84,7 @@ app.screenshot()?.save_png("ui.png")?;
 - `ui.on_shortcut(Shortcut::cmd('s'), ..)` for keyboard shortcuts.
 - `MenuBar`, with shortcuts shown beside the items, and `TreeView`, which only builds the rows on screen.
 - `Svg`, with the `svg` feature.
+- `GlassTreeView` in `yoru-glass`.
 
 ### Animations
 

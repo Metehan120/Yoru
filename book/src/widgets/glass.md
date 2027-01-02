@@ -84,7 +84,7 @@ GlassTooltip::new("Opens the dialog").attach(ui, open.root);
 | Text | `GlassText`, `GlassTextInput`, `GlassPasswordInput`, `GlassNumberInput`, `GlassMarkdown` |
 | Pickers and menus | `GlassDropdown`, `GlassComboBox`, `GlassMenu`, `GlassDatePicker`, `GlassColorPicker` |
 | Popups and feedback | `GlassModal`, `GlassPopover`, `GlassToasts`, `GlassTooltip`, `GlassSpinner` |
-| Containers and lists | `GlassPanel`, `GlassCollapsible`, `GlassSplitter`, `GlassScrollArea`, `GlassVirtualList`, `GlassTable` |
+| Containers and lists | `GlassPanel`, `GlassCollapsible`, `GlassSplitter`, `GlassScrollArea`, `GlassVirtualList`, `GlassTreeView`, `GlassTable` |
 | Windows and fun | `GlassTitleBar`, `GlassLoupe`, a magnifying glass to drag around |
 
 Shapes, images, canvases, hover areas, plain panels and plain text have no glass look. They are there under `Plain` names, such as `PlainRect` and `PlainImage`.
@@ -135,7 +135,7 @@ The colors are `text`, `faint`, `accent`, `on_accent`, `highlight`, `knob` and `
 
 A widget made of more than one piece of glass styles the others apart: `list_style` on a dropdown or combo box, `calendar_style` on a date picker and `button_style` on a title bar.
 
-Those that give back a plain handle, or one of `yoru`, are changed through their type, as in `GlassPanel::set_style(ui, panel, warm)`. The text inputs, table, scroll area, virtual list and markdown do the same. The spinner, loupe, text, splitter and color picker are styled when they are built.
+Those that give back a plain handle, or one of `yoru`, are changed through their type, as in `GlassPanel::set_style(ui, panel, warm)`. The text inputs, table, scroll area, virtual list, tree view and markdown do the same. The spinner, loupe, text, splitter and color picker are styled when they are built.
 
 ## Layers
 

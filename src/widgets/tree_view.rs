@@ -1,5 +1,5 @@
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     collections::{BTreeMap, BTreeSet},
     rc::Rc,
 };
@@ -129,15 +129,16 @@ struct Tree {
     has_children: HasChildren,
     content: RowContent,
     on_select: Option<OnSelect>,
-    style: TreeViewStyle,
+    style: Rc<Cell<TreeViewStyle>>,
     width: f32,
 }
 
 impl Tree {
     fn rest(&self, key: u64) -> Color {
+        let style = self.style.get();
         match self.state.borrow().selected == Some(key) {
-            true => self.style.selected,
-            false => self.style.background,
+            true => style.selected,
+            false => Color::TRANSPARENT,
         }
     }
 
@@ -149,7 +150,7 @@ impl Tree {
             };
             (row, state.open.contains(&row.key))
         };
-        let style = self.style;
+        let style = self.style.get();
         let mut back = Frame::new(
             Size::Px(self.width),
             Size::Px(style.row_height),
@@ -165,7 +166,7 @@ impl Tree {
         let tree = self.clone();
         back.set_on_hover(move |_, (mut frame, _)| {
             if tree.state.borrow().selected != Some(row.key) {
-                frame.color = style.hover;
+                frame.color = tree.style.get().hover;
             }
         });
         let tree = self.clone();
@@ -193,7 +194,8 @@ impl Tree {
     }
 
     fn arrow(&self, ui: &mut Ui, list: &VirtualHandle, key: u64, open: bool, x: f32) {
-        let height = self.style.row_height;
+        let style = self.style.get();
+        let height = style.row_height;
         let mut hit =
             Frame::new(Size::Px(ARROW), Size::Px(height), Color::TRANSPARENT).at(Vec2::new(x, 0.0));
         // the row under it stays hovered
@@ -212,7 +214,7 @@ impl Tree {
             false => (Direction::Right, 6.0, 9.0),
         };
         hit.add(ui, |ui| {
-            let mut arrow = Frame::new(Size::Px(w), Size::Px(h), self.style.arrow)
+            let mut arrow = Frame::new(Size::Px(w), Size::Px(h), style.arrow)
                 .triangle(direction)
                 .at(Vec2::new((ARROW - w) / 2.0, (height - h) / 2.0));
             arrow.block_under = false;
@@ -256,10 +258,10 @@ impl Tree {
         };
         // one that was scrolled away is gone, which is fine
         if let Some(style) = old.and_then(|back| back.get_style(ui)) {
-            style.color = self.style.background;
+            style.color = Color::TRANSPARENT;
         }
         if let Some(style) = new.and_then(|back| back.get_style(ui)) {
-            style.color = self.style.selected;
+            style.color = self.style.get().selected;
         }
         if let Some(at) = at {
             list.scroll_to_row(ui, at);
@@ -348,6 +350,16 @@ impl TreeViewHandle {
     /// Selects a node, and scrolls to it if it shows. It does not call `on_select`.
     pub fn select(&self, ui: &mut Ui, key: Option<u64>) {
         self.tree.select(ui, &self.list, key);
+    }
+
+    /// Gives it another look, and builds the rows on screen again in it.
+    pub fn set_style(&self, ui: &mut Ui, style: TreeViewStyle) {
+        self.tree.style.set(style);
+        if let Some(mut frame) = self.root.get_mut(ui) {
+            frame.style.color = style.background;
+        }
+        self.tree.state.borrow_mut().backs.clear();
+        self.list.refresh(ui);
     }
 
     pub fn is_open(&self, key: u64) -> bool {
@@ -505,7 +517,7 @@ impl TreeView {
             has_children,
             content: self.content,
             on_select: self.on_select,
-            style: self.style,
+            style: Rc::new(Cell::new(self.style)),
             width: self.width,
         };
         let (rows, keys) = (tree.clone(), tree.clone());

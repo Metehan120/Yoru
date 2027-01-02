@@ -1,6 +1,8 @@
 //! Every widget, in cards that fill the window, with a switch between the dark theme and the white
 //! one.
 //! The line at the bottom says what the last one did. The Code tab shows how to build each widget.
+//!
+//! `cargo run --example studio`, with `--features svg` for the icons and the SVG example.
 
 #[path = "studio/browser.rs"]
 mod browser;
@@ -12,14 +14,15 @@ mod highlight;
 use std::time::Duration;
 use yoru::{
     App, FrameHandle, TextHandle, Ui,
+    input::Shortcut,
     layout::{Align, GridLayout, Justify, StackLayout},
     raw_elements::frame::Frame,
     utils::{Color, Size, TextAlign},
     widgets::{
         Button, Checkbox, Collapsible, ColorPicker, ComboBox, DatePicker, Dropdown,
-        GlobalWidgetTheme, HoverArea, Markdown, Menu, Modal, NumberInput, PasswordInput, Popover,
-        ProgressBar, RadioGroup, ScrollArea, Slider, Spinner, Splitter, Table, Tabs, Text,
-        TextInput, Toast, Toggle, Tooltip, Widget, WidgetColor, WidgetTheme,
+        GlobalWidgetTheme, HoverArea, Markdown, Menu, MenuBar, Modal, NumberInput, PasswordInput,
+        Popover, ProgressBar, RadioGroup, ScrollArea, Slider, Spinner, Splitter, Table, Tabs, Text,
+        TextInput, Toast, Toggle, Tooltip, TreeView, Widget, WidgetColor, WidgetTheme,
     },
 };
 
@@ -237,6 +240,62 @@ fn data(ui: &mut Ui, status: TextHandle) {
         .build(ui);
 }
 
+/// A made up project: a folder holds ten times its number and up, two levels down.
+fn files(ui: &mut Ui, status: TextHandle) {
+    TreeView::new(WIDTH, 560.0)
+        .roots([1, 2, 3])
+        .open([1, 10])
+        .children(|node| match node {
+            1..100 => (node * 10..node * 10 + 4).collect(),
+            _ => Vec::new(),
+        })
+        .row(|ui, node| {
+            #[cfg(feature = "svg")]
+            if node < 100 {
+                yoru::widgets::Svg::new(FOLDER)
+                    .size(16.0, 16.0)
+                    .tint(Color::hex(0xFFB454))
+                    .build(ui);
+            }
+            let kind = if node < 100 { "Folder" } else { "File" };
+            Text::new(&format!("{kind} {node}"))
+                .font_size(14.0)
+                .build(ui);
+        })
+        .on_select(move |ui, node| say(ui, status, format!("tree: {node}")))
+        .build(ui);
+}
+
+#[cfg(feature = "svg")]
+const FOLDER: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M1 3h5l2 2h7v8H1z"/></svg>"#;
+
+/// The bar at the top of the window, whose shortcuts work from anywhere in it.
+fn menus(ui: &mut Ui) {
+    let file = Menu::new(220.0)
+        .item("Quit")
+        .shortcut(Shortcut::cmd('q'))
+        .on_select(|ui, _| ui.close());
+    let view = Menu::new(220.0)
+        .item("Zoom in")
+        .shortcut(Shortcut::cmd('+'))
+        .item("Zoom out")
+        .shortcut(Shortcut::cmd('-'))
+        .item("Actual size")
+        .shortcut(Shortcut::cmd('0'))
+        .on_select(|ui, index| match index {
+            2 => ui.reset_scale_factor(),
+            _ => {
+                let step = if index == 0 { 0.1 } else { -0.1 };
+                let scale = (ui.scale_factor() + step).clamp(0.5, 3.0);
+                ui.set_scale_factor(scale);
+            }
+        });
+    MenuBar::new()
+        .menu("File", file)
+        .menu("View", view)
+        .build(ui);
+}
+
 /// The first page: as many cards beside each other as fit, and the rest below.
 fn widgets(ui: &mut Ui, status: TextHandle) {
     ScrollArea::new(Size::Fill, Size::Fill)
@@ -250,6 +309,7 @@ fn widgets(ui: &mut Ui, status: TextHandle) {
                 card(ui, "Inputs", |ui| inputs(ui, status));
                 card(ui, "Color", |ui| popups(ui, status));
                 card(ui, "Data", |ui| data(ui, status));
+                card(ui, "Tree view", |ui| files(ui, status));
             });
         });
 }
@@ -313,6 +373,7 @@ fn setup(ui: &mut Ui) -> [FrameHandle; 2] {
     // see-through, so the window's color of the theme shows
     let window = StackLayout::vertical(Size::Fill, Size::Fill);
     ui.stack(window, |ui| {
+        menus(ui);
         let mut header = StackLayout::horizontal(Size::Fill, Size::Px(68.0)).padding(GAP);
         header.align = Align::Center;
         header.justify = Justify::SpaceBetween;
