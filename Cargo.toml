@@ -13,7 +13,7 @@ repository = "https://github.com/metehan120/yoru"
 readme = "README.md"
 keywords = ["gui", "ui", "wgpu", "widgets", "retained"]
 categories = ["gui", "rendering"]
-exclude = ["/.github", "/benchmarks", "/book", "/website"]
+exclude = ["/.github", "/benchmarks", "/book", "/website", "/img/*.png"]
 
 [dependencies]
 pulldown-cmark = { version = "0.13.6", default-features = false, optional = true }

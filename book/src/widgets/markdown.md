@@ -42,8 +42,8 @@ Markdown::new("![a cat](cat.png)")
 
 An image is on a line of its own, at its own size, and smaller where that does not fit. It is asked for each time the Markdown is drawn again, so keep what is slow to decode. When one arrives later, as from the network, `page.set_images` draws it all again.
 
-It is read with [`pulldown-cmark`](https://crates.io/crates/pulldown-cmark), behind the `markdown` feature, which is on by default. Turn default features off and keep `clipboard-image` and `icons` if you do not want the dependency:
+It is read with [`pulldown-cmark`](https://crates.io/crates/pulldown-cmark), behind the `markdown` feature, which is on by default. Turn default features off and keep the other default features if you do not want the dependency:
 
 ```toml
-yoru = { version = "0.2", default-features = false, features = ["clipboard-image", "icons"] }
+yoru = { version = "0.2", default-features = false, features = ["clipboard-image", "icons", "headless"] }
 ```

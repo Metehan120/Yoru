@@ -11,7 +11,7 @@ keywords = ["gui", "ui", "widgets", "glass", "blur"]
 categories = ["gui"]
 
 [features]
-default = ["headless", "icons", "markdown"]
+default = ["headless", "icons", "markdown", "clipboard-image"]
 clipboard-image = ["yoru/clipboard-image"]
 # the `Icon` enum and its font, 58 KB
 icons = ["yoru/icons"]
