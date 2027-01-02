@@ -91,6 +91,23 @@ let today = Date::today_utc();
 let date = Date::from_typed("2 feb", |date| date.to_string(), &months, today, today);
 ```
 
+## MenuBar
+
+A row of titles that each open a `Menu`:
+
+```rust,ignore
+let file = Menu::new(220.0)
+    .item("Save")
+    .shortcut(Shortcut::cmd('s'))
+    .separator()
+    .item("Quit")
+    .on_select(|ui, index| if index == 1 { ui.close() });
+
+MenuBar::new().menu("File", file).build(ui);
+```
+
+While one menu is open, the others open under the pointer, and Left and Right go between them. A `shortcut` is shown beside its item, and in a `MenuBar` also picks it while the menu is shut. It is drawn in the window, and is not the menu bar of macOS.
+
 ## Menu
 
 A list of items that opens at a point or under a node, over everything else. A click outside, a click on an item or Escape closes it. Unlike the other widgets it is built without a `ui`, and added when it first opens:

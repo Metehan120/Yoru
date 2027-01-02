@@ -43,7 +43,8 @@
 //! `HoverArea`, `Collapsible` for content under a header that hides it, `Splitter` for two panes with a
 //! draggable divider, and `VirtualList`, for long lists, which only builds the rows that are on
 //! screen, and `Table`, the same with columns to sort and resize. Over the rest: `Modal` for a card that takes all the input, `Popover` for any content under a button, and `Menu` for a list that
-//! opens at the pointer or under a node. `TitleBar` is for a window without decorations.
+//! opens at the pointer or under a node. `MenuBar` is the row of menus of an app, and `TreeView` a
+//! list of things in things, such as folders. `TitleBar` is for a window without decorations.
 
 macro_rules! frame_methods {
     () => {
@@ -390,6 +391,7 @@ mod image;
 #[cfg(feature = "markdown")]
 mod markdown;
 mod menu;
+mod menu_bar;
 mod modal;
 mod motion;
 mod number_input;
@@ -403,6 +405,8 @@ mod shapes;
 mod slider;
 mod spinner;
 mod splitter;
+#[cfg(feature = "svg")]
+mod svg;
 mod table;
 mod tabs;
 #[cfg(test)]
@@ -414,9 +418,12 @@ mod title_bar;
 mod toast;
 mod toggle;
 pub(crate) mod tooltip;
+mod tree_view;
 mod virtual_list;
 #[cfg(feature = "markdown")]
 pub use markdown::{Markdown, MarkdownHandle, MarkdownImage, MarkdownStyle};
+#[cfg(feature = "svg")]
+pub use svg::Svg;
 pub use {
     button::*,
     canvas::*,
@@ -429,6 +436,7 @@ pub use {
     hover_area::*,
     image::*,
     menu::{Menu, MenuHandle, MenuStyle},
+    menu_bar::{MenuBar, MenuBarHandle, MenuBarStyle},
     modal::{Modal, ModalHandle, ModalStyle},
     number_input::{NumberInput, NumberInputHandle, NumberInputStyle},
     panel::*,
@@ -450,5 +458,6 @@ pub use {
     toast::{Toast, ToastHandle, ToastStyle},
     toggle::*,
     tooltip::{Tooltip, TooltipHandle, TooltipStyle},
+    tree_view::{TreeView, TreeViewHandle, TreeViewStyle},
     virtual_list::*,
 };

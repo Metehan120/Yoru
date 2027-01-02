@@ -171,6 +171,7 @@ mod error;
 mod gpu;
 pub use error::UiError;
 mod handles;
+mod shortcut;
 pub use handles::*;
 #[cfg(feature = "headless")]
 mod headless;
@@ -241,6 +242,7 @@ pub mod input {
         Drag, DragPhase, DropEvent, DropPhase, FileDrop, MouseEvent, MouseKind, Pinch, Pointer,
         TextEvent, TouchpadEvent, TouchpadKind,
     };
+    pub use crate::shortcut::Shortcut;
     pub use winit::event::{ElementState, KeyEvent, MouseButton, TouchPhase};
     pub use winit::keyboard::{Key, KeyCode, ModifiersState, NamedKey, PhysicalKey};
 }

@@ -13,7 +13,7 @@ use crate::{
 };
 
 impl RenderTree {
-    /// A key press or release: the global handlers, then the focused node.
+    /// A key press or release: the global handlers, then a shortcut, or else the focused node.
     pub fn keyboard(&mut self, event: &KeyEvent) -> bool {
         if event.state == ElementState::Pressed {
             self.input.touchpad.stop();
@@ -22,9 +22,10 @@ impl RenderTree {
         let seen = self.global_key(event);
         // a global handler that moved focus used up the press, or the key that opened
         // a text box would be typed into it
-        let handled = event.state == ElementState::Pressed
-            && self.input.focused == focused
-            && self.key(event);
+        let handled = event.state == ElementState::Pressed && self.input.focused == focused && {
+            let typing = self.takes_text(focused);
+            self.shortcut_key(event, typing) || self.key(event)
+        };
         seen || handled
     }
 
@@ -64,6 +65,12 @@ impl RenderTree {
         }
         self.invoke(id, |h| &mut h.key, |ui, f| f(ui, id, event))
             .is_some()
+    }
+
+    fn takes_text(&mut self, id: Option<NodeId>) -> bool {
+        id.and_then(|id| self.nodes.get_mut(id))
+            .and_then(|node| node.element.input_mut())
+            .is_some_and(|h| h.text.is_some())
     }
 
     /// Whether the focused node wants Tab for itself.
@@ -120,10 +127,7 @@ impl RenderTree {
             return true;
         }
 
-        let takes_text = new
-            .and_then(|id| self.nodes.get_mut(id))
-            .and_then(|node| node.element.input_mut())
-            .is_some_and(|h| h.text.is_some());
+        let takes_text = self.takes_text(new);
         self.window.ime_enabled(takes_text);
 
         let mut changed = true;

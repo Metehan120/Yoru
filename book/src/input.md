@@ -32,6 +32,18 @@ There is also `on_mouse_event`, `on_window_focus`, and `on_close`, which keeps t
 
 While a handler runs, `ui.shift()`, `ui.ctrl()`, `ui.shortcut()` and `ui.clicks()` describe what is held and how many clicks in a row this is.
 
+## Shortcuts
+
+`on_shortcut` runs for a key with its modifiers, whatever has the focus:
+
+```rust,ignore
+ui.on_shortcut(Shortcut::cmd('s'), |ui| save(ui));
+ui.on_shortcut(Shortcut::cmd('z').shift(), |ui| redo(ui));
+ui.on_shortcut(Shortcut::named(NamedKey::F5), |ui| refresh(ui));
+```
+
+`cmd` is Ctrl, or Command on macOS. A field to type in keeps the keys it edits with, such as Ctrl+Z and the arrows. Of two handlers for the same keys the newer runs, so a dialog can take one over and give it back with `remove_event`.
+
 ## One move per frame
 
 While frames are being drawn, `on_move`, `on_drag`, `on_mouse` and `on_mouse_event` get one move per frame, however often the mouse reports. A drag has the whole way moved in `delta`. Where every point counts, as in a drawing app, turn it off:

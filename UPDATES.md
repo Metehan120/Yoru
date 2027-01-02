@@ -79,6 +79,12 @@ app.screenshot()?.save_png("ui.png")?;
 - The `profile` feature also measures the time the GPU takes for a frame.
 - Two examples besides the studios: `theme` and `screen_reader`.
 
+### App shell
+
+- `ui.on_shortcut(Shortcut::cmd('s'), ..)` for keyboard shortcuts.
+- `MenuBar`, with shortcuts shown beside the items, and `TreeView`, which only builds the rows on screen.
+- `Svg`, with the `svg` feature.
+
 ### Animations
 
 The widgets of `yoru` animate: hover colors fade, checkmarks grow in, and lists, popups and pages slide into place. `GlobalWidgetTheme::set_animations(false)` turns it off, and `animated` on a widget's builder sets that one alone.

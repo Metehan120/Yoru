@@ -238,8 +238,8 @@ pub(crate) const GENERATIONS: u32 = 2040;
 /// The first slots are those of the built-in colors: the window's from 0, then `yoru`'s, then
 /// `yoru-glass`'s. Added colors come after them.
 pub(crate) const WIDGET_IDS: u32 = 3;
-pub(crate) const GLASS_IDS: u32 = WIDGET_IDS + 16 * 28;
-pub(crate) const BUILTIN_IDS: u32 = GLASS_IDS + 11 * 28;
+pub(crate) const GLASS_IDS: u32 = WIDGET_IDS + 16 * 29;
+pub(crate) const BUILTIN_IDS: u32 = GLASS_IDS + 11 * 29;
 
 const fn to_byte(part: f32) -> u32 {
     (part * 255.0 + 0.5) as u8 as u32

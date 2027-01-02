@@ -72,6 +72,15 @@ Widgets on glass: see-through, blurred, bent and animated.
 - `Ui::debug_tree` flags a node that a clip or the window cuts (`CUT`) or leaves nothing of (`OUTSIDE`).
 - The `studio` of `yoru-glass` takes `--click`, `--move`, `--wait`, `--type`, `--key`, `--scroll`, `--screenshot`, `--tree` and `--at`.
 
+### App shell
+
+- `Ui::on_shortcut` and `input::Shortcut`. A field to type in keeps its editing keys.
+- `Menu::shortcut` shows keys beside an item.
+- `MenuBar`, `MenuBarStyle` and `MenuBarHandle`: menus that switch under the pointer and with Left and Right, and run the shortcuts of their items.
+- `TreeView`, `TreeViewStyle` and `TreeViewHandle`, and `Widget::TreeView` for its theme colors.
+- `Svg`, behind the new `svg` feature.
+- An example: `app_shell`.
+
 ### Windows
 
 - `TitleBar`, for a window without decorations, with `TitleBarStyle`.

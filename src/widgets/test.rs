@@ -2156,3 +2156,133 @@ fn a_widget_told_not_to_animate_does_not() {
     tree.run_animations(Instant::now());
     assert!(matches!(frame(&tree, fill).geometry.width, Size::Px(w) if w == 100.0));
 }
+
+#[test]
+fn a_menu_bar_runs_shortcuts_until_it_is_removed() {
+    use crate::{input::Shortcut, widgets::MenuBar};
+
+    let mut tree = RenderTree::new();
+    let mut ui = tree.ui();
+    let picked = Rc::new(Cell::new(None));
+    let own = picked.clone();
+    let file = Menu::new(160.0)
+        .item("New")
+        .separator()
+        .item("Save")
+        .shortcut(Shortcut::cmd('s'))
+        .on_select(move |_, index| own.set(Some(index)));
+    let bar = MenuBar::new().menu("File", file).build(&mut ui);
+
+    let control = match cfg!(target_os = "macos") {
+        true => crate::input::ModifiersState::META,
+        false => crate::input::ModifiersState::CONTROL,
+    };
+    tree.input.modifiers = control;
+    let save = Key::Character("s".into());
+    let event = KeyEvent {
+        physical_key: PhysicalKey::Code(KeyCode::KeyS),
+        logical_key: save.clone(),
+        text: None,
+        location: crate::winit::keyboard::KeyLocation::Standard,
+        state: ElementState::Pressed,
+        repeat: false,
+        text_with_all_modifiers: None,
+        key_without_modifiers: save,
+    };
+    tree.keyboard(&event);
+    // separators are not counted
+    assert_eq!(picked.take(), Some(1));
+
+    let mut ui = tree.ui();
+    bar.open(&mut ui, 0);
+    assert!(bar.menu(0).unwrap().is_open());
+    bar.close(&mut ui);
+    assert!(!bar.menu(0).unwrap().is_open());
+
+    bar.root.remove(&mut ui);
+    tree.run_hooks(|hooks| &hooks.layout);
+    tree.keyboard(&event);
+    assert_eq!(picked.take(), None);
+}
+
+#[test]
+fn a_tree_view_keeps_what_was_open_inside_a_closed_node() {
+    use crate::widgets::TreeView;
+
+    let mut tree = RenderTree::new();
+    let mut ui = tree.ui();
+    let built = Rc::new(RefCell::new(Vec::new()));
+    let own = built.clone();
+    let view = TreeView::new(200.0, 400.0)
+        .roots([1, 2])
+        .children(|node| match node {
+            1 => vec![10, 11],
+            10 => vec![100],
+            _ => Vec::new(),
+        })
+        .row(move |_, node| own.borrow_mut().push(node))
+        .build(&mut ui);
+    let shown = |ui: &mut crate::Ui| {
+        built.borrow_mut().clear();
+        view.refresh(ui);
+        let mut nodes = built.borrow().clone();
+        nodes.sort_unstable();
+        nodes
+    };
+    assert_eq!(shown(&mut ui), [1, 2]);
+    view.set_open(&mut ui, 10, true);
+    view.set_open(&mut ui, 1, true);
+    assert_eq!(shown(&mut ui), [1, 2, 10, 11, 100]);
+    view.set_open(&mut ui, 1, false);
+    assert_eq!(shown(&mut ui), [1, 2]);
+    view.set_open(&mut ui, 1, true);
+    assert_eq!(shown(&mut ui), [1, 2, 10, 11, 100]);
+}
+
+#[cfg(feature = "headless")]
+#[test]
+fn a_tree_view_selects_and_opens_without_building_rows_for_a_selection() {
+    use crate::widgets::TreeView;
+
+    let mut headless = crate::Headless::new(300.0, 300.0, 1.0).unwrap();
+    let built = Rc::new(RefCell::new(0));
+    let (own, view) = (built.clone(), Rc::new(RefCell::new(None)));
+    let out = view.clone();
+    headless.setup(move |ui| {
+        let tree = TreeView::new(200.0, 300.0)
+            .roots([1, 2])
+            .children(|node| if node == 1 { vec![10, 11] } else { Vec::new() })
+            .row(move |ui, node| {
+                *own.borrow_mut() += 1;
+                crate::widgets::Text::new(&format!("node {node}")).build(ui);
+            })
+            .build(ui);
+        *out.borrow_mut() = Some(tree);
+    });
+    let view = view.borrow().clone().unwrap();
+
+    // on the text of the second row, which is the row's click too
+    headless.click(40.0, 42.0);
+    assert_eq!(view.selected(), Some(2));
+    assert_eq!(*built.borrow(), 2);
+
+    // the arrow of the first row opens it and selects nothing
+    headless.click(10.0, 14.0);
+    assert!(view.is_open(1));
+    assert_eq!(view.selected(), Some(2));
+
+    headless.click(60.0, 42.0);
+    assert_eq!(view.selected(), Some(10));
+    headless.click(10.0, 14.0);
+    assert_eq!(view.selected(), Some(1));
+}
+
+#[cfg(feature = "svg")]
+#[test]
+fn an_svg_is_drawn_at_the_scale_and_tinted() {
+    let data = br#"<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4"/></svg>"#;
+    let (pixels, size, _) =
+        crate::widgets::svg::render(data, None, 2.0, Some(Color::rgb(255, 0, 0))).unwrap();
+    assert_eq!(size, (8, 8));
+    assert_eq!(&pixels[..4], [255, 0, 0, 255]);
+}

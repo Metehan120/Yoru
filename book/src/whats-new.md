@@ -149,6 +149,16 @@ Hover colors fade, and lists, popups and pages move into place. One widget is se
 GlobalWidgetTheme::set_animations(false);
 ```
 
+## App shell
+
+Shortcuts for the whole window, a menu bar that shows and runs them, and a virtualized tree:
+
+```rust,ignore
+ui.on_shortcut(Shortcut::cmd('f'), move |ui| search.focus(ui));
+```
+
+See [Events](input.md#shortcuts), [MenuBar](widgets/pickers.md#menubar), [TreeView](widgets/lists.md#treeview) and, with the `svg` feature, [SVG](widgets/images-and-shapes.md#svg).
+
 ## Also new
 
 - [Glass widgets](widgets/glass.md), in the new `yoru-glass` crate.

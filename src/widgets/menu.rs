@@ -8,9 +8,9 @@ use crate::widgets::{
 };
 use crate::{
     NodeId, Ui,
-    input::KeyEvent,
+    input::{ElementState, Key, KeyEvent, MouseKind, NamedKey, Shortcut},
     raw_elements::{frame::Frame, text},
-    utils::{Backdrop, Color, Cursor, Font, Size, Vec2},
+    utils::{Backdrop, Color, Cursor, Font, Size, TextAlign, Vec2},
 };
 
 /// Above the dropdowns, which are at 256, and what a modal holds.
@@ -58,9 +58,24 @@ impl Default for MenuStyle {
 }
 
 enum Entry {
-    Item { label: String, enabled: bool },
+    Item {
+        label: String,
+        enabled: bool,
+        shortcut: Option<Shortcut>,
+    },
     Separator,
 }
+
+/// What a `MenuBar` is told of the list it opened.
+pub(crate) enum Away {
+    /// The pointer moved outside of the list.
+    Cursor(Vec2),
+    /// Left, -1, or Right, 1, was pressed.
+    Side(isize),
+    Closed,
+}
+
+type Watch = Rc<dyn Fn(&mut Ui, Away)>;
 
 struct State {
     motion: Motion,
@@ -69,6 +84,7 @@ struct State {
     style: MenuStyle,
     backdrop: Option<Backdrop>,
     open: Option<Popup>,
+    watch: Option<Watch>,
 }
 
 impl State {
@@ -128,11 +144,47 @@ impl MenuHandle {
         let open = self.state.borrow_mut().open.take();
         if let Some(popup) = open {
             popup.close(ui);
+            self.tell(ui, Away::Closed);
         }
+    }
+
+    pub(crate) fn watch(&self, watch: Watch) {
+        self.state.borrow_mut().watch = Some(watch);
+    }
+
+    fn tell(&self, ui: &mut Ui, away: Away) {
+        let watch = self.state.borrow().watch.clone();
+        if let Some(watch) = watch {
+            watch(ui, away);
+        }
+    }
+
+    /// The shortcuts of the items that can be picked, with their numbers.
+    pub(crate) fn shortcuts(&self) -> Vec<(Shortcut, usize)> {
+        let state = self.state.borrow();
+        let items = state.entries.iter().filter_map(|entry| match entry {
+            Entry::Item {
+                enabled, shortcut, ..
+            } => Some((*enabled, *shortcut)),
+            Entry::Separator => None,
+        });
+        items
+            .enumerate()
+            .filter_map(|(index, (enabled, shortcut))| Some((shortcut.filter(|_| enabled)?, index)))
+            .collect()
     }
 
     /// A key while it is open.
     fn key(&self, ui: &mut Ui, event: &KeyEvent) {
+        let side = match event.logical_key {
+            Key::Named(NamedKey::ArrowLeft) => Some(-1),
+            Key::Named(NamedKey::ArrowRight) => Some(1),
+            _ => None,
+        };
+        if let Some(side) = side.filter(|_| event.state == ElementState::Pressed) {
+            self.tell(ui, Away::Side(side));
+            return;
+        }
         let mut state = self.state.borrow_mut();
         let Some(popup) = &mut state.open else {
             return;
@@ -168,7 +220,7 @@ impl MenuHandle {
         let _ = list.focus(ui);
     }
 
-    fn pick(&self, ui: &mut Ui, index: usize) {
+    pub(crate) fn pick(&self, ui: &mut Ui, index: usize) {
         self.close(ui);
         self.on_select.call(ui, &index);
     }
@@ -187,6 +239,14 @@ impl MenuHandle {
         backdrop.geometry.layer = LAYER;
         let handle = self.clone();
         backdrop.set_on_click(move |ui, _| handle.close(ui));
+        if state.watch.is_some() {
+            let handle = self.clone();
+            backdrop.set_on_mouse(move |ui, _, event| {
+                if event.kind == MouseKind::Move {
+                    handle.tell(ui, Away::Cursor(event.cursor));
+                }
+            });
+        }
         let backdrop = ui.frame(backdrop);
 
         let mut list = backdrop;
@@ -215,7 +275,11 @@ impl MenuHandle {
                             ui.frame(line);
                             y += style.separator_height;
                         }
-                        Entry::Item { label, enabled } => {
+                        Entry::Item {
+                            label,
+                            enabled,
+                            shortcut,
+                        } => {
                             let row = item(y, width, rest, &style);
                             let row = ui.frame(self.wire(row, *enabled, index));
                             rows.push(Row {
@@ -226,6 +290,11 @@ impl MenuHandle {
                             });
                             row.add(ui, |ui| {
                                 ui.text(line(label.clone(), *enabled, width, &style));
+                                if let Some(shortcut) = shortcut {
+                                    let mut keys = line(shortcut.to_string(), false, width, &style);
+                                    keys.align = TextAlign::Right;
+                                    ui.text(keys);
+                                }
                             });
                             y += style.item_height;
                             index += 1;
@@ -347,6 +416,7 @@ impl Menu {
         self.entries.push(Entry::Item {
             label: label.into(),
             enabled: true,
+            shortcut: None,
         });
         self
     }
@@ -356,7 +426,21 @@ impl Menu {
         self.entries.push(Entry::Item {
             label: label.into(),
             enabled: false,
+            shortcut: None,
         });
+        self
+    }
+
+    /// The keys of the item added last, shown beside it. A `MenuBar` also runs it for them.
+    ///
+    /// ```
+    /// # use yoru::{input::Shortcut, widgets::Menu};
+    /// Menu::new(200.0).item("Save").shortcut(Shortcut::cmd('s'));
+    /// ```
+    pub fn shortcut(mut self, keys: Shortcut) -> Self {
+        if let Some(Entry::Item { shortcut, .. }) = self.entries.last_mut() {
+            *shortcut = Some(keys);
+        }
         self
     }
 
@@ -400,6 +484,7 @@ impl Menu {
                 style: self.style,
                 backdrop: self.backdrop,
                 open: None,
+                watch: None,
                 motion: self.motion,
             })),
             on_select: Callback::default(),

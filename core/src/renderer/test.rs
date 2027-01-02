@@ -2513,3 +2513,29 @@ fn what_cannot_be_done_says_why() {
     assert_eq!(frame.focus(&mut ui), Err(UiError::NoNode));
     assert_eq!(frame.scroll_to(&mut ui), Err(UiError::NoNode));
 }
+
+#[test]
+fn a_shortcut_matches_its_keys_and_no_more() {
+    use crate::input::{Key, ModifiersState, NamedKey, Shortcut};
+
+    let command = match cfg!(target_os = "macos") {
+        true => ModifiersState::META,
+        false => ModifiersState::CONTROL,
+    };
+    let key = |text: &str| Key::Character(text.into());
+    let save = Shortcut::cmd('s');
+    assert!(save.matches(&key("s"), command));
+    assert!(!save.matches(&key("s"), ModifiersState::empty()));
+    assert!(!save.matches(&key("s"), command | ModifiersState::SHIFT));
+    // shift gives the other case
+    let redo = Shortcut::cmd('z').shift();
+    assert!(redo.matches(&key("Z"), command | ModifiersState::SHIFT));
+    // a plus takes shift on most layouts
+    assert!(Shortcut::cmd('+').matches(&key("+"), command | ModifiersState::SHIFT));
+    let refresh = Shortcut::named(NamedKey::F5);
+    assert!(refresh.matches(&Key::Named(NamedKey::F5), ModifiersState::empty()));
+
+    // what a field edits with is left to it
+    assert!(Shortcut::cmd('z').edits_text() && !save.edits_text());
+    assert!(Shortcut::named(NamedKey::Delete).edits_text() && !refresh.edits_text());
+}

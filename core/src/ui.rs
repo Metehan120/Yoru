@@ -1286,6 +1286,26 @@ impl Ui<'_> {
         self.tree.globals.add_key(Rc::new(RefCell::new(f)))
     }
 
+    /// Runs `f` when these keys are pressed, whatever has the focus. A field to type in keeps the
+    /// keys it edits with, such as Ctrl+Z. Of two for the same keys the newer runs, so a dialog can
+    /// take one over and give it back with `remove_event`. The press goes no further.
+    ///
+    /// ```
+    /// # use yoru::input::Shortcut;
+    /// # fn demo(ui: &mut yoru::Ui) {
+    /// ui.on_shortcut(Shortcut::cmd('s'), |_| println!("save"));
+    /// # }
+    /// ```
+    pub fn on_shortcut<F>(&mut self, shortcut: crate::input::Shortcut, mut f: F) -> EventId
+    where
+        F: FnMut(&mut Ui) + 'static,
+    {
+        let f = move |ui: &mut Ui, _: &crate::input::KeyEvent| f(ui);
+        self.tree
+            .globals
+            .add_shortcut(shortcut, Rc::new(RefCell::new(f)))
+    }
+
     /// A press of Escape, for what it closes. Only the newest of these handlers runs, so one press
     /// closes what was opened last, such as a list in a modal and not the modal too. Take it away
     /// with `remove_event` when it closes.

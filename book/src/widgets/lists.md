@@ -22,6 +22,24 @@ VirtualList::new(320.0, 400.0)
 - `.fill()` makes it take the room its parent has, such as a pane of a `Splitter`, and follow it.
 - `list.scroll_to_row(ui, 5_000)` shows a row, also one that is not built yet. It moves no further than it has to, and a row far away goes to the top.
 
+## TreeView
+
+Things in things, such as folders. Your data stays with you: a node is a `u64` of your choosing, and the tree asks for the ones under it when it opens.
+
+```rust,ignore
+let tree = TreeView::new(240.0, 400.0)
+    .roots([ROOT])
+    .children(move |node| files.children(node))
+    .has_children(move |node| folders.is_folder(node))
+    .row(move |ui, node| {
+        Text::new(&names.of(node)).build(ui);
+    })
+    .on_select(|_, node| println!("{node}"))
+    .build(ui);
+```
+
+What you build in a row sits side by side and centered, such as an icon and then a text, and a click on it is a click on the row. Only the rows on screen are built. Right and Left open and close, and the arrows, Home and End move. Call `refresh` after your data changed. `has_children` decides which rows get an arrow; without it `children` is asked for each row that is built.
+
 ## Table
 
 Rows and columns under a header that stays in place. It is a `VirtualList` inside, so only the rows on screen are built:

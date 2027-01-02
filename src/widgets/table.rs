@@ -326,22 +326,28 @@ impl TableHandle {
                         .padding(Padding::symmetric(style.padding, 0.0))
                         .clip(true);
                     let id = ui.stack(layout, |ui| cell(ui, row, i));
-                    for at in 0..id.children(ui).len() {
-                        let child = id.children(ui)[at];
-                        if let Some(mut text) = ui.text_mut(child) {
-                            // one that can be selected would keep the click from the row
-                            text.selectable &= !selects;
-                            // a `Text` is at the top of a box higher than its line
-                            let line = text.style.line_px();
-                            let room = line_height(text.style.font_size).max(line).ceil();
-                            if text.geometry.height == Size::Px(room) {
-                                text.geometry.height = Size::Px(line);
-                            }
-                        }
-                    }
+                    center_texts(ui, id, selects);
                 }
             });
         });
+    }
+}
+
+/// Makes the texts built straight into `parent` sit centered, as part of a row.
+pub(crate) fn center_texts(ui: &mut Ui, parent: impl Into<NodeId>, clickable: bool) {
+    let parent = parent.into();
+    for at in 0..ui.children(parent).len() {
+        let child = ui.children(parent)[at];
+        if let Some(mut text) = ui.text_mut(child) {
+            // one that can be selected would keep the click from the row
+            text.selectable &= !clickable;
+            // a `Text` is at the top of a box higher than its line
+            let line = text.style.line_px();
+            let room = line_height(text.style.font_size).max(line).ceil();
+            if text.geometry.height == Size::Px(room) {
+                text.geometry.height = Size::Px(line);
+            }
+        }
     }
 }
 

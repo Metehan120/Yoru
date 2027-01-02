@@ -34,12 +34,12 @@ The default styles use an amber accent. `yoru::widgets::ACCENT`, `ACCENT_HOVER` 
 | [Markdown](widgets/markdown.md) | `Markdown` |
 | [Text input](widgets/text-input.md) | `TextInput`, `PasswordInput`, `NumberInput` |
 | [Buttons and values](widgets/controls.md) | `Button`, `Checkbox`, `Toggle`, `RadioGroup`, `Slider`, `ProgressBar`, `ColorPicker` |
-| [Pickers and menus](widgets/pickers.md) | `Dropdown`, `ComboBox`, `DatePicker`, `Menu` |
+| [Pickers and menus](widgets/pickers.md) | `Dropdown`, `ComboBox`, `DatePicker`, `Menu`, `MenuBar` |
 | [Feedback](widgets/feedback.md) | `Spinner`, `Tooltip`, `Toast` |
 | [Containers](widgets/containers.md) | `Panel`, `ScrollArea`, `Splitter`, `Collapsible`, `Tabs`, `HoverArea` |
 | [Popups](widgets/popups.md) | `Modal`, `Popover` |
-| [Lists and tables](widgets/lists.md) | `VirtualList`, `Table` |
-| [Images and shapes](widgets/images-and-shapes.md) | `Image`, `Canvas`, `Rect`, `Circle`, `Ellipse`, `Triangle`, `Polygon`, `Star`, `Ring` |
+| [Lists and tables](widgets/lists.md) | `VirtualList`, `TreeView`, `Table` |
+| [Images and shapes](widgets/images-and-shapes.md) | `Image`, `Svg`, `Canvas`, `Rect`, `Circle`, `Ellipse`, `Triangle`, `Polygon`, `Star`, `Ring` |
 | [Title bars](window-looks.md) | `TitleBar` |
 
 All of them are built from the [four elements](custom-widgets.md) of `yoru-core` and use only its public API, so your own widgets can do the same things.

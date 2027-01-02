@@ -17,6 +17,7 @@ exclude = ["/.github", "/benchmarks", "/book", "/website"]
 
 [dependencies]
 pulldown-cmark = { version = "0.13.6", default-features = false, optional = true }
+resvg = { version = "0.51.0", default-features = false, optional = true }
 yoru-core = { version = "0.2.0", path = "core", default-features = false }
 
 [features]
@@ -33,6 +34,8 @@ thread-pool = ["yoru-core/thread-pool"]
 accessibility = ["yoru-core/accessibility"]
 # the `Markdown` widget
 markdown = ["dep:pulldown-cmark"]
+# the `Svg` widget
+svg = ["dep:resvg"]
 
 [dev-dependencies]
 # the studio shows frame times
@@ -51,3 +54,7 @@ codegen-units = 1
 [[example]]
 name = "screen_reader"
 required-features = ["accessibility"]
+
+[[example]]
+name = "app_shell"
+required-features = ["svg"]

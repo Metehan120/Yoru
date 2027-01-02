@@ -88,12 +88,13 @@ pub enum Widget {
     Tooltip,
     ScrollArea,
     VirtualList,
+    TreeView,
 }
 
 /// The ids each kind of widget has, one for each color.
 const COLORS: u32 = WidgetColor::Highlight as u32 + 1;
 // they have to fit before those of glass, with one more kind for all of them
-const _: () = assert!(WIDGET_IDS + COLORS * (Widget::VirtualList as u32 + 1) <= GLASS_IDS);
+const _: () = assert!(WIDGET_IDS + COLORS * (Widget::TreeView as u32 + 1) <= GLASS_IDS);
 
 impl WidgetColor {
     /// The id of this color for one kind of widget only. While it is not set, the one for all of

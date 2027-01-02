@@ -58,6 +58,19 @@ ui.load_texture(photo, vec![255u8; 4], 1, 1)?;
 
 For textures made on the GPU, including ones larger than the atlas, see [Drawing with the GPU](../gpu-drawing.md).
 
+## SVG
+
+With the `svg` feature, `Svg` draws a vector picture, such as an icon:
+
+```rust,ignore
+Svg::new(include_bytes!("save.svg"))
+    .size(20.0, 20.0)
+    .tint(Color::WHITE)
+    .build(ui);
+```
+
+It is turned into pixels as it is built, at the scale factor of the window, and one moved to a screen with another scale keeps those pixels. `tint` paints all of it in one color. Text inside an SVG is not drawn.
+
 ## Shapes
 
 ```rust,ignore

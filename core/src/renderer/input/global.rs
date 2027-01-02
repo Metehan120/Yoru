@@ -5,6 +5,7 @@ use std::{cell::RefCell, rc::Rc};
 use crate::{
     raw_elements::{FileDrop, MouseEvent, MouseKind},
     renderer::{next_id, render_tree::RenderTree},
+    shortcut::Shortcut,
     ui::Ui,
     utils::Vec2,
 };
@@ -26,6 +27,8 @@ pub struct Globals {
     /// Only the newest runs, see `Ui::on_escape`.
     escapes: List<Handler<crate::input::KeyEvent>>,
     mouse: List<Handler<MouseEvent>>,
+    /// The newest of those that match runs.
+    shortcuts: List<(Shortcut, Handler<crate::input::KeyEvent>)>,
     files: List<Handler<FileDrop>>,
     focus: List<Handler<bool>>,
     close: List<CloseHandler>,
@@ -60,6 +63,16 @@ impl Globals {
         id
     }
 
+    pub fn add_shortcut(
+        &mut self,
+        shortcut: Shortcut,
+        f: Handler<crate::input::KeyEvent>,
+    ) -> EventId {
+        let id = self.id();
+        self.shortcuts.push((id, (shortcut, f)));
+        id
+    }
+
     pub fn add_file(&mut self, f: Handler<FileDrop>) -> EventId {
         let id = self.id();
         self.files.push((id, f));
@@ -83,6 +96,7 @@ impl Globals {
         self.keys.retain(|(at, _)| *at != id);
         self.escapes.retain(|(at, _)| *at != id);
         self.mouse.retain(|(at, _)| *at != id);
+        self.shortcuts.retain(|(at, _)| *at != id);
         self.files.retain(|(at, _)| *at != id);
         self.focus.retain(|(at, _)| *at != id);
         self.close.retain(|(at, _)| *at != id);
@@ -93,6 +107,7 @@ impl Globals {
         self.keys.len()
             + self.escapes.len()
             + self.mouse.len()
+            + self.shortcuts.len()
             + self.files.len()
             + self.focus.len()
             + self.close.len()
@@ -123,6 +138,26 @@ impl RenderTree {
         .flatten();
         let seen = self.broadcast(self.globals.keys.clone(), event);
         seen | self.broadcast(escape.into_iter().collect(), event)
+    }
+
+    /// Runs the shortcut this press is, and says whether there was one. While `typing`, the keys
+    /// a field edits with are left to it.
+    pub fn shortcut_key(&mut self, event: &crate::input::KeyEvent, typing: bool) -> bool {
+        let modifiers = self.input.modifiers;
+        let found = self
+            .globals
+            .shortcuts
+            .iter()
+            .rev()
+            .find(|(_, (shortcut, _))| {
+                shortcut.matches(&event.logical_key, modifiers)
+                    && !(typing && shortcut.edits_text())
+            });
+        let Some(f) = found.map(|(_, (_, f))| f.clone()) else {
+            return false;
+        };
+        (f.borrow_mut())(&mut self.ui(), event);
+        true
     }
 
     /// Like `global_key` for the mouse. `local` and `size` are those of the window.
