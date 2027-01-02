@@ -1,6 +1,6 @@
 # Updates
 
-## 0.2.0 (not released yet)
+## 0.2.0
 
 The big one: a second widget library made of glass, themes, keyboard focus, drag and drop, screen readers, window controls and a reworked renderer.
 

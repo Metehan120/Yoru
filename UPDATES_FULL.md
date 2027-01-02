@@ -2,7 +2,7 @@
 
 Every change since 0.1.2. The short version is in [UPDATES.md](UPDATES.md).
 
-## 0.2.0 (not released yet)
+## 0.2.0
 
 ### `yoru-glass`, a new crate
 
